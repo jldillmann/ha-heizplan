@@ -12,7 +12,7 @@ jobs:
     name: Check manifest version
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # zip_release is false: the Marketplace installs the tagged sources, so the
       # version must already be committed in the tag.
