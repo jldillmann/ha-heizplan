@@ -39,6 +39,8 @@ from enum import StrEnum
 from typing import Any
 
 WEEKDAYS = 7
+MIN_TEMPERATURE = 5.0  # °C, lowest target a slot or setting may ask for
+MAX_TEMPERATURE = 30.0  # °C, highest target a slot or setting may ask for
 
 
 class OverrideKind(StrEnum):
@@ -78,6 +80,13 @@ class Slot:
     def __post_init__(self) -> None:
         if (self.temperature is None) == (self.preset is None):
             raise ValueError("slot needs exactly one of temperature or preset")
+        if self.temperature is not None and not (
+            MIN_TEMPERATURE <= self.temperature <= MAX_TEMPERATURE
+        ):
+            raise ValueError(
+                f"temperature {self.temperature} outside {MIN_TEMPERATURE:g} to "
+                f"{MAX_TEMPERATURE:g} °C"
+            )
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> Slot:
@@ -222,6 +231,42 @@ class Absence:
         return self.temperatures.get(entity_id, self.temperature)
 
 
+class InvalidSettingError(ValueError):
+    """A setting outside its allowed range; ``setting`` names it."""
+
+    def __init__(self, setting: str, message: str) -> None:
+        super().__init__(f"{setting}: {message}")
+        self.setting = setting
+        self.message = message
+
+
+_MINUTE_SETTINGS = (
+    "away_delay_minutes",
+    "window_minutes",
+    "window_snooze_minutes",
+    "outage_minutes",
+    "boost_minutes",
+)
+_POSITIVE_SETTINGS = ("override_hours", "preheat_km")
+_TEMPERATURE_SETTINGS = ("away_temperature", "boost_temperature")
+
+
+def validate_setting(name: str, value: Any) -> None:
+    """Check the range of one setting; raise :class:`InvalidSettingError`.
+
+    The type is not checked here (see ``Settings.from_dict`` and the
+    converters of the services and the package import).
+    """
+    if name in _MINUTE_SETTINGS and value < 0:
+        raise InvalidSettingError(name, "Wert ab 0 erwartet")
+    if name in _POSITIVE_SETTINGS and value <= 0:
+        raise InvalidSettingError(name, "Wert größer als 0 erwartet")
+    if name == "holiday_weekday" and not 0 <= value < WEEKDAYS:
+        raise InvalidSettingError(name, "0 bis 6 erwartet")
+    if name in _TEMPERATURE_SETTINGS and not MIN_TEMPERATURE <= value <= MAX_TEMPERATURE:
+        raise InvalidSettingError(name, f"{MIN_TEMPERATURE:g} bis {MAX_TEMPERATURE:g} °C erwartet")
+
+
 @dataclass(slots=True)
 class Settings:
     """User settings. Defaults match YAML package 5.5."""
@@ -268,7 +313,13 @@ class Settings:
         obj = cls(**{k: v for k, v in data.items() if k in known})
         obj.away_mode = AwayMode(obj.away_mode)
         obj.override_mode = OverrideMode(obj.override_mode)
+        obj.validate()
         return obj
+
+    def validate(self) -> None:
+        """Check all value ranges; raise :class:`InvalidSettingError`."""
+        for f in fields(self):
+            validate_setting(f.name, getattr(self, f.name))
 
     def to_dict(self) -> dict[str, Any]:
         out = asdict(self)

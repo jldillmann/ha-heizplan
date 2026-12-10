@@ -32,7 +32,15 @@ import probatio
 from .const import CLIMATE_DOMAIN, DOMAIN
 from .coordinator import HeizplanCoordinator
 from .legacy import from_legacy_backup
-from .models import WEEKDAYS, HeizplanData, RoomPlan, Settings, Slot
+from .models import (
+    MAX_TEMPERATURE,
+    MIN_TEMPERATURE,
+    HeizplanData,
+    InvalidSettingError,
+    RoomPlan,
+    Settings,
+    Slot,
+)
 
 SERVICE_SET_PLAN = "set_plan"
 SERVICE_DELETE_PLAN = "delete_plan"
@@ -77,7 +85,7 @@ BOOST_SCHEMA = probatio.Schema(
             probatio.Coerce(int), probatio.Range(min=1, max=1440)
         ),
         probatio.Optional(ATTR_TEMPERATURE): probatio.All(
-            probatio.Coerce(float), probatio.Range(min=5, max=35)
+            probatio.Coerce(float), probatio.Range(min=MIN_TEMPERATURE, max=MAX_TEMPERATURE)
         ),
     }
 )
@@ -168,9 +176,10 @@ def merge_settings(current: Settings, values: Mapping[str, Any]) -> Settings:
             converted[name] = _convert_setting(value, getattr(defaults, name))
         except (TypeError, ValueError) as err:
             raise _error("invalid_setting", setting=name, error=str(err)) from err
-    if not 0 <= converted.get("holiday_weekday", 0) < WEEKDAYS:
-        raise _error("invalid_setting", setting="holiday_weekday", error="0 bis 6 erwartet")
-    return Settings.from_dict({**current.to_dict(), **converted})
+    try:
+        return Settings.from_dict({**current.to_dict(), **converted})
+    except InvalidSettingError as err:
+        raise _error("invalid_setting", setting=err.setting, error=err.message) from err
 
 
 async def _set_plan(call: ServiceCall) -> None:

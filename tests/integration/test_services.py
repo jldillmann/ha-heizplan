@@ -84,6 +84,7 @@ async def test_set_and_delete_plan(
         pytest.param({"days": "mo-fr"}, id="days_not_a_list"),
         pytest.param({"days": [[{"t": "kaputt", "temp": 20}]] * 7}, id="bad_time"),
         pytest.param({"days": [[{"t": "06:00"}]] * 7}, id="no_target"),
+        pytest.param({"days": [[{"t": "06:00", "temp": 35}]] * 7}, id="too_hot"),
         pytest.param({"days": [[]] * 7, "exceptions": {"morgen": []}}, id="bad_date"),
     ],
 )
@@ -192,6 +193,10 @@ async def test_set_settings(
         ({"persons": "person.a"}, "invalid_setting"),
         ({"away_mode": "beach"}, "invalid_setting"),
         ({"holiday_weekday": 7}, "invalid_setting"),
+        ({"holiday_weekday": -1}, "invalid_setting"),
+        ({"boost_minutes": -5}, "invalid_setting"),
+        ({"preheat_km": 0}, "invalid_setting"),
+        ({"away_temperature": 31}, "invalid_setting"),
     ],
 )
 async def test_set_settings_invalid(

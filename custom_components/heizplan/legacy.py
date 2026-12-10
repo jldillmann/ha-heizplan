@@ -34,6 +34,7 @@ from .models import (
     RoomPlan,
     Settings,
     Slot,
+    validate_setting,
 )
 
 BACKUP_VERSION = 5
@@ -291,7 +292,9 @@ def _parse_settings(raw: Mapping[str, Any], warnings: list[str]) -> Settings:
             continue  # urlaube, reihenfolge, init and unknown keys
         name, convert = _SETTINGS[key]
         try:
-            values[name] = convert(value)
+            converted = convert(value)
+            validate_setting(name, converted)
+            values[name] = converted
         except KeyError, TypeError, ValueError:
             warnings.append(f"setting {key}={value!r} invalid, default used")
     return Settings(**values)

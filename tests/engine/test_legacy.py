@@ -241,6 +241,11 @@ def test_settings_coercion(key: str, value: Any, field: str, expected: Any) -> N
         ("abwesend_modus", "urlaub"),
         ("override_modus", "immer"),
         ("feiertage_wie", 7),
+        ("abwesend_verzoegerung", -5),
+        ("abwesend_temperatur", 35),
+        ("boost_temperatur", 4),
+        ("vorheizen_km", 0),
+        ("override_stunden", 0),
         ("benachrichtigung", 42),
         ("personen", "person.jo"),
     ],
@@ -608,3 +613,11 @@ def test_from_legacy_backup_settings_not_an_object() -> None:
 def test_from_legacy_backup_without_plans() -> None:
     with pytest.raises(ValueError, match="without plans"):
         from_legacy_backup({"heizplan_backup": 5, "plans": None})
+
+
+def test_slot_out_of_range_is_skipped() -> None:
+    plan = {"days": [[{"t": "06:00", "temp": 35}, {"t": "08:00", "temp": 20}]] * 7}
+    data, warnings = from_legacy({"climate.bad": plan}, {}, {})
+    assert [s.temperature for s in data.rooms["climate.bad"].days[0]] == [20.0]
+    assert len(warnings) == 7
+    assert "5" in warnings[0]
