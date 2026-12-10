@@ -45,4 +45,9 @@ LEGACY_CONTROL_AUTOMATION: Final = "automation.heizplan_steuerung"
 # target this long after the target started to apply.
 DEVIATION_GRACE_SECONDS: Final = 180
 
+# After Home Assistant has started (or Heizplan was (re)loaded while it runs),
+# Better Thermostat restores target temperatures and presets without our
+# context. State changes in this period are never taken as manual changes.
+MANUAL_SETTLE_SECONDS: Final = 90
+
 ISSUE_ORPHANED_ROOM: Final = "orphaned_room"

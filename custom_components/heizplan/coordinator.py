@@ -9,6 +9,13 @@ Timer
     the old package's control automation pushed the interesting trace out of
     the five stored traces.
 
+Settle delay
+    While Home Assistant starts, Better Thermostat restores target
+    temperatures and presets without our context. State changes count as
+    manual only ``MANUAL_SETTLE_SECONDS`` after Home Assistant has started,
+    or after Heizplan was (re)loaded while it runs. Catching up on a
+    thermostat that came back online is not delayed.
+
 Context tracking
     Every batch of climate calls runs with a fresh :class:`Context` created
     here; its id is remembered in a bounded deque. State changes carrying one
@@ -75,6 +82,7 @@ from .const import (
     DOMAIN,
     ISSUE_ORPHANED_ROOM,
     LEGACY_CONTROL_AUTOMATION,
+    MANUAL_SETTLE_SECONDS,
     SERVICE_SET_PRESET_MODE,
     SERVICE_SET_TEMPERATURE,
     Mode,
@@ -187,9 +195,11 @@ class HeizplanCoordinator:
         self._due_all: datetime | None = None  # absence start/end: all rooms
         self._failing: set[str] = set()  # rooms whose last climate call failed
         self._tracked: frozenset[str] = frozenset()
+        self._settled = False  # manual changes are detected (see "Settle delay")
         self._unsub_states: CALLBACK_TYPE | None = None
         self._unsub_timer: CALLBACK_TYPE | None = None
         self._unsub_deviation: CALLBACK_TYPE | None = None
+        self._unsub_settle: CALLBACK_TYPE | None = None
         self._unsubs: list[CALLBACK_TYPE] = []
 
     # ------------------------------------------------------------------
@@ -221,7 +231,7 @@ class HeizplanCoordinator:
         for unsub in self._unsubs:
             unsub()
         self._unsubs.clear()
-        for name in ("_unsub_states", "_unsub_timer", "_unsub_deviation"):
+        for name in ("_unsub_states", "_unsub_timer", "_unsub_deviation", "_unsub_settle"):
             unsub_attr: CALLBACK_TYPE | None = getattr(self, name)
             if unsub_attr is not None:
                 unsub_attr()
@@ -245,8 +255,23 @@ class HeizplanCoordinator:
             update_callback()
 
     async def _async_on_started(self, _hass: HomeAssistant) -> None:
+        self._start_settle_delay()
         self._check_orphans()
         await self.async_evaluate(reason="start")
+
+    def _start_settle_delay(self) -> None:
+        if MANUAL_SETTLE_SECONDS <= 0:
+            self._settled = True
+            return
+        self._unsub_settle = async_call_later(
+            self.hass, MANUAL_SETTLE_SECONDS, self._async_on_settled
+        )
+
+    @callback
+    def _async_on_settled(self, _now: datetime) -> None:
+        self._unsub_settle = None
+        self._settled = True
+        _LOGGER.debug("Heizplan: detecting manual changes from now on")
 
     # ------------------------------------------------------------------
     # evaluation
@@ -577,6 +602,9 @@ class HeizplanCoordinator:
         ) == new_attrs.get(ATTR_PRESET_MODE):
             return False
         if self.is_own_context(context) or not self.data.active:
+            return False
+        if not self._settled:
+            _LOGGER.debug("Ignoring change of %s while Home Assistant settles", entity_id)
             return False
         plan = self.data.rooms.get(entity_id)
         if plan is None or not plan.enabled:

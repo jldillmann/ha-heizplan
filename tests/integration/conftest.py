@@ -31,6 +31,16 @@ def auto_enable_custom_integrations(enable_custom_integrations: None) -> None:
     """Load integrations from ``custom_components`` in every test."""
 
 
+@pytest.fixture(autouse=True)
+def no_settle_delay(request: pytest.FixtureRequest) -> Generator[None]:
+    """Detect manual changes right after setup, unless marked ``settle_delay``."""
+    if request.node.get_closest_marker("settle_delay") is not None:
+        yield
+        return
+    with patch("custom_components.heizplan.coordinator.MANUAL_SETTLE_SECONDS", 0):
+        yield
+
+
 @pytest.fixture
 def snapshot(snapshot: SnapshotAssertion) -> SnapshotAssertion:
     """Snapshot assertion that always uses Home Assistant's extension.

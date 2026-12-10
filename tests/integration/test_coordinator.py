@@ -537,6 +537,80 @@ async def test_no_manual_change_while_inactive_or_paused(
     assert coordinator.data.overrides == {}
 
 
+@pytest.mark.settle_delay
+async def test_no_manual_change_during_startup(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    climate_calls: ClimateCalls,
+    frozen: FrozenDateTimeFactory,
+) -> None:
+    """Better Thermostat restoring its values at startup is no manual change.
+
+    Changes count as manual only 90 s after Home Assistant has started; a
+    thermostat coming back online is still caught up at once.
+    """
+    climate_calls.update_state = True
+    set_climate(hass, WOHNZIMMER, preset_mode="sleep")
+    hass.states.async_set(BAD, STATE_UNAVAILABLE)
+    hass.set_state(CoreState.starting)
+    entry = await setup_heizplan(
+        {WOHNZIMMER: DEFAULT_PLAN, BAD: DEFAULT_PLAN}, settings={"override_mode": "unlimited"}
+    )
+    coordinator = coordinator_of(entry)
+
+    # Better Thermostat restores an old target while Home Assistant starts
+    set_climate(hass, WOHNZIMMER, preset_mode="none", temperature=19.0)
+    await hass.async_block_till_done()
+    assert coordinator.data.overrides == {}
+
+    # coming back online is caught up immediately (even before 'started')
+    set_climate(hass, BAD, preset_mode="none")
+    await hass.async_block_till_done()
+    assert (BAD, "preset", "sleep") in climate_calls.all()
+
+    hass.set_state(CoreState.running)
+    hass.bus.async_fire("homeassistant_started")
+    await hass.async_block_till_done()
+    set_climate(hass, WOHNZIMMER, preset_mode="none", temperature=19.5)
+    await hass.async_block_till_done()
+    await advance(hass, frozen, "2026-12-10T05:01:29+01:00")
+    set_climate(hass, WOHNZIMMER, preset_mode="none", temperature=19.0)
+    await hass.async_block_till_done()
+    assert coordinator.data.overrides == {}
+
+    await advance(hass, frozen, "2026-12-10T05:01:30+01:00")
+    set_climate(hass, WOHNZIMMER, preset_mode="none", temperature=23.0)
+    await hass.async_block_till_done()
+    assert coordinator.data.overrides[WOHNZIMMER].kind is OverrideKind.MANUAL
+
+
+@pytest.mark.settle_delay
+async def test_no_manual_change_right_after_reload(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    climate_calls: ClimateCalls,
+    frozen: FrozenDateTimeFactory,
+) -> None:
+    """Loaded while Home Assistant runs, the settle delay starts at setup."""
+    set_climate(hass, WOHNZIMMER, preset_mode="sleep")
+    entry = await setup_heizplan()
+    coordinator = coordinator_of(entry)
+    set_climate(hass, WOHNZIMMER, preset_mode="none", temperature=19.0)
+    await hass.async_block_till_done()
+    assert coordinator.data.overrides == {}
+
+    await advance(hass, frozen, "2026-12-10T05:01:30+01:00")
+    set_climate(hass, WOHNZIMMER, preset_mode="none", temperature=23.0)
+    await hass.async_block_till_done()
+    assert WOHNZIMMER in coordinator.data.overrides
+
+    # unloading cancels a pending settle timer
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await advance(hass, frozen, "2026-12-10T05:05:00+01:00")
+
+
 async def test_unavailable_transitions_are_not_manual(
     hass: HomeAssistant, setup_heizplan: SetupHeizplan, climate_calls: ClimateCalls
 ) -> None:
