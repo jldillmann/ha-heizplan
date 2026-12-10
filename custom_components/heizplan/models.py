@@ -9,12 +9,18 @@ Storage format (``.storage/heizplan``, schema version 1)::
       "rooms": {
         "climate.wohnzimmer": {
           "enabled": true,
-          "days": [[{"t": "06:00", "temp": 21.0}, {"t": "22:00", "preset": "sleep"}], ...],  # 7 lists, 0 = Monday
+          # 7 lists, 0 = Monday
+          "days": [[{"t": "06:00", "temp": 21.0}, {"t": "22:00", "preset": "sleep"}], ...],
           "exceptions": {"2026-12-24": [{"t": "07:00", "temp": 22.0}]}
         }
       },
-      "overrides": {"climate.wohnzimmer": {"since": "<iso aware>", "until": "<iso aware>|null", "kind": "manual"}},
-      "absences": [{"id": "...", "name": "", "start": "YYYY-MM-DDTHH:MM", "end": "...", "temp": 16.0, "temps": {}}],
+      "overrides": {
+        "climate.wohnzimmer": {"since": "<iso>", "until": "<iso>|null", "kind": "manual"}
+      },
+      "absences": [
+        {"id": "...", "name": "", "start": "YYYY-MM-DDTHH:MM", "end": "...",
+         "temp": 16.0, "temps": {}}
+      ],
       "settings": {...},
       "order": ["climate.wohnzimmer", ...]
     }
@@ -26,7 +32,7 @@ Home Assistant time zone. Override timestamps are timezone-aware ISO strings.
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field, fields
-from datetime import date, datetime, time
+from datetime import UTC, date, datetime, time
 from enum import StrEnum
 from typing import Any
 
@@ -129,6 +135,13 @@ class RoomPlan:
         }
 
 
+def _aware(value: Any) -> datetime:
+    result = datetime.fromisoformat(str(value))
+    if result.tzinfo is None:
+        raise ValueError(f"timestamp without time zone: {value!r}")
+    return result
+
+
 @dataclass(frozen=True, slots=True)
 class Override:
     """A room temporarily not following its plan."""
@@ -139,10 +152,11 @@ class Override:
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> Override:
+        """Read an override; ``since`` and ``until`` must be timezone-aware."""
         until = data.get("until")
         return cls(
-            since=datetime.fromisoformat(data["since"]),
-            until=datetime.fromisoformat(until) if until else None,
+            since=_aware(data["since"]),
+            until=_aware(until) if until else None,
             kind=OverrideKind(data.get("kind", OverrideKind.MANUAL)),
         )
 
@@ -154,7 +168,13 @@ class Override:
         }
 
     def active(self, now: datetime) -> bool:
-        return self.until is None or self.until > now
+        """Whether the override still applies at the aware instant ``now``.
+
+        Compared in UTC: aware datetimes sharing one ``tzinfo`` are compared
+        by wall time ignoring ``fold``, which is wrong in the repeated hour
+        of a DST fall-back.
+        """
+        return self.until is None or self.until.astimezone(UTC) > now.astimezone(UTC)
 
 
 @dataclass(frozen=True, slots=True)
@@ -162,7 +182,9 @@ class Absence:
     """Planned absence (holiday): one temperature per room for a period.
 
     ``start`` and ``end`` are naive local wall-clock times; active while
-    ``start <= now < end``.
+    ``start <= now < end``, compared as instants after localizing both
+    (see ``engine.localize``: gap times move to the end of the gap,
+    ambiguous times use their first occurrence).
     """
 
     id: str

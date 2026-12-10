@@ -1,0 +1,135 @@
+{
+  "entity_id": "sensor.heizplan_speicher",
+  "state": "2026-12-10T09:41:07.318204+01:00",
+  "attributes": {
+    "plans": {
+      "climate.wohnzimmer": {
+        "enabled": true,
+        "days": [
+          [{"t": "06:00", "temp": 21}, {"t": "08:30", "temp": 18.5}, {"t": "16:30", "temp": 21.5}, {"t": "22:30", "preset": "eco"}],
+          [{"t": "06:00", "temp": 21}, {"t": "08:30", "temp": 18.5}, {"t": "16:30", "temp": 21.5}, {"t": "22:30", "preset": "eco"}],
+          [{"t": "06:00", "temp": 21}, {"t": "08:30", "temp": 18.5}, {"t": "16:30", "temp": 21.5}, {"t": "22:30", "preset": "eco"}],
+          [{"t": "06:00", "temp": 21}, {"t": "08:30", "temp": 18.5}, {"t": "16:30", "temp": 21.5}, {"t": "22:30", "preset": "eco"}],
+          [{"t": "06:00", "temp": 21}, {"t": "08:30", "temp": 18.5}, {"t": "15:00", "temp": 21.5}, {"t": "23:30", "preset": "eco"}],
+          [{"t": "07:30", "temp": 21.5}, {"t": "23:30", "preset": "eco"}],
+          [{"t": "07:30", "temp": 21.5}, {"t": "22:30", "preset": "eco"}]
+        ],
+        "ausnahmen": {
+          "2026-12-24": [{"t": "07:00", "temp": 22}, {"t": "23:59", "preset": "eco"}],
+          "2026-12-31": [{"t": "08:00", "temp": 21.5}],
+          "2027-01-01": []
+        }
+      },
+      "climate.bad": {
+        "enabled": true,
+        "days": [
+          [{"t": "05:30", "temp": 23}, {"t": "07:00", "preset": "comfort"}, {"t": "21:00", "temp": 22.5}, {"t": "22:00", "preset": "sleep"}],
+          [{"t": "05:30", "temp": 23}, {"t": "07:00", "preset": "comfort"}, {"t": "21:00", "temp": 22.5}, {"t": "22:00", "preset": "sleep"}],
+          [{"t": "05:30", "temp": 23}, {"t": "07:00", "preset": "comfort"}, {"t": "21:00", "temp": 22.5}, {"t": "22:00", "preset": "sleep"}],
+          [{"t": "05:30", "temp": 23}, {"t": "07:00", "preset": "comfort"}, {"t": "21:00", "temp": 22.5}, {"t": "22:00", "preset": "sleep"}],
+          [{"t": "05:30", "temp": 23}, {"t": "07:00", "preset": "comfort"}, {"t": "21:00", "temp": 22.5}, {"t": "22:00", "preset": "sleep"}],
+          [{"t": "08:00", "temp": 23}, {"t": "10:00", "preset": "comfort"}, {"t": "22:00", "preset": "sleep"}],
+          [{"t": "08:00", "temp": 23}, {"t": "10:00", "preset": "comfort"}, {"t": "22:00", "preset": "sleep"}]
+        ],
+        "ausnahmen": {}
+      },
+      "climate.kinderzimmer": {
+        "enabled": false,
+        "days": [
+          [{"t": "06:45", "temp": 20}, {"t": "19:30", "temp": 18}],
+          [{"t": "06:45", "temp": 20}, {"t": "19:30", "temp": 18}],
+          [{"t": "06:45", "temp": 20}, {"t": "19:30", "temp": 18}],
+          [{"t": "06:45", "temp": 20}, {"t": "19:30", "temp": 18}],
+          [{"t": "06:45", "temp": 20}, {"t": "19:30", "temp": 18}],
+          [{"t": "08:00", "temp": 20}, {"t": "20:00", "temp": 18}],
+          []
+        ],
+        "ausnahmen": {"2026-12-27": [{"t": "09:00", "preset": "away"}]}
+      }
+    },
+    "overrides": {
+      "climate.wohnzimmer": {
+        "seit": "2026-12-10T09:12:44.901377+01:00",
+        "bis": "2026-12-10T09:42:44.901377+01:00",
+        "art": "boost"
+      },
+      "climate.bad": {
+        "seit": "2026-12-10T07:03:15.004512+01:00",
+        "bis": "",
+        "art": "manuell"
+      },
+      "climate.kinderzimmer": {
+        "seit": "2026-12-09T20:15:02.775310+01:00",
+        "bis": "2026-12-10T06:45:00+01:00",
+        "art": "manuell"
+      }
+    },
+    "einstellungen": {
+      "init": 5,
+      "anwesenheit_auto": true,
+      "personen": ["person.jo_luca", "person.partner"],
+      "abwesend_verzoegerung": 25,
+      "abwesend_modus": "eco",
+      "abwesend_temperatur": 16.5,
+      "override_modus": "unbegrenzt",
+      "override_stunden": 4,
+      "vorheizen": true,
+      "vorheizen_sensor": "sensor.zuhause_nearest_distance",
+      "vorheizen_richtung": "sensor.zuhause_nearest_direction_of_travel",
+      "vorheizen_km": 7.5,
+      "fenster_hinweis": true,
+      "benachrichtigung": "notify.mobile_app_pixel_8",
+      "fenster_minuten": 12,
+      "fenster_erinnern": 15,
+      "aussen_entity": "sensor.aussentemperatur",
+      "fenster_aussen_max": 14,
+      "feiertage": true,
+      "feiertage_kalender": "calendar.feiertage_nordrhein_westfalen",
+      "feiertage_wie": 5,
+      "boost_minuten": 30,
+      "boost_temperatur": 24.5,
+      "urlaube": [
+        {
+          "id": "u1765312345678",
+          "name": "Weihnachten bei den Eltern",
+          "von": "2026-12-23T14:00",
+          "bis": "2026-12-27T18:00",
+          "temp": 16,
+          "temps": {"climate.bad": 18, "climate.kinderzimmer": 15.5}
+        },
+        {
+          "id": "u1765398765432",
+          "name": "",
+          "von": "2027-02-13T08:00",
+          "bis": "2027-02-20T18:00",
+          "temp": 15,
+          "temps": {}
+        }
+      ],
+      "urlaub_ende_bei_heimkehr": false,
+      "stoerung_hinweis": true,
+      "stoerung_minuten": 90,
+      "reihenfolge": ["climate.wohnzimmer", "climate.kinderzimmer", "climate.bad"],
+      "sicherung": true,
+      "sicherung_ziel": "notify.heizplan_sicherung",
+      "sicherung_letzte": "2026-12-10T03:17:00.512345+01:00 · 3 Pläne"
+    },
+    "feiertage": {
+      "2026-12-25": "1. Weihnachtstag",
+      "2026-12-26": "2. Weihnachtstag",
+      "2027-01-01": "Neujahr"
+    },
+    "zuletzt": {
+      "thermostat": "climate.wohnzimmer",
+      "typ": "override",
+      "zeit": "2026-12-10T09:12:44.901377+01:00"
+    },
+    "icon": "mdi:calendar-week",
+    "friendly_name": "Heizplan Speicher",
+    "device_class": "timestamp"
+  },
+  "last_changed": "2026-12-10T08:12:44.903921+00:00",
+  "last_reported": "2026-12-10T08:41:07.320011+00:00",
+  "last_updated": "2026-12-10T08:41:07.320011+00:00",
+  "context": {"id": "01JEX3Q4M8V2N7K5R9T1W6Y0ZB", "parent_id": null, "user_id": null}
+}
