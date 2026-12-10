@@ -20,13 +20,6 @@ import probatio
 
 from .const import CONF_MODE, DEFAULT_MODE, DOMAIN, LEGACY_STORAGE_ENTITY, Mode
 
-# German-only UI (see CLAUDE.md); shown in the user step when the YAML package is found.
-LEGACY_HINT = (
-    "\n\nDas YAML-Paket (`sensor.heizplan_speicher`) wurde gefunden. "
-    "Die Übernahme von Plänen, Ausnahmen, Urlauben und Einstellungen wird in einer "
-    "späteren Version angeboten. Bis dahin bleibt das Paket unverändert aktiv."
-)
-
 
 def _mode_schema(default: str) -> probatio.Schema:
     return probatio.Schema(
@@ -52,20 +45,30 @@ class HeizplanConfigFlow(ConfigFlow, domain=DOMAIN):
         """Choose the operating mode."""
         # A second instance is rejected by ``single_config_entry`` in manifest.json.
         if user_input is not None:
-            return self.async_create_entry(
-                title="Heizplan",
-                data={},
-                options={CONF_MODE: user_input[CONF_MODE]},
-            )
+            return self._create_entry(user_input)
+        if self.hass.states.get(LEGACY_STORAGE_ENTITY) is not None:
+            return await self.async_step_legacy()
+        return self.async_show_form(step_id="user", data_schema=_mode_schema(DEFAULT_MODE))
 
-        legacy_detected = self.hass.states.get(LEGACY_STORAGE_ENTITY) is not None
+    async def async_step_legacy(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Choose the operating mode while the YAML package is still installed.
+
+        Same form as the user step; only the description differs (it explains
+        that the YAML package was found and stays active for now).
+        """
+        if user_input is not None:
+            return self._create_entry(user_input)
         return self.async_show_form(
-            step_id="user",
+            step_id="legacy",
             data_schema=_mode_schema(DEFAULT_MODE),
-            description_placeholders={
-                "legacy_detected": str(legacy_detected).lower(),
-                "legacy_hint": LEGACY_HINT if legacy_detected else "",
-            },
+            description_placeholders={"entity_id": LEGACY_STORAGE_ENTITY},
+        )
+
+    def _create_entry(self, user_input: dict[str, Any]) -> ConfigFlowResult:
+        return self.async_create_entry(
+            title="Heizplan",
+            data={},
+            options={CONF_MODE: user_input[CONF_MODE]},
         )
 
     @staticmethod

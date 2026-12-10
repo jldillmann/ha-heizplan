@@ -3,7 +3,17 @@
     "step": {
       "user": {
         "title": "Heizplan einrichten",
-        "description": "Wochenplan für alle Thermostate von Better Thermostat.\n\nIm Modus **Beobachten** berechnet die Integration die Vorgaben nur und schaltet nichts. Im Modus **Steuern** setzt sie Preset und Solltemperatur selbst.{legacy_hint}",
+        "description": "Wochenplan für alle Thermostate von Better Thermostat.\n\nIm Modus **Beobachten** berechnet die Integration die Vorgaben nur und schaltet nichts. Im Modus **Steuern** setzt sie Preset und Solltemperatur selbst.",
+        "data": {
+          "mode": "Betriebsart"
+        },
+        "data_description": {
+          "mode": "Zum Umstieg vom YAML-Paket zuerst „Beobachten“ wählen. Die Betriebsart lässt sich später in den Optionen ändern."
+        }
+      },
+      "legacy": {
+        "title": "Heizplan einrichten",
+        "description": "Wochenplan für alle Thermostate von Better Thermostat.\n\nIm Modus **Beobachten** berechnet die Integration die Vorgaben nur und schaltet nichts. Im Modus **Steuern** setzt sie Preset und Solltemperatur selbst.\n\nDas YAML-Paket (`{entity_id}`) wurde gefunden. Die Übernahme von Plänen, Ausnahmen, Urlauben und Einstellungen wird in einer späteren Version angeboten. Bis dahin bleibt das Paket unverändert aktiv.",
         "data": {
           "mode": "Betriebsart"
         },

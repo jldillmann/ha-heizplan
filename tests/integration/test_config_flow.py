@@ -52,26 +52,35 @@ async def test_single_instance(hass: HomeAssistant, mock_config_entry: MockConfi
 
 
 async def test_legacy_package_not_detected(hass: HomeAssistant) -> None:
-    """Without the YAML package there is no import hint."""
+    """Without the YAML package the plain user step is shown."""
     result = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": config_entries.SOURCE_USER}
     )
-    placeholders = result["description_placeholders"]
-    assert placeholders is not None
-    assert placeholders["legacy_detected"] == "false"
-    assert placeholders["legacy_hint"] == ""
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "user"
+    assert not result["description_placeholders"]
 
 
+@pytest.mark.usefixtures("mock_setup_entry")
 async def test_legacy_package_detected(hass: HomeAssistant) -> None:
-    """An existing YAML package storage sensor is reported in the description."""
+    """An existing YAML package routes to the legacy step with its own description."""
     hass.states.async_set(LEGACY_STORAGE_ENTITY, "5.5", {"plans": {}, "einstellungen": {}})
     result = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": config_entries.SOURCE_USER}
     )
-    placeholders = result["description_placeholders"]
-    assert placeholders is not None
-    assert placeholders["legacy_detected"] == "true"
-    assert "YAML-Paket" in placeholders["legacy_hint"]
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "legacy"
+    assert result["description_placeholders"] == {"entity_id": LEGACY_STORAGE_ENTITY}
+    schema = result["data_schema"]
+    assert schema is not None
+    assert schema({}) == {CONF_MODE: Mode.OBSERVE.value}
+
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_MODE: Mode.OBSERVE.value}
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"] == {}
+    assert result["options"] == {CONF_MODE: Mode.OBSERVE.value}
 
 
 async def test_options_flow_changes_mode(
