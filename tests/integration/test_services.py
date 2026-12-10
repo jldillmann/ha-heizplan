@@ -1,0 +1,374 @@
+"""Tests for the actions of the Heizplan integration."""
+
+from __future__ import annotations
+
+from datetime import date
+from typing import Any
+
+from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ServiceValidationError
+from homeassistant.setup import async_setup_component
+import pytest
+
+from custom_components.heizplan.const import DOMAIN, Mode
+from custom_components.heizplan.coordinator import HeizplanCoordinator
+from custom_components.heizplan.legacy import to_legacy_backup
+from custom_components.heizplan.models import HeizplanData, OverrideKind
+
+from .conftest import (
+    BAD,
+    DEFAULT_PLAN,
+    WOHNZIMMER,
+    ClimateCalls,
+    SetupHeizplan,
+    room,
+    set_climate,
+)
+
+
+async def call(
+    hass: HomeAssistant, service: str, data: dict[str, Any] | None = None, **kwargs: Any
+) -> Any:
+    return await hass.services.async_call(DOMAIN, service, data or {}, blocking=True, **kwargs)
+
+
+def coordinator_of(entry: Any) -> HeizplanCoordinator:
+    coordinator: HeizplanCoordinator = entry.runtime_data.coordinator
+    return coordinator
+
+
+async def test_not_loaded(hass: HomeAssistant) -> None:
+    """Actions exist without a loaded entry but fail with a translated error."""
+    assert await async_setup_component(hass, DOMAIN, {})
+    with pytest.raises(ServiceValidationError) as err:
+        await call(hass, "export", return_response=True)
+    assert err.value.translation_key == "not_loaded"
+
+
+async def test_set_and_delete_plan(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    climate_calls: ClimateCalls,
+    hass_storage: dict[str, Any],
+) -> None:
+    """set_plan stores the plan, adds it to the order and sets the room at once."""
+    set_climate(hass, BAD, temperature=18.0)
+    entry = await setup_heizplan()
+    coordinator = coordinator_of(entry)
+    plan = room({"t": "04:00", "temp": 22.5})
+
+    await call(hass, "set_plan", {"entity_id": BAD, "plan": plan})
+    assert coordinator.data.rooms[BAD].to_dict() == plan
+    assert coordinator.data.order == [BAD]
+    assert climate_calls.all() == [(BAD, "temp", 22.5)]
+
+    # the new room is watched for manual changes
+    set_climate(hass, BAD, temperature=25.0)
+    await hass.async_block_till_done()
+    assert BAD in coordinator.data.overrides
+
+    await call(hass, "delete_plan", {"entity_id": BAD})
+    assert BAD not in coordinator.data.rooms
+    assert BAD not in coordinator.data.overrides
+    assert coordinator.data.order == []
+    await coordinator.store.async_flush()
+    assert BAD not in hass_storage["heizplan"]["data"]["rooms"]
+
+
+@pytest.mark.parametrize(
+    "plan",
+    [
+        pytest.param({"days": []}, id="days_missing"),
+        pytest.param({"days": [[{"t": "kaputt", "temp": 20}]] * 7}, id="bad_time"),
+        pytest.param({"days": [[{"t": "06:00"}]] * 7}, id="no_target"),
+        pytest.param({"days": [[]] * 7, "exceptions": {"morgen": []}}, id="bad_date"),
+    ],
+)
+async def test_set_plan_invalid(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    climate_calls: ClimateCalls,
+    plan: dict[str, Any],
+) -> None:
+    """Invalid plans are rejected with a translated error."""
+    await setup_heizplan({})
+    with pytest.raises(ServiceValidationError) as err:
+        await call(hass, "set_plan", {"entity_id": WOHNZIMMER, "plan": plan})
+    assert err.value.translation_key == "invalid_plan"
+
+
+@pytest.mark.parametrize(
+    ("service", "data"),
+    [
+        ("delete_plan", {}),
+        ("set_exception", {"date": "2026-12-24"}),
+        ("boost", {}),
+        ("reset_override", {}),
+    ],
+)
+async def test_room_without_plan(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    climate_calls: ClimateCalls,
+    service: str,
+    data: dict[str, Any],
+) -> None:
+    """Room actions need a plan."""
+    await setup_heizplan()
+    with pytest.raises(ServiceValidationError) as err:
+        await call(hass, service, {"entity_id": BAD, **data})
+    assert err.value.translation_key == "no_plan"
+    assert err.value.translation_placeholders == {"entity_id": BAD}
+
+
+async def test_set_exception(
+    hass: HomeAssistant, setup_heizplan: SetupHeizplan, climate_calls: ClimateCalls
+) -> None:
+    """An exception for today applies at once; without slots it is removed again."""
+    set_climate(hass, WOHNZIMMER, preset_mode="sleep")
+    entry = await setup_heizplan()
+    plan = coordinator_of(entry).data.rooms
+
+    await call(
+        hass,
+        "set_exception",
+        {"entity_id": WOHNZIMMER, "date": "2026-12-10", "slots": [{"t": "04:30", "temp": 19}]},
+    )
+    assert [s.to_dict() for s in plan[WOHNZIMMER].exceptions[date(2026, 12, 10)]] == [
+        {"t": "04:30", "temp": 19.0}
+    ]
+    assert climate_calls.all() == [(WOHNZIMMER, "preset", "none"), (WOHNZIMMER, "temp", 19.0)]
+
+    await call(hass, "set_exception", {"entity_id": WOHNZIMMER, "date": "2026-12-10"})
+    assert plan[WOHNZIMMER].exceptions == {}
+
+    with pytest.raises(ServiceValidationError) as err:
+        await call(
+            hass,
+            "set_exception",
+            {"entity_id": WOHNZIMMER, "date": "2026-12-11", "slots": [{"t": "x", "temp": 1}]},
+        )
+    assert err.value.translation_key == "invalid_slots"
+
+
+async def test_set_settings(
+    hass: HomeAssistant, setup_heizplan: SetupHeizplan, climate_calls: ClimateCalls
+) -> None:
+    """Settings are merged, converted and re-evaluate all rooms."""
+    set_climate(hass, WOHNZIMMER, preset_mode="sleep")
+    entry = await setup_heizplan(away=True, settings={"away_mode": "away"})
+    assert climate_calls.all() == [(WOHNZIMMER, "preset", "away")]
+    climate_calls.clear()
+    set_climate(hass, WOHNZIMMER, preset_mode="away")
+    await hass.async_block_till_done()
+    coordinator = coordinator_of(entry)
+    coordinator.data.overrides.clear()  # that change was "manual"
+
+    await call(
+        hass,
+        "set_settings",
+        {"values": {"away_mode": "temperature", "away_temperature": 16, "persons": ["person.a"]}},
+    )
+    settings = coordinator.data.settings
+    assert settings.away_temperature == 16.0
+    assert isinstance(settings.away_temperature, float)
+    assert settings.persons == ["person.a"]
+    assert settings.override_hours == 3.0  # untouched
+    assert climate_calls.all() == [(WOHNZIMMER, "preset", "none"), (WOHNZIMMER, "temp", 16.0)]
+
+
+@pytest.mark.parametrize(
+    ("values", "key"),
+    [
+        ({"unknown": 1}, "unknown_setting"),
+        ({"preheat": "yes"}, "invalid_setting"),
+        ({"away_delay_minutes": 1.5}, "invalid_setting"),
+        ({"away_delay_minutes": True}, "invalid_setting"),
+        ({"away_temperature": "warm"}, "invalid_setting"),
+        ({"notify_target": 5}, "invalid_setting"),
+        ({"persons": "person.a"}, "invalid_setting"),
+        ({"away_mode": "beach"}, "invalid_setting"),
+        ({"holiday_weekday": 7}, "invalid_setting"),
+    ],
+)
+async def test_set_settings_invalid(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    climate_calls: ClimateCalls,
+    values: dict[str, Any],
+    key: str,
+) -> None:
+    """Unknown keys and wrong types are rejected; nothing is changed."""
+    entry = await setup_heizplan()
+    before = coordinator_of(entry).data.settings.to_dict()
+    with pytest.raises(ServiceValidationError) as err:
+        await call(hass, "set_settings", {"values": values})
+    assert err.value.translation_key == key
+    assert coordinator_of(entry).data.settings.to_dict() == before
+
+
+async def test_set_settings_accepts_whole_numbers_for_integers(
+    hass: HomeAssistant, setup_heizplan: SetupHeizplan, climate_calls: ClimateCalls
+) -> None:
+    """2.0 is a valid integer setting (JSON from the card)."""
+    entry = await setup_heizplan()
+    await call(hass, "set_settings", {"values": {"boost_minutes": 45.0, "holiday_weekday": 5}})
+    assert coordinator_of(entry).data.settings.boost_minutes == 45
+
+
+async def test_boost_with_temperature(
+    hass: HomeAssistant, setup_heizplan: SetupHeizplan, climate_calls: ClimateCalls
+) -> None:
+    """Boost stores a boost override and sets the temperature; manual changes are ignored."""
+    climate_calls.update_state = True
+    set_climate(hass, WOHNZIMMER, preset_mode="sleep")
+    entry = await setup_heizplan()
+    coordinator = coordinator_of(entry)
+
+    response = await call(
+        hass,
+        "boost",
+        {"entity_id": WOHNZIMMER, "minutes": 20, "temperature": 23.5},
+        return_response=True,
+    )
+    assert response == {"until": "2026-12-10T04:20:00+00:00"}
+    override = coordinator.data.overrides[WOHNZIMMER]
+    assert override.kind is OverrideKind.BOOST
+    assert climate_calls.all() == [(WOHNZIMMER, "preset", "none"), (WOHNZIMMER, "temp", 23.5)]
+
+    # a change during the boost does not replace it
+    set_climate(hass, WOHNZIMMER, temperature=25.0)
+    await hass.async_block_till_done()
+    assert coordinator.data.overrides[WOHNZIMMER].kind is OverrideKind.BOOST
+
+
+async def test_boost_preset_and_default_duration(
+    hass: HomeAssistant, setup_heizplan: SetupHeizplan, climate_calls: ClimateCalls
+) -> None:
+    """Without temperature the thermostat's boost preset is used, for boost_minutes."""
+    set_climate(hass, WOHNZIMMER, preset_mode="sleep")
+    entry = await setup_heizplan()
+    await call(hass, "boost", {"entity_id": WOHNZIMMER})
+    assert climate_calls.all() == [(WOHNZIMMER, "preset", "boost")]
+    until = coordinator_of(entry).data.overrides[WOHNZIMMER].until
+    assert until is not None
+    assert until.isoformat() == "2026-12-10T04:30:00+00:00"
+
+
+async def test_boost_without_boost_preset_in_observe_mode(
+    hass: HomeAssistant, setup_heizplan: SetupHeizplan, climate_calls: ClimateCalls
+) -> None:
+    """Observe mode stores the boost but does not touch the thermostat."""
+    set_climate(hass, WOHNZIMMER, preset_modes=["none"])
+    entry = await setup_heizplan(mode=Mode.OBSERVE)
+    await call(hass, "boost", {"entity_id": WOHNZIMMER})
+    assert climate_calls.all() == []
+    assert coordinator_of(entry).data.overrides[WOHNZIMMER].kind is OverrideKind.BOOST
+
+
+async def test_boost_falls_back_to_boost_temperature(
+    hass: HomeAssistant, setup_heizplan: SetupHeizplan, climate_calls: ClimateCalls
+) -> None:
+    """Without boost preset the configured boost temperature is set."""
+    set_climate(hass, WOHNZIMMER, preset_modes=["none"], temperature=20.0)
+    await setup_heizplan(settings={"boost_temperature": 25.0})
+    climate_calls.clear()
+    await call(hass, "boost", {"entity_id": WOHNZIMMER})
+    assert climate_calls.all() == [(WOHNZIMMER, "temp", 25.0)]
+
+
+async def test_reset_override(
+    hass: HomeAssistant, setup_heizplan: SetupHeizplan, climate_calls: ClimateCalls
+) -> None:
+    """reset_override ends one or all overrides and sets the plan again."""
+    set_climate(hass, WOHNZIMMER, preset_mode="sleep")
+    set_climate(hass, BAD, preset_mode="sleep")
+    entry = await setup_heizplan({WOHNZIMMER: DEFAULT_PLAN, BAD: DEFAULT_PLAN})
+    coordinator = coordinator_of(entry)
+    set_climate(hass, WOHNZIMMER, preset_mode="eco")
+    set_climate(hass, BAD, preset_mode="eco")
+    await hass.async_block_till_done()
+    assert set(coordinator.data.overrides) == {WOHNZIMMER, BAD}
+
+    response = await call(hass, "reset_override", {"entity_id": WOHNZIMMER}, return_response=True)
+    assert response == {"entity_ids": [WOHNZIMMER]}
+    assert set(coordinator.data.overrides) == {BAD}
+    assert climate_calls.all() == [(WOHNZIMMER, "preset", "sleep")]
+
+    response = await call(hass, "reset_override", return_response=True)
+    assert response == {"entity_ids": [BAD]}
+    assert coordinator.data.overrides == {}
+
+
+async def test_export_import_round_trip(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    climate_calls: ClimateCalls,
+    stored_data: dict[str, Any],
+) -> None:
+    """export returns the data; import replaces everything with it."""
+    set_climate(hass, WOHNZIMMER, preset_mode="sleep")
+    entry = await setup_heizplan(**{k: v for k, v in stored_data.items() if k != "rooms"})
+    exported = await call(hass, "export", return_response=True)
+    assert exported == coordinator_of(entry).data.to_dict()
+
+    other = HeizplanData.from_dict({"rooms": {BAD: room({"t": "06:00", "temp": 19.0})}})
+    other.away = True
+    response = await call(hass, "import", {"data": other.to_dict()}, return_response=True)
+    assert response == {"rooms": 1, "warnings": []}
+    coordinator = coordinator_of(entry)
+    assert list(coordinator.data.rooms) == [BAD]
+    assert coordinator.data.away is True
+    # the thermostat of the imported plan does not exist
+    assert coordinator.orphaned == {BAD}
+
+    await call(hass, "import", {"data": exported})
+    assert coordinator.data.to_dict() == exported
+    assert coordinator.orphaned == set()
+
+
+async def test_import_legacy_backup(
+    hass: HomeAssistant, setup_heizplan: SetupHeizplan, climate_calls: ClimateCalls
+) -> None:
+    """A backup of the YAML package is converted; switches and overrides are kept."""
+    set_climate(hass, WOHNZIMMER, preset_mode="sleep")
+    entry = await setup_heizplan(active=True, away=False)
+    coordinator = coordinator_of(entry)
+    set_climate(hass, WOHNZIMMER, preset_mode="eco")
+    await hass.async_block_till_done()
+    assert WOHNZIMMER in coordinator.data.overrides
+
+    backup = to_legacy_backup(
+        HeizplanData.from_dict({"rooms": {WOHNZIMMER: room({"t": "05:30", "temp": 20.0})}})
+    )
+    backup["plans"]["climate.kaputt"] = {"days": []}
+    response = await call(hass, "import", {"data": backup}, return_response=True)
+    assert response == {"rooms": 1, "warnings": ["climate.kaputt: plan needs 7 days, skipped"]}
+    assert WOHNZIMMER in coordinator.data.overrides
+    assert coordinator.data.active is True
+    assert coordinator.data.rooms[WOHNZIMMER].days[0][0].temperature == 20.0
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        pytest.param({"heizplan_backup": 5, "plans": []}, id="legacy_without_plans"),
+        pytest.param({"rooms": {WOHNZIMMER: {"days": [[{"t": "x"}]] * 7}}}, id="bad_slot"),
+        pytest.param(
+            {"overrides": {WOHNZIMMER: {"since": "2026-12-10T05:00"}}}, id="naive_override"
+        ),
+    ],
+)
+async def test_import_invalid(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    climate_calls: ClimateCalls,
+    data: dict[str, Any],
+) -> None:
+    """Invalid import data is rejected and nothing is replaced."""
+    entry = await setup_heizplan()
+    before = coordinator_of(entry).data.to_dict()
+    with pytest.raises(ServiceValidationError) as err:
+        await call(hass, "import", {"data": data})
+    assert err.value.translation_key == "invalid_import"
+    assert coordinator_of(entry).data.to_dict() == before

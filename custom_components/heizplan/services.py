@@ -1,0 +1,274 @@
+"""Actions of the Heizplan integration (domain ``heizplan``).
+
+Registered once in ``async_setup``; each call looks up the single loaded
+config entry and fails with a translated error while there is none.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import fields
+from datetime import date
+from enum import StrEnum
+from typing import Any
+
+from homeassistant.const import ATTR_ENTITY_ID
+from homeassistant.core import (
+    HomeAssistant,
+    ServiceCall,
+    ServiceResponse,
+    SupportsResponse,
+    callback,
+)
+from homeassistant.exceptions import ServiceValidationError
+from homeassistant.helpers import config_validation as cv
+import probatio
+
+from .const import CLIMATE_DOMAIN, DOMAIN
+from .coordinator import HeizplanCoordinator
+from .legacy import from_legacy_backup
+from .models import WEEKDAYS, HeizplanData, RoomPlan, Settings, Slot
+
+SERVICE_SET_PLAN = "set_plan"
+SERVICE_DELETE_PLAN = "delete_plan"
+SERVICE_SET_EXCEPTION = "set_exception"
+SERVICE_SET_SETTINGS = "set_settings"
+SERVICE_BOOST = "boost"
+SERVICE_RESET_OVERRIDE = "reset_override"
+SERVICE_EXPORT = "export"
+SERVICE_IMPORT = "import"
+
+ATTR_PLAN = "plan"
+ATTR_DATE = "date"
+ATTR_SLOTS = "slots"
+ATTR_VALUES = "values"
+ATTR_MINUTES = "minutes"
+ATTR_TEMPERATURE = "temperature"
+ATTR_DATA = "data"
+
+LEGACY_BACKUP_KEY = "heizplan_backup"
+
+_CLIMATE = cv.entity_domain(CLIMATE_DOMAIN)
+
+SET_PLAN_SCHEMA = probatio.Schema(
+    {probatio.Required(ATTR_ENTITY_ID): _CLIMATE, probatio.Required(ATTR_PLAN): dict}
+)
+ENTITY_SCHEMA = probatio.Schema({probatio.Required(ATTR_ENTITY_ID): _CLIMATE})
+SET_EXCEPTION_SCHEMA = probatio.Schema(
+    {
+        probatio.Required(ATTR_ENTITY_ID): _CLIMATE,
+        probatio.Required(ATTR_DATE): cv.date,
+        probatio.Optional(ATTR_SLOTS): probatio.Any(None, [dict]),
+    }
+)
+SET_SETTINGS_SCHEMA = probatio.Schema({probatio.Required(ATTR_VALUES): dict})
+BOOST_SCHEMA = probatio.Schema(
+    {
+        probatio.Required(ATTR_ENTITY_ID): _CLIMATE,
+        probatio.Optional(ATTR_MINUTES): probatio.All(
+            probatio.Coerce(int), probatio.Range(min=1, max=1440)
+        ),
+        probatio.Optional(ATTR_TEMPERATURE): probatio.All(
+            probatio.Coerce(float), probatio.Range(min=5, max=35)
+        ),
+    }
+)
+RESET_SCHEMA = probatio.Schema({probatio.Optional(ATTR_ENTITY_ID): _CLIMATE})
+EXPORT_SCHEMA = probatio.Schema({})
+IMPORT_SCHEMA = probatio.Schema({probatio.Required(ATTR_DATA): dict})
+
+
+def _error(key: str, **placeholders: str) -> ServiceValidationError:
+    return ServiceValidationError(
+        translation_domain=DOMAIN,
+        translation_key=key,
+        translation_placeholders=placeholders or None,
+    )
+
+
+def _coordinator(hass: HomeAssistant) -> HeizplanCoordinator:
+    entries = hass.config_entries.async_loaded_entries(DOMAIN)
+    if not entries:
+        raise _error("not_loaded")
+    coordinator: HeizplanCoordinator = entries[0].runtime_data.coordinator
+    return coordinator
+
+
+def _require_plan(coordinator: HeizplanCoordinator, entity_id: str) -> None:
+    if entity_id not in coordinator.data.rooms:
+        raise _error("no_plan", entity_id=entity_id)
+
+
+def parse_plan(raw: Mapping[str, Any]) -> RoomPlan:
+    """Validate a plan object; raise ServiceValidationError when invalid."""
+    days = raw.get("days")
+    if not isinstance(days, list) or len(days) != WEEKDAYS:
+        raise _error("invalid_plan", error="days: 7 Listen erwartet")
+    try:
+        return RoomPlan.from_dict(dict(raw))
+    except (AttributeError, KeyError, TypeError, ValueError) as err:
+        raise _error("invalid_plan", error=str(err)) from err
+
+
+def parse_slots(raw: list[dict[str, Any]]) -> tuple[Slot, ...]:
+    """Validate a list of slots; raise ServiceValidationError when invalid."""
+    try:
+        return tuple(sorted((Slot.from_dict(s) for s in raw), key=lambda s: s.start))
+    except (AttributeError, KeyError, TypeError, ValueError) as err:
+        raise _error("invalid_slots", error=str(err)) from err
+
+
+def _convert_setting(value: Any, default: Any) -> Any:
+    """Convert one setting to the type of its default; raise TypeError/ValueError."""
+    if isinstance(default, bool):
+        if not isinstance(value, bool):
+            raise TypeError("Wahrheitswert erwartet")
+        return value
+    if isinstance(default, StrEnum):
+        return type(default)(value)
+    if isinstance(default, int):
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise TypeError("ganze Zahl erwartet")
+        if float(value) != int(value):
+            raise ValueError("ganze Zahl erwartet")
+        return int(value)
+    if isinstance(default, float):
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise TypeError("Zahl erwartet")
+        return float(value)
+    if isinstance(default, str):
+        if not isinstance(value, str):
+            raise TypeError("Text erwartet")
+        return value
+    # list of entity ids (persons)
+    if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
+        raise TypeError("Liste von Texten erwartet")
+    return list(value)
+
+
+def merge_settings(current: Settings, values: Mapping[str, Any]) -> Settings:
+    """Merge a partial settings dict into ``current``; raise when invalid."""
+    defaults = Settings()
+    known = {f.name for f in fields(Settings)}
+    converted: dict[str, Any] = {}
+    for name, value in values.items():
+        if name not in known:
+            raise _error("unknown_setting", setting=str(name))
+        try:
+            converted[name] = _convert_setting(value, getattr(defaults, name))
+        except (TypeError, ValueError) as err:
+            raise _error("invalid_setting", setting=name, error=str(err)) from err
+    if not 0 <= converted.get("holiday_weekday", 0) < WEEKDAYS:
+        raise _error("invalid_setting", setting="holiday_weekday", error="0 bis 6 erwartet")
+    return Settings.from_dict({**current.to_dict(), **converted})
+
+
+async def _set_plan(call: ServiceCall) -> None:
+    coordinator = _coordinator(call.hass)
+    plan = parse_plan(call.data[ATTR_PLAN])
+    await coordinator.async_set_plan(call.data[ATTR_ENTITY_ID], plan)
+
+
+async def _delete_plan(call: ServiceCall) -> None:
+    coordinator = _coordinator(call.hass)
+    entity_id = call.data[ATTR_ENTITY_ID]
+    _require_plan(coordinator, entity_id)
+    await coordinator.async_delete_plan(entity_id)
+
+
+async def _set_exception(call: ServiceCall) -> None:
+    coordinator = _coordinator(call.hass)
+    entity_id = call.data[ATTR_ENTITY_ID]
+    _require_plan(coordinator, entity_id)
+    raw = call.data.get(ATTR_SLOTS)
+    slots = None if raw is None else parse_slots(raw)
+    day: date = call.data[ATTR_DATE]
+    await coordinator.async_set_exception(entity_id, day, slots)
+
+
+async def _set_settings(call: ServiceCall) -> None:
+    coordinator = _coordinator(call.hass)
+    settings = merge_settings(coordinator.data.settings, call.data[ATTR_VALUES])
+    await coordinator.async_set_settings(settings)
+
+
+async def _boost(call: ServiceCall) -> ServiceResponse:
+    coordinator = _coordinator(call.hass)
+    entity_id = call.data[ATTR_ENTITY_ID]
+    _require_plan(coordinator, entity_id)
+    until = await coordinator.async_boost(
+        entity_id, call.data.get(ATTR_MINUTES), call.data.get(ATTR_TEMPERATURE)
+    )
+    return {"until": until.isoformat()}
+
+
+async def _reset_override(call: ServiceCall) -> ServiceResponse:
+    coordinator = _coordinator(call.hass)
+    entity_id = call.data.get(ATTR_ENTITY_ID)
+    if entity_id is not None:
+        _require_plan(coordinator, entity_id)
+    rooms = await coordinator.async_reset_override(entity_id)
+    entity_ids: list[Any] = list(rooms)
+    return {"entity_ids": entity_ids}
+
+
+async def _export(call: ServiceCall) -> ServiceResponse:
+    return _coordinator(call.hass).data.to_dict()
+
+
+async def _import_data(call: ServiceCall) -> ServiceResponse:
+    coordinator = _coordinator(call.hass)
+    raw: dict[str, Any] = call.data[ATTR_DATA]
+    warnings: list[str] = []
+    try:
+        if LEGACY_BACKUP_KEY in raw:
+            data, warnings = from_legacy_backup(raw)
+            # A package backup has neither switches nor overrides: keep ours.
+            current = coordinator.data
+            data.active, data.away = current.active, current.away
+            data.overrides = {e: o for e, o in current.overrides.items() if e in data.rooms}
+        else:
+            data = HeizplanData.from_dict(raw)
+    except (AttributeError, KeyError, TypeError, ValueError) as err:
+        raise _error("invalid_import", error=str(err)) from err
+    await coordinator.async_import(data)
+    reported: list[Any] = list(warnings)
+    return {"rooms": len(data.rooms), "warnings": reported}
+
+
+@callback
+def async_setup_services(hass: HomeAssistant) -> None:
+    """Register the actions of the integration."""
+    register = hass.services.async_register
+    register(DOMAIN, SERVICE_SET_PLAN, _set_plan, schema=SET_PLAN_SCHEMA)
+    register(DOMAIN, SERVICE_DELETE_PLAN, _delete_plan, schema=ENTITY_SCHEMA)
+    register(DOMAIN, SERVICE_SET_EXCEPTION, _set_exception, schema=SET_EXCEPTION_SCHEMA)
+    register(DOMAIN, SERVICE_SET_SETTINGS, _set_settings, schema=SET_SETTINGS_SCHEMA)
+    register(
+        DOMAIN,
+        SERVICE_BOOST,
+        _boost,
+        schema=BOOST_SCHEMA,
+        supports_response=SupportsResponse.OPTIONAL,
+    )
+    register(
+        DOMAIN,
+        SERVICE_RESET_OVERRIDE,
+        _reset_override,
+        schema=RESET_SCHEMA,
+        supports_response=SupportsResponse.OPTIONAL,
+    )
+    register(
+        DOMAIN,
+        SERVICE_EXPORT,
+        _export,
+        schema=EXPORT_SCHEMA,
+        supports_response=SupportsResponse.ONLY,
+    )
+    register(
+        DOMAIN,
+        SERVICE_IMPORT,
+        _import_data,
+        schema=IMPORT_SCHEMA,
+        supports_response=SupportsResponse.OPTIONAL,
+    )
