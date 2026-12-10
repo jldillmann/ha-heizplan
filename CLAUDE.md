@@ -40,6 +40,29 @@ behavioural reference). Planning document: `docs/plan.md`.
 - Every PR gets a code review (correctness, HA best practices, tests) before merge.
 - Conventional commit messages (`feat:`, `fix:`, `test:`, `ci:`, `docs:`, `chore:`).
 
+### Recurring structural reviews
+
+At the end of every phase (and before v1.0, and before starting the heat-source
+module) a fresh agent that did not write the code runs two reviews over the whole
+code base. Findings go into a `refactor:` PR before the next phase starts.
+
+1. **Extensibility** – can likely next features be added without touching the
+   core? Check against concrete upcoming features (presence/preheat, holiday
+   calendar, notifications, websocket/card, per-room entities, heat-source
+   adapters for ebusd/vendor integrations): clear module boundaries, engine
+   stays HA-free, new settings only need a field in `Settings` plus a store
+   migration, coordinator does not grow into a god object (split into
+   components when a feature adds its own listeners/timers), entity platforms
+   stay thin, interfaces documented.
+2. **Simplification** – remove overhead: duplicated logic, dead code, unused
+   settings/constants, wrappers that only forward, abstractions with a single
+   trivial user, overly long functions/files (> ~400 lines per module, high
+   cyclomatic complexity), tests that test the framework instead of our code.
+   Prefer deleting code over adding configuration.
+
+Each review reports concrete file:line findings with a proposed change and an
+estimate of effort; trivial ones are fixed directly in the refactor PR.
+
 ## Commands
 
 Python 3.14 (Home Assistant 2026.12 needs >= 3.14.2).
