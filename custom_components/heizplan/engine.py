@@ -1,0 +1,367 @@
+"""Pure calculation layer of the Heizplan integration.
+
+No Home Assistant imports. Every function gets the data and "now" passed in
+and answers two questions: which target applies to a room at a given instant,
+and when the next switching point is.
+
+Time handling:
+
+* ``now`` is always a timezone-aware datetime; ``tz`` is the Home Assistant
+  time zone. Slot start times and absence periods are local wall-clock times.
+* All comparisons are done in UTC. Python compares aware datetimes that share
+  the same ``tzinfo`` by wall time and ignores ``fold``, which gives wrong
+  results in the repeated hour of a DST fall-back.
+* A local wall time that does not exist (DST spring-forward gap) maps to the
+  first valid instant after the gap. An ambiguous wall time (fall-back) maps
+  to its first occurrence (``fold=0``).
+
+Holidays:
+
+* ``holidays`` holds local dates (a set, or a mapping date -> name). It must
+  cover at least today -7 ... today +8 days (local dates): the look-back for
+  the last slot reaches today -7, the search for the next slot today +7, and
+  the extra day keeps the data valid when the date changes between fetching
+  the holidays and evaluating. Dates outside that window are ignored.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence, Set
+from dataclasses import dataclass
+from datetime import UTC, date, datetime, timedelta, tzinfo
+from enum import StrEnum
+
+from .models import (
+    WEEKDAYS,
+    Absence,
+    AwayMode,
+    HeizplanData,
+    OverrideMode,
+    RoomPlan,
+    Settings,
+    Slot,
+)
+
+type Holidays = Mapping[date, str] | Set[date]  # local dates, today -7 ... today +8
+
+LOOKBACK_DAYS = 7  # how far back to look for the last slot (like the YAML package)
+LOOKAHEAD_DAYS = 8  # how many days (today included) to search for the next slot
+TEMPERATURE_TOLERANCE = 0.05
+PRESET_NONE = "none"
+
+
+class Reason(StrEnum):
+    """Why a room gets (or does not get) a target."""
+
+    NO_PLAN = "no_plan"  # entity has no plan
+    DISABLED = "disabled"  # plan of the room is paused
+    OVERRIDE = "override"  # manual change or boost active: leave the room alone
+    ABSENCE = "absence"  # planned absence (holiday)
+    AWAY = "away"  # nobody at home
+    SCHEDULE = "schedule"  # weekly plan, exception or holiday plan
+    NO_SLOT = "no_slot"  # plan has no slot at all within the look-back window
+
+
+@dataclass(frozen=True, slots=True)
+class Target:
+    """What a climate entity should be set to: a temperature or a preset."""
+
+    temperature: float | None = None
+    preset: str | None = None
+
+    def __post_init__(self) -> None:
+        if (self.temperature is None) == (self.preset is None):
+            raise ValueError("target needs exactly one of temperature or preset")
+
+    @classmethod
+    def from_slot(cls, slot: Slot) -> Target:
+        return cls(temperature=slot.temperature, preset=slot.preset)
+
+
+@dataclass(frozen=True, slots=True)
+class Decision:
+    """Result of :func:`resolve`. ``target`` is None when nothing is to be set."""
+
+    reason: Reason
+    target: Target | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class SetPreset:
+    """Call ``climate.set_preset_mode``."""
+
+    preset: str
+
+
+@dataclass(frozen=True, slots=True)
+class SetTemperature:
+    """Call ``climate.set_temperature``."""
+
+    temperature: float
+
+
+type Action = SetPreset | SetTemperature
+
+
+# ---------------------------------------------------------------------------
+# time helpers
+# ---------------------------------------------------------------------------
+
+
+def localize(naive: datetime, tz: tzinfo) -> datetime:
+    """Turn a naive local wall time into an aware instant (in ``tz``).
+
+    Non-existent times (spring-forward gap) map to the first valid instant
+    after the gap; ambiguous times (fall-back) to the first occurrence.
+    """
+    candidate = naive.replace(tzinfo=tz, fold=0)
+    if candidate.astimezone(UTC).astimezone(tz).replace(tzinfo=None) == naive:
+        return candidate.astimezone(UTC).astimezone(tz)
+    # In the gap: fold=0 and fold=1 map to the instants on either side of
+    # the transition. Search the transition instant (1 s resolution).
+    first = candidate.astimezone(UTC)
+    second = naive.replace(tzinfo=tz, fold=1).astimezone(UTC)
+    low, high = min(first, second), max(first, second)
+    offset_after = high.astimezone(tz).utcoffset()
+    while high - low > timedelta(seconds=1):
+        mid = low + timedelta(seconds=(high - low).total_seconds() // 2)
+        if mid.astimezone(tz).utcoffset() == offset_after:
+            high = mid
+        else:
+            low = mid
+    return high.astimezone(tz)
+
+
+def _slot_instant(day: date, slot: Slot, tz: tzinfo) -> datetime:
+    """UTC instant at which ``slot`` starts on local date ``day``."""
+    return localize(datetime.combine(day, slot.start), tz).astimezone(UTC)
+
+
+def _absence_bounds(absence: Absence, tz: tzinfo) -> tuple[datetime, datetime]:
+    """UTC instants of an absence's local start and end."""
+    return (
+        localize(absence.start, tz).astimezone(UTC),
+        localize(absence.end, tz).astimezone(UTC),
+    )
+
+
+def _absence_active(absence: Absence, now_utc: datetime, tz: tzinfo) -> bool:
+    """Whether ``absence`` covers the instant ``now_utc`` (start incl., end excl.).
+
+    Uses the same localized instants as :func:`next_wakeup`, so an absence
+    ending in the repeated hour of a DST fall-back ends at its first
+    occurrence and does not become active again in the second one.
+    """
+    start, end = _absence_bounds(absence, tz)
+    return start <= now_utc < end
+
+
+def _add(now: datetime, delta: timedelta, tz: tzinfo) -> datetime:
+    """Absolute (not wall-clock) addition, result in ``tz``."""
+    return (now.astimezone(UTC) + delta).astimezone(tz)
+
+
+# ---------------------------------------------------------------------------
+# schedule
+# ---------------------------------------------------------------------------
+
+
+def day_slots(
+    plan: RoomPlan, day: date, holidays: Holidays, settings: Settings
+) -> tuple[Slot, ...]:
+    """Slots valid on local date ``day``: exception > holiday > weekday.
+
+    An exception with an empty slot list means "no switching on this day".
+    """
+    exception = plan.exceptions.get(day)
+    if exception is not None:
+        slots = exception
+    elif settings.holidays and day in holidays:
+        slots = plan.days[settings.holiday_weekday % WEEKDAYS]
+    else:
+        slots = plan.days[day.weekday()]
+    return tuple(sorted(slots, key=lambda s: s.start))
+
+
+def scheduled_target(
+    plan: RoomPlan, now: datetime, tz: tzinfo, holidays: Holidays, settings: Settings
+) -> Target | None:
+    """Target of the slot active at ``now``.
+
+    If no slot of today has started yet, the last slot of the most recent
+    previous day with slots applies (look-back up to 7 days).
+    """
+    now_utc = now.astimezone(UTC)
+    today = now.astimezone(tz).date()
+    active: Slot | None = None
+    for slot in day_slots(plan, today, holidays, settings):
+        if _slot_instant(today, slot, tz) <= now_utc:
+            active = slot
+    if active is not None:
+        return Target.from_slot(active)
+    for back in range(1, LOOKBACK_DAYS + 1):
+        slots = day_slots(plan, today - timedelta(days=back), holidays, settings)
+        if slots:
+            return Target.from_slot(slots[-1])
+    return None
+
+
+def next_slot_change(
+    plan: RoomPlan, now: datetime, tz: tzinfo, holidays: Holidays, settings: Settings
+) -> datetime | None:
+    """Start of the next slot strictly after ``now`` (aware, in ``tz``).
+
+    Searches today and the following 7 days.
+    """
+    now_utc = now.astimezone(UTC)
+    today = now.astimezone(tz).date()
+    for ahead in range(LOOKAHEAD_DAYS):
+        day = today + timedelta(days=ahead)
+        starts = [
+            instant
+            for slot in day_slots(plan, day, holidays, settings)
+            if (instant := _slot_instant(day, slot, tz)) > now_utc
+        ]
+        if starts:
+            return min(starts).astimezone(tz)
+    return None
+
+
+# ---------------------------------------------------------------------------
+# decision
+# ---------------------------------------------------------------------------
+
+
+def _away_target(settings: Settings, preset_modes: Sequence[str]) -> Target:
+    if settings.away_mode is AwayMode.AWAY and "away" in preset_modes:
+        return Target(preset="away")
+    if settings.away_mode is AwayMode.ECO and "eco" in preset_modes:
+        return Target(preset="eco")
+    return Target(temperature=settings.away_temperature)
+
+
+def resolve(
+    entity_id: str,
+    data: HeizplanData,
+    now: datetime,
+    tz: tzinfo,
+    holidays: Holidays,
+    *,
+    away: bool,
+    preset_modes: Sequence[str],
+) -> Decision:
+    """Decide what ``entity_id`` should be set to at ``now``.
+
+    Priority: override/boost → planned absence → away → schedule
+    (exception → holiday → weekday). Rooms without plan or with a paused
+    plan are never touched.
+    """
+    plan = data.rooms.get(entity_id)
+    if plan is None:
+        return Decision(Reason.NO_PLAN)
+    if not plan.enabled:
+        return Decision(Reason.DISABLED)
+    override = data.overrides.get(entity_id)
+    if override is not None and override.active(now):
+        return Decision(Reason.OVERRIDE)
+    now_utc = now.astimezone(UTC)
+    for absence in data.absences:
+        if _absence_active(absence, now_utc, tz):
+            return Decision(Reason.ABSENCE, Target(temperature=absence.temperature_for(entity_id)))
+    if away:
+        return Decision(Reason.AWAY, _away_target(data.settings, preset_modes))
+    target = scheduled_target(plan, now, tz, holidays, data.settings)
+    if target is None:
+        return Decision(Reason.NO_SLOT)
+    return Decision(Reason.SCHEDULE, target)
+
+
+def override_until(
+    plan: RoomPlan, now: datetime, tz: tzinfo, holidays: Holidays, settings: Settings
+) -> datetime | None:
+    """Expiry of a manual change made at ``now`` (None = until reset)."""
+    if settings.override_mode is OverrideMode.UNLIMITED:
+        return None
+    fallback = _add(now, timedelta(hours=settings.override_hours), tz)
+    if settings.override_mode is OverrideMode.DURATION:
+        return fallback
+    return next_slot_change(plan, now, tz, holidays, settings) or fallback
+
+
+def next_wakeup(
+    data: HeizplanData, now: datetime, tz: tzinfo, holidays: Holidays
+) -> datetime | None:
+    """Earliest future instant at which any decision may change.
+
+    Considers slot changes of all enabled rooms, override expiries and
+    absence starts and ends. Returns None if nothing is pending.
+    """
+    now_utc = now.astimezone(UTC)
+    candidates: list[datetime] = []
+    for plan in data.rooms.values():
+        if not plan.enabled:
+            continue
+        change = next_slot_change(plan, now, tz, holidays, data.settings)
+        if change is not None:
+            candidates.append(change.astimezone(UTC))
+    candidates.extend(
+        o.until.astimezone(UTC) for o in data.overrides.values() if o.until is not None
+    )
+    for absence in data.absences:
+        candidates.extend(_absence_bounds(absence, tz))
+    future = [c for c in candidates if c > now_utc]
+    return min(future).astimezone(tz) if future else None
+
+
+# ---------------------------------------------------------------------------
+# climate actions
+# ---------------------------------------------------------------------------
+
+
+def apply_steps(
+    target: Target,
+    current_preset: str | None,
+    current_temperature: float | None,
+    preset_modes: Sequence[str],
+) -> list[Action]:
+    """Climate actions needed to reach ``target`` (empty = nothing to do).
+
+    Mirrors the YAML package: a target preset is set only if it differs and
+    the thermostat offers it. For a temperature, a preset other than "none"
+    is cleared first (if "none" is offered), then the temperature is set if
+    it differs by more than 0.05 K.
+    """
+    preset_now = (current_preset or PRESET_NONE).lower()
+    if target.preset is not None:
+        if preset_now != target.preset and target.preset in preset_modes:
+            return [SetPreset(target.preset)]
+        return []
+    assert target.temperature is not None  # guaranteed by Target
+    actions: list[Action] = []
+    if preset_now != PRESET_NONE and PRESET_NONE in preset_modes:
+        actions.append(SetPreset(PRESET_NONE))
+    if (
+        current_temperature is None
+        or abs(current_temperature - target.temperature) > TEMPERATURE_TOLERANCE
+    ):
+        actions.append(SetTemperature(target.temperature))
+    return actions
+
+
+__all__ = [
+    "Action",
+    "Decision",
+    "Holidays",
+    "Reason",
+    "SetPreset",
+    "SetTemperature",
+    "Target",
+    "apply_steps",
+    "day_slots",
+    "localize",
+    "next_slot_change",
+    "next_wakeup",
+    "override_until",
+    "resolve",
+    "scheduled_target",
+]
