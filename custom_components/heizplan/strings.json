@@ -96,7 +96,7 @@
       "next_change": {
         "name": "Nächster Wechsel",
         "state_attributes": {
-          "entity_id": {
+          "thermostat": {
             "name": "Thermostat"
           },
           "target": {
