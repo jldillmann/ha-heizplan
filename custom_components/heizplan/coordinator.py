@@ -111,6 +111,9 @@ UNAVAILABLE_STATES = frozenset({STATE_UNAVAILABLE, STATE_UNKNOWN})
 OWN_CONTEXTS = 64  # remembered context ids of our own climate calls
 HISTORY = 50  # entries of the event log kept for diagnostics
 REASON_UNAVAILABLE = "unavailable"
+# Better Thermostat writes its state every few seconds (current_temperature,
+# valve position, ...). Only these attributes (and the hvac state) matter.
+RELEVANT_ATTRIBUTES = (ATTR_PRESET_MODE, ATTR_TEMPERATURE, ATTR_WINDOW_OPEN, ATTR_CALL_FOR_HEAT)
 
 
 def orphaned_issue_id(entity_id: str) -> str:
@@ -130,6 +133,13 @@ def _as_float(value: Any) -> float | None:
         return float(value)
     except TypeError, ValueError:
         return None
+
+
+def _relevant_change(old: State, new: State) -> bool:
+    """Whether a thermostat update can change a decision or a deviation."""
+    return old.state != new.state or any(
+        old.attributes.get(attr) != new.attributes.get(attr) for attr in RELEVANT_ATTRIBUTES
+    )
 
 
 def _describe(action: Action) -> str:
@@ -583,7 +593,8 @@ class HeizplanCoordinator:
     # deviations (observe mode: package vs. integration)
     # ------------------------------------------------------------------
 
-    def _update_deviations(self, now: datetime) -> None:
+    def _update_deviations(self, now: datetime) -> bool:
+        """Recompute the deviations; return True if they changed."""
         if self._unsub_deviation is not None:
             self._unsub_deviation()
             self._unsub_deviation = None
@@ -611,17 +622,19 @@ class HeizplanCoordinator:
                     "temperature": temperature,
                     "since": decision.since.isoformat(),
                 }
+        changed = deviations != self.deviations
         self.deviations = deviations
         if next_check is not None:
             self._unsub_deviation = async_call_later(
                 self.hass, next_check - now, self._async_on_deviation_check
             )
+        return changed
 
     @callback
     def _async_on_deviation_check(self, _now: datetime) -> None:
         self._unsub_deviation = None
-        self._update_deviations(dt_util.utcnow())
-        self._notify()
+        if self._update_deviations(dt_util.utcnow()):
+            self._notify()
 
     # ------------------------------------------------------------------
     # state changes: manual changes and thermostats coming back
@@ -657,16 +670,14 @@ class HeizplanCoordinator:
                 "heizplan_available",
             )
             return
-        if (
-            old is not None
-            and new is not None
-            and self._is_manual_change(entity_id, old, new, event.context)
-        ):
-            self._handle_manual_change(entity_id, event.context)
-            return
-        now = dt_util.utcnow()
-        self._update_deviations(now)
-        self._notify()
+        if old is not None and new is not None:
+            if not _relevant_change(old, new):
+                return
+            if self._is_manual_change(entity_id, old, new, event.context):
+                self._handle_manual_change(entity_id, event.context)
+                return
+        if self._update_deviations(dt_util.utcnow()):
+            self._notify()
 
     def _is_manual_change(self, entity_id: str, old: State, new: State, context: Context) -> bool:
         """Same guards as the package's ``heizplan_override_erkennung``."""

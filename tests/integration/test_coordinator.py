@@ -469,6 +469,37 @@ async def test_observe_mode_deviations(
     assert hass.states.get(sensor).state == "0"  # type: ignore[union-attr]
 
 
+async def test_irrelevant_thermostat_updates_write_nothing(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    climate_calls: ClimateCalls,
+    frozen: FrozenDateTimeFactory,
+) -> None:
+    """Current temperature updates (every few seconds) do not touch the entities."""
+    set_climate(hass, WOHNZIMMER, preset_mode="sleep", current_temperature=19.0)
+    entry = await setup_heizplan(mode=Mode.OBSERVE)
+    coordinator = coordinator_of(entry)
+    await advance(hass, frozen, "2026-12-10T05:03:01+01:00")
+    notified: list[None] = []
+    coordinator.async_add_listener(lambda: notified.append(None))
+
+    for value in (19.1, 19.2, 19.3):
+        set_climate(hass, WOHNZIMMER, preset_mode="sleep", current_temperature=value)
+        await hass.async_block_till_done()
+    assert notified == []
+
+    # relevant, but the deviation result stays the same: no update either
+    set_climate(hass, WOHNZIMMER, preset_mode="sleep", call_for_heat=False)
+    await hass.async_block_till_done()
+    assert notified == []
+
+    # the window opens and Better Thermostat leaves the target: a new deviation
+    set_climate(hass, WOHNZIMMER, preset_mode="eco", window_open=True)
+    await hass.async_block_till_done()
+    assert len(notified) == 1
+    assert list(coordinator.deviations) == [WOHNZIMMER]
+
+
 async def test_observe_mode_manual_change_is_not_stored(
     hass: HomeAssistant,
     setup_heizplan: SetupHeizplan,
