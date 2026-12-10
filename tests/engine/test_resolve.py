@@ -276,6 +276,108 @@ def test_resolve_first_matching_absence_wins() -> None:
     assert decision == Decision(Reason.ABSENCE, Target(12.0))
 
 
+# DST: absences are local wall times, compared as localized instants.
+# 2026-03-29: 02:00 CET -> 03:00 CEST (gap), 2026-10-25: 03:00 CEST -> 02:00 CET.
+SPRING = date(2026, 3, 29)
+AUTUMN = date(2026, 10, 25)
+
+
+def _reason(absence: Absence, now: datetime) -> Reason:
+    heizplan = data(absences=[absence])
+    return resolve(ROOM, heizplan, now, BERLIN, set(), away=False, preset_modes=[]).reason
+
+
+@pytest.mark.parametrize(
+    ("now", "expected"),
+    [
+        pytest.param(local(AUTUMN, "02:10"), Reason.ABSENCE, id="first-pass-before-end"),
+        pytest.param(local(AUTUMN, "02:30"), Reason.SCHEDULE, id="first-pass-at-end"),
+        pytest.param(local(AUTUMN, "02:10", fold=1), Reason.SCHEDULE, id="second-pass-before"),
+        pytest.param(local(AUTUMN, "02:40", fold=1), Reason.SCHEDULE, id="second-pass-after"),
+    ],
+)
+def test_resolve_absence_ending_in_repeated_hour(now: datetime, expected: Reason) -> None:
+    absence = Absence(
+        id="x", start=datetime(2026, 10, 24, 12, 0), end=datetime(2026, 10, 25, 2, 30)
+    )
+    assert _reason(absence, now) is expected
+
+
+@pytest.mark.parametrize(
+    ("now", "expected"),
+    [
+        pytest.param(local(AUTUMN, "02:10"), Reason.SCHEDULE, id="first-pass-before"),
+        pytest.param(local(AUTUMN, "02:30"), Reason.ABSENCE, id="first-pass-at-start"),
+        pytest.param(local(AUTUMN, "02:10", fold=1), Reason.ABSENCE, id="second-pass"),
+    ],
+)
+def test_resolve_absence_starting_in_repeated_hour(now: datetime, expected: Reason) -> None:
+    absence = Absence(id="x", start=datetime(2026, 10, 25, 2, 30), end=datetime(2026, 10, 26))
+    assert _reason(absence, now) is expected
+
+
+@pytest.mark.parametrize(
+    ("now", "expected"),
+    [
+        pytest.param(local(SPRING, "01:59"), Reason.SCHEDULE, id="before-gap"),
+        pytest.param(local(SPRING, "03:00"), Reason.ABSENCE, id="first-instant-after-gap"),
+    ],
+)
+def test_resolve_absence_starting_in_dst_gap(now: datetime, expected: Reason) -> None:
+    absence = Absence(id="x", start=datetime(2026, 3, 29, 2, 30), end=datetime(2026, 3, 30))
+    assert _reason(absence, now) is expected
+
+
+@pytest.mark.parametrize(
+    ("now", "expected"),
+    [
+        pytest.param(local(SPRING, "01:59"), Reason.ABSENCE, id="before-gap"),
+        pytest.param(local(SPRING, "03:00"), Reason.SCHEDULE, id="first-instant-after-gap"),
+    ],
+)
+def test_resolve_absence_ending_in_dst_gap(now: datetime, expected: Reason) -> None:
+    absence = Absence(id="x", start=datetime(2026, 3, 28), end=datetime(2026, 3, 29, 2, 30))
+    assert _reason(absence, now) is expected
+
+
+@pytest.mark.parametrize(
+    ("absence", "now"),
+    [
+        pytest.param(
+            Absence(id="x", start=datetime(2026, 10, 24), end=datetime(2026, 10, 25, 2, 30)),
+            local(AUTUMN, "02:10"),
+            id="end-in-repeated-hour",
+        ),
+        pytest.param(
+            Absence(id="x", start=datetime(2026, 10, 25, 2, 30), end=datetime(2026, 10, 26)),
+            local(AUTUMN, "02:10"),
+            id="start-in-repeated-hour",
+        ),
+        pytest.param(
+            Absence(id="x", start=datetime(2026, 3, 28), end=datetime(2026, 3, 29, 2, 30)),
+            local(SPRING, "01:30"),
+            id="end-in-gap",
+        ),
+        pytest.param(
+            Absence(id="x", start=datetime(2026, 3, 29, 2, 30), end=datetime(2026, 3, 30)),
+            local(SPRING, "01:30"),
+            id="start-in-gap",
+        ),
+    ],
+)
+def test_absence_wakeup_matches_resolve(absence: Absence, now: datetime) -> None:
+    """The decision flips exactly at the wake-up instant and not again later."""
+    heizplan = HeizplanData(rooms={ROOM: plan(every_day=DAY)}, absences=[absence])
+    wakeup = next_wakeup(heizplan, now, BERLIN, set())
+    assert wakeup is not None
+    before = _reason(absence, wakeup.astimezone(UTC) - timedelta(seconds=1))
+    at = _reason(absence, wakeup)
+    assert before is not at
+    for minutes in range(0, 121, 10):
+        later = (wakeup.astimezone(UTC) + timedelta(minutes=minutes)).astimezone(BERLIN)
+        assert _reason(absence, later) is at
+
+
 def test_resolve_uses_holidays() -> None:
     heizplan = HeizplanData(
         rooms={ROOM: plan({3: [slot("06:00", 21.0)], 6: [slot("06:00", 23.0)]})},

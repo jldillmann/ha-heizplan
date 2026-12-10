@@ -25,6 +25,7 @@ from enum import StrEnum
 
 from .models import (
     WEEKDAYS,
+    Absence,
     AwayMode,
     HeizplanData,
     OverrideMode,
@@ -126,6 +127,25 @@ def localize(naive: datetime, tz: tzinfo) -> datetime:
 def _slot_instant(day: date, slot: Slot, tz: tzinfo) -> datetime:
     """UTC instant at which ``slot`` starts on local date ``day``."""
     return localize(datetime.combine(day, slot.start), tz).astimezone(UTC)
+
+
+def _absence_bounds(absence: Absence, tz: tzinfo) -> tuple[datetime, datetime]:
+    """UTC instants of an absence's local start and end."""
+    return (
+        localize(absence.start, tz).astimezone(UTC),
+        localize(absence.end, tz).astimezone(UTC),
+    )
+
+
+def _absence_active(absence: Absence, now_utc: datetime, tz: tzinfo) -> bool:
+    """Whether ``absence`` covers the instant ``now_utc`` (start incl., end excl.).
+
+    Uses the same localized instants as :func:`next_wakeup`, so an absence
+    ending in the repeated hour of a DST fall-back ends at its first
+    occurrence and does not become active again in the second one.
+    """
+    start, end = _absence_bounds(absence, tz)
+    return start <= now_utc < end
 
 
 def _add(now: datetime, delta: timedelta, tz: tzinfo) -> datetime:
@@ -236,9 +256,9 @@ def resolve(
     override = data.overrides.get(entity_id)
     if override is not None and override.active(now):
         return Decision(Reason.OVERRIDE)
-    local_now = now.astimezone(tz).replace(tzinfo=None)
+    now_utc = now.astimezone(UTC)
     for absence in data.absences:
-        if absence.start <= local_now < absence.end:
+        if _absence_active(absence, now_utc, tz):
             return Decision(Reason.ABSENCE, Target(temperature=absence.temperature_for(entity_id)))
     if away:
         return Decision(Reason.AWAY, _away_target(data.settings, preset_modes))
@@ -280,8 +300,7 @@ def next_wakeup(
         o.until.astimezone(UTC) for o in data.overrides.values() if o.until is not None
     )
     for absence in data.absences:
-        candidates.append(localize(absence.start, tz).astimezone(UTC))
-        candidates.append(localize(absence.end, tz).astimezone(UTC))
+        candidates.extend(_absence_bounds(absence, tz))
     future = [c for c in candidates if c > now_utc]
     return min(future).astimezone(tz) if future else None
 

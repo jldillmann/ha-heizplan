@@ -182,7 +182,9 @@ class Absence:
     """Planned absence (holiday): one temperature per room for a period.
 
     ``start`` and ``end`` are naive local wall-clock times; active while
-    ``start <= now < end``.
+    ``start <= now < end``, compared as instants after localizing both
+    (see ``engine.localize``: gap times move to the end of the gap,
+    ambiguous times use their first occurrence).
     """
 
     id: str
