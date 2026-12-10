@@ -25,7 +25,8 @@ jobs:
       - uses: hacs/action@main
         with:
           category: integration
-          # No brand images in home-assistant/brands yet. While the repository is
-          # private, further HACS checks (e.g. repository description/topics) may
-          # fail as well, because the action reads the repository via the GitHub API.
-          ignore: brands
+          # brands: no brand images in home-assistant/brands yet.
+          # description, topics: repository settings that cannot be set from the
+          # code. Set them on GitHub before the repository goes public, then
+          # remove them from this list.
+          ignore: brands description topics
