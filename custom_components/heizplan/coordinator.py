@@ -753,8 +753,12 @@ class HeizplanCoordinator:
             )
 
     def _move_entity(self, old: str, new: str) -> None:
-        """Move plan, override, order and absence temperatures to a renamed entity."""
+        """Follow a renamed entity: plan, override, order, absences and settings."""
         data = self.data
+        if data.settings.rename_entity(old, new):
+            self._log(new, "renamed_in_settings", old_entity_id=old)
+            _LOGGER.info("Heizplan: settings now use %s instead of %s", new, old)
+            self._save()
         known = (
             old in data.rooms
             or old in data.overrides

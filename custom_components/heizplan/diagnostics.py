@@ -11,7 +11,8 @@ from .data import HeizplanConfigEntry
 
 # Settings that identify people, their devices or their whereabouts.
 TO_REDACT_SETTINGS = {
-    "notify_target",
+    "notify_action",
+    "notify_entities",
     "persons",
     "backup_target",
     "preheat_sensor",

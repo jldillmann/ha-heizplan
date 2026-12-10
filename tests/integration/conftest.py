@@ -104,7 +104,8 @@ def stored_data() -> dict[str, Any]:
         ],
         "settings": {
             "persons": ["person.jo", "person.anna"],
-            "notify_target": "notify.mobile_app_pixel",
+            "notify_action": "notify.mobile_app_pixel",
+            "notify_entities": ["notify.jo"],
             "backup_target": "/config/heizplan_backup.json",
             "preheat": True,
             "preheat_sensor": "sensor.home_jo_distance",

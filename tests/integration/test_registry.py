@@ -203,3 +203,37 @@ async def test_unknown_fix_flow(hass: HomeAssistant) -> None:
     """Issues without entity fall back to a plain confirmation."""
     flow = await async_create_fix_flow(hass, "something", None)
     assert not isinstance(flow, OrphanedRoomRepairFlow)
+
+
+async def test_rename_updates_entity_settings(
+    hass: HomeAssistant,
+    entity_registry: er.EntityRegistry,
+    setup_heizplan: SetupHeizplan,
+    hass_storage: dict[str, Any],
+    climate_calls: ClimateCalls,
+) -> None:
+    """Persons, sensors, calendar and notify entities in the settings follow renames."""
+    person = entity_registry.async_get_or_create("person", "person", "jo", suggested_object_id="jo")
+    notify = entity_registry.async_get_or_create(
+        "notify", "mobile_app", "pixel", suggested_object_id="pixel"
+    )
+    entry = await setup_heizplan(
+        settings={
+            "persons": [person.entity_id, "person.anna"],
+            "notify_entities": [notify.entity_id],
+        }
+    )
+    coordinator = coordinator_of(entry)
+
+    entity_registry.async_update_entity(person.entity_id, new_entity_id="person.jo_luca")
+    entity_registry.async_update_entity(notify.entity_id, new_entity_id="notify.handy")
+    await hass.async_block_till_done()
+
+    settings = coordinator.data.settings
+    assert settings.persons == ["person.jo_luca", "person.anna"]
+    assert settings.notify_entities == ["notify.handy"]
+    assert list(coordinator.data.rooms) == [WOHNZIMMER]
+    await coordinator.store.async_flush()
+    stored = hass_storage["heizplan"]["data"]["settings"]
+    assert stored["persons"] == ["person.jo_luca", "person.anna"]
+    assert stored["notify_entities"] == ["notify.handy"]

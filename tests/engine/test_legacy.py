@@ -135,7 +135,7 @@ def test_from_legacy_realistic_sample() -> None:
         preheat_sensor="sensor.home_jo_distance",
         preheat_direction_sensor="",
         preheat_km=4.0,
-        notify_target="notify.mobile_app_pixel",
+        notify_action="notify.mobile_app_pixel",
         window_notice=True,
         window_minutes=15,
         window_snooze_minutes=5,
@@ -621,3 +621,33 @@ def test_slot_out_of_range_is_skipped() -> None:
     assert [s.temperature for s in data.rooms["climate.bad"].days[0]] == [20.0]
     assert len(warnings) == 7
     assert "5" in warnings[0]
+
+
+@pytest.mark.parametrize(
+    ("value", "action", "entities"),
+    [
+        pytest.param("notify.mobile_app_pixel", "notify.mobile_app_pixel", [], id="action"),
+        pytest.param("notify.familie", "", ["notify.familie"], id="entity"),
+        pytest.param("", "", [], id="empty"),
+        pytest.param(None, "", [], id="none"),
+    ],
+)
+def test_notification_target_is_split(value: Any, action: str, entities: list[str]) -> None:
+    """benachrichtigung: mobile_app actions stay actions, everything else is an entity."""
+    data, warnings = from_legacy({}, {"benachrichtigung": value}, {})
+    assert warnings == []
+    assert data.settings.notify_action == action
+    assert data.settings.notify_entities == entities
+
+
+def test_notification_entity_exported() -> None:
+    data = HeizplanData(settings=Settings(notify_entities=["notify.familie", "notify.jo"]))
+    backup = to_legacy_backup(data, datetime(2026, 12, 10, tzinfo=UTC))
+    assert backup["einstellungen"]["benachrichtigung"] == "notify.familie"
+
+
+def test_invalid_notification_target_keeps_default() -> None:
+    data, warnings = from_legacy({}, {"benachrichtigung": "light.flur"}, {})
+    assert data.settings == Settings()
+    assert len(warnings) == 1
+    assert "benachrichtigung" in warnings[0]

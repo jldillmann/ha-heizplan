@@ -60,7 +60,8 @@ async def test_diagnostics(
     # The redaction is the point of this test; keep it visible next to the snapshot.
     settings = diag["data"]["settings"]
     for key in (
-        "notify_target",
+        "notify_action",
+        "notify_entities",
         "persons",
         "backup_target",
         "preheat_sensor",

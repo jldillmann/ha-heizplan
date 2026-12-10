@@ -24,6 +24,7 @@ import re
 from typing import Any
 
 from .models import (
+    NOTIFY_ACTION_PREFIX,
     WEEKDAYS,
     Absence,
     AwayMode,
@@ -139,7 +140,6 @@ _SETTINGS: dict[str, tuple[str, Callable[[Any], Any]]] = {
     "vorheizen_sensor": ("preheat_sensor", _to_str),
     "vorheizen_richtung": ("preheat_direction_sensor", _to_str),
     "vorheizen_km": ("preheat_km", _to_float),
-    "benachrichtigung": ("notify_target", _to_str),
     "fenster_hinweis": ("window_notice", _to_bool),
     "fenster_minuten": ("window_minutes", _to_int),
     "fenster_erinnern": ("window_snooze_minutes", _to_int),
@@ -157,6 +157,9 @@ _SETTINGS: dict[str, tuple[str, Callable[[Any], Any]]] = {
     "sicherung_letzte": ("backup_last", _to_str),
 }
 _SETTINGS_OUT = {name: key for key, (name, _conv) in _SETTINGS.items()}
+# One notification target in the package; Mobile App actions and notify
+# entities are separate settings here (see Settings).
+_NOTIFY_KEY = "benachrichtigung"
 
 
 # ---------------------------------------------------------------------------
@@ -285,8 +288,26 @@ def _parse_order(raw: Any, warnings: list[str]) -> list[str]:
     return order
 
 
+def _parse_notify(value: Any) -> dict[str, Any]:
+    target = _to_str(value)
+    if not target:
+        return {}
+    converted: str | list[str]
+    if target.startswith(NOTIFY_ACTION_PREFIX):
+        name, converted = "notify_action", target
+    else:
+        name, converted = "notify_entities", [target]
+    validate_setting(name, converted)
+    return {name: converted}
+
+
 def _parse_settings(raw: Mapping[str, Any], warnings: list[str]) -> Settings:
     values: dict[str, Any] = {}
+    if _NOTIFY_KEY in raw:
+        try:
+            values.update(_parse_notify(raw[_NOTIFY_KEY]))
+        except TypeError, ValueError:
+            warnings.append(f"setting {_NOTIFY_KEY}={raw[_NOTIFY_KEY]!r} invalid, default used")
     for key, value in raw.items():
         if key not in _SETTINGS:
             continue  # urlaube, reihenfolge, init and unknown keys
@@ -442,6 +463,7 @@ def _settings_to_legacy(data: HeizplanData) -> dict[str, Any]:
             continue
         value = getattr(settings, f.name)
         out[key] = list(value) if isinstance(value, list) else value
+    out[_NOTIFY_KEY] = settings.notify_action or next(iter(settings.notify_entities), "")
     out["abwesend_modus"] = _AWAY_MODES_OUT[settings.away_mode]
     out["override_modus"] = _OVERRIDE_MODES_OUT[settings.override_mode]
     out["sicherung_letzte"] = ""  # like the package's backup script
