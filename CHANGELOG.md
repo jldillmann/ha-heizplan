@@ -18,7 +18,14 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
   statt Minutentakt, Vorrang-Logik (manuell/Boost → Urlaub → abwesend → Ausnahme →
   Feiertag → Wochentag), Setzen von Preset und Solltemperatur mit eigenem Kontext.
 - Erkennung manueller Änderungen wie im Paket; Wechsel durch Better Thermostat
-  (Fenster, `call_for_heat`, Heizmodus) zählen nie als manuell.
+  (Fenster, `call_for_heat`, Heizmodus) und Schaltungen des YAML-Pakets zählen
+  nie als manuell, ebenso Änderungen in den ersten 90 Sekunden nach dem Start
+  von Home Assistant oder dem Neuladen der Integration.
+- Im Modus „Steuern“ schaltet die Integration nichts, solange die Automation
+  `automation.heizplan_steuerung` des YAML-Pakets eingeschaltet ist; ein
+  Reparaturhinweis erklärt das.
+- Ein Fehler oder ein hängendes Thermostat (30 Sekunden) hält die übrigen Räume
+  und den nächsten Schaltzeitpunkt nicht auf.
 - Beobachtungsmodus: Die Integration rechnet und protokolliert, schaltet aber
   nichts. Manuelle Änderungen werden dabei nur protokolliert und nicht
   gespeichert; Schaltungen des YAML-Pakets erkennt sie an dessen Kontext.
@@ -28,8 +35,16 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
   „Betriebsart“ und „Abweichungen“.
 - Aktionen `set_plan`, `delete_plan`, `set_exception`, `set_settings`, `boost`,
   `reset_override`, `export` und `import` (auch Sicherungen des YAML-Pakets).
-- Umbenannte Thermostate behalten ihren Plan; für entfernte Thermostate bleibt
-  der Plan erhalten und ein Reparaturhinweis bietet an, ihn zu löschen.
+  `import`, `set_settings` und `delete_plan` sind Administratoren vorbehalten.
+  `import` lehnt Daten ohne Räume ab, leert alle Pläne nur mit
+  `allow_empty: true` und gibt den vorherigen Stand zurück.
+- Wertebereiche: Solltemperaturen 5 bis 30 °C, Minuten ab 0, Feiertag-Wochentag
+  0 bis 6. Benachrichtigungen getrennt nach Aktion der Companion-App
+  (`notify.mobile_app_…`) und `notify`-Entitäten.
+- Umbenannte Thermostate behalten ihren Plan, umbenannte Personen, Sensoren,
+  Kalender und `notify`-Entitäten bleiben in den Einstellungen eingetragen; für
+  entfernte Thermostate bleibt der Plan erhalten und ein Reparaturhinweis
+  bietet an, ihn zu löschen.
 - Diagnose enthält die letzten Entscheidungen je Raum und ein Ereignisprotokoll.
 
 ### Geändert
