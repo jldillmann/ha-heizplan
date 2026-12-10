@@ -55,5 +55,18 @@
     "invalid_storage": {
       "message": "Die Speicherdatei von Heizplan ist ungültig: {error}"
     }
+  },
+  "issues": {
+    "orphaned_room": {
+      "title": "Thermostat für Heizplan fehlt: {entity_id}",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Plan von {entity_id} löschen?",
+            "description": "Das Thermostat `{entity_id}` gibt es nicht mehr. Der Heizplan hat seinen Plan aufbewahrt, steuert den Raum aber nicht mehr.\n\nWenn du das Thermostat neu eingebunden hast, benenne es wieder in `{entity_id}` um oder übertrage den Plan mit der Aktion „Plan speichern“ auf das neue Thermostat. Mit **Absenden** wird der Plan endgültig gelöscht."
+          }
+        }
+      }
+    }
   }
 }

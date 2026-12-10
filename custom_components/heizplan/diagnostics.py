@@ -42,4 +42,7 @@ async def async_get_config_entry_diagnostics(
             "save_pending": runtime.store.save_pending,
         },
         "data": data,
+        # decisions, deviations and the event log hold entity ids, targets
+        # and timestamps only; nothing personal to redact
+        "runtime": runtime.coordinator.as_diagnostics(),
     }

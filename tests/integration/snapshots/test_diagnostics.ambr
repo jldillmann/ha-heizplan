@@ -144,6 +144,50 @@
       'version': 1,
     }),
     'mode': 'observe',
+    'runtime': dict({
+      'active': True,
+      'away': False,
+      'decisions': dict({
+        'climate.wohnzimmer': dict({
+          'actions': list([
+            'set_temperature:21.0',
+          ]),
+          'executed': False,
+          'reason': 'schedule',
+          'since': '2026-12-10T06:30:00+00:00',
+          'target': 21.0,
+          'timestamp': '2026-12-10T06:30:00+00:00',
+          'would_act': True,
+        }),
+      }),
+      'deviations': dict({
+      }),
+      'history': list([
+        dict({
+          'actions': list([
+            'set_temperature:21.0',
+          ]),
+          'entity_id': 'climate.wohnzimmer',
+          'event': 'would_set',
+          'reason': 'schedule',
+          'target': 21.0,
+          'time': '2026-12-10T06:30:00+00:00',
+          'trigger': 'start',
+        }),
+      ]),
+      'holidays': list([
+      ]),
+      'mode': 'observe',
+      'next_change': dict({
+        'at': '2026-12-10T22:00:00+01:00',
+        'entity_id': 'climate.wohnzimmer',
+        'target': 'sleep',
+      }),
+      'orphaned': list([
+      ]),
+      'shadow_overrides': dict({
+      }),
+    }),
     'storage': dict({
       'minor_version': 2,
       'save_pending': False,

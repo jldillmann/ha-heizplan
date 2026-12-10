@@ -26,3 +26,23 @@ class Mode(StrEnum):
 
 
 DEFAULT_MODE: Final = Mode.OBSERVE
+
+# Better Thermostat climate entities (string constants instead of importing the
+# climate integration, which Heizplan does not depend on).
+CLIMATE_DOMAIN: Final = "climate"
+SERVICE_SET_PRESET_MODE: Final = "set_preset_mode"
+SERVICE_SET_TEMPERATURE: Final = "set_temperature"
+ATTR_PRESET_MODE: Final = "preset_mode"
+ATTR_PRESET_MODES: Final = "preset_modes"
+ATTR_WINDOW_OPEN: Final = "window_open"  # Better Thermostat
+ATTR_CALL_FOR_HEAT: Final = "call_for_heat"  # Better Thermostat
+
+# Control automation of the YAML package. Its context identifies the package's
+# own thermostat changes while Heizplan runs in observe mode next to it.
+LEGACY_CONTROL_AUTOMATION: Final = "automation.heizplan_steuerung"
+
+# A room counts as deviating if its thermostat still differs from the decided
+# target this long after the target started to apply.
+DEVIATION_GRACE_SECONDS: Final = 180
+
+ISSUE_ORPHANED_ROOM: Final = "orphaned_room"
