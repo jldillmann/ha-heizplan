@@ -42,9 +42,15 @@ behavioural reference). Planning document: `docs/plan.md`.
 
 ## Commands
 
+Python 3.14 (Home Assistant 2026.11 needs >= 3.14.2).
+
 ```bash
 pip install -r requirements_test.txt
 ruff check . && ruff format --check .
 mypy custom_components/heizplan
 pytest
 ```
+
+Tests run against `pytest-homeassistant-custom-component==0.13.375`, which pins
+Home Assistant **2026.10.4** – there is no release for 2026.11 yet. Bump the pin
+as soon as one exists; until then, code that needs 2026.11 cannot be tested.

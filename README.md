@@ -18,6 +18,10 @@ Solange das Repository privat ist:
 3. Home Assistant neu starten.
 4. **Einstellungen → Geräte & Dienste → Integration hinzufügen → Heizplan**.
 
+## Entfernen
+
+Beim Entfernen der Integration bleiben Pläne, Ausnahmen, Urlaube und Einstellungen in der Speicherdatei erhalten. Wird Heizplan später wieder hinzugefügt, ist alles wieder da.
+
 ## Umstieg vom YAML-Paket
 
 Beim Einrichten erkennt die Integration ein vorhandenes Paket und übernimmt Pläne, Ausnahmen, Urlaube und Einstellungen. Sie startet im Beobachtungsmodus und schaltet erst nach deiner Freigabe selbst. Details: [docs/plan.md](docs/plan.md).
