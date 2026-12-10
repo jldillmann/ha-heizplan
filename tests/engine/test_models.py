@@ -2,11 +2,21 @@
 
 from __future__ import annotations
 
-from datetime import UTC, date, datetime, timedelta, timezone
+from dataclasses import fields
+from datetime import UTC, date, datetime, time, timedelta, timezone
+from typing import Any
 
 import pytest
 
-from custom_components.heizplan.models import Override, OverrideKind
+from custom_components.heizplan.models import (
+    ENTITY_SETTINGS,
+    InvalidSettingError,
+    Override,
+    OverrideKind,
+    RoomPlan,
+    Settings,
+    Slot,
+)
 
 from .helpers import BERLIN, local
 
@@ -75,3 +85,120 @@ def test_from_dict_defaults() -> None:
 def test_from_dict_rejects_naive(raw: dict[str, str | None]) -> None:
     with pytest.raises(ValueError, match="without time zone"):
         Override.from_dict(raw)
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        pytest.param({}, id="days-missing"),
+        pytest.param({"days": []}, id="no-days"),
+        pytest.param({"days": [[]] * 6}, id="six-days"),
+        pytest.param({"days": [[]] * 8}, id="eight-days"),
+        pytest.param({"days": "mo-fr"}, id="not-a-list"),
+    ],
+)
+def test_room_plan_needs_seven_days(raw: dict[str, object]) -> None:
+    """No silent empty week: a plan without exactly 7 days is invalid."""
+    with pytest.raises(ValueError, match="7 days"):
+        RoomPlan.from_dict(raw)
+
+
+def test_room_plan_round_trip() -> None:
+    raw = {"enabled": False, "days": [[{"t": "06:00", "temp": 21.0}]] * 7, "exceptions": {}}
+    assert RoomPlan.from_dict(raw).to_dict() == raw
+
+
+@pytest.mark.parametrize("temperature", [5.0, 30.0, 21.5])
+def test_slot_temperature_in_range(temperature: float) -> None:
+    assert Slot(time(6), temperature=temperature).temperature == temperature
+
+
+@pytest.mark.parametrize("temperature", [4.5, 30.5, -1.0, 100.0])
+def test_slot_temperature_out_of_range(temperature: float) -> None:
+    with pytest.raises(ValueError, match="5"):
+        Slot(time(6), temperature=temperature)
+
+
+def test_default_settings_are_valid() -> None:
+    Settings().validate()
+
+
+@pytest.mark.parametrize(
+    ("values", "setting"),
+    [
+        pytest.param({"away_delay_minutes": -1}, "away_delay_minutes", id="minutes"),
+        pytest.param({"window_minutes": -1}, "window_minutes", id="window_minutes"),
+        pytest.param({"window_snooze_minutes": -1}, "window_snooze_minutes", id="snooze"),
+        pytest.param({"outage_minutes": -1}, "outage_minutes", id="outage"),
+        pytest.param({"boost_minutes": -1}, "boost_minutes", id="boost_minutes"),
+        pytest.param({"override_hours": 0}, "override_hours", id="hours"),
+        pytest.param({"holiday_weekday": 7}, "holiday_weekday", id="weekday_high"),
+        pytest.param({"holiday_weekday": -1}, "holiday_weekday", id="weekday_low"),
+        pytest.param({"preheat_km": 0}, "preheat_km", id="km"),
+        pytest.param({"away_temperature": 4.9}, "away_temperature", id="away_low"),
+        pytest.param({"boost_temperature": 30.1}, "boost_temperature", id="boost_high"),
+    ],
+)
+def test_settings_validate(values: dict[str, Any], setting: str) -> None:
+    with pytest.raises(InvalidSettingError) as err:
+        Settings(**values).validate()
+    assert err.value.setting == setting
+    with pytest.raises(ValueError, match="erwartet"):
+        Settings.from_dict(values)
+
+
+def test_settings_bounds_are_inclusive() -> None:
+    Settings(
+        away_delay_minutes=0,
+        boost_minutes=0,
+        holiday_weekday=0,
+        away_temperature=5.0,
+        boost_temperature=30.0,
+    ).validate()
+
+
+@pytest.mark.parametrize(
+    ("values", "setting"),
+    [
+        pytest.param({"notify_action": "notify.familie"}, "notify_action", id="action"),
+        pytest.param({"notify_entities": ["light.flur"]}, "notify_entities", id="entities"),
+    ],
+)
+def test_notification_settings_validate(values: dict[str, Any], setting: str) -> None:
+    with pytest.raises(InvalidSettingError) as err:
+        Settings(**values).validate()
+    assert err.value.setting == setting
+
+
+def test_notification_settings_valid() -> None:
+    Settings(notify_action="notify.mobile_app_pixel", notify_entities=["notify.jo"]).validate()
+
+
+def test_entity_settings_are_settings() -> None:
+    names = {f.name for f in fields(Settings)}
+    assert set(ENTITY_SETTINGS) <= names
+    assert {"persons", "notify_entities", "holiday_calendar"} <= set(ENTITY_SETTINGS)
+
+
+def test_rename_entity_in_settings() -> None:
+    settings = Settings(
+        persons=["person.jo", "person.anna"],
+        preheat_sensor="sensor.dist",
+        preheat_direction_sensor="sensor.dist",
+        outdoor_sensor="sensor.aussen",
+        holiday_calendar="calendar.feiertage",
+        notify_entities=["notify.jo"],
+    )
+    assert not settings.rename_entity("sensor.other", "sensor.new")
+    assert settings.rename_entity("sensor.dist", "sensor.distanz")
+    assert settings.preheat_sensor == settings.preheat_direction_sensor == "sensor.distanz"
+    assert settings.rename_entity("person.jo", "person.jo_luca")
+    assert settings.persons == ["person.jo_luca", "person.anna"]
+    assert settings.rename_entity("notify.jo", "notify.pixel")
+    assert settings.notify_entities == ["notify.pixel"]
+    assert settings.rename_entity("calendar.feiertage", "calendar.nrw")
+    assert settings.rename_entity("sensor.aussen", "sensor.outdoor")
+    assert (settings.holiday_calendar, settings.outdoor_sensor) == (
+        "calendar.nrw",
+        "sensor.outdoor",
+    )

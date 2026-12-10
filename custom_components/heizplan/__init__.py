@@ -7,15 +7,27 @@ import logging
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryError, UnsupportedStorageVersionError
+from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers.typing import ConfigType
 
 from .const import CONF_MODE, DEFAULT_MODE, DOMAIN, Mode
+from .coordinator import HeizplanCoordinator
 from .data import HeizplanConfigEntry, HeizplanRuntime
+from .services import async_setup_services
 from .store import HeizplanStore
 
 _LOGGER = logging.getLogger(__name__)
 
-# Platforms follow in phase 1 (switch, sensor, binary_sensor).
-PLATFORMS: list[Platform] = []
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+
+PLATFORMS: list[Platform] = [Platform.SENSOR, Platform.SWITCH]
+
+
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    """Register the actions (they exist even while no entry is loaded)."""
+    async_setup_services(hass)
+    return True
+
 
 # No async_remove_entry on purpose: ``.storage/heizplan`` survives removing the
 # integration, so adding it again restores all plans, absences and settings.
@@ -42,16 +54,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: HeizplanConfigEntry) -> 
             translation_placeholders={"error": str(err)},
         ) from err
 
-    entry.runtime_data = HeizplanRuntime(
-        store=store,
-        data=data,
-        mode=Mode(entry.options.get(CONF_MODE, DEFAULT_MODE)),
+    coordinator = HeizplanCoordinator(
+        hass, entry, store, data, Mode(entry.options.get(CONF_MODE, DEFAULT_MODE))
     )
-    _LOGGER.debug(
-        "Heizplan set up in mode %s with %d room(s)", entry.runtime_data.mode, len(data.rooms)
-    )
+    entry.runtime_data = HeizplanRuntime(coordinator=coordinator)
+    _LOGGER.debug("Heizplan set up in mode %s with %d room(s)", coordinator.mode, len(data.rooms))
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    await coordinator.async_start()
     return True
 
 
@@ -59,5 +69,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: HeizplanConfigEntry) ->
     """Unload a config entry and write pending data."""
     unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unload_ok:
+        # Stop before writing: no timer may act while the flush awaits.
+        entry.runtime_data.coordinator.async_stop()
         await entry.runtime_data.store.async_flush()
     return unload_ok
