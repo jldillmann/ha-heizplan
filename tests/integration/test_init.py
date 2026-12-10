@@ -10,8 +10,8 @@ from homeassistant.core import HomeAssistant
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.heizplan import HeizplanRuntime
 from custom_components.heizplan.const import CONF_MODE, STORAGE_KEY, STORAGE_VERSION, Mode
+from custom_components.heizplan.data import HeizplanRuntime
 from custom_components.heizplan.models import HeizplanData
 
 

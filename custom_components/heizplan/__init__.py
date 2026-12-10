@@ -2,34 +2,20 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 import logging
 
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryError, UnsupportedStorageVersionError
 
 from .const import CONF_MODE, DEFAULT_MODE, DOMAIN, Mode
-from .models import HeizplanData
+from .data import HeizplanConfigEntry, HeizplanRuntime
 from .store import HeizplanStore
 
 _LOGGER = logging.getLogger(__name__)
 
 # Platforms follow in phase 1 (switch, sensor, binary_sensor).
 PLATFORMS: list[Platform] = []
-
-
-@dataclass(slots=True)
-class HeizplanRuntime:
-    """Runtime state of the config entry (``entry.runtime_data``)."""
-
-    store: HeizplanStore
-    data: HeizplanData
-    mode: Mode
-
-
-type HeizplanConfigEntry = ConfigEntry[HeizplanRuntime]
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: HeizplanConfigEntry) -> bool:

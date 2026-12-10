@@ -7,7 +7,7 @@ from typing import Any
 from homeassistant.components.diagnostics import async_redact_data
 from homeassistant.core import HomeAssistant
 
-from . import HeizplanConfigEntry
+from .data import HeizplanConfigEntry
 
 # Settings that identify people, their devices or their whereabouts.
 TO_REDACT_SETTINGS = {
