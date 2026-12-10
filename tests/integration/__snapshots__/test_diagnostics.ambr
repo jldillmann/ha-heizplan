@@ -1,0 +1,151 @@
+# serializer version: 1
+# name: test_diagnostics
+  dict({
+    'data': dict({
+      'absences': list([
+        dict({
+          'end': '2027-02-08T18:00',
+          'id': 'a1',
+          'name': '**REDACTED**',
+          'start': '2027-02-01T08:00',
+          'temp': 16.0,
+          'temps': dict({
+          }),
+        }),
+      ]),
+      'order': list([
+        'climate.wohnzimmer',
+      ]),
+      'overrides': dict({
+      }),
+      'rooms': dict({
+        'climate.wohnzimmer': dict({
+          'days': list([
+            list([
+              dict({
+                't': '06:00',
+                'temp': 21.0,
+              }),
+              dict({
+                'preset': 'sleep',
+                't': '22:00',
+              }),
+            ]),
+            list([
+              dict({
+                't': '06:00',
+                'temp': 21.0,
+              }),
+              dict({
+                'preset': 'sleep',
+                't': '22:00',
+              }),
+            ]),
+            list([
+              dict({
+                't': '06:00',
+                'temp': 21.0,
+              }),
+              dict({
+                'preset': 'sleep',
+                't': '22:00',
+              }),
+            ]),
+            list([
+              dict({
+                't': '06:00',
+                'temp': 21.0,
+              }),
+              dict({
+                'preset': 'sleep',
+                't': '22:00',
+              }),
+            ]),
+            list([
+              dict({
+                't': '06:00',
+                'temp': 21.0,
+              }),
+              dict({
+                'preset': 'sleep',
+                't': '22:00',
+              }),
+            ]),
+            list([
+              dict({
+                't': '06:00',
+                'temp': 21.0,
+              }),
+              dict({
+                'preset': 'sleep',
+                't': '22:00',
+              }),
+            ]),
+            list([
+              dict({
+                't': '06:00',
+                'temp': 21.0,
+              }),
+              dict({
+                'preset': 'sleep',
+                't': '22:00',
+              }),
+            ]),
+          ]),
+          'enabled': True,
+          'exceptions': dict({
+            '2026-12-24': list([
+              dict({
+                't': '07:00',
+                'temp': 22.0,
+              }),
+            ]),
+          }),
+        }),
+      }),
+      'settings': dict({
+        'absence_ends_on_return': True,
+        'away_delay_minutes': 20,
+        'away_mode': 'away',
+        'away_temperature': 17.5,
+        'backup': False,
+        'backup_last': '',
+        'backup_target': '**REDACTED**',
+        'boost_minutes': 30,
+        'boost_temperature': 24.0,
+        'holiday_calendar': '',
+        'holiday_weekday': 6,
+        'holidays': False,
+        'notify_target': '**REDACTED**',
+        'outage_minutes': 60,
+        'outage_notice': False,
+        'outdoor_sensor': '',
+        'override_hours': 3.0,
+        'override_mode': 'next_slot',
+        'persons': '**REDACTED**',
+        'preheat': True,
+        'preheat_direction_sensor': '**REDACTED**',
+        'preheat_km': 5.0,
+        'preheat_sensor': '**REDACTED**',
+        'presence_auto': True,
+        'window_minutes': 10,
+        'window_notice': False,
+        'window_outdoor_max': 12.0,
+        'window_snooze_minutes': 10,
+      }),
+    }),
+    'entry': dict({
+      'minor_version': 1,
+      'options': dict({
+        'mode': 'observe',
+      }),
+      'version': 1,
+    }),
+    'mode': 'observe',
+    'storage': dict({
+      'minor_version': 1,
+      'save_pending': False,
+      'version': 1,
+    }),
+  })
+# ---
