@@ -38,4 +38,12 @@ jobs:
         run: mypy custom_components/heizplan
 
       - name: Pytest
-        run: pytest --cov-report=xml
+        run: pytest --cov-report=xml --cov-fail-under=90
+
+      - name: Upload coverage report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage
+          path: coverage.xml
+          if-no-files-found: ignore
