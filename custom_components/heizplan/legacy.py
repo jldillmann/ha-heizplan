@@ -255,7 +255,7 @@ def _parse_absence(index: int, raw: Any, warnings: list[str]) -> Absence:
         for entity_id, value in raw_temps.items():
             try:
                 temperatures[str(entity_id)] = _to_float(value)
-            except (TypeError, ValueError):
+            except TypeError, ValueError:
                 warnings.append(f"absence {absence_id}: temperature for {entity_id} skipped")
     else:
         warnings.append(f"absence {absence_id}: room temperatures ignored")
@@ -292,7 +292,7 @@ def _parse_settings(raw: Mapping[str, Any], warnings: list[str]) -> Settings:
         name, convert = _SETTINGS[key]
         try:
             values[name] = convert(value)
-        except (KeyError, TypeError, ValueError):
+        except KeyError, TypeError, ValueError:
             warnings.append(f"setting {key}={value!r} invalid, default used")
     return Settings(**values)
 
