@@ -978,11 +978,14 @@ class HeizplanCoordinator:
             rooms = sorted(set(self.data.overrides) | set(self._shadow))
         else:
             rooms = [entity_id]
+        stored = False
         for room in rooms:
             self._shadow.pop(room, None)
             if self.data.overrides.pop(room, None) is not None:
                 self._log(room, "override_reset")
-        self._save()
+                stored = True
+        if stored:
+            self._save()
         await self.async_evaluate(rooms, reason="reset")
         return rooms
 

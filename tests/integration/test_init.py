@@ -11,6 +11,7 @@ import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.heizplan.const import CONF_MODE, STORAGE_KEY, STORAGE_VERSION, Mode
+from custom_components.heizplan.coordinator import HeizplanCoordinator
 from custom_components.heizplan.data import HeizplanRuntime
 from custom_components.heizplan.models import HeizplanData
 
@@ -147,3 +148,20 @@ async def test_unload_flushes_pending_save(
 
     assert await hass.config_entries.async_unload(mock_config_entry.entry_id)
     assert hass_storage[STORAGE_KEY]["data"]["order"] == ["climate.bad"]
+
+
+async def test_unload_stops_coordinator_once(
+    hass: HomeAssistant, mock_config_entry: MockConfigEntry
+) -> None:
+    """Timers and listeners are cancelled exactly once, before pending data is written."""
+    mock_config_entry.add_to_hass(hass)
+    with patch.object(
+        HeizplanCoordinator,
+        "async_stop",
+        autospec=True,
+        side_effect=HeizplanCoordinator.async_stop,
+    ) as stop:
+        assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
+        assert stop.call_count == 0
+        assert await hass.config_entries.async_unload(mock_config_entry.entry_id)
+    assert stop.call_count == 1

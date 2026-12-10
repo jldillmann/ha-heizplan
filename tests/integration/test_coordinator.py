@@ -9,9 +9,10 @@ from typing import Any
 from unittest.mock import patch
 
 from freezegun.api import FrozenDateTimeFactory
-from homeassistant.const import STATE_UNAVAILABLE
+from homeassistant.const import STATE_UNAVAILABLE, EntityCategory
 from homeassistant.core import Context, CoreState, HomeAssistant, ServiceCall
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
 import pytest
 from pytest_homeassistant_custom_component.common import (
@@ -924,3 +925,26 @@ async def test_next_change_without_plan_or_with_absence(
     await coordinator.async_evaluate()
     assert coordinator.next_change is not None
     assert coordinator.next_change.entity_id is None
+
+
+async def test_diagnostic_sensors(
+    hass: HomeAssistant,
+    entity_registry: er.EntityRegistry,
+    setup_heizplan: SetupHeizplan,
+    climate_calls: ClimateCalls,
+) -> None:
+    """Mode and deviations are diagnostic entities; the next change is not."""
+    await setup_heizplan()
+    categories = {
+        entity_id: entity_registry.async_get(entity_id).entity_category  # type: ignore[union-attr]
+        for entity_id in (
+            "sensor.heizplan_betriebsart",
+            "sensor.heizplan_abweichungen",
+            "sensor.heizplan_nachster_wechsel",
+        )
+    }
+    assert categories == {
+        "sensor.heizplan_betriebsart": EntityCategory.DIAGNOSTIC,
+        "sensor.heizplan_abweichungen": EntityCategory.DIAGNOSTIC,
+        "sensor.heizplan_nachster_wechsel": None,
+    }

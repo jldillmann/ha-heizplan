@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import date
 from typing import Any
+from unittest.mock import patch
 
 from homeassistant.core import Context, HomeAssistant
 from homeassistant.exceptions import ServiceValidationError, Unauthorized
@@ -491,3 +492,17 @@ async def test_import_response_for_admin(
         return_response=True,
     )
     assert response == {"rooms": 1, "warnings": [], "previous": before}
+
+
+async def test_reset_override_without_override_does_not_save(
+    hass: HomeAssistant, setup_heizplan: SetupHeizplan, climate_calls: ClimateCalls
+) -> None:
+    """Nothing to reset: nothing is written."""
+    set_climate(hass, WOHNZIMMER, preset_mode="sleep")
+    entry = await setup_heizplan()
+    coordinator = coordinator_of(entry)
+    with patch.object(coordinator.store, "async_schedule_save") as save:
+        response = await call(hass, "reset_override", return_response=True)
+        await call(hass, "reset_override", {"entity_id": WOHNZIMMER})
+    assert response == {"entity_ids": []}
+    save.assert_not_called()

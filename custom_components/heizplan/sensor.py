@@ -6,6 +6,7 @@ from datetime import datetime
 from typing import Any
 
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, SensorStateClass
+from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
@@ -54,6 +55,7 @@ class ModeSensor(HeizplanEntity, SensorEntity):
     """Operating mode (observe or control); changed in the options."""
 
     _attr_device_class = SensorDeviceClass.ENUM
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
     _attr_options: list[str] | None = [mode.value for mode in Mode]  # noqa: RUF012
 
     @property
@@ -69,6 +71,7 @@ class DeviationsSensor(HeizplanEntity, SensorEntity):
     integration with what the YAML package actually set.
     """
 
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
     _attr_state_class = SensorStateClass.MEASUREMENT
     _unrecorded_attributes = frozenset({"rooms"})
 
