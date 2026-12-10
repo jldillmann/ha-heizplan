@@ -1,40 +1,52 @@
 name: Release
 
 on:
-  release:
-    types: [published]
+  push:
+    tags: ["v*"]
 
 permissions:
   contents: read
 
 jobs:
   version:
+    name: Check manifest version
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.release.tag_name }}
-
-      - name: Set version in manifest.json from tag
-        env:
-          TAG: ${{ github.event.release.tag_name }}
-        run: |
-          version="${TAG#v}"
-          python3 - "$version" <<'PY'
-          import json, pathlib, re, sys
-          path = pathlib.Path("custom_components/heizplan/manifest.json")
-          text = re.sub(r'"version": "[^"]*"', f'"version": "{sys.argv[1]}"', path.read_text())
-          assert json.loads(text)["version"] == sys.argv[1]
-          path.write_text(text)
-          PY
 
       # zip_release is false: the Marketplace installs the tagged sources, so the
-      # version must already be committed in the tag. Fail loudly if it is not.
-      - name: Check that the tag contains this version
+      # version must already be committed in the tag.
+      - name: Compare manifest.json version with the tag
         env:
-          TAG: ${{ github.event.release.tag_name }}
+          TAG: ${{ github.ref_name }}
         run: |
-          if ! git diff --exit-code -- custom_components/heizplan/manifest.json; then
-            echo "::error::manifest.json version does not match tag ${TAG}. Bump the version before tagging."
+          expected="${TAG#v}"
+          actual="$(jq -r .version custom_components/heizplan/manifest.json)"
+          if [ "$actual" != "$expected" ]; then
+            echo "::error::manifest.json has version ${actual}, tag ${TAG} expects ${expected}. Bump the version before tagging."
             exit 1
           fi
+
+  test:
+    name: Tests
+    needs: version
+    uses: ./.github/workflows/ci.yml
+
+  release:
+    name: Create GitHub release
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          args=(--generate-notes)
+          if [[ "$TAG" == *-* ]]; then
+            args+=(--prerelease)
+          fi
+          gh release create "$TAG" "${args[@]}"
