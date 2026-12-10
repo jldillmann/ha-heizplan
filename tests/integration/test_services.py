@@ -79,7 +79,9 @@ async def test_set_and_delete_plan(
 @pytest.mark.parametrize(
     "plan",
     [
-        pytest.param({"days": []}, id="days_missing"),
+        pytest.param({}, id="days_missing"),
+        pytest.param({"days": []}, id="days_empty"),
+        pytest.param({"days": "mo-fr"}, id="days_not_a_list"),
         pytest.param({"days": [[{"t": "kaputt", "temp": 20}]] * 7}, id="bad_time"),
         pytest.param({"days": [[{"t": "06:00"}]] * 7}, id="no_target"),
         pytest.param({"days": [[]] * 7, "exceptions": {"morgen": []}}, id="bad_date"),

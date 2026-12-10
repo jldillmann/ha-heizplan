@@ -76,8 +76,10 @@ async def test_setup_mode_from_options(hass: HomeAssistant) -> None:
         {"rooms": {"climate.x": {"days": [[{"temp": 20}]] * 7}}},
         # absence start of the wrong type (TypeError)
         {"absences": [{"id": "a1", "start": 1, "end": 2}]},
+        # plan with 6 days (ValueError, no silent empty week)
+        {"rooms": {"climate.x": {"days": [[]] * 6}}},
     ],
-    ids=["value", "attribute", "key", "type"],
+    ids=["value", "attribute", "key", "type", "six_days"],
 )
 async def test_setup_invalid_storage(
     hass: HomeAssistant,

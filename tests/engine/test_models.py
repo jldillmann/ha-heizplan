@@ -6,7 +6,7 @@ from datetime import UTC, date, datetime, timedelta, timezone
 
 import pytest
 
-from custom_components.heizplan.models import Override, OverrideKind
+from custom_components.heizplan.models import Override, OverrideKind, RoomPlan
 
 from .helpers import BERLIN, local
 
@@ -75,3 +75,24 @@ def test_from_dict_defaults() -> None:
 def test_from_dict_rejects_naive(raw: dict[str, str | None]) -> None:
     with pytest.raises(ValueError, match="without time zone"):
         Override.from_dict(raw)
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        pytest.param({}, id="days-missing"),
+        pytest.param({"days": []}, id="no-days"),
+        pytest.param({"days": [[]] * 6}, id="six-days"),
+        pytest.param({"days": [[]] * 8}, id="eight-days"),
+        pytest.param({"days": "mo-fr"}, id="not-a-list"),
+    ],
+)
+def test_room_plan_needs_seven_days(raw: dict[str, object]) -> None:
+    """No silent empty week: a plan without exactly 7 days is invalid."""
+    with pytest.raises(ValueError, match="7 days"):
+        RoomPlan.from_dict(raw)
+
+
+def test_room_plan_round_trip() -> None:
+    raw = {"enabled": False, "days": [[{"t": "06:00", "temp": 21.0}]] * 7, "exceptions": {}}
+    assert RoomPlan.from_dict(raw).to_dict() == raw

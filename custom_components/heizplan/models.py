@@ -116,9 +116,10 @@ class RoomPlan:
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> RoomPlan:
-        days = data.get("days") or []
-        if len(days) != WEEKDAYS:
-            days = [[] for _ in range(WEEKDAYS)]
+        """Read a plan; raise ValueError unless ``days`` holds exactly 7 lists."""
+        days = data.get("days")
+        if not isinstance(days, list) or len(days) != WEEKDAYS:
+            raise ValueError("a room plan needs exactly 7 days")
         return cls(
             enabled=bool(data.get("enabled", True)),
             days=tuple(_slots(d) for d in days),

@@ -114,9 +114,6 @@ def _require_plan(coordinator: HeizplanCoordinator, entity_id: str) -> None:
 
 def parse_plan(raw: Mapping[str, Any]) -> RoomPlan:
     """Validate a plan object; raise ServiceValidationError when invalid."""
-    days = raw.get("days")
-    if not isinstance(days, list) or len(days) != WEEKDAYS:
-        raise _error("invalid_plan", error="days: 7 Listen erwartet")
     try:
         return RoomPlan.from_dict(dict(raw))
     except (AttributeError, KeyError, TypeError, ValueError) as err:
