@@ -3,9 +3,11 @@
 Pure Python, no Home Assistant imports. Shared contract between the
 calculation layer (engine), the storage layer (store) and the runtime.
 
-Storage format (``.storage/heizplan``, schema version 1)::
+Storage format (``.storage/heizplan``, schema version 1.2)::
 
     {
+      "active": true,   # master switch (1.2)
+      "away": false,    # nobody at home (1.2)
       "rooms": {
         "climate.wohnzimmer": {
           "enabled": true,
@@ -283,10 +285,14 @@ class HeizplanData:
     absences: list[Absence] = field(default_factory=list)
     settings: Settings = field(default_factory=Settings)
     order: list[str] = field(default_factory=list)
+    active: bool = True  # master switch
+    away: bool = False  # nobody at home
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> HeizplanData:
         return cls(
+            active=bool(data.get("active", True)),
+            away=bool(data.get("away", False)),
             rooms={k: RoomPlan.from_dict(v) for k, v in (data.get("rooms") or {}).items()},
             overrides={k: Override.from_dict(v) for k, v in (data.get("overrides") or {}).items()},
             absences=[Absence.from_dict(a) for a in data.get("absences") or []],
@@ -301,4 +307,6 @@ class HeizplanData:
             "absences": [a.to_dict() for a in self.absences],
             "settings": self.settings.to_dict(),
             "order": list(self.order),
+            "active": self.active,
+            "away": self.away,
         }

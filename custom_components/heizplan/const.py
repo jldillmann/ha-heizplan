@@ -9,7 +9,7 @@ DOMAIN: Final = "heizplan"
 
 STORAGE_KEY: Final = DOMAIN
 STORAGE_VERSION: Final = 1
-STORAGE_MINOR_VERSION: Final = 1
+STORAGE_MINOR_VERSION: Final = 2  # 1.2: active, away
 SAVE_DELAY: Final = 2.0  # seconds
 
 CONF_MODE: Final = "mode"

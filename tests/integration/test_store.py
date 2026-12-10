@@ -127,3 +127,40 @@ async def test_migration_rejects_newer_major_version(hass: HomeAssistant) -> Non
     """The migration itself refuses a newer major version as well."""
     with pytest.raises(NotImplementedError):
         await HeizplanStore(hass)._async_migrate_func(STORAGE_VERSION + 1, 1, {})
+
+
+async def test_migration_from_1_1_adds_switches(
+    hass: HomeAssistant, hass_storage: dict[str, Any], stored_data: dict[str, Any]
+) -> None:
+    """A 1.1 file gets the master switch (on) and the away state (off)."""
+    hass_storage[STORAGE_KEY] = {
+        "version": 1,
+        "minor_version": 1,
+        "key": STORAGE_KEY,
+        "data": stored_data,
+    }
+    store = HeizplanStore(hass)
+    loaded = await store.async_load_data()
+    assert loaded.active is True
+    assert loaded.away is False
+    assert list(loaded.rooms) == ["climate.wohnzimmer"]
+
+    # the next write uses the new version
+    await store.async_save_data(loaded)
+    written = hass_storage[STORAGE_KEY]
+    assert (written["version"], written["minor_version"]) == (1, 2)
+    assert written["data"]["active"] is True
+    assert written["data"]["away"] is False
+
+
+async def test_migration_keeps_existing_switch_values(hass: HomeAssistant) -> None:
+    """Values already present (e.g. written by a newer minor version) are kept."""
+    migrated = await HeizplanStore(hass)._async_migrate_func(1, 1, {"active": False, "away": True})
+    assert migrated == {"active": False, "away": True}
+
+
+async def test_switches_round_trip(hass: HomeAssistant, hass_storage: dict[str, Any]) -> None:
+    """Master switch and away state are persisted."""
+    await HeizplanStore(hass).async_save_data(HeizplanData(active=False, away=True))
+    loaded = await HeizplanStore(hass).async_load_data()
+    assert (loaded.active, loaded.away) == (False, True)

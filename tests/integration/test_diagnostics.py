@@ -27,7 +27,7 @@ async def test_diagnostics(
     """Diagnostics contain the data with personal details redacted."""
     hass_storage[STORAGE_KEY] = {
         "version": STORAGE_VERSION,
-        "minor_version": 1,
+        "minor_version": 2,
         "key": STORAGE_KEY,
         "data": stored_data,
     }

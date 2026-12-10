@@ -13,6 +13,8 @@
           }),
         }),
       ]),
+      'active': True,
+      'away': False,
       'order': list([
         'climate.wohnzimmer',
       ]),
@@ -143,7 +145,7 @@
     }),
     'mode': 'observe',
     'storage': dict({
-      'minor_version': 1,
+      'minor_version': 2,
       'save_pending': False,
       'version': 1,
     }),

@@ -43,7 +43,7 @@ async def test_setup_loads_stored_data(
     """Existing data is loaded into the runtime."""
     hass_storage[STORAGE_KEY] = {
         "version": STORAGE_VERSION,
-        "minor_version": 1,
+        "minor_version": 2,
         "key": STORAGE_KEY,
         "data": stored_data,
     }
@@ -88,7 +88,7 @@ async def test_setup_invalid_storage(
     """Invalid storage content fails setup with an error instead of losing data."""
     hass_storage[STORAGE_KEY] = {
         "version": STORAGE_VERSION,
-        "minor_version": 1,
+        "minor_version": 2,
         "key": STORAGE_KEY,
         "data": data,
     }
@@ -106,7 +106,7 @@ async def test_setup_newer_storage(
     """Storage written by a newer version fails setup and is not downgraded."""
     stored = {
         "version": STORAGE_VERSION + 1,
-        "minor_version": 1,
+        "minor_version": 2,
         "key": STORAGE_KEY,
         "data": {"rooms": {}, "future": True},
     }
