@@ -17,6 +17,9 @@ _LOGGER = logging.getLogger(__name__)
 # Platforms follow in phase 1 (switch, sensor, binary_sensor).
 PLATFORMS: list[Platform] = []
 
+# No async_remove_entry on purpose: ``.storage/heizplan`` survives removing the
+# integration, so adding it again restores all plans, absences and settings.
+
 
 async def async_setup_entry(hass: HomeAssistant, entry: HeizplanConfigEntry) -> bool:
     """Set up Heizplan from a config entry."""
