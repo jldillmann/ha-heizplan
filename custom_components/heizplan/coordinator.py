@@ -917,11 +917,17 @@ class HeizplanCoordinator:
         now = dt_util.utcnow()
         duration = minutes if minutes is not None else self.data.settings.boost_minutes
         until = now + timedelta(minutes=duration)
-        # Store the override first, so our own change is never taken as manual.
-        self.data.overrides[entity_id] = Override(since=now, until=until, kind=OverrideKind.BOOST)
-        self._shadow.pop(entity_id, None)
-        self._save()
-        self._log(entity_id, "boost", until=until.isoformat())
+        # Set the override first, so our own change is never taken as manual.
+        override = Override(since=now, until=until, kind=OverrideKind.BOOST)
+        stored = self.mode is Mode.CONTROL
+        if stored:
+            self.data.overrides[entity_id] = override
+            self._shadow.pop(entity_id, None)
+            self._save()
+        else:
+            # observe mode: in memory only, like every other observe-mode override
+            self._shadow[entity_id] = override
+        self._log(entity_id, "boost", until=until.isoformat(), stored=stored)
         state = self.hass.states.get(entity_id)
         if (
             self.mode is Mode.CONTROL
