@@ -2,16 +2,21 @@
 
 from __future__ import annotations
 
+import asyncio
 from datetime import datetime
 import logging
 from typing import Any
+from unittest.mock import patch
 
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.const import STATE_UNAVAILABLE
-from homeassistant.core import Context, CoreState, HomeAssistant
+from homeassistant.core import Context, CoreState, HomeAssistant, ServiceCall
 from homeassistant.exceptions import HomeAssistantError
 import pytest
-from pytest_homeassistant_custom_component.common import async_mock_service
+from pytest_homeassistant_custom_component.common import (
+    async_fire_time_changed,
+    async_mock_service,
+)
 
 from custom_components.heizplan.const import LEGACY_CONTROL_AUTOMATION, Mode
 from custom_components.heizplan.coordinator import HeizplanCoordinator
@@ -307,6 +312,97 @@ async def test_climate_error_is_logged_once_and_others_continue(
         r for r in caplog.records if r.levelno == logging.WARNING and "offline" in r.message
     ]
     assert coordinator_of(entry).history[-1]["event"] == "error"
+
+
+async def test_unexpected_climate_error_keeps_others_and_timer(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Any exception of a climate call is logged; other rooms and the timer go on."""
+    async_mock_service(hass, "climate", "set_preset_mode", raise_exception=RuntimeError("boom"))
+    temps = async_mock_service(hass, "climate", "set_temperature")
+    set_climate(hass, WOHNZIMMER, preset_mode="eco")
+    set_climate(hass, BAD, preset_mode="none", temperature=18.0)
+    entry = await setup_heizplan(
+        {WOHNZIMMER: DEFAULT_PLAN, BAD: room({"t": "04:00", "temp": 22.0})},
+        order=[WOHNZIMMER, BAD],
+    )
+    assert [c.data["temperature"] for c in temps] == [22.0]
+    coordinator = coordinator_of(entry)
+    assert coordinator.next_change is not None
+    assert coordinator.next_change.at == local("2026-12-10T06:00:00+01:00")
+    assert any(r.exc_info and "boom" in str(r.exc_info[1]) for r in caplog.records)
+    assert [h["event"] for h in coordinator.history if h["entity_id"] == WOHNZIMMER][-1] == (
+        "error"
+    )
+
+
+async def test_unexpected_evaluation_error_still_replans(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    climate_calls: ClimateCalls,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """An error while deciding one room skips that room only; the timer is set anyway."""
+    set_climate(hass, WOHNZIMMER, preset_mode="eco")
+    set_climate(hass, BAD, preset_mode="eco")
+    original = HeizplanCoordinator._async_evaluate_room
+
+    async def failing(self: HeizplanCoordinator, entity_id: str, *args: Any) -> None:
+        if entity_id == WOHNZIMMER:
+            raise RuntimeError("engine broke")
+        await original(self, entity_id, *args)
+
+    with patch.object(HeizplanCoordinator, "_async_evaluate_room", failing):
+        entry = await setup_heizplan(
+            {WOHNZIMMER: DEFAULT_PLAN, BAD: DEFAULT_PLAN}, order=[WOHNZIMMER, BAD]
+        )
+    assert climate_calls.all() == [(BAD, "preset", "sleep")]
+    coordinator = coordinator_of(entry)
+    assert coordinator.next_change is not None
+    assert coordinator.next_change.at == local("2026-12-10T06:00:00+01:00")
+    assert any("engine broke" in r.getMessage() or r.exc_info for r in caplog.records)
+
+
+async def test_climate_call_timeout(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    climate_calls: ClimateCalls,
+    frozen: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A climate call that hangs is given up after 30 s; the next room is set."""
+    set_climate(hass, WOHNZIMMER, preset_mode="sleep")
+    set_climate(hass, BAD, preset_mode="none", temperature=22.0)
+    entry = await setup_heizplan(
+        {WOHNZIMMER: DEFAULT_PLAN, BAD: room({"t": "04:00", "temp": 22.0})},
+        order=[WOHNZIMMER, BAD],
+    )
+    coordinator = coordinator_of(entry)
+    assert climate_calls.all() == []
+    hang = asyncio.Event()
+
+    async def stuck(call: ServiceCall) -> None:
+        await hang.wait()
+
+    hass.services.async_register("climate", "set_preset_mode", stuck)
+    set_climate(hass, WOHNZIMMER, preset_mode="eco", context=coordinator._new_context())
+    set_climate(hass, BAD, temperature=18.0, context=coordinator._new_context())
+    task = hass.async_create_task(coordinator.async_evaluate())
+    await asyncio.sleep(0)
+    await asyncio.sleep(0)
+    assert not task.done()
+
+    frozen.tick(31)
+    async_fire_time_changed(hass)
+    await task
+    hang.set()
+    assert climate_calls.all() == [(BAD, "temp", 22.0)]
+    errors = [h for h in coordinator.history if h["event"] == "error"]
+    assert errors[-1]["entity_id"] == WOHNZIMMER
+    assert "30 s" in errors[-1]["error"]
+    assert any(r.levelno == logging.WARNING and WOHNZIMMER in r.message for r in caplog.records)
 
 
 # ---------------------------------------------------------------------------

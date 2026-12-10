@@ -77,6 +77,7 @@ from .const import (
     ATTR_PRESET_MODE,
     ATTR_PRESET_MODES,
     ATTR_WINDOW_OPEN,
+    CLIMATE_CALL_TIMEOUT,
     CLIMATE_DOMAIN,
     DEVIATION_GRACE_SECONDS,
     DOMAIN,
@@ -294,15 +295,23 @@ class HeizplanCoordinator:
         """Bring the given rooms (default: all) to their current target."""
         async with self._lock:
             now = dt_util.utcnow()
-            self._clear_expired(now)
-            if self.data.active:
-                rooms = self.data.rooms if entity_ids is None else entity_ids
-                effective = self.effective_data()
-                for entity_id in self._room_order(e for e in rooms if e in self.data.rooms):
-                    await self._async_evaluate_room(entity_id, effective, now, reason)
-            self._replan(now)
-            self._update_deviations(now)
-            self._notify()
+            try:
+                self._clear_expired(now)
+                if self.data.active:
+                    rooms = self.data.rooms if entity_ids is None else entity_ids
+                    effective = self.effective_data()
+                    for entity_id in self._room_order(e for e in rooms if e in self.data.rooms):
+                        try:
+                            await self._async_evaluate_room(entity_id, effective, now, reason)
+                        except Exception:
+                            # Never let one room stop the others (or the timer).
+                            _LOGGER.exception("Heizplan: could not evaluate %s", entity_id)
+                            self._log(entity_id, "error", trigger=reason)
+            finally:
+                # Without a re-plan there would be no timer until midnight.
+                self._replan(now)
+                self._update_deviations(now)
+                self._notify()
 
     async def _async_evaluate_room(
         self, entity_id: str, effective: HeizplanData, now: datetime, reason: str
@@ -391,19 +400,26 @@ class HeizplanCoordinator:
                 service = SERVICE_SET_TEMPERATURE
                 service_data = {ATTR_TEMPERATURE: action.temperature}
             try:
-                await self.hass.services.async_call(
-                    CLIMATE_DOMAIN,
-                    service,
-                    {ATTR_ENTITY_ID: entity_id, **service_data},
-                    blocking=True,
-                    context=context,
-                )
-            except (HomeAssistantError, probatio.Invalid) as err:
+                async with asyncio.timeout(CLIMATE_CALL_TIMEOUT):
+                    await self.hass.services.async_call(
+                        CLIMATE_DOMAIN,
+                        service,
+                        {ATTR_ENTITY_ID: entity_id, **service_data},
+                        blocking=True,
+                        context=context,
+                    )
+            except (HomeAssistantError, probatio.Invalid, TimeoutError) as err:
                 # Log once per failure streak; keep going with the other rooms.
+                error = str(err) or f"no answer within {CLIMATE_CALL_TIMEOUT} s"
                 level = logging.DEBUG if entity_id in self._failing else logging.WARNING
-                _LOGGER.log(level, "Could not set %s (%s): %s", entity_id, _describe(action), err)
+                _LOGGER.log(level, "Could not set %s (%s): %s", entity_id, _describe(action), error)
                 self._failing.add(entity_id)
-                self._log(entity_id, "error", action=_describe(action), error=str(err))
+                self._log(entity_id, "error", action=_describe(action), error=error)
+                return
+            except Exception as err:
+                _LOGGER.exception("Unexpected error setting %s (%s)", entity_id, _describe(action))
+                self._failing.add(entity_id)
+                self._log(entity_id, "error", action=_describe(action), error=repr(err))
                 return
         self._failing.discard(entity_id)
 

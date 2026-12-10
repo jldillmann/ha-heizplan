@@ -36,6 +36,7 @@ ATTR_PRESET_MODE: Final = "preset_mode"
 ATTR_PRESET_MODES: Final = "preset_modes"
 ATTR_WINDOW_OPEN: Final = "window_open"  # Better Thermostat
 ATTR_CALL_FOR_HEAT: Final = "call_for_heat"  # Better Thermostat
+CLIMATE_CALL_TIMEOUT: Final = 30  # seconds per climate action
 
 # Control automation of the YAML package. Its context identifies the package's
 # own thermostat changes while Heizplan runs in observe mode next to it.
