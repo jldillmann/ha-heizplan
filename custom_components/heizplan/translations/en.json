@@ -77,6 +77,44 @@
       "message": "Die Daten lassen sich nicht übernehmen: {error}"
     }
   },
+  "entity": {
+    "switch": {
+      "active": {
+        "name": "Aktiv"
+      },
+      "away": {
+        "name": "Abwesend"
+      }
+    },
+    "sensor": {
+      "next_change": {
+        "name": "Nächster Wechsel",
+        "state_attributes": {
+          "entity_id": {
+            "name": "Thermostat"
+          },
+          "target": {
+            "name": "Vorgabe"
+          }
+        }
+      },
+      "mode": {
+        "name": "Betriebsart",
+        "state": {
+          "observe": "Beobachten",
+          "control": "Steuern"
+        }
+      },
+      "deviations": {
+        "name": "Abweichungen",
+        "state_attributes": {
+          "rooms": {
+            "name": "Räume"
+          }
+        }
+      }
+    }
+  },
   "issues": {
     "orphaned_room": {
       "title": "Thermostat für Heizplan fehlt: {entity_id}",
