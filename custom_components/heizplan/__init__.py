@@ -8,7 +8,7 @@ import logging
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import ConfigEntryError
+from homeassistant.exceptions import ConfigEntryError, UnsupportedStorageVersionError
 
 from .const import CONF_MODE, DEFAULT_MODE, DOMAIN, Mode
 from .models import HeizplanData
@@ -37,7 +37,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: HeizplanConfigEntry) -> 
     store = HeizplanStore(hass)
     try:
         data = await store.async_load_data()
-    except (KeyError, TypeError, ValueError) as err:
+    except (UnsupportedStorageVersionError, NotImplementedError) as err:
+        # Written by a newer Heizplan: never downgrade, leave the file untouched.
+        # HA's Store rejects a newer major version itself; the NotImplementedError
+        # comes from HeizplanStore._async_migrate_func.
+        raise ConfigEntryError(
+            translation_domain=DOMAIN,
+            translation_key="newer_storage",
+        ) from err
+    except (AttributeError, KeyError, TypeError, ValueError) as err:
+        # Storage content does not match the schema (HeizplanData.from_dict).
         raise ConfigEntryError(
             translation_domain=DOMAIN,
             translation_key="invalid_storage",

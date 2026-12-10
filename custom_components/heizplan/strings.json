@@ -49,6 +49,9 @@
     }
   },
   "exceptions": {
+    "newer_storage": {
+      "message": "Die Speicherdatei von Heizplan stammt von einer neueren Version der Integration und wird nicht verändert. Bitte Heizplan aktualisieren oder eine Sicherung wiederherstellen."
+    },
     "invalid_storage": {
       "message": "Die Speicherdatei von Heizplan ist ungültig: {error}"
     }

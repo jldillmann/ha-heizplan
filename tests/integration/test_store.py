@@ -8,6 +8,7 @@ from typing import Any
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.const import EVENT_HOMEASSISTANT_FINAL_WRITE
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import UnsupportedStorageVersionError
 import pytest
 from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
@@ -117,5 +118,12 @@ async def test_newer_major_version_is_rejected(
         "key": STORAGE_KEY,
         "data": {},
     }
-    with pytest.raises(NotImplementedError):
+    # Home Assistant's Store rejects it before calling the migration.
+    with pytest.raises(UnsupportedStorageVersionError):
         await HeizplanStore(hass).async_load_data()
+
+
+async def test_migration_rejects_newer_major_version(hass: HomeAssistant) -> None:
+    """The migration itself refuses a newer major version as well."""
+    with pytest.raises(NotImplementedError):
+        await HeizplanStore(hass)._async_migrate_func(STORAGE_VERSION + 1, 1, {})

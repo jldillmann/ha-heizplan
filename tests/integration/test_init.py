@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 from typing import Any
+from unittest.mock import patch
 
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
+import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.heizplan import HeizplanRuntime
@@ -63,21 +65,71 @@ async def test_setup_mode_from_options(hass: HomeAssistant) -> None:
     assert entry.runtime_data.mode is Mode.CONTROL
 
 
+@pytest.mark.parametrize(
+    "data",
+    [
+        # unparsable time of day (ValueError)
+        {"rooms": {"climate.x": {"days": [[{"t": "kaputt", "temp": 20}]] * 7}}},
+        # rooms is a list instead of a mapping (AttributeError)
+        {"rooms": ["climate.x"]},
+        # slot without start time (KeyError)
+        {"rooms": {"climate.x": {"days": [[{"temp": 20}]] * 7}}},
+        # absence start of the wrong type (TypeError)
+        {"absences": [{"id": "a1", "start": 1, "end": 2}]},
+    ],
+    ids=["value", "attribute", "key", "type"],
+)
 async def test_setup_invalid_storage(
-    hass: HomeAssistant, hass_storage: dict[str, Any], mock_config_entry: MockConfigEntry
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    mock_config_entry: MockConfigEntry,
+    data: dict[str, Any],
 ) -> None:
     """Invalid storage content fails setup with an error instead of losing data."""
     hass_storage[STORAGE_KEY] = {
         "version": STORAGE_VERSION,
         "minor_version": 1,
         "key": STORAGE_KEY,
-        "data": {"rooms": {"climate.x": {"days": [[{"t": "kaputt", "temp": 20}]] * 7}}},
+        "data": data,
     }
     mock_config_entry.add_to_hass(hass)
     assert not await hass.config_entries.async_setup(mock_config_entry.entry_id)
     assert mock_config_entry.state is ConfigEntryState.SETUP_ERROR
+    assert mock_config_entry.error_reason_translation_key == "invalid_storage"
     # the broken file is left untouched
-    assert hass_storage[STORAGE_KEY]["data"]["rooms"]["climate.x"]["days"][0][0]["t"] == "kaputt"
+    assert hass_storage[STORAGE_KEY]["data"] == data
+
+
+async def test_setup_newer_storage(
+    hass: HomeAssistant, hass_storage: dict[str, Any], mock_config_entry: MockConfigEntry
+) -> None:
+    """Storage written by a newer version fails setup and is not downgraded."""
+    stored = {
+        "version": STORAGE_VERSION + 1,
+        "minor_version": 1,
+        "key": STORAGE_KEY,
+        "data": {"rooms": {}, "future": True},
+    }
+    hass_storage[STORAGE_KEY] = stored
+    mock_config_entry.add_to_hass(hass)
+    assert not await hass.config_entries.async_setup(mock_config_entry.entry_id)
+    assert mock_config_entry.state is ConfigEntryState.SETUP_ERROR
+    assert mock_config_entry.error_reason_translation_key == "newer_storage"
+    assert hass_storage[STORAGE_KEY] == stored
+
+
+async def test_setup_migration_rejects_newer_storage(
+    hass: HomeAssistant, mock_config_entry: MockConfigEntry
+) -> None:
+    """The NotImplementedError of the store migration maps to newer_storage too."""
+    mock_config_entry.add_to_hass(hass)
+    with patch(
+        "custom_components.heizplan.HeizplanStore.async_load_data",
+        side_effect=NotImplementedError("storage version 2 is newer than supported 1"),
+    ):
+        assert not await hass.config_entries.async_setup(mock_config_entry.entry_id)
+    assert mock_config_entry.state is ConfigEntryState.SETUP_ERROR
+    assert mock_config_entry.error_reason_translation_key == "newer_storage"
 
 
 async def test_unload_flushes_pending_save(
