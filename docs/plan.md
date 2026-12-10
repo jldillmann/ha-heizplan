@@ -248,7 +248,7 @@ ha-heizplan/
 - **Karte:** Playwright-Tests gegen eine Testseite mit simuliertem `hass`-Objekt, Desktop- und Handybreite, wie bisher.
 - **CI (GitHub Actions)** bei jedem Pull Request: ruff, mypy, pytest mit Abdeckungsbericht, `hassfest` und die Marketplace-Validierung, Build der Karte.
 - **Release:** Ein Tag `vX.Y.Z` baut die Karte, setzt die Version in `manifest.json` und erzeugt ein GitHub-Release mit Changelog. Vorabversionen (`-beta`) für eigene Tests vor dem Ausrollen.
-- **Mindestversion:** Home Assistant 2026.11, wegen des Marketplace. Die Version prüft die Integration beim Start.
+- **Mindestversion:** Home Assistant 2026.12 (Entscheidung vom 10.12.2026). Die Version prüft die Integration beim Start.
 
 ## Entscheidungen
 
