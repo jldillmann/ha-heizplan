@@ -1,0 +1,37 @@
+[project]
+name = "ha-heizplan"
+version = "0.1.0"
+description = "Heizplan für Home Assistant mit Better Thermostat"
+requires-python = ">=3.13"
+license = "MIT"
+
+[tool.ruff]
+target-version = "py313"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF", "ASYNC", "DTZ", "PT", "C4", "PL", "TRY", "N"]
+ignore = ["PLR0911", "PLR0912", "PLR0913", "PLR2004", "TRY003"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["PLR2004", "DTZ001", "S101"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["custom_components.heizplan"]
+force-sort-within-sections = true
+
+[tool.mypy]
+python_version = "3.13"
+strict = true
+warn_unreachable = true
+ignore_missing_imports = true
+explicit_package_bases = true
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+addopts = "--cov=custom_components.heizplan --cov-report=term-missing"
+
+[tool.coverage.run]
+branch = true

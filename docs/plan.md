@@ -1,0 +1,266 @@
+# Heizplan-Integration – Planung
+
+Dec 10, 2026 · @Jo Luca Dillmann
+
+## Ziel und Leitlinien
+
+Die Integration `heizplan` übernimmt das Verhalten des YAML-Pakets 5.5 unverändert und wird die Grundlage für die spätere Thermensteuerung über eBUS. Für dich ändert sich in der Bedienung nichts; Installation, Updates, Stabilität und Testbarkeit werden besser.
+
+- **Funktionsgleich zuerst:** Die Testszenarien des Pakets gelten als Spezifikation. Neue Funktionen kommen erst danach.
+- **Native Home-Assistant-Bausteine:** Einrichtung über die Oberfläche, eigene Speicherdatei, echte Entitäten und Aktionen, Diagnose und Reparaturhinweise. Im Kern keine Jinja-Templates.
+- **Ereignisgesteuert statt Minutentakt:** Die Integration plant den nächsten Schaltzeitpunkt exakt und reagiert nur auf relevante Änderungen.
+- **Klare Zuständigkeit:** Better Thermostat bleibt für Fenster, Außentemperatur, Kalibrierung und Heizmodus zuständig. Der Heizplan setzt nur Solltemperatur und Preset.
+- **Ausfallsicher:** Fällt die Integration aus, behalten die Thermostate ihren letzten Sollwert. Probleme meldet sie als Reparaturhinweis.
+- **Erweiterbar:** Der Wärmeerzeuger (Gastherme) kommt als eigenes Modul hinter einer festen Schnittstelle dazu, ohne den Kern umzubauen.
+- **Installation über den Marketplace** (seit Home Assistant 2026.11 Nachfolger von HACS): installieren, einrichten, fertig.
+
+## Vorgehen in Phasen
+
+Jede Phase endet mit einem lauffähigen Stand, den du installieren kannst. Das YAML-Paket bleibt bis Phase 2 voll nutzbar und wird erst danach abgelöst.
+
+| Phase | Inhalt | Ergebnis |
+| --- | --- | --- |
+| 0 – Grundlage | Repo, Grundgerüst, CI, Tests der Rechenschicht, Marketplace-Metadaten | Integration lässt sich installieren und einrichten, tut aber noch nichts |
+| 1 – Kern | Speicher, Zeitplaner, Vorrang-Logik, Erkennung manueller Änderungen, Aktionen, Entitäten | Heizplan läuft parallel im Beobachtungsmodus: Die Integration rechnet und protokolliert, schaltet aber nicht |
+| 2 – Funktionsgleich | Anwesenheit, Vorheizen, Urlaub, Feiertage, Boost, Fenster- und Ausfallhinweise, Sicherung, Karte über WebSocket, Import aus dem Paket | Umschalten: Paket deaktivieren, Integration übernimmt |
+| 3 – Aufräumen | Reparaturhinweise, Diagnose, Logbuch, Dashboard auf native Karten, Paket entfernen, Wärmebedarf-Sensoren sammeln Daten | Version 1.0 |
+| 4 – Therme | Adapter für ebusd oder Hersteller-Integration, Regelung Vorlauf bzw. Heizkurve | erst, wenn du die eBUS-Anbindung hast |
+
+**Beobachtungsmodus** ist der wichtigste Sicherheitsgurt: In Phase 1 und 2 vergleicht die Integration ihre berechneten Sollwerte mit dem, was das Paket tatsächlich setzt. Abweichungen erscheinen als Hinweis. Erst wenn ein paar Tage lang alles übereinstimmt, wird umgeschaltet.
+
+## Architektur
+
+Drei Schichten mit klaren Grenzen. Nur die mittlere kennt Home Assistant im Detail; die Rechenschicht ist reines Python und dadurch schnell und vollständig testbar.
+
+```
+ Karte (heizplan-card.js)          Dashboards, Automationen, Sprachassistent
+        │ WebSocket                          │ Entitäten / Aktionen
+        ▼                                    ▼
+ ┌──────────────────────── Laufzeit (coordinator) ────────────────────────┐
+ │ Zeitplaner (1 Timer) · Zustands-Listener · Kontext-Tracking            │
+ │ Anwesenheit · Vorheizen · Fenster/Ausfall · Feiertage · Reparaturen    │
+ └───────┬───────────────────────┬───────────────────────┬────────────────┘
+         ▼                       ▼                       ▼
+  Rechenschicht (engine)   Speicher (.storage)    Wärmeerzeuger (heat_source)
+  Vorrang, nächster Wechsel Pläne, Einstellungen  Adapter: ebusd / Hersteller
+         │
+         ▼
+  climate.* von Better Thermostat (Preset, Temperatur)
+```
+
+- **engine:** reine Funktionen, bekommen Daten und Uhrzeit hinein, geben Vorgaben und Zeitpunkte zurück.
+- **coordinator:** einziger Ort, der Timer setzt, Zustände liest und Aktionen an den Thermostaten ausführt.
+- **store:** lesen, schreiben, Schema-Migrationen.
+- **Plattformen** (`switch`, `sensor`, `binary_sensor`): dünne Hüllen um den Zustand des Coordinators.
+- **Frontend:** Die Integration liefert die Karte selbst aus und registriert sie als Ressource. Kein Kopieren nach `/config/www` mehr, keine Cache-Probleme.
+
+## Datenmodell und Speicherung
+
+Alle Daten liegen in einer eigenen Speicherdatei `.storage/heizplan` (Home-Assistant-`Store` mit Versionsnummer und Migrationen). Sie wird nach jeder Änderung nach etwa 2 Sekunden geschrieben und beim Herunterfahren sofort. Damit entfällt das Verlustfenster des Wiederherstellungs-Speichers, und `.storage` ist in jedem Home-Assistant-Backup enthalten.
+
+| Bereich | Inhalt | Heute im Paket |
+| --- | --- | --- |
+| `rooms` | je Thermostat: aktiv, 7 Wochentage mit Zeitfenstern, Ausnahmen je Datum | Attribut `plans` |
+| `overrides` | manuelle Änderung oder Boost: seit, bis, Art | Attribut `overrides` |
+| `absences` | geplante Abwesenheiten: von, bis, Temperatur, Temperatur je Raum | `einstellungen.urlaube` |
+| `settings` | alle Einstellungen als typisierte Datenklasse mit Standardwerten | `einstellungen` |
+| `order` | Reihenfolge der Räume | `einstellungen.reihenfolge` |
+
+- **Zeitfenster:** `{t: "HH:MM", temp}` oder `{t, preset}`, wie heute. Lokale Zeiten in der Zeitzone von Home Assistant.
+- **Feiertage** werden nicht gespeichert, sondern täglich aus dem Kalender geladen und im Speicher gehalten.
+- **Umbenennungen:** Benennst du ein Thermostat um, zieht die Integration den Plan automatisch mit. Sie hört dafür auf Änderungen in der Entitäten-Registry. Das Paket verliert in diesem Fall heute den Plan.
+- **Entfernte Thermostate** werden nicht gelöscht, sondern als verwaist markiert und als Reparaturhinweis gemeldet.
+- **Einrichtung:** genau eine Instanz. Die wichtigsten Einstellungen gibt es zusätzlich im Optionen-Dialog der Integration, damit sie auch ohne Karte erreichbar sind.
+
+## Entitäten, Aktionen und Schnittstelle zur Karte
+
+Die Integration stellt echte Entitäten bereit, die du in Dashboards und eigenen Automationen ohne Templates nutzen kannst. Die Karte bekommt ihre Daten über eine eigene WebSocket-Schnittstelle statt über große Sensor-Attribute.
+
+**Hausweite Entitäten**
+
+| Entität | Zweck |
+| --- | --- |
+| `switch.heizplan_aktiv` | Hauptschalter |
+| `switch.heizplan_abwesend` | Abwesend (automatisch gesetzt oder manuell, z. B. per Sprachassistent) |
+| `sensor.heizplan_raeume_heizen` | Anzahl Räume, die gerade heizen |
+| `sensor.heizplan_waermebedarf` | größte Differenz Soll minus Ist in K, mit Langzeitstatistik |
+| `binary_sensor.heizplan_heizbedarf` | an, sobald ein Raum Wärme braucht |
+| `sensor.heizplan_naechster_anstieg` | Zeitpunkt des nächsten Temperaturanstiegs; Raum und Höhe als Attribute |
+| `sensor.heizplan_fenster_offen` | Anzahl offener Fenster |
+| `sensor.heizplan_offline` | Anzahl nicht erreichbarer Thermostate mit Plan |
+
+**Je Raum:** Diese Entitäten hängen direkt am Gerät des jeweiligen Thermostats und erscheinen dort auf der Geräteseite.
+
+- `sensor.<raum>_heizplan_soll`: aktuell gültige Vorgabe laut Plan.
+- `sensor.<raum>_heizplan_status`: Plan, manuell, Boost, abwesend, Urlaub, offline oder pausiert.
+- `switch.<raum>_heizplan`: Plan für diesen Raum aktiv oder pausiert.
+
+**Aktionen** (Domain `heizplan`, ersetzen die Scripts): `set_plan`, `delete_plan`, `set_exception`, `set_settings`, `boost`, `reset_override`, `set_absence`, `end_absence`, `export`, `import`, `backup`. Jede Aktion prüft ihre Eingaben beim Aufruf, und `export` gibt die Daten als Antwort zurück.
+
+**Karte:** Die Befehle `heizplan/subscribe` und `heizplan/state` liefern der Karte Pläne, Einstellungen und Status. Sie aktualisieren sich bei jeder Änderung sofort. Änderungen schreibt die Karte über die Aktionen; das funktioniert auch für Nutzer ohne Administratorrechte.
+
+**Nachvollziehbarkeit:** Jede Schaltung erscheint im Logbuch, etwa „Wohnzimmer → 21,0 °C nach Plan“ oder „manuell bis 08:30“. Dazu gibt es eine Diagnose-Datei zum Herunterladen.
+
+## Steuerlogik
+
+Das Herzstück ist eine reine Rechenschicht ohne Home-Assistant-Abhängigkeit (`engine`). Sie beantwortet zwei Fragen: Welche Vorgabe gilt für Raum X zum Zeitpunkt T, und wann ist der nächste Wechsel? Darum herum sorgt eine Laufzeitschicht (`coordinator`) für Timer, Listener und das Setzen am Thermostat.
+
+**Vorrang (höchste zuerst)**
+
+1. Manuelle Änderung oder Boost, bis zu ihrem Ablauf
+2. Geplante Abwesenheit (Urlaub)
+3. Automatische oder manuelle Abwesenheit
+4. Einmalige Ausnahme für das Datum
+5. Feiertag: Plan von Samstag oder Sonntag
+6. Wochentag
+
+**Baugruppen**
+
+- **Zeitplaner:** Er berechnet für alle Räume den nächsten Wechsel aus Zeitfenstern, Ausnahmen, Feiertagen, Abwesenheiten und Ablauf von Überschreibungen. Dann setzt er genau einen Timer. Die Sommerzeit wird über die lokale Zeitzone korrekt behandelt; der Minutentakt entfällt.
+- **Setzen am Thermostat:** wie heute. Zuerst das Preset, dann bei Bedarf die Temperatur, und nur, wenn sich etwas ändert. Jede eigene Änderung trägt einen gemerkten Kontext.
+- **Erkennung manueller Änderungen:** Die Integration hört nur auf die Thermostate mit Plan. Eigene Änderungen erkennt sie an ihrem Kontext. Wechsel, die Better Thermostat selbst auslöst (Fenster, `call_for_heat`, Heizmodus), zählen nie als manuell.
+- **Anwesenheit:** Sie wertet die Zustände der ausgewählten Personen direkt aus, mit Verzögerung beim Gehen und sofortiger Reaktion beim Kommen. Nach einem Neustart rechnet sie die verbliebene Wartezeit aus dem letzten Zustandswechsel nach, statt von vorn zu zählen.
+- **Vorheizen:** dieselben Regeln wie im Paket, die sich im Test bewährt haben: Einfahrt in den Radius mit 45 s Haltezeit, 2 Minuten Fahrt Richtung Zuhause innerhalb des Radius, erneutes Absenken erst ab doppelter Entfernung nach 3 Minuten. Den Proximity-Sensor erkennt sie sprachunabhängig über die Registry.
+- **Fenster-Hinweis und Ausfall-Warnung:** ein Timer je Raum statt eines Sensors im Minutentakt. Aktionstasten in der Companion App über die Aktion `notify.mobile_app_*`; für einfache Notify-Entitäten über `notify.send_message`.
+- **Feiertage:** Kalender täglich und bei Änderung der Einstellung über `calendar.get_events` laden.
+- **Reparaturhinweise** statt stiller Fehler, zum Beispiel: Thermostat fehlt, Benachrichtigungsdienst existiert nicht mehr, Proximity-Sensor entfernt, YAML-Paket noch aktiv.
+
+## Wärmeerzeuger-Modul (Gastherme über eBUS)
+
+Die Thermensteuerung kommt als eigenes Modul `heat_source` hinzu, das nur über eine feste Schnittstelle mit dem Kern spricht. In Phase 3 sammelt der Kern nur Daten; die Regelung folgt in Phase 4, sobald klar ist, was deine Therme über eBUS anbietet.
+
+**Was der Kern dem Modul liefert**
+
+- Wärmebedarf je Raum: Differenz Soll minus Ist und ob Better Thermostat gerade heizt
+- nächster geplanter Temperaturanstieg (Zeitpunkt, Raum, Höhe)
+- Abwesenheit und Urlaub, Außentemperatur
+
+**Was das Modul später steuern kann** (je nach Therme)
+
+- Vorlauf-Sollwert oder Parallelverschiebung der Heizkurve
+- Raum-Sollwert an der Therme oder Sperre bzw. Sommerbetrieb
+
+**Anbindung über Adapter.** Der Heizplan spricht nie direkt eBUS, sondern Home-Assistant-Entitäten:
+
+- `ebusd` über MQTT (Number-, Select- und Sensor-Entitäten)
+- eine Hersteller-Integration, die die Therme als `climate` oder `water_heater` zeigt
+- „nur beobachten“ für die Datensammlung
+
+**Sicherheitsregeln, die von Anfang an gelten**
+
+- feste Ober- und Untergrenzen für jeden Wert, den der Heizplan schreibt
+- höchstens alle paar Minuten schreiben, um den eBUS zu schonen
+- fällt Home Assistant oder die Integration aus, regelt die Therme wieder nach ihrer eigenen Witterungsführung; der Heizplan setzt nichts dauerhaft fest
+- ein eigener Schalter „Thermensteuerung aktiv“, unabhängig vom Raumplan
+
+## Karte und Dashboard
+
+Die Karte bleibt optisch, wie sie ist (Nordisch, 24-Stunden-Zeitstrahl, mobile Ansicht). Geändert wird, woher sie ihre Daten bekommt und wie das Dashboard drumherum aufgebaut ist.
+
+**Karte**
+
+- liest per WebSocket-Abo statt aus Sensor-Attributen; der Verlauf für die Statistik kommt weiter aus der History-Schnittstelle
+- schreibt über `heizplan.*`-Aktionen statt Scripts
+- wird von der Integration ausgeliefert und automatisch als Ressource eingetragen; Loader und `version.json` entfallen
+- Quelltext in mehrere Module aufteilen (Zeitstrahl, Editor, Einstellungen, Statistik), gebaut mit esbuild zu einer Datei
+- visueller Karteneditor (`getConfigElement`) und Eintrag in der Kartenauswahl (`window.customCards`)
+
+**Dashboard** (Abschnittsansicht bleibt)
+
+- Mushroom-Titel und -Chips ersetzen durch die eingebaute Überschriftenkarte mit Badges für Aktiv, Abwesend, Fenster und Störungen. Damit braucht das Heizplan-Dashboard nichts mehr aus dem Marketplace außer dem Heizplan selbst.
+- optional je Raum eine Kachelkarte mit den Klima-Funktionen (Solltemperatur, Preset) für schnelles Eingreifen
+- Breiten über `grid_options` statt fester Spalten, damit Handy und Tablet sauber umbrechen
+- ein mitgelieferter Dashboard-Entwurf, den du im Dashboard-Editor einfügen kannst
+
+## Review des heutigen Pakets
+
+Geprüft gegen die Home-Assistant-Best-Practices. Das Paket ist eingefroren, deshalb löst die Integration alle Punkte; bis zur Umstellung bleibt das Paket, wie es ist.
+
+| Befund | Wirkung heute | Lösung in der Integration |
+| --- | --- | --- |
+| Steuerung läuft jede Minute | Die 5 gespeicherten Traces sind nach 5 Minuten weg; Fehler sind kaum nachvollziehbar | ein exakter Timer, Logbuch-Eintrag je Schaltung |
+| Viel Logik in Jinja-Templates | Fehler erst zur Laufzeit, schwer testbar | Python mit Tests |
+| Pläne referenzieren Entitäts-IDs | Umbenennen eines Thermostats verliert den Plan | Registry-Umbenennungen nachziehen |
+| Speicher im Sensor-Attribut | geht verloren, wenn der Sensor fehlt oder das Paket falsch geladen wird | `.storage` |
+| Mushroom für Titel und Chips | zusätzliche Abhängigkeit | eingebaute Überschriftenkarte mit Badges |
+| README-Begriffe veraltet | „Add-on“, „Entwicklerwerkzeuge“, HACS | neue Doku mit „Apps“, „Werkzeuge“, „Marketplace“ |
+| Benachrichtigung: Dienst und Entität gemischt | Notify-Entität als Aktion aufgerufen führt zu „Action not found“ | Auswahl trennt Companion-App-Aktion und Notify-Entität |
+| Fehlerbehandlung fehlt | ein fehlender Dienst bricht die Automation ab | Reparaturhinweis statt Abbruch |
+
+Gut gelöst und unverändert übernommen: Kontext-Erkennung für manuelle Änderungen, Rücksicht auf die Fenster- und Heizlogik von Better Thermostat, sprachunabhängige Proximity-Erkennung, Zeitzone von Home Assistant in der Karte.
+
+## Umstieg vom YAML-Paket
+
+Der Umstieg ist in wenigen Minuten erledigt, und deine Pläne und Einstellungen bleiben erhalten.
+
+1. Integration über den Marketplace installieren („Add from link“ mit der Repo-Adresse) und Home Assistant neu starten.
+2. Integration hinzufügen. Der Einrichtungsdialog findet `sensor.heizplan_speicher` und bietet an, Pläne, Ausnahmen, Urlaube und Einstellungen zu übernehmen. Alternativ geht der Import aus einer Sicherungsdatei.
+3. Die Integration startet im Beobachtungsmodus und meldet Abweichungen zum Paket.
+4. Wenn alles passt: im Optionen-Dialog auf „Steuern“ umschalten. Die Integration schaltet die Automationen des Pakets automatisch ab.
+5. Paketdatei und `heizplan-card` aus `/config/www` entfernen, Ressource löschen. Solange das Paket noch geladen ist, zeigt ein Reparaturhinweis das an.
+
+**Zurück geht es jederzeit:** Integration auf „Beobachten“ stellen und die Paket-Automationen wieder einschalten. Der Export der Integration liefert dasselbe JSON-Format wie die heutige Sicherung, damit funktioniert auch der umgekehrte Weg.
+
+**Entitäts-IDs:** `input_boolean.heizplan_aktiv` und `input_boolean.heizplan_abwesend` werden zu Schaltern. Wenn du sie in eigenen Automationen oder Dashboards nutzt, listet der Einrichtungsdialog diese Stellen auf, bevor du umschaltest.
+
+## Aufbau des Repositorys
+
+Vorschlag für den Namen: `ha-heizplan`. Integration und Karte liegen im selben Repo, damit sie immer zusammenpassen.
+
+```
+ha-heizplan/
+├─ custom_components/heizplan/
+│  ├─ __init__.py          Einrichtung, Abbau, Aktionen registrieren
+│  ├─ manifest.json        Domain, Version, Abhängigkeiten
+│  ├─ const.py
+│  ├─ config_flow.py       Einrichtung, Optionen, Import aus dem Paket
+│  ├─ store.py             Speicher und Migrationen
+│  ├─ models.py            Datenklassen: Raum, Zeitfenster, Einstellungen
+│  ├─ engine.py            Vorrang und nächster Wechsel (ohne HA)
+│  ├─ coordinator.py       Timer, Listener, Thermostate setzen
+│  ├─ presence.py          Anwesenheit und Vorheizen
+│  ├─ notify.py            Fenster- und Ausfallhinweise
+│  ├─ heat_source/         später: Thermen-Adapter
+│  ├─ switch.py  sensor.py  binary_sensor.py
+│  ├─ services.py  services.yaml
+│  ├─ websocket.py         Schnittstelle zur Karte
+│  ├─ frontend.py          Karte ausliefern und registrieren
+│  ├─ repairs.py  diagnostics.py  logbook.py
+│  ├─ strings.json  translations/de.json   Texte nur auf Deutsch
+│  └─ www/heizplan-card.js gebaute Karte
+├─ frontend/              Quelltext der Karte, esbuild
+├─ tests/                 pytest-homeassistant-custom-component
+├─ legacy/                YAML-Paket 5.5, eingefroren
+├─ docs/                  Anleitung, Architektur, Entscheidungen
+├─ examples/dashboard.yaml
+├─ .github/workflows/     Tests, Lint, Validierung, Release
+├─ hacs.json              Metadaten für den Marketplace
+├─ pyproject.toml         ruff, mypy, pytest
+├─ CHANGELOG.md  README.md  LICENSE (MIT)
+```
+
+**Branches und Versionen:** `main` ist immer lauffähig, Arbeit in kurzen Feature-Branches mit Pull Request. Versionen nach SemVer, Tags `v0.1.0` usw.; der Marketplace zeigt Updates anhand der GitHub-Releases an.
+
+## Qualitätssicherung: Tests, CI, Releases
+
+- **Rechenschicht:** Tabellentests für Vorrang, Feiertage, Ausnahmen, Urlaub sowie Mitternacht und Sommer-/Winterzeit. Laufen in Sekunden.
+- **Integrationstests** mit `pytest-homeassistant-custom-component`: Die vier heutigen Szenarien (Ablauf, Erinnern und Sicherung, geplante Abwesenheit, Ausfall) werden übernommen und um Neustart, Umbenennen und Import aus dem Paket ergänzt. Zeit wird mit `freezer` vorgespult statt gewartet.
+- **Karte:** Playwright-Tests gegen eine Testseite mit simuliertem `hass`-Objekt, Desktop- und Handybreite, wie bisher.
+- **CI (GitHub Actions)** bei jedem Pull Request: ruff, mypy, pytest mit Abdeckungsbericht, `hassfest` und die Marketplace-Validierung, Build der Karte.
+- **Release:** Ein Tag `vX.Y.Z` baut die Karte, setzt die Version in `manifest.json` und erzeugt ein GitHub-Release mit Changelog. Vorabversionen (`-beta`) für eigene Tests vor dem Ausrollen.
+- **Mindestversion:** Home Assistant 2026.11, wegen des Marketplace. Die Version prüft die Integration beim Start.
+
+## Entscheidungen
+
+Am 10.12.2026 gemeinsam festgelegt:
+
+| Frage | Entscheidung |
+| --- | --- |
+| Sichtbarkeit | Erst privat, ab Version 1.0 öffentlich. Bis dahin Installation über den Marketplace mit verbundenem GitHub-Konto oder per Update-Skript. |
+| Repo-Name und Domain | `ha-heizplan`, Domain `heizplan` |
+| Sprache | Code und Bezeichner auf Englisch; Oberfläche, README und Doku nur auf Deutsch |
+| Lizenz | MIT |
+| YAML-Paket | Ab sofort eingefroren auf 5.5. Fehler werden nur noch behoben, wenn sie den Betrieb stören. |
+| Therme | erst, wenn die eBUS-Anbindung steht; bis dahin nur Datensammlung |
+
+Nächster Schritt: Sobald das Repo angelegt und freigegeben ist, kommt Phase 0. Dazu gehören das Grundgerüst, CI und das alte Paket unter `legacy/`.
