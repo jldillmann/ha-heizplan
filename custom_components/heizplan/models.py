@@ -1,0 +1,282 @@
+"""Data model of the Heizplan integration.
+
+Pure Python, no Home Assistant imports. Shared contract between the
+calculation layer (engine), the storage layer (store) and the runtime.
+
+Storage format (``.storage/heizplan``, schema version 1)::
+
+    {
+      "rooms": {
+        "climate.wohnzimmer": {
+          "enabled": true,
+          "days": [[{"t": "06:00", "temp": 21.0}, {"t": "22:00", "preset": "sleep"}], ...],  # 7 lists, 0 = Monday
+          "exceptions": {"2026-12-24": [{"t": "07:00", "temp": 22.0}]}
+        }
+      },
+      "overrides": {"climate.wohnzimmer": {"since": "<iso aware>", "until": "<iso aware>|null", "kind": "manual"}},
+      "absences": [{"id": "...", "name": "", "start": "YYYY-MM-DDTHH:MM", "end": "...", "temp": 16.0, "temps": {}}],
+      "settings": {...},
+      "order": ["climate.wohnzimmer", ...]
+    }
+
+Times of day and absence start/end are *local* wall-clock times in the
+Home Assistant time zone. Override timestamps are timezone-aware ISO strings.
+"""
+
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass, field, fields
+from datetime import date, datetime, time
+from enum import StrEnum
+from typing import Any
+
+WEEKDAYS = 7
+
+
+class OverrideKind(StrEnum):
+    """Why a room is temporarily not following its plan."""
+
+    MANUAL = "manual"
+    BOOST = "boost"
+
+
+class OverrideMode(StrEnum):
+    """How long a manual change is kept."""
+
+    NEXT_SLOT = "next_slot"  # until the next slot of the plan
+    DURATION = "duration"  # a fixed number of hours
+    UNLIMITED = "unlimited"  # until reset by the user
+
+
+class AwayMode(StrEnum):
+    """What to set while nobody is at home."""
+
+    AWAY = "away"  # Better Thermostat preset "away"
+    ECO = "eco"  # Better Thermostat preset "eco"
+    TEMPERATURE = "temperature"  # fixed temperature
+
+
+@dataclass(frozen=True, slots=True)
+class Slot:
+    """A switching point: from ``start`` on, use ``temperature`` or ``preset``.
+
+    Exactly one of ``temperature`` and ``preset`` is set.
+    """
+
+    start: time
+    temperature: float | None = None
+    preset: str | None = None
+
+    def __post_init__(self) -> None:
+        if (self.temperature is None) == (self.preset is None):
+            raise ValueError("slot needs exactly one of temperature or preset")
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> Slot:
+        temp = data.get("temp")
+        preset = data.get("preset") or None
+        return cls(
+            start=time.fromisoformat(str(data["t"])),
+            temperature=float(temp) if temp is not None and preset is None else None,
+            preset=preset,
+        )
+
+    def to_dict(self) -> dict[str, Any]:
+        out: dict[str, Any] = {"t": self.start.strftime("%H:%M")}
+        if self.preset is not None:
+            out["preset"] = self.preset
+        else:
+            out["temp"] = self.temperature
+        return out
+
+
+def _slots(raw: list[dict[str, Any]] | None) -> tuple[Slot, ...]:
+    return tuple(sorted((Slot.from_dict(s) for s in raw or []), key=lambda s: s.start))
+
+
+@dataclass(frozen=True, slots=True)
+class RoomPlan:
+    """Weekly plan of one Better Thermostat climate entity."""
+
+    enabled: bool = True
+    days: tuple[tuple[Slot, ...], ...] = field(default_factory=lambda: ((),) * WEEKDAYS)
+    exceptions: dict[date, tuple[Slot, ...]] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        if len(self.days) != WEEKDAYS:
+            raise ValueError("a room plan needs exactly 7 days")
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> RoomPlan:
+        days = data.get("days") or []
+        if len(days) != WEEKDAYS:
+            days = [[] for _ in range(WEEKDAYS)]
+        return cls(
+            enabled=bool(data.get("enabled", True)),
+            days=tuple(_slots(d) for d in days),
+            exceptions={
+                date.fromisoformat(k): _slots(v) for k, v in (data.get("exceptions") or {}).items()
+            },
+        )
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "enabled": self.enabled,
+            "days": [[s.to_dict() for s in d] for d in self.days],
+            "exceptions": {
+                k.isoformat(): [s.to_dict() for s in v] for k, v in sorted(self.exceptions.items())
+            },
+        }
+
+
+@dataclass(frozen=True, slots=True)
+class Override:
+    """A room temporarily not following its plan."""
+
+    since: datetime
+    until: datetime | None  # None = until reset
+    kind: OverrideKind = OverrideKind.MANUAL
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> Override:
+        until = data.get("until")
+        return cls(
+            since=datetime.fromisoformat(data["since"]),
+            until=datetime.fromisoformat(until) if until else None,
+            kind=OverrideKind(data.get("kind", OverrideKind.MANUAL)),
+        )
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "since": self.since.isoformat(),
+            "until": self.until.isoformat() if self.until else None,
+            "kind": str(self.kind),
+        }
+
+    def active(self, now: datetime) -> bool:
+        return self.until is None or self.until > now
+
+
+@dataclass(frozen=True, slots=True)
+class Absence:
+    """Planned absence (holiday): one temperature per room for a period.
+
+    ``start`` and ``end`` are naive local wall-clock times; active while
+    ``start <= now < end``.
+    """
+
+    id: str
+    start: datetime
+    end: datetime
+    temperature: float = 16.0
+    temperatures: dict[str, float] = field(default_factory=dict)
+    name: str = ""
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> Absence:
+        return cls(
+            id=str(data["id"]),
+            name=str(data.get("name") or ""),
+            start=datetime.fromisoformat(data["start"]),
+            end=datetime.fromisoformat(data["end"]),
+            temperature=float(data.get("temp", 16.0)),
+            temperatures={k: float(v) for k, v in (data.get("temps") or {}).items()},
+        )
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "id": self.id,
+            "name": self.name,
+            "start": self.start.strftime("%Y-%m-%dT%H:%M"),
+            "end": self.end.strftime("%Y-%m-%dT%H:%M"),
+            "temp": self.temperature,
+            "temps": dict(self.temperatures),
+        }
+
+    def temperature_for(self, entity_id: str) -> float:
+        return self.temperatures.get(entity_id, self.temperature)
+
+
+@dataclass(slots=True)
+class Settings:
+    """User settings. Defaults match YAML package 5.5."""
+
+    # presence
+    presence_auto: bool = True
+    persons: list[str] = field(default_factory=list)  # empty = all person entities
+    away_delay_minutes: int = 20
+    away_mode: AwayMode = AwayMode.AWAY
+    away_temperature: float = 17.0
+    absence_ends_on_return: bool = True
+    # manual changes
+    override_mode: OverrideMode = OverrideMode.NEXT_SLOT
+    override_hours: float = 3.0
+    # preheating on the way home
+    preheat: bool = False
+    preheat_sensor: str = ""  # proximity distance sensor
+    preheat_direction_sensor: str = ""
+    preheat_km: float = 5.0
+    # notifications
+    notify_target: str = ""  # notify.mobile_app_x (action) or notify.x entity
+    window_notice: bool = False
+    window_minutes: int = 10
+    window_snooze_minutes: int = 10
+    outdoor_sensor: str = ""
+    window_outdoor_max: float = 12.0
+    outage_notice: bool = False
+    outage_minutes: int = 60
+    # holidays
+    holidays: bool = False
+    holiday_calendar: str = ""
+    holiday_weekday: int = 6  # holidays use this weekday's plan (0 = Monday)
+    # boost
+    boost_minutes: int = 30
+    boost_temperature: float = 24.0
+    # backup file
+    backup: bool = False
+    backup_target: str = ""
+    backup_last: str = ""
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> Settings:
+        known = {f.name for f in fields(cls)}
+        obj = cls(**{k: v for k, v in data.items() if k in known})
+        obj.away_mode = AwayMode(obj.away_mode)
+        obj.override_mode = OverrideMode(obj.override_mode)
+        return obj
+
+    def to_dict(self) -> dict[str, Any]:
+        out = asdict(self)
+        out["away_mode"] = str(self.away_mode)
+        out["override_mode"] = str(self.override_mode)
+        return out
+
+
+@dataclass(slots=True)
+class HeizplanData:
+    """Everything persisted by the integration."""
+
+    rooms: dict[str, RoomPlan] = field(default_factory=dict)
+    overrides: dict[str, Override] = field(default_factory=dict)
+    absences: list[Absence] = field(default_factory=list)
+    settings: Settings = field(default_factory=Settings)
+    order: list[str] = field(default_factory=list)
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> HeizplanData:
+        return cls(
+            rooms={k: RoomPlan.from_dict(v) for k, v in (data.get("rooms") or {}).items()},
+            overrides={k: Override.from_dict(v) for k, v in (data.get("overrides") or {}).items()},
+            absences=[Absence.from_dict(a) for a in data.get("absences") or []],
+            settings=Settings.from_dict(data.get("settings") or {}),
+            order=list(data.get("order") or []),
+        )
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "rooms": {k: v.to_dict() for k, v in self.rooms.items()},
+            "overrides": {k: v.to_dict() for k, v in self.overrides.items()},
+            "absences": [a.to_dict() for a in self.absences],
+            "settings": self.settings.to_dict(),
+            "order": list(self.order),
+        }
