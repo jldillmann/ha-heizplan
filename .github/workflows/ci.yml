@@ -3,8 +3,7 @@ name: CI
 on:
   push:
     branches: [main]
-  pull_request:
-    branches: [main]
+  pull_request:  # all PRs, including stacked ones
   workflow_call:  # reused by release.yml
 
 permissions:
