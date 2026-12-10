@@ -249,6 +249,7 @@ ha-heizplan/
 - **CI (GitHub Actions)** bei jedem Pull Request: ruff, mypy, pytest mit Abdeckungsbericht, `hassfest` und die Marketplace-Validierung, Build der Karte.
 - **Release:** Ein Tag `vX.Y.Z` baut die Karte, setzt die Version in `manifest.json` und erzeugt ein GitHub-Release mit Changelog. Vorabversionen (`-beta`) für eigene Tests vor dem Ausrollen.
 - **Mindestversion:** Home Assistant 2026.12 (Entscheidung vom 10.12.2026). Die Version prüft die Integration beim Start.
+- **Struktur-Reviews:** Am Ende jeder Phase, vor Version 1.0 und vor dem Thermen-Modul prüft ein unabhängiger Agent den gesamten Code auf zwei Fragen: Lassen sich die nächsten geplanten Funktionen ohne Umbau des Kerns ergänzen (Erweiterbarkeit)? Und gibt es unnötigen Overhead, der sich vereinfachen oder zusammenfassen lässt (doppelte Logik, toter Code, überflüssige Abstraktionen, zu lange Module)? Die Befunde landen in einem eigenen Refactoring-Pull-Request, bevor die nächste Phase beginnt.
 
 ## Entscheidungen
 
