@@ -13,7 +13,9 @@ from custom_components.heizplan import legacy
 from custom_components.heizplan.legacy import (
     BACKUP_VERSION,
     from_legacy,
+    from_legacy_backup,
     overrides_to_legacy,
+    parse_backup_log,
     to_legacy_backup,
 )
 from custom_components.heizplan.models import (
@@ -485,3 +487,124 @@ def test_plan_enabled_like_card(enabled: Any, expected: bool) -> None:
     data, warnings = from_legacy({"climate.bad": {"enabled": enabled, "days": [[]] * 7}}, {}, {})
     assert data.rooms["climate.bad"].enabled is expected
     assert warnings == []
+
+
+# ---------------------------------------------------------------------------
+# backup file of the package (file notify entity, one JSON line per backup)
+# ---------------------------------------------------------------------------
+
+
+def _to_json(obj: Any) -> str:
+    """Like HA's to_json filter (orjson): compact, non-ASCII kept."""
+    return json.dumps(obj, separators=(",", ":"), ensure_ascii=False)
+
+
+def _backup(zeit: str, plans: dict[str, Any], **einstellungen: Any) -> dict[str, Any]:
+    return {
+        "heizplan_backup": 5,
+        "zeit": zeit,
+        "plans": plans,
+        "einstellungen": EINSTELLUNGEN | {"sicherung_letzte": ""} | einstellungen,
+    }
+
+
+OLD_BACKUP = _backup(
+    "2026-12-08T03:17:00.412345+01:00",
+    {"climate.wohnzimmer": PLANS["climate.wohnzimmer"]},
+    boost_temperatur=23,
+)
+NEW_BACKUP = _backup("2026-12-09T21:04:11.000123+01:00", PLANS)
+
+# file notify entity with "timestamp" enabled: header with UTC ISO time and a
+# line of 80 dashes when the file is created, then "<utc iso> <message>"
+BACKUP_LOG = (
+    "Home Assistant notifications (Log started: 2026-12-01T19:02:45.123456+00:00)\n"
+    + "-" * 80
+    + "\n"
+    + f"2026-12-08T02:17:00.512345+00:00 {_to_json(OLD_BACKUP)}\n"
+    + f"2026-12-09T20:04:11.100123+00:00 {_to_json(NEW_BACKUP)}\n"
+)
+
+
+def test_parse_backup_log_newest_wins() -> None:
+    assert parse_backup_log(BACKUP_LOG) == NEW_BACKUP
+
+
+def test_parse_backup_log_without_timestamps_and_crlf() -> None:
+    text = "Home Assistant notifications (Log started: 2026-12-01T19:02:45+00:00)\r\n"
+    text += "-" * 80 + "\r\n" + _to_json(NEW_BACKUP) + "\r\n" + _to_json(OLD_BACKUP) + "\r\n"
+    assert parse_backup_log(text) == OLD_BACKUP
+
+
+def test_parse_backup_log_skips_invalid_newer_lines() -> None:
+    truncated = _to_json(NEW_BACKUP)[:200]
+    text = (
+        BACKUP_LOG.replace(_to_json(NEW_BACKUP), truncated)
+        + "2026-12-10T02:17:00+00:00 Heizplan-Sicherung fehlgeschlagen\n"
+        + '2026-12-10T02:18:00+00:00 {"heizplan_backup": 5, "plans": []}\n'
+        + "2026-12-10T02:19:00+00:00 [1, 2]\n"
+        + "\n"
+    )
+    assert parse_backup_log(text) == OLD_BACKUP
+
+
+def test_parse_backup_log_single_export() -> None:
+    # export of the card: one (pretty-printed) JSON document
+    assert parse_backup_log("\n" + json.dumps(NEW_BACKUP, indent=2) + "\n") == NEW_BACKUP
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        pytest.param("", id="empty"),
+        pytest.param(BACKUP_LOG.partition("\n2026-12-08")[0] + "\n", id="header-only"),
+        pytest.param('{"heizplan_backup": 5}\n', id="no-plans"),
+        pytest.param("2026-12-10T02:17:00+00:00 {kaputt\n", id="broken-json"),
+    ],
+)
+def test_parse_backup_log_nothing_valid(text: str) -> None:
+    with pytest.raises(ValueError, match="no valid Heizplan backup"):
+        parse_backup_log(text)
+
+
+def test_from_legacy_backup() -> None:
+    data, warnings = from_legacy_backup(parse_backup_log(BACKUP_LOG))
+    assert warnings == []
+    expected, _ = from_legacy(PLANS, EINSTELLUNGEN, {})
+    expected.settings.backup_last = ""
+    assert data == expected
+    assert data.overrides == {}  # not part of the backup format
+
+
+def test_from_legacy_backup_ignores_backup_last() -> None:
+    backup = _backup("2026-12-09T21:04:11+01:00", PLANS, sicherung_letzte="gestern · 2 Pläne")
+    data, _ = from_legacy_backup(backup)
+    assert data.settings.backup_last == ""
+
+
+def test_from_legacy_backup_round_trip() -> None:
+    data, _ = from_legacy(PLANS, EINSTELLUNGEN, OVERRIDES)
+    line = _to_json(to_legacy_backup(data, datetime(2026, 12, 10, 3, 17, tzinfo=UTC)))
+    again, warnings = from_legacy_backup(parse_backup_log(BACKUP_LOG + f"2026-12-10 {line}\n"))
+    assert warnings == []
+    data.overrides.clear()
+    data.settings.backup_last = ""
+    assert again == data
+
+
+def test_from_legacy_backup_without_settings() -> None:
+    data, warnings = from_legacy_backup({"plans": PLANS})
+    assert warnings == []
+    assert data.settings == Settings()
+    assert set(data.rooms) == set(PLANS)
+
+
+def test_from_legacy_backup_settings_not_an_object() -> None:
+    data, warnings = from_legacy_backup({"plans": {}, "einstellungen": ["x"]})
+    assert data == HeizplanData()
+    assert warnings == ["einstellungen: not an object, ignored"]
+
+
+def test_from_legacy_backup_without_plans() -> None:
+    with pytest.raises(ValueError, match="without plans"):
+        from_legacy_backup({"heizplan_backup": 5, "plans": None})

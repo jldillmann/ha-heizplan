@@ -6,6 +6,8 @@ Pure Python, no Home Assistant imports.
   ``overrides`` of ``sensor.heizplan_speicher`` (or the same keys of a backup
   file) and returns a :class:`HeizplanData` plus a list of warnings for
   entries that were skipped or reset to their default.
+* :func:`parse_backup_log` finds the newest backup in the package's backup
+  file, :func:`from_legacy_backup` converts it.
 * :func:`to_legacy_backup` writes the package's backup JSON format
   (``{"heizplan_backup": 5, "zeit", "plans", "einstellungen"}``), so an export
   of the integration can be imported by the card of the package again.
@@ -16,6 +18,7 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 from dataclasses import fields
 from datetime import UTC, date, datetime, time
+import json
 import math
 import re
 from typing import Any
@@ -353,6 +356,65 @@ def from_legacy(
     return data, warnings
 
 
+def _backup_object(text: str) -> dict[str, Any] | None:
+    try:
+        obj = json.loads(text)
+    except ValueError:
+        return None
+    if isinstance(obj, dict) and isinstance(obj.get("plans"), dict):
+        return obj
+    return None
+
+
+def parse_backup_log(text: str) -> dict[str, Any]:
+    """Newest backup in the package's backup file (or a single export JSON).
+
+    The package's script ``heizplan_sichern`` sends one JSON line per backup
+    through a file notify entity, which appends it to the file (newest
+    last). The file integration writes a header when the file is created
+    (``Home Assistant notifications (Log started: <iso>)`` and a line of
+    dashes) and, if enabled, prefixes each line with an ISO timestamp and a
+    space. Like ``parseBackup`` of the card, the whole text is tried as one
+    JSON object first; otherwise each line is read from its first ``{`` on,
+    newest first. A backup is valid if it is an object with a ``plans``
+    object.
+
+    Raises ValueError if the text holds no valid backup.
+    """
+    whole = _backup_object(text.strip())
+    if whole is not None:
+        return whole
+    for line in reversed(text.splitlines()):
+        start = line.find("{")
+        if start < 0:
+            continue
+        backup = _backup_object(line[start:])
+        if backup is not None:
+            return backup
+    raise ValueError("no valid Heizplan backup found")
+
+
+def from_legacy_backup(backup: Mapping[str, Any]) -> tuple[HeizplanData, list[str]]:
+    """Convert a backup of the package (see :func:`parse_backup_log`).
+
+    Backups contain plans and settings but no overrides. ``sicherung_letzte``
+    is not taken over, like the card's import. Raises ValueError if
+    ``plans`` is not an object.
+    """
+    plans = backup.get("plans")
+    if not isinstance(plans, Mapping):
+        raise ValueError("backup without plans")  # noqa: TRY004 - same error as parse_backup_log
+    warnings: list[str] = []
+    raw_settings = backup.get("einstellungen")
+    einstellungen: dict[str, Any] = {}
+    if isinstance(raw_settings, Mapping):
+        einstellungen = {k: v for k, v in raw_settings.items() if k != "sicherung_letzte"}
+    elif raw_settings is not None:
+        warnings.append("einstellungen: not an object, ignored")
+    data, more = from_legacy(plans, einstellungen, {})
+    return data, warnings + more
+
+
 # ---------------------------------------------------------------------------
 # export
 # ---------------------------------------------------------------------------
@@ -423,4 +485,11 @@ def overrides_to_legacy(data: HeizplanData) -> dict[str, dict[str, str]]:
     }
 
 
-__all__ = ["BACKUP_VERSION", "from_legacy", "overrides_to_legacy", "to_legacy_backup"]
+__all__ = [
+    "BACKUP_VERSION",
+    "from_legacy",
+    "from_legacy_backup",
+    "overrides_to_legacy",
+    "parse_backup_log",
+    "to_legacy_backup",
+]
