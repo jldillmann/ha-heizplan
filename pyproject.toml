@@ -15,7 +15,7 @@ select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF", "ASYNC", "DTZ", "PT", "C4
 ignore = ["PLR0911", "PLR0912", "PLR0913", "PLR2004", "TRY003"]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["PLR2004", "DTZ001", "S101"]
+"tests/**" = ["PLR2004", "DTZ001", "S101", "PLR0917"]  # PLR0917: pytest fixtures
 # storage format example in the module docstring
 "custom_components/heizplan/models.py" = ["E501"]
 

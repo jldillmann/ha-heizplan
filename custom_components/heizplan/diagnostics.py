@@ -9,8 +9,16 @@ from homeassistant.core import HomeAssistant
 
 from . import HeizplanConfigEntry
 
-# Settings that identify people or their devices.
-TO_REDACT = {"notify_target", "persons", "backup_target"}
+# Settings that identify people, their devices or their whereabouts.
+TO_REDACT_SETTINGS = {
+    "notify_target",
+    "persons",
+    "backup_target",
+    "preheat_sensor",
+    "preheat_direction_sensor",
+}
+# Absence names are free text ("Skiurlaub bei Oma").
+TO_REDACT_ABSENCE = {"name"}
 
 
 async def async_get_config_entry_diagnostics(
@@ -18,6 +26,9 @@ async def async_get_config_entry_diagnostics(
 ) -> dict[str, Any]:
     """Return diagnostics for a config entry."""
     runtime = entry.runtime_data
+    data = runtime.data.to_dict()
+    data["settings"] = async_redact_data(data["settings"], TO_REDACT_SETTINGS)
+    data["absences"] = [async_redact_data(a, TO_REDACT_ABSENCE) for a in data["absences"]]
     return {
         "entry": {
             "version": entry.version,
@@ -30,5 +41,5 @@ async def async_get_config_entry_diagnostics(
             "minor_version": runtime.store.minor_version,
             "save_pending": runtime.store.save_pending,
         },
-        "data": async_redact_data(runtime.data.to_dict(), TO_REDACT),
+        "data": data,
     }
