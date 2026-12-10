@@ -8,6 +8,8 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant_custom_component.syrupy import HomeAssistantSnapshotExtension
+from syrupy.assertion import SnapshotAssertion
 
 from custom_components.heizplan.const import CONF_MODE, DOMAIN, Mode
 
@@ -15,6 +17,22 @@ from custom_components.heizplan.const import CONF_MODE, DOMAIN, Mode
 @pytest.fixture(autouse=True)
 def auto_enable_custom_integrations(enable_custom_integrations: None) -> None:
     """Load integrations from ``custom_components`` in every test."""
+
+
+@pytest.fixture
+def snapshot(snapshot: SnapshotAssertion) -> SnapshotAssertion:
+    """Snapshot assertion that always uses Home Assistant's extension.
+
+    Both syrupy and pytest-homeassistant-custom-component define a ``snapshot``
+    fixture; which one wins depends on the order in which pytest loads the two
+    plugins, and that order follows the (unsorted) directory listing of
+    site-packages. With syrupy's fixture the snapshots live in
+    ``__snapshots__/``, with the Home Assistant one in ``snapshots/``, so a
+    different plugin order made the test fail with "Snapshot does not exist".
+    A conftest fixture always overrides plugin fixtures, which pins the
+    extension (and the ``snapshots/`` directory) regardless of that order.
+    """
+    return snapshot.use_extension(HomeAssistantSnapshotExtension)
 
 
 @pytest.fixture
