@@ -21,6 +21,14 @@ Context tracking
     here; its id is remembered in a bounded deque. State changes carrying one
     of these ids are our own and never count as manual changes.
 
+YAML package still active
+    In control mode nothing is executed while the package's control
+    automation (``LEGACY_CONTROL_AUTOMATION``) is on: both would set the
+    thermostats and take each other's changes as manual. A repair issue
+    explains this; when the automation is switched off, the issue is
+    removed and all rooms are brought to their target. In both modes a
+    change carrying the context of that automation is never manual.
+
 Observe mode
     Nothing is executed; every decision records what would be done. Manual
     changes are detected as in control mode but **not stored**: the YAML
@@ -46,6 +54,7 @@ from typing import TYPE_CHECKING, Any
 from homeassistant.const import (
     ATTR_ENTITY_ID,
     ATTR_TEMPERATURE,
+    STATE_ON,
     STATE_UNAVAILABLE,
     STATE_UNKNOWN,
 )
@@ -81,6 +90,7 @@ from .const import (
     CLIMATE_DOMAIN,
     DEVIATION_GRACE_SECONDS,
     DOMAIN,
+    ISSUE_LEGACY_ACTIVE,
     ISSUE_ORPHANED_ROOM,
     LEGACY_CONTROL_AUTOMATION,
     MANUAL_SETTLE_SECONDS,
@@ -196,6 +206,7 @@ class HeizplanCoordinator:
         self._due_all: datetime | None = None  # absence start/end: all rooms
         self._failing: set[str] = set()  # rooms whose last climate call failed
         self._tracked: frozenset[str] = frozenset()
+        self._legacy_blocking = False  # control mode waits for the package
         self._settled = False  # manual changes are detected (see "Settle delay")
         self._unsub_states: CALLBACK_TYPE | None = None
         self._unsub_timer: CALLBACK_TYPE | None = None
@@ -222,6 +233,13 @@ class HeizplanCoordinator:
         self._unsubs.append(
             async_track_time_change(self.hass, self._async_on_midnight, hour=0, minute=0, second=0)
         )
+        if self.mode is Mode.CONTROL:
+            self._unsubs.append(
+                async_track_state_change_event(
+                    self.hass, [LEGACY_CONTROL_AUTOMATION], self._async_on_legacy_change
+                )
+            )
+            self._update_legacy_blocking()
         self._subscribe_states()
         self._replan(dt_util.utcnow())
         self._unsubs.append(async_at_started(self.hass, self._async_on_started))
@@ -238,6 +256,9 @@ class HeizplanCoordinator:
                 unsub_attr()
                 setattr(self, name, None)
         self._tracked = frozenset()
+        if self._legacy_blocking:
+            self._legacy_blocking = False
+            ir.async_delete_issue(self.hass, DOMAIN, ISSUE_LEGACY_ACTIVE)
 
     @callback
     def async_add_listener(self, update_callback: CALLBACK_TYPE) -> CALLBACK_TYPE:
@@ -275,6 +296,50 @@ class HeizplanCoordinator:
         _LOGGER.debug("Heizplan: detecting manual changes from now on")
 
     # ------------------------------------------------------------------
+    # YAML package still active (control mode only)
+    # ------------------------------------------------------------------
+
+    def _update_legacy_blocking(self) -> bool:
+        """Follow the package's control automation; return True if that changed."""
+        state = self.hass.states.get(LEGACY_CONTROL_AUTOMATION)
+        blocking = self.mode is Mode.CONTROL and state is not None and state.state == STATE_ON
+        if blocking == self._legacy_blocking:
+            return False
+        self._legacy_blocking = blocking
+        if blocking:
+            _LOGGER.warning(
+                "Heizplan is in control mode, but %s of the YAML package is on; "
+                "Heizplan does not set any thermostat until it is switched off",
+                LEGACY_CONTROL_AUTOMATION,
+            )
+            ir.async_create_issue(
+                self.hass,
+                DOMAIN,
+                ISSUE_LEGACY_ACTIVE,
+                is_fixable=False,
+                severity=ir.IssueSeverity.WARNING,
+                translation_key=ISSUE_LEGACY_ACTIVE,
+                translation_placeholders={"entity_id": LEGACY_CONTROL_AUTOMATION},
+            )
+            self._log(None, "legacy_active")
+        else:
+            _LOGGER.info("%s is off; Heizplan controls the thermostats", LEGACY_CONTROL_AUTOMATION)
+            ir.async_delete_issue(self.hass, DOMAIN, ISSUE_LEGACY_ACTIVE)
+            self._log(None, "legacy_inactive")
+        return True
+
+    @callback
+    def _async_on_legacy_change(self, _event: Event[EventStateChangedData]) -> None:
+        if not self._update_legacy_blocking():
+            return
+        if self._legacy_blocking:
+            self._notify()
+        else:
+            self.entry.async_create_task(
+                self.hass, self.async_evaluate(reason="legacy_off"), "heizplan_legacy_off"
+            )
+
+    # ------------------------------------------------------------------
     # evaluation
     # ------------------------------------------------------------------
 
@@ -296,6 +361,7 @@ class HeizplanCoordinator:
         async with self._lock:
             now = dt_util.utcnow()
             try:
+                self._update_legacy_blocking()
                 self._clear_expired(now)
                 if self.data.active:
                     rooms = self.data.rooms if entity_ids is None else entity_ids
@@ -338,7 +404,7 @@ class HeizplanCoordinator:
                 _as_float(state.attributes.get(ATTR_TEMPERATURE)),
                 preset_modes,
             )
-        execute = self.mode is Mode.CONTROL and bool(actions)
+        execute = self.mode is Mode.CONTROL and bool(actions) and not self._legacy_blocking
         self._record(
             entity_id,
             str(decision.reason),
@@ -348,6 +414,7 @@ class HeizplanCoordinator:
             now=now,
         )
         if actions:
+            blocked = {"blocked": "legacy_active"} if self._legacy_blocking else {}
             self._log(
                 entity_id,
                 "set" if execute else "would_set",
@@ -355,6 +422,7 @@ class HeizplanCoordinator:
                 reason=str(decision.reason),
                 target=target_value(decision.target),
                 actions=[_describe(a) for a in actions],
+                **blocked,
             )
         if execute:
             await self._async_execute(entity_id, actions)
@@ -638,7 +706,7 @@ class HeizplanCoordinator:
 
     def _handle_manual_change(self, entity_id: str, context: Context) -> None:
         now = dt_util.utcnow()
-        if self.mode is Mode.OBSERVE and self._is_legacy_change(context):
+        if self._is_legacy_change(context):
             self._log(entity_id, "legacy_change")
             self._update_deviations(now)
             self._notify()
@@ -857,6 +925,7 @@ class HeizplanCoordinator:
         state = self.hass.states.get(entity_id)
         if (
             self.mode is Mode.CONTROL
+            and not self._legacy_blocking
             and self.data.active
             and state is not None
             and state.state not in UNAVAILABLE_STATES

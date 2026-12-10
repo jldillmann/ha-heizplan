@@ -13,7 +13,7 @@
       },
       "legacy": {
         "title": "Heizplan einrichten",
-        "description": "Wochenplan für alle Thermostate von Better Thermostat.\n\nIm Modus **Beobachten** berechnet die Integration die Vorgaben nur und schaltet nichts. Im Modus **Steuern** setzt sie Preset und Solltemperatur selbst.\n\nDas YAML-Paket (`{entity_id}`) wurde gefunden. Die Übernahme von Plänen, Ausnahmen, Urlauben und Einstellungen wird in einer späteren Version angeboten. Bis dahin bleibt das Paket unverändert aktiv.",
+        "description": "Wochenplan für alle Thermostate von Better Thermostat.\n\nIm Modus **Beobachten** berechnet die Integration die Vorgaben nur und schaltet nichts. Im Modus **Steuern** setzt sie Preset und Solltemperatur selbst.\n\nDas YAML-Paket (`{entity_id}`) wurde gefunden. Die Übernahme von Plänen, Ausnahmen, Urlauben und Einstellungen wird in einer späteren Version angeboten. Bis dahin bleibt das Paket unverändert aktiv.\n\nIm Modus **Steuern** setzt Heizplan erst Thermostate, wenn die Automation `{automation}` des Pakets ausgeschaltet ist.",
         "data": {
           "mode": "Betriebsart"
         },
@@ -30,7 +30,7 @@
     "step": {
       "init": {
         "title": "Heizplan-Optionen",
-        "description": "Im Modus **Beobachten** berechnet die Integration die Vorgaben nur. Im Modus **Steuern** setzt sie Preset und Solltemperatur selbst.",
+        "description": "Im Modus **Beobachten** berechnet die Integration die Vorgaben nur. Im Modus **Steuern** setzt sie Preset und Solltemperatur selbst.\n\nSolange die Automation `{automation}` des YAML-Pakets eingeschaltet ist, setzt Heizplan auch im Modus **Steuern** kein Thermostat.",
         "data": {
           "mode": "Betriebsart"
         },
@@ -132,6 +132,10 @@
           }
         }
       }
+    },
+    "legacy_active": {
+      "title": "YAML-Paket des Heizplans ist noch aktiv",
+      "description": "Heizplan läuft im Modus **Steuern**, aber die Automation `{entity_id}` des YAML-Pakets ist eingeschaltet. Damit sich beide nicht gegenseitig überschreiben, setzt Heizplan derzeit kein Thermostat.\n\nSchalte die Automationen des YAML-Pakets aus oder stelle Heizplan in den Optionen auf **Beobachten**. Sobald die Automation aus ist, verschwindet dieser Hinweis und Heizplan übernimmt."
     }
   },
   "services": {

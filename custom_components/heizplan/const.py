@@ -39,7 +39,8 @@ ATTR_CALL_FOR_HEAT: Final = "call_for_heat"  # Better Thermostat
 CLIMATE_CALL_TIMEOUT: Final = 30  # seconds per climate action
 
 # Control automation of the YAML package. Its context identifies the package's
-# own thermostat changes while Heizplan runs in observe mode next to it.
+# own thermostat changes (never manual changes, in both modes). While it is on,
+# control mode does not touch the thermostats (both would fight each other).
 LEGACY_CONTROL_AUTOMATION: Final = "automation.heizplan_steuerung"
 
 # A room counts as deviating if its thermostat still differs from the decided
@@ -52,3 +53,4 @@ DEVIATION_GRACE_SECONDS: Final = 180
 MANUAL_SETTLE_SECONDS: Final = 90
 
 ISSUE_ORPHANED_ROOM: Final = "orphaned_room"
+ISSUE_LEGACY_ACTIVE: Final = "legacy_active"
