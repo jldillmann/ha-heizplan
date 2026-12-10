@@ -2,7 +2,7 @@
 
 Dynamischer Wochenplan für alle Thermostate von [Better Thermostat](https://github.com/KartoffelToby/better_thermostat), mit eigener Dashboard-Karte, Abwesenheitserkennung, Vorheizen, Urlaubsplanung, Feiertagen, Boost und Fensterhinweisen.
 
-> **Status:** in Entwicklung (Phase 0). Für den produktiven Einsatz bis zur Version 1.0 weiterhin das YAML-Paket in [`legacy/`](legacy/) verwenden.
+> **Status:** in Entwicklung (Phase 1: Kern, Beobachtungsmodus). Für den produktiven Einsatz bis zur Version 1.0 weiterhin das YAML-Paket in [`legacy/`](legacy/) verwenden.
 
 ## Voraussetzungen
 
