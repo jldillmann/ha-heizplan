@@ -14,6 +14,14 @@ Time handling:
 * A local wall time that does not exist (DST spring-forward gap) maps to the
   first valid instant after the gap. An ambiguous wall time (fall-back) maps
   to its first occurrence (``fold=0``).
+
+Holidays:
+
+* ``holidays`` holds local dates (a set, or a mapping date -> name). It must
+  cover at least today -7 ... today +8 days (local dates): the look-back for
+  the last slot reaches today -7, the search for the next slot today +7, and
+  the extra day keeps the data valid when the date changes between fetching
+  the holidays and evaluating. Dates outside that window are ignored.
 """
 
 from __future__ import annotations
@@ -34,7 +42,7 @@ from .models import (
     Slot,
 )
 
-type Holidays = Mapping[date, str] | Set[date]
+type Holidays = Mapping[date, str] | Set[date]  # local dates, today -7 ... today +8
 
 LOOKBACK_DAYS = 7  # how far back to look for the last slot (like the YAML package)
 LOOKAHEAD_DAYS = 8  # how many days (today included) to search for the next slot
