@@ -1,0 +1,46 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Heizplan einrichten",
+        "description": "Wochenplan für alle Thermostate von Better Thermostat.\n\nIm Modus **Beobachten** berechnet die Integration die Vorgaben nur und schaltet nichts. Im Modus **Steuern** setzt sie Preset und Solltemperatur selbst.{legacy_hint}",
+        "data": {
+          "mode": "Betriebsart"
+        },
+        "data_description": {
+          "mode": "Zum Umstieg vom YAML-Paket zuerst „Beobachten“ wählen. Die Betriebsart lässt sich später in den Optionen ändern."
+        }
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Heizplan ist bereits eingerichtet. Es ist nur eine Instanz möglich."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Heizplan-Optionen",
+        "description": "Im Modus **Beobachten** berechnet die Integration die Vorgaben nur. Im Modus **Steuern** setzt sie Preset und Solltemperatur selbst.",
+        "data": {
+          "mode": "Betriebsart"
+        },
+        "data_description": {
+          "mode": "Nach dem Ändern wird die Integration neu geladen."
+        }
+      }
+    }
+  },
+  "selector": {
+    "mode": {
+      "options": {
+        "observe": "Beobachten",
+        "control": "Steuern"
+      }
+    }
+  },
+  "exceptions": {
+    "invalid_storage": {
+      "message": "Die Speicherdatei von Heizplan ist ungültig: {error}"
+    }
+  }
+}
