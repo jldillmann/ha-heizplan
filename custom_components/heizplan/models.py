@@ -32,7 +32,7 @@ Home Assistant time zone. Override timestamps are timezone-aware ISO strings.
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field, fields
-from datetime import date, datetime, time
+from datetime import UTC, date, datetime, time
 from enum import StrEnum
 from typing import Any
 
@@ -135,6 +135,13 @@ class RoomPlan:
         }
 
 
+def _aware(value: Any) -> datetime:
+    result = datetime.fromisoformat(str(value))
+    if result.tzinfo is None:
+        raise ValueError(f"timestamp without time zone: {value!r}")
+    return result
+
+
 @dataclass(frozen=True, slots=True)
 class Override:
     """A room temporarily not following its plan."""
@@ -145,10 +152,11 @@ class Override:
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> Override:
+        """Read an override; ``since`` and ``until`` must be timezone-aware."""
         until = data.get("until")
         return cls(
-            since=datetime.fromisoformat(data["since"]),
-            until=datetime.fromisoformat(until) if until else None,
+            since=_aware(data["since"]),
+            until=_aware(until) if until else None,
             kind=OverrideKind(data.get("kind", OverrideKind.MANUAL)),
         )
 
@@ -160,7 +168,13 @@ class Override:
         }
 
     def active(self, now: datetime) -> bool:
-        return self.until is None or self.until > now
+        """Whether the override still applies at the aware instant ``now``.
+
+        Compared in UTC: aware datetimes sharing one ``tzinfo`` are compared
+        by wall time ignoring ``fold``, which is wrong in the repeated hour
+        of a DST fall-back.
+        """
+        return self.until is None or self.until.astimezone(UTC) > now.astimezone(UTC)
 
 
 @dataclass(frozen=True, slots=True)
