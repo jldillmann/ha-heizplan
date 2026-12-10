@@ -9,12 +9,18 @@ Storage format (``.storage/heizplan``, schema version 1)::
       "rooms": {
         "climate.wohnzimmer": {
           "enabled": true,
-          "days": [[{"t": "06:00", "temp": 21.0}, {"t": "22:00", "preset": "sleep"}], ...],  # 7 lists, 0 = Monday
+          # 7 lists, 0 = Monday
+          "days": [[{"t": "06:00", "temp": 21.0}, {"t": "22:00", "preset": "sleep"}], ...],
           "exceptions": {"2026-12-24": [{"t": "07:00", "temp": 22.0}]}
         }
       },
-      "overrides": {"climate.wohnzimmer": {"since": "<iso aware>", "until": "<iso aware>|null", "kind": "manual"}},
-      "absences": [{"id": "...", "name": "", "start": "YYYY-MM-DDTHH:MM", "end": "...", "temp": 16.0, "temps": {}}],
+      "overrides": {
+        "climate.wohnzimmer": {"since": "<iso>", "until": "<iso>|null", "kind": "manual"}
+      },
+      "absences": [
+        {"id": "...", "name": "", "start": "YYYY-MM-DDTHH:MM", "end": "...",
+         "temp": 16.0, "temps": {}}
+      ],
       "settings": {...},
       "order": ["climate.wohnzimmer", ...]
     }
