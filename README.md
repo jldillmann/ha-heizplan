@@ -6,7 +6,7 @@ Dynamischer Wochenplan für alle Thermostate von [Better Thermostat](https://git
 
 ## Voraussetzungen
 
-- Home Assistant 2026.11 oder neuer
+- Home Assistant 2026.12 oder neuer
 - Better Thermostat
 
 ## Installation (ab Version 0.x)
