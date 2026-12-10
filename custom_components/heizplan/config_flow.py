@@ -16,7 +16,7 @@ from homeassistant.helpers.selector import (
     SelectSelectorConfig,
     SelectSelectorMode,
 )
-import voluptuous as vol
+import probatio
 
 from .const import CONF_MODE, DEFAULT_MODE, DOMAIN, LEGACY_STORAGE_ENTITY, Mode
 
@@ -28,10 +28,10 @@ LEGACY_HINT = (
 )
 
 
-def _mode_schema(default: str) -> vol.Schema:
-    return vol.Schema(
+def _mode_schema(default: str) -> probatio.Schema:
+    return probatio.Schema(
         {
-            vol.Required(CONF_MODE, default=default): SelectSelector(
+            probatio.Required(CONF_MODE, default=default): SelectSelector(
                 SelectSelectorConfig(
                     options=[mode.value for mode in Mode],
                     translation_key=CONF_MODE,
