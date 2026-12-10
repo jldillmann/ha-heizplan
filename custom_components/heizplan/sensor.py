@@ -46,8 +46,8 @@ class NextChangeSensor(HeizplanEntity, SensorEntity):
     def extra_state_attributes(self) -> dict[str, Any]:
         change = self.coordinator.next_change
         if change is None:
-            return {"entity_id": None, "target": None}
-        return {"entity_id": change.entity_id, "target": target_value(change.target)}
+            return {"thermostat": None, "target": None}
+        return {"thermostat": change.entity_id, "target": target_value(change.target)}
 
 
 class ModeSensor(HeizplanEntity, SensorEntity):

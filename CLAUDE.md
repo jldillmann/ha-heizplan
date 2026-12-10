@@ -8,7 +8,7 @@ behavioural reference). Planning document: `docs/plan.md`.
 
 - **Language:** code, identifiers, comments, commit messages in English.
   User-facing text (UI strings, translations, README, docs) in **German only**.
-- **Home Assistant:** minimum 2026.11. Follow HA developer best practices:
+- **Home Assistant:** minimum 2026.12. Follow HA developer best practices:
   async only, no blocking I/O in the event loop, `ConfigEntry.runtime_data`,
   `entity.has_entity_name = True` with translation keys, unique IDs,
   `hass.data` only where unavoidable, services registered in `async_setup`,
@@ -42,7 +42,7 @@ behavioural reference). Planning document: `docs/plan.md`.
 
 ## Commands
 
-Python 3.14 (Home Assistant 2026.11 needs >= 3.14.2).
+Python 3.14 (Home Assistant 2026.12 needs >= 3.14.2).
 
 ```bash
 pip install -r requirements_test.txt
@@ -52,5 +52,5 @@ pytest
 ```
 
 Tests run against `pytest-homeassistant-custom-component==0.13.375`, which pins
-Home Assistant **2026.10.4** – there is no release for 2026.11 yet. Bump the pin
-as soon as one exists; until then, code that needs 2026.11 cannot be tested.
+Home Assistant **2026.10.4** – there is no release for 2026.11 or 2026.12 yet. Bump the pin
+as soon as one exists; until then, code that needs 2026.11+ cannot be tested at runtime; the `typecheck-latest` CI job runs mypy against the newest Home Assistant release.

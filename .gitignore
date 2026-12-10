@@ -13,3 +13,7 @@ frontend/dist/
 .DS_Store
 .idea/
 .vscode/
+
+# downloaded packages
+*.whl
+*.tar.gz

@@ -607,7 +607,7 @@ async def test_sensors(
     state = hass.states.get("sensor.heizplan_nachster_wechsel")
     assert state is not None
     assert state.state == "2026-12-10T05:00:00+00:00"
-    assert state.attributes["entity_id"] == WOHNZIMMER
+    assert state.attributes["thermostat"] == WOHNZIMMER
     assert state.attributes["target"] == 21.0
     mode = hass.states.get("sensor.heizplan_betriebsart")
     assert mode is not None
@@ -626,7 +626,7 @@ async def test_next_change_without_plan_or_with_absence(
     assert state is not None
     assert state.state == "unknown"
     assert state.attributes == {
-        "entity_id": None,
+        "thermostat": None,
         "target": None,
         "device_class": "timestamp",
         "friendly_name": "Heizplan Nächster Wechsel",
