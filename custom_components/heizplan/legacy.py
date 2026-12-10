@@ -267,6 +267,20 @@ def _parse_absence(index: int, raw: Any, warnings: list[str]) -> Absence:
     )
 
 
+def _parse_order(raw: Any, warnings: list[str]) -> list[str]:
+    """Room order: ``climate.*`` entities only, first occurrence wins."""
+    if not isinstance(raw, list):
+        warnings.append("reihenfolge: not a list, ignored")
+        return []
+    order: list[str] = []
+    for entry in raw:
+        if not isinstance(entry, str) or not entry.startswith("climate."):
+            warnings.append(f"reihenfolge: {entry!r} is not a climate entity, dropped")
+        elif entry not in order:
+            order.append(entry)
+    return order
+
+
 def _parse_settings(raw: Mapping[str, Any], warnings: list[str]) -> Settings:
     values: dict[str, Any] = {}
     for key, value in raw.items():
@@ -289,6 +303,11 @@ def from_legacy(
 
     Unknown keys are ignored. Invalid entries are skipped (or, for settings,
     reset to their default) and reported in the returned list of warnings.
+
+    A plan is enabled unless ``enabled`` is exactly ``false``; a missing or
+    ``null`` value imports as enabled, like ``normPlan`` of the card.
+    ``reihenfolge`` keeps only ``climate.*`` entries (others are reported)
+    and drops duplicates.
     """
     warnings: list[str] = []
 
@@ -315,12 +334,7 @@ def from_legacy(
         except (TypeError, ValueError) as err:
             warnings.append(f"absence {index}: skipped ({err})")
 
-    order: list[str] = []
-    raw_order = einstellungen.get("reihenfolge") or []
-    if isinstance(raw_order, list):
-        order = [e for e in raw_order if isinstance(e, str)]
-    else:
-        warnings.append("reihenfolge: not a list, ignored")
+    order = _parse_order(einstellungen.get("reihenfolge") or [], warnings)
 
     parsed_overrides: dict[str, Override] = {}
     for entity_id, raw in (overrides or {}).items():

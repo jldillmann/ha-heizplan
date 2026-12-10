@@ -323,7 +323,14 @@ def test_invalid_absences_and_order() -> None:
             },
             {"id": "g", "von": "2027-04-01T08:00", "bis": "2027-04-02T08:00", "temps": [1]},
         ],
-        "reihenfolge": ["climate.bad", 3, None, "climate.kueche"],
+        "reihenfolge": [
+            "climate.bad",
+            3,
+            None,
+            "sensor.bad",
+            "climate.kueche",
+            "climate.bad",
+        ],
     }
     data, warnings = from_legacy({}, einstellungen, {})
     assert data.absences == [
@@ -346,9 +353,12 @@ def test_invalid_absences_and_order() -> None:
         "absence 5: missing id",
         "absence legacy-5: temperature for climate.bad",
         "absence g: room temperatures",
+        "reihenfolge: 3 ",
+        "reihenfolge: None ",
+        "reihenfolge: 'sensor.bad' ",
     ]:
         assert any(w.startswith(fragment) for w in warnings), fragment
-    assert len(warnings) == 8
+    assert len(warnings) == 11
 
 
 def test_absences_and_order_wrong_type() -> None:
@@ -458,3 +468,20 @@ def test_overrides_to_legacy() -> None:
 def test_backup_skips_settings_without_package_key(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delitem(legacy._SETTINGS_OUT, "preheat_km")
     assert "vorheizen_km" not in to_legacy_backup(HeizplanData())["einstellungen"]
+
+
+@pytest.mark.parametrize(
+    ("enabled", "expected"),
+    [
+        pytest.param(None, True, id="null"),
+        pytest.param(True, True, id="true"),
+        pytest.param(False, False, id="false"),
+        pytest.param(0, True, id="zero-is-not-false"),
+        pytest.param("false", True, id="string-is-not-false"),
+    ],
+)
+def test_plan_enabled_like_card(enabled: Any, expected: bool) -> None:
+    # normPlan of the card: p.enabled = p.enabled !== false
+    data, warnings = from_legacy({"climate.bad": {"enabled": enabled, "days": [[]] * 7}}, {}, {})
+    assert data.rooms["climate.bad"].enabled is expected
+    assert warnings == []
