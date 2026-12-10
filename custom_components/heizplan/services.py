@@ -2,6 +2,10 @@
 
 Registered once in ``async_setup``; each call looks up the single loaded
 config entry and fails with a translated error while there is none.
+
+``import``, ``set_settings`` and ``delete_plan`` replace or delete data
+that cannot be restored from the thermostats, so they need an administrator
+(``async_register_admin_service``; responses work as with any action).
 """
 
 from __future__ import annotations
@@ -22,6 +26,7 @@ from homeassistant.core import (
 )
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers.service import async_register_admin_service
 import probatio
 
 from .const import CLIMATE_DOMAIN, DOMAIN
@@ -45,8 +50,11 @@ ATTR_VALUES = "values"
 ATTR_MINUTES = "minutes"
 ATTR_TEMPERATURE = "temperature"
 ATTR_DATA = "data"
+ATTR_ALLOW_EMPTY = "allow_empty"
 
 LEGACY_BACKUP_KEY = "heizplan_backup"
+LEGACY_PLANS_KEY = "plans"
+ROOMS_KEY = "rooms"
 
 _CLIMATE = cv.entity_domain(CLIMATE_DOMAIN)
 
@@ -75,7 +83,12 @@ BOOST_SCHEMA = probatio.Schema(
 )
 RESET_SCHEMA = probatio.Schema({probatio.Optional(ATTR_ENTITY_ID): _CLIMATE})
 EXPORT_SCHEMA = probatio.Schema({})
-IMPORT_SCHEMA = probatio.Schema({probatio.Required(ATTR_DATA): dict})
+IMPORT_SCHEMA = probatio.Schema(
+    {
+        probatio.Required(ATTR_DATA): dict,
+        probatio.Optional(ATTR_ALLOW_EMPTY, default=False): cv.boolean,
+    }
+)
 
 
 def _error(key: str, **placeholders: str) -> ServiceValidationError:
@@ -219,9 +232,13 @@ async def _export(call: ServiceCall) -> ServiceResponse:
 async def _import_data(call: ServiceCall) -> ServiceResponse:
     coordinator = _coordinator(call.hass)
     raw: dict[str, Any] = call.data[ATTR_DATA]
+    legacy = LEGACY_BACKUP_KEY in raw
+    # A typo or an empty object must never wipe all plans.
+    if (LEGACY_PLANS_KEY if legacy else ROOMS_KEY) not in raw:
+        raise _error("import_no_rooms")
     warnings: list[str] = []
     try:
-        if LEGACY_BACKUP_KEY in raw:
+        if legacy:
             data, warnings = from_legacy_backup(raw)
             # A package backup has neither switches nor overrides: keep ours.
             current = coordinator.data
@@ -231,9 +248,12 @@ async def _import_data(call: ServiceCall) -> ServiceResponse:
             data = HeizplanData.from_dict(raw)
     except (AttributeError, KeyError, TypeError, ValueError) as err:
         raise _error("invalid_import", error=str(err)) from err
+    if not data.rooms and not call.data[ATTR_ALLOW_EMPTY]:
+        raise _error("import_empty")
+    previous = coordinator.data.to_dict()
     await coordinator.async_import(data)
     reported: list[Any] = list(warnings)
-    return {"rooms": len(data.rooms), "warnings": reported}
+    return {"rooms": len(data.rooms), "warnings": reported, "previous": previous}
 
 
 @callback
@@ -241,9 +261,13 @@ def async_setup_services(hass: HomeAssistant) -> None:
     """Register the actions of the integration."""
     register = hass.services.async_register
     register(DOMAIN, SERVICE_SET_PLAN, _set_plan, schema=SET_PLAN_SCHEMA)
-    register(DOMAIN, SERVICE_DELETE_PLAN, _delete_plan, schema=ENTITY_SCHEMA)
+    async_register_admin_service(
+        hass, DOMAIN, SERVICE_DELETE_PLAN, _delete_plan, schema=ENTITY_SCHEMA
+    )
     register(DOMAIN, SERVICE_SET_EXCEPTION, _set_exception, schema=SET_EXCEPTION_SCHEMA)
-    register(DOMAIN, SERVICE_SET_SETTINGS, _set_settings, schema=SET_SETTINGS_SCHEMA)
+    async_register_admin_service(
+        hass, DOMAIN, SERVICE_SET_SETTINGS, _set_settings, schema=SET_SETTINGS_SCHEMA
+    )
     register(
         DOMAIN,
         SERVICE_BOOST,
@@ -265,7 +289,8 @@ def async_setup_services(hass: HomeAssistant) -> None:
         schema=EXPORT_SCHEMA,
         supports_response=SupportsResponse.ONLY,
     )
-    register(
+    async_register_admin_service(
+        hass,
         DOMAIN,
         SERVICE_IMPORT,
         _import_data,

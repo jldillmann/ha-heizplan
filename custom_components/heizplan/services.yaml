@@ -80,3 +80,7 @@ import:
       required: true
       selector:
         object:
+    allow_empty:
+      default: false
+      selector:
+        boolean:

@@ -5,10 +5,11 @@ from __future__ import annotations
 from datetime import date
 from typing import Any
 
-from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import ServiceValidationError
+from homeassistant.core import Context, HomeAssistant
+from homeassistant.exceptions import ServiceValidationError, Unauthorized
 from homeassistant.setup import async_setup_component
 import pytest
+from pytest_homeassistant_custom_component.common import MockUser
 
 from custom_components.heizplan.const import DOMAIN, Mode
 from custom_components.heizplan.coordinator import HeizplanCoordinator
@@ -315,7 +316,7 @@ async def test_export_import_round_trip(
     other = HeizplanData.from_dict({"rooms": {BAD: room({"t": "06:00", "temp": 19.0})}})
     other.away = True
     response = await call(hass, "import", {"data": other.to_dict()}, return_response=True)
-    assert response == {"rooms": 1, "warnings": []}
+    assert response == {"rooms": 1, "warnings": [], "previous": exported}
     coordinator = coordinator_of(entry)
     assert list(coordinator.data.rooms) == [BAD]
     assert coordinator.data.away is True
@@ -342,8 +343,13 @@ async def test_import_legacy_backup(
         HeizplanData.from_dict({"rooms": {WOHNZIMMER: room({"t": "05:30", "temp": 20.0})}})
     )
     backup["plans"]["climate.kaputt"] = {"days": []}
+    previous = coordinator.data.to_dict()
     response = await call(hass, "import", {"data": backup}, return_response=True)
-    assert response == {"rooms": 1, "warnings": ["climate.kaputt: plan needs 7 days, skipped"]}
+    assert response == {
+        "rooms": 1,
+        "warnings": ["climate.kaputt: plan needs 7 days, skipped"],
+        "previous": previous,
+    }
     assert WOHNZIMMER in coordinator.data.overrides
     assert coordinator.data.active is True
     assert coordinator.data.rooms[WOHNZIMMER].days[0][0].temperature == 20.0
@@ -355,7 +361,8 @@ async def test_import_legacy_backup(
         pytest.param({"heizplan_backup": 5, "plans": []}, id="legacy_without_plans"),
         pytest.param({"rooms": {WOHNZIMMER: {"days": [[{"t": "x"}]] * 7}}}, id="bad_slot"),
         pytest.param(
-            {"overrides": {WOHNZIMMER: {"since": "2026-12-10T05:00"}}}, id="naive_override"
+            {"rooms": {}, "overrides": {WOHNZIMMER: {"since": "2026-12-10T05:00"}}},
+            id="naive_override",
         ),
     ],
 )
@@ -372,3 +379,101 @@ async def test_import_invalid(
         await call(hass, "import", {"data": data})
     assert err.value.translation_key == "invalid_import"
     assert coordinator_of(entry).data.to_dict() == before
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        pytest.param({}, id="empty"),
+        pytest.param({"room": {WOHNZIMMER: DEFAULT_PLAN}}, id="typo"),
+        pytest.param({"heizplan_backup": 5, "einstellungen": {}}, id="legacy_without_plans"),
+    ],
+)
+async def test_import_without_rooms_is_rejected(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    climate_calls: ClimateCalls,
+    data: dict[str, Any],
+) -> None:
+    """Data without rooms (or plans) never wipes the plans."""
+    entry = await setup_heizplan()
+    before = coordinator_of(entry).data.to_dict()
+    with pytest.raises(ServiceValidationError) as err:
+        await call(hass, "import", {"data": data})
+    assert err.value.translation_key == "import_no_rooms"
+    assert coordinator_of(entry).data.to_dict() == before
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        pytest.param({"rooms": {}}, id="new_format"),
+        pytest.param({"heizplan_backup": 5, "plans": {}}, id="legacy"),
+    ],
+)
+async def test_import_empty_needs_allow_empty(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    climate_calls: ClimateCalls,
+    data: dict[str, Any],
+) -> None:
+    """Importing no rooms at all needs allow_empty; the response holds the old data."""
+    entry = await setup_heizplan()
+    coordinator = coordinator_of(entry)
+    before = coordinator.data.to_dict()
+    with pytest.raises(ServiceValidationError) as err:
+        await call(hass, "import", {"data": data})
+    assert err.value.translation_key == "import_empty"
+    assert coordinator.data.to_dict() == before
+
+    response = await call(hass, "import", {"data": data, "allow_empty": True}, return_response=True)
+    assert response["rooms"] == 0
+    assert response["previous"] == before
+    assert coordinator.data.rooms == {}
+
+
+@pytest.mark.parametrize(
+    ("service", "data"),
+    [
+        ("import", {"data": {"rooms": {}}, "allow_empty": True}),
+        ("set_settings", {"values": {"boost_minutes": 10}}),
+        ("delete_plan", {"entity_id": WOHNZIMMER}),
+    ],
+)
+async def test_admin_actions(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    climate_calls: ClimateCalls,
+    hass_read_only_user: MockUser,
+    hass_admin_user: MockUser,
+    service: str,
+    data: dict[str, Any],
+) -> None:
+    """Import, settings and deleting a plan need an administrator."""
+    entry = await setup_heizplan()
+    before = coordinator_of(entry).data.to_dict()
+    with pytest.raises(Unauthorized):
+        await call(hass, service, data, context=Context(user_id=hass_read_only_user.id))
+    assert coordinator_of(entry).data.to_dict() == before
+
+    await call(hass, service, data, context=Context(user_id=hass_admin_user.id))
+    assert coordinator_of(entry).data.to_dict() != before
+
+
+async def test_import_response_for_admin(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    climate_calls: ClimateCalls,
+    hass_admin_user: MockUser,
+) -> None:
+    """The admin-only import still returns its response."""
+    entry = await setup_heizplan()
+    before = coordinator_of(entry).data.to_dict()
+    response = await call(
+        hass,
+        "import",
+        {"data": {"rooms": {BAD: DEFAULT_PLAN}}},
+        context=Context(user_id=hass_admin_user.id),
+        return_response=True,
+    )
+    assert response == {"rooms": 1, "warnings": [], "previous": before}

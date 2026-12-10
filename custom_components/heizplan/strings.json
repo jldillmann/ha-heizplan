@@ -75,6 +75,12 @@
     },
     "invalid_import": {
       "message": "Die Daten lassen sich nicht übernehmen: {error}"
+    },
+    "import_no_rooms": {
+      "message": "Die Daten enthalten keine Räume („rooms“ bzw. bei einer Sicherung des YAML-Pakets „plans“). Es wurde nichts geändert."
+    },
+    "import_empty": {
+      "message": "Die Daten enthalten keinen einzigen Raum. Ein Import würde alle Pläne löschen; dafür „Leeren Import erlauben“ einschalten."
     }
   },
   "entity": {
@@ -145,7 +151,7 @@
     },
     "delete_plan": {
       "name": "Plan löschen",
-      "description": "Löscht den Wochenplan eines Thermostats samt manueller Änderung.",
+      "description": "Löscht den Wochenplan eines Thermostats samt manueller Änderung. Nur für Administratoren.",
       "fields": {
         "entity_id": {
           "name": "Thermostat",
@@ -173,7 +179,7 @@
     },
     "set_settings": {
       "name": "Einstellungen ändern",
-      "description": "Übernimmt einzelne Einstellungen; alle übrigen bleiben unverändert.",
+      "description": "Übernimmt einzelne Einstellungen; alle übrigen bleiben unverändert. Nur für Administratoren.",
       "fields": {
         "values": {
           "name": "Werte",
@@ -215,11 +221,15 @@
     },
     "import": {
       "name": "Importieren",
-      "description": "Ersetzt alle Daten durch einen Export dieser Integration oder eine Sicherung des YAML-Pakets.",
+      "description": "Ersetzt alle Daten durch einen Export dieser Integration oder eine Sicherung des YAML-Pakets. Die Antwort enthält den vorherigen Stand („previous“). Nur für Administratoren.",
       "fields": {
         "data": {
           "name": "Daten",
           "description": "Antwort der Aktion „Exportieren“ oder Inhalt einer Sicherungsdatei des YAML-Pakets (mit „heizplan_backup“)."
+        },
+        "allow_empty": {
+          "name": "Leeren Import erlauben",
+          "description": "Erlaubt Daten ohne einen einzigen Raum. Damit werden alle Pläne gelöscht."
         }
       }
     }
