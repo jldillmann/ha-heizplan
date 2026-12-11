@@ -311,10 +311,11 @@ function holidays(card: HeizplanCard, data: CardState): TemplateResult {
   const s = data.settings;
   const options = card.hass ? calendars(card.hass) : [];
   const today = isoDate(card.now);
-  const next = data.holidays
-    .filter((d) => d >= today)
+  const next = Object.entries(data.holidays)
+    .filter(([d]) => d >= today)
+    .sort(([a], [b]) => a.localeCompare(b))
     .slice(0, 4)
-    .map((d) => dLabel(fromIso(d), card.now))
+    .map(([d, name]) => `${dLabel(fromIso(d), card.now)} ${name}`)
     .join(" · ");
   return html`
     <div class="srow"><span>Wie Wochenende heizen</span>${renderSwitch(card, "holidays")}</div>

@@ -199,7 +199,10 @@ export class HeizplanCard extends LitElement {
   get holidays(): HolidayRule {
     const s = this.data?.settings;
     if (!s?.holidays) return NO_HOLIDAYS;
-    return { dates: new Set(this.data?.holidays ?? []), weekday: s.holiday_weekday };
+    return {
+      dates: new Map(Object.entries(this.data?.holidays ?? {})),
+      weekday: s.holiday_weekday,
+    };
   }
 
   get order(): string[] {

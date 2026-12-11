@@ -2,7 +2,6 @@
 
 import { html, nothing, type TemplateResult } from "lit";
 import type { HeizplanCard } from "./card";
-import { OFFLINE_STATES } from "./format";
 import { runningAbsence, upcomingAbsences } from "./plan";
 import { sinceLabel, stampLabel } from "./time";
 import type { CardState } from "./types";
@@ -78,12 +77,25 @@ function closable(text: string, onClose: () => void, kind = ""): TemplateResult 
   </div>`;
 }
 
+const AWAY_SOURCES: Record<string, string> = {
+  manual: "von Hand gesetzt",
+  presence: "automatisch erkannt",
+  preheat: "Vorheizen beendet",
+};
+
+/** "Niemand zu Hause (automatisch erkannt, seit 08:15)" */
+export function awayText(data: CardState, now: Date): string {
+  const parts = [
+    data.away_source ? (AWAY_SOURCES[data.away_source] ?? data.away_source) : "",
+    data.away_since ? `seit ${sinceLabel(data.away_since, now)}` : "",
+  ].filter(Boolean);
+  return `Niemand zu Hause${parts.length ? ` (${parts.join(", ")})` : ""}`;
+}
+
 export function renderAlerts(card: HeizplanCard, data: CardState): TemplateResult {
-  const hass = card.hass;
   const now = card.now;
-  const offline = card.entities.filter(
-    (e) => data.rooms[e] && OFFLINE_STATES.includes(hass?.states[e]?.state ?? ""),
-  );
+  // reported by the integration (with since); thermostats not shown by the card count too
+  const offline = Object.keys(data.thermostats_offline);
   const running = runningAbsence(data.absences, now);
   return html`
     ${card.connectionError ? html`<div class="alert">${card.connectionError}</div>` : nothing}
@@ -131,7 +143,7 @@ export function renderAlerts(card: HeizplanCard, data: CardState): TemplateResul
               ${offline.map(
                 (e, i) =>
                   html`${i ? ", " : ""}<b>${card.name(e)}</b> (seit
-                    ${sinceLabel(hass?.states[e]?.last_changed ?? "", now)})`,
+                    ${sinceLabel(data.thermostats_offline[e] ?? "", now)})`,
               )}
               – Batterie/Funk prüfen. Der Plan wird nachgeholt, sobald das Thermostat wieder da
               ist.</span
@@ -173,8 +185,16 @@ export function renderAlerts(card: HeizplanCard, data: CardState): TemplateResul
     ${
       data.away && !running
         ? html`<div class="alert info">
-            Niemand zu Hause – alle Räume mit Plan sind abgesenkt. Sobald jemand
+            ${awayText(data, now)} – alle Räume mit Plan sind abgesenkt. Sobald jemand
             heimkommt${data.settings.preheat ? " oder sich nähert" : ""}, gilt wieder der Plan.
+          </div>`
+        : nothing
+    }
+    ${
+      !data.away && data.away_due
+        ? html`<div class="alert info">
+            Niemand zu Hause – ab ${sinceLabel(data.away_due, now)} wird abgesenkt, wenn bis dahin
+            niemand zurückkommt.
           </div>`
         : nothing
     }

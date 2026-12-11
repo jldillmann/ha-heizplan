@@ -72,6 +72,10 @@ test("absences and settings", async ({ page }, info) => {
   await expect(card.getByText("Abwesenheit bearbeiten")).toBeVisible();
   await card.getByRole("button", { name: "Einstellungen" }).click();
   await expect(card.getByText("Manuelle Änderungen")).toBeVisible();
+  // holiday names from the calendar
+  const holidays = card.getByRole("button", { name: /^Feiertage/ });
+  if ((await holidays.getAttribute("aria-expanded")) === "false") await holidays.click();
+  await expect(card.getByText(/1\. Weihnachtstag/)).toBeVisible();
   // groups start closed on narrow cards
   const backup = card.getByRole("button", { name: /^Sicherung/ });
   if ((await backup.getAttribute("aria-expanded")) === "false") await backup.click();

@@ -13,7 +13,7 @@ import { fmt, OFFLINE_STATES, presetName, slotLabel } from "./format";
 import {
   absenceOnDay,
   absenceTemp,
-  isHoliday,
+  holidayName,
   nowAndNext,
   runningAbsence,
   upcomingAbsences,
@@ -197,7 +197,7 @@ function renderWeek(
       const key = isoDate(date);
       const isToday = day === weekday(today);
       const exception = plan.exceptions[key] !== undefined;
-      const holiday = isHoliday(date, card.holidays);
+      const holiday = holidayName(date, card.holidays);
       const selected =
         !!target && target.day === day && (target.date === null || target.date === key);
       const away = absences.some((a) => absenceOnDay(a, date));
@@ -216,7 +216,7 @@ function renderWeek(
         >
           <span
             class="dn"
-            title="${DAYS_LONG[day]}, ${dShort(date)}${exception ? " – Ausnahme" : ""}${holiday ? " – Feiertag" : ""}"
+            title="${DAYS_LONG[day]}, ${dShort(date)}${exception ? " – Ausnahme" : ""}${holiday ? ` – ${holiday}` : ""}"
             >${name}<small>${date.getDate()}.</small>${exception ? "★" : holiday ? "🎉" : ""}${away ? "🧳" : ""}</span
           >${renderBar(card, entityId, plan, date, { live: isToday, grid: true })}
         </div>
@@ -315,7 +315,7 @@ export function renderRoom(
   const heating = state.attributes.hvac_action === "heating";
   const currentPreset = state.attributes.preset_mode ?? "none";
   const exceptionToday = plan.exceptions[isoDate(today)] !== undefined;
-  const holidayToday = isHoliday(today, card.holidays);
+  const holidayToday = holidayName(today, card.holidays);
   const boostMinutes = card.data.settings.boost_minutes;
   const toggle = (): void => {
     card.expanded[entityId] = !open;
@@ -334,7 +334,7 @@ export function renderRoom(
               exceptionToday
                 ? html` <span class="badge ex">★ heute geändert</span>`
                 : holidayToday && stored
-                  ? html` <span class="badge ex">🎉 Feiertag</span>`
+                  ? html` <span class="badge ex">🎉 ${holidayToday}</span>`
                   : nothing
             }${
               state.attributes.window_open

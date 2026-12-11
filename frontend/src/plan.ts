@@ -13,12 +13,13 @@ import { weekday } from "./time";
 import type { Absence, RoomPlan, Slot } from "./types";
 
 export interface HolidayRule {
-  dates: ReadonlySet<string>;
+  /** ISO date -> name */
+  dates: ReadonlyMap<string, string>;
   /** plan used on holidays (0 = Monday); null = holidays switched off */
   weekday: number | null;
 }
 
-export const NO_HOLIDAYS: HolidayRule = { dates: new Set(), weekday: null };
+export const NO_HOLIDAYS: HolidayRule = { dates: new Map(), weekday: null };
 
 export interface Segment {
   from: number; // minutes since midnight
@@ -78,6 +79,11 @@ export function normPlan(plan: RoomPlan | null | undefined, today: Date): RoomPl
 
 export function isHoliday(date: Date, holidays: HolidayRule): boolean {
   return holidays.weekday !== null && holidays.dates.has(isoDate(date));
+}
+
+/** Name of the holiday on `date` (only while holidays are switched on). */
+export function holidayName(date: Date, holidays: HolidayRule): string | null {
+  return isHoliday(date, holidays) ? (holidays.dates.get(isoDate(date)) ?? null) : null;
 }
 
 /** Slots of the weekday (or the holiday plan) of `date`, ignoring exceptions. */

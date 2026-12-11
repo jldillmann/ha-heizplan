@@ -32,6 +32,9 @@ export const STATE = {
   mode: "control",
   active: true,
   away: false,
+  away_source: "presence",
+  away_since: "2026-12-10T06:45:00+00:00",
+  away_due: null,
   legacy_blocking: false,
   entities: { active: "switch.heizplan_aktiv", away: "switch.heizplan_abwesend" },
   rooms: {
@@ -128,11 +131,13 @@ export const STATE = {
     backup_target: "",
   },
   order: [],
-  holidays: ["2026-12-25", "2026-12-26"],
+  holidays: { "2026-12-25": "1. Weihnachtstag", "2026-12-26": "2. Weihnachtstag" },
   next_change: { at: "2026-12-10T15:30:00+00:00", entity_id: "climate.wohnzimmer", target: 21.5 },
   decisions: {},
   deviations: {},
   orphaned: [],
+  windows_open: { "climate.arbeitszimmer": "2026-12-10T09:10:00+00:00" },
+  thermostats_offline: {},
 };
 
 export function createHass(onChange) {

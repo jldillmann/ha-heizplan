@@ -3,6 +3,7 @@ import {
   absenceOnDay,
   absenceTemp,
   defaultPlan,
+  holidayName,
   moveInOrder,
   normPlan,
   normSlots,
@@ -27,12 +28,21 @@ function plan(): RoomPlan {
 
 describe("slots of a day", () => {
   it("uses exception > holiday > weekday", () => {
-    const holidays: HolidayRule = { dates: new Set(["2026-12-25", "2026-12-24"]), weekday: 6 };
+    const holidays: HolidayRule = {
+      dates: new Map([
+        ["2026-12-25", "1. Weihnachtstag"],
+        ["2026-12-24", "Heiligabend"],
+      ]),
+      weekday: 6,
+    };
     const p = plan();
     expect(slotsOn(p, new Date(2026, 11, 24), holidays)).toEqual([{ t: "07:00", temp: 22 }]);
     expect(slotsOn(p, new Date(2026, 11, 25), holidays)).toEqual(p.days[6]);
     expect(slotsOn(p, new Date(2026, 11, 25), NO_HOLIDAYS)).toEqual(p.days[4]);
     expect(slotsOn(p, new Date(2026, 11, 25), { ...holidays, weekday: null })).toEqual(p.days[4]);
+    expect(holidayName(new Date(2026, 11, 25), holidays)).toBe("1. Weihnachtstag");
+    expect(holidayName(new Date(2026, 11, 25), { ...holidays, weekday: null })).toBeNull();
+    expect(holidayName(new Date(2026, 11, 27), holidays)).toBeNull();
   });
 
   it("builds segments carrying the last slot of the previous day", () => {

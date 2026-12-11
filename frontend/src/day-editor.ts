@@ -9,7 +9,7 @@ import type { HeizplanCard } from "./card";
 import { slotColor } from "./colors";
 import { fmt, isPreset, slotLabel } from "./format";
 import { presetModes } from "./entities";
-import { baseSlots, clone, isHoliday, sortSlots } from "./plan";
+import { baseSlots, clone, holidayName, isHoliday, sortSlots } from "./plan";
 import {
   addDays,
   DAYS,
@@ -229,7 +229,7 @@ export function renderEditor(card: HeizplanCard, entityId: string, plan: RoomPla
   const isException = target.date !== null;
   const date = target.date ? fromIso(target.date) : dateForWeekday(day, today);
   const inWeek = isoDate(dateForWeekday(day, today)) === isoDate(date);
-  const holiday = isHoliday(date, card.holidays);
+  const holiday = holidayName(date, card.holidays);
   const slots = isException
     ? (plan.exceptions[target.date ?? ""] ?? baseSlots(plan, date, card.holidays))
     : (plan.days[day] ?? []);
@@ -271,8 +271,9 @@ export function renderEditor(card: HeizplanCard, entityId: string, plan: RoomPla
   const footer = isException
     ? html`<div class="copy">
         <span class="lbl"
-          >Gilt nur am ${DAYS_LONG[weekday(date)]}, ${dShort(date)}${holiday ? " (Feiertag)" : ""} –
-          danach wieder der normale Plan. Wird mit „Speichern“ übernommen.</span
+          >Gilt nur am ${DAYS_LONG[weekday(date)]},
+          ${dShort(date)}${holiday ? ` (Feiertag: ${holiday})` : ""} – danach wieder der normale
+          Plan. Wird mit „Speichern“ übernommen.</span
         >
         <div class="chips">
           <button

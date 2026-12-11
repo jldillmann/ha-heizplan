@@ -95,6 +95,7 @@ export interface Settings {
 /* ---------- runtime.py / websocket.py ---------- */
 
 export type Mode = "observe" | "control";
+export type AwaySource = "manual" | "presence" | "preheat";
 export type Reason =
   "no_plan" | "disabled" | "override" | "absence" | "away" | "schedule" | "no_slot" | "unavailable";
 
@@ -128,6 +129,11 @@ export interface CardState {
   mode: Mode;
   active: boolean;
   away: boolean;
+  /** who set away last (null: never) */
+  away_source: AwaySource | null;
+  away_since: string | null;
+  /** presence detection: away from then on unless someone returns */
+  away_due: string | null;
   legacy_blocking: boolean;
   /** switches of the service device ("active", "away") -> entity_id */
   entities: Record<string, string | null>;
@@ -136,12 +142,16 @@ export interface CardState {
   absences: Absence[];
   settings: Settings;
   order: string[];
-  /** ISO dates treated as holidays */
-  holidays: string[];
+  /** ISO date -> name of the holidays the decisions use */
+  holidays: Record<string, string>;
   next_change: NextChange | null;
   decisions: Record<string, Decision>;
   deviations: Record<string, Deviation>;
   orphaned: string[];
+  /** entity_id -> open since (ISO) */
+  windows_open: Record<string, string>;
+  /** thermostats with a plan that are unreachable: entity_id -> since (ISO) */
+  thermostats_offline: Record<string, string>;
 }
 
 export type ChangeKindName = "rooms" | "settings" | "state" | "decisions";
@@ -165,6 +175,9 @@ export const CARD_STATE_KEYS = [
   "mode",
   "active",
   "away",
+  "away_source",
+  "away_since",
+  "away_due",
   "legacy_blocking",
   "entities",
   "rooms",
@@ -177,6 +190,8 @@ export const CARD_STATE_KEYS = [
   "decisions",
   "deviations",
   "orphaned",
+  "windows_open",
+  "thermostats_offline",
 ] as const satisfies readonly (keyof CardState)[];
 
 export const CARD_UPDATE_KEYS = [
@@ -257,6 +272,7 @@ export const NEXT_CHANGE_KEYS = [
 
 export const ENUMS = {
   mode: ["observe", "control"],
+  away_source: ["manual", "presence", "preheat"],
   away_mode: ["away", "eco", "temperature"],
   override_mode: ["next_slot", "duration", "unlimited"],
   override_kind: ["manual", "boost"],
@@ -273,6 +289,7 @@ export const ENUMS = {
   change_kind: ["rooms", "settings", "state", "decisions"],
 } as const satisfies {
   mode: readonly Mode[];
+  away_source: readonly AwaySource[];
   away_mode: readonly AwayMode[];
   override_mode: readonly OverrideMode[];
   override_kind: readonly OverrideKind[];
