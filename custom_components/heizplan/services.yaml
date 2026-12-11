@@ -96,6 +96,10 @@ import:
       default: false
       selector:
         boolean:
+    include_settings:
+      default: true
+      selector:
+        boolean:
 
 set_absence:
   fields:
@@ -132,3 +136,12 @@ end_absence:
     id:
       selector:
         text:
+
+set_order:
+  fields:
+    entity_id:
+      required: true
+      selector:
+        entity:
+          domain: climate
+          multiple: true

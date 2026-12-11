@@ -1,0 +1,241 @@
+// A fake `hass` object for the test page: three Better Thermostat rooms,
+// the Heizplan websocket subscription and recorded action calls.
+// The clock of the page is fixed by the tests at Thursday 2026-12-10 10:30.
+
+const PRESETS = ["none", "eco", "away", "sleep", "boost", "comfort"];
+
+function climate(id, current, target, extra = {}) {
+  return {
+    entity_id: id,
+    state: "heat",
+    attributes: {
+      friendly_name: id,
+      current_temperature: current,
+      temperature: target,
+      hvac_action: "idle",
+      preset_mode: "none",
+      preset_modes: PRESETS,
+      window_open: false,
+      bt_preset_temperatures: { eco: 18, sleep: 17, comfort: 21.5, away: 16, boost: 24 },
+      ...extra,
+    },
+    last_changed: "2026-12-10T08:00:00+00:00",
+    last_updated: "2026-12-10T08:00:00+00:00",
+  };
+}
+
+const week = (workday, weekend) => [workday, workday, workday, workday, workday, weekend, weekend];
+
+export const STATE = {
+  api_version: 1,
+  version: "0.1.0",
+  mode: "control",
+  active: true,
+  away: false,
+  away_source: "presence",
+  away_since: "2026-12-10T06:45:00+00:00",
+  away_due: null,
+  legacy_blocking: false,
+  entities: { active: "switch.heizplan_aktiv", away: "switch.heizplan_abwesend" },
+  rooms: {
+    "climate.wohnzimmer": {
+      enabled: true,
+      days: week(
+        [
+          { t: "06:00", temp: 21 },
+          { t: "08:30", temp: 18 },
+          { t: "16:30", temp: 21.5 },
+          { t: "22:00", preset: "sleep" },
+        ],
+        [
+          { t: "08:00", temp: 21 },
+          { t: "23:00", preset: "sleep" },
+        ],
+      ),
+      exceptions: { "2026-12-24": [{ t: "07:00", temp: 22 }] },
+    },
+    "climate.bad": {
+      enabled: true,
+      days: week(
+        [
+          { t: "05:30", temp: 22 },
+          { t: "07:30", preset: "eco" },
+          { t: "19:00", temp: 22 },
+          { t: "21:00", preset: "eco" },
+        ],
+        [
+          { t: "07:30", temp: 22 },
+          { t: "22:00", preset: "eco" },
+        ],
+      ),
+      exceptions: {},
+    },
+    "climate.arbeitszimmer": {
+      enabled: false,
+      days: week(
+        [
+          { t: "08:00", temp: 20 },
+          { t: "17:00", temp: 17 },
+        ],
+        [{ t: "00:00", temp: 17 }],
+      ),
+      exceptions: {},
+    },
+  },
+  overrides: {
+    "climate.bad": {
+      since: "2026-12-10T09:00:00+00:00",
+      until: "2026-12-10T10:00:00+00:00",
+      kind: "boost",
+      temperature: null,
+    },
+  },
+  absences: [
+    {
+      id: "a1",
+      name: "Skiurlaub",
+      start: "2026-12-12T08:00",
+      end: "2026-12-14T18:00",
+      temp: 16,
+      temps: { "climate.bad": 18 },
+    },
+  ],
+  settings: {
+    presence_auto: true,
+    persons: [],
+    away_delay_minutes: 20,
+    away_mode: "away",
+    away_temperature: 17,
+    absence_ends_on_return: true,
+    override_mode: "next_slot",
+    override_hours: 3,
+    preheat: false,
+    preheat_sensor: "",
+    preheat_direction_sensor: "",
+    preheat_km: 5,
+    notify_action: "",
+    notify_entities: [],
+    window_notice: false,
+    window_minutes: 10,
+    window_snooze_minutes: 10,
+    outdoor_sensor: "",
+    window_outdoor_max: 12,
+    outage_notice: false,
+    outage_minutes: 60,
+    holidays: true,
+    holiday_calendar: "calendar.feiertage",
+    holiday_weekday: 6,
+    boost_minutes: 30,
+    boost_temperature: 24,
+    backup: false,
+    backup_target: "",
+  },
+  order: [],
+  holidays: { "2026-12-25": "1. Weihnachtstag", "2026-12-26": "2. Weihnachtstag" },
+  next_change: { at: "2026-12-10T15:30:00+00:00", entity_id: "climate.wohnzimmer", target: 21.5 },
+  decisions: {},
+  deviations: {},
+  orphaned: [],
+  windows_open: { "climate.arbeitszimmer": "2026-12-10T09:10:00+00:00" },
+  thermostats_offline: {},
+};
+
+export function createHass(onChange) {
+  const calls = [];
+  let listener = null;
+  const hass = {
+    states: {
+      "climate.wohnzimmer": climate("climate.wohnzimmer", 20.4, 18, { hvac_action: "heating" }),
+      "climate.bad": climate("climate.bad", 22.1, 24, { preset_mode: "boost" }),
+      "climate.arbeitszimmer": climate("climate.arbeitszimmer", 18.2, 17, { window_open: true }),
+      "switch.heizplan_aktiv": { entity_id: "switch.heizplan_aktiv", state: "on", attributes: {} },
+      "switch.heizplan_abwesend": {
+        entity_id: "switch.heizplan_abwesend",
+        state: "off",
+        attributes: {},
+      },
+      "person.jo": { entity_id: "person.jo", state: "home", attributes: { friendly_name: "Jo" } },
+      "calendar.feiertage": {
+        entity_id: "calendar.feiertage",
+        state: "off",
+        attributes: { friendly_name: "Feiertage NRW" },
+      },
+    },
+    entities: {
+      "climate.wohnzimmer": {
+        entity_id: "climate.wohnzimmer",
+        platform: "better_thermostat",
+        area_id: "wohnzimmer",
+      },
+      "climate.bad": { entity_id: "climate.bad", platform: "better_thermostat", area_id: "bad" },
+      "climate.arbeitszimmer": {
+        entity_id: "climate.arbeitszimmer",
+        platform: "better_thermostat",
+        area_id: "arbeitszimmer",
+      },
+      "calendar.feiertage": { entity_id: "calendar.feiertage", platform: "holiday" },
+    },
+    devices: {},
+    areas: {
+      wohnzimmer: { area_id: "wohnzimmer", name: "Wohnzimmer" },
+      bad: { area_id: "bad", name: "Badezimmer" },
+      arbeitszimmer: { area_id: "arbeitszimmer", name: "Arbeitszimmer" },
+    },
+    services: { heizplan: { set_plan: {} }, notify: { mobile_app_pixel: {} } },
+    config: { time_zone: "Europe/Berlin" },
+    user: { is_admin: true },
+    calls,
+    connection: {
+      async subscribeMessage(callback, message) {
+        if (message.type !== "heizplan/subscribe") throw new Error("unknown subscription");
+        listener = callback;
+        setTimeout(
+          () =>
+            callback({
+              kinds: ["rooms", "settings", "state", "decisions"],
+              entity_ids: null,
+              state: STATE,
+            }),
+          0,
+        );
+        return async () => {
+          listener = null;
+        };
+      },
+    },
+    async callService(domain, service, data) {
+      calls.push({ domain, service, data });
+      if (domain === "heizplan" && service === "set_plan") {
+        STATE.rooms[data.entity_id] = data.plan;
+        listener?.({ kinds: ["rooms"], entity_ids: [data.entity_id], state: { ...STATE } });
+      }
+      onChange?.();
+    },
+    async callWS(message) {
+      if (message.type === "call_service") {
+        await hass.callService(message.domain, message.service, message.service_data);
+        const response =
+          message.service === "import" ? { rooms: 1, warnings: [], previous: {} } : null;
+        return { context: {}, response };
+      }
+      calls.push(message);
+      if (message.type === "history/history_during_period") {
+        const id = message.entity_ids[0];
+        const start = Date.parse(message.start_time);
+        const rows = [];
+        for (let d = 0; d < 7; d++) {
+          const t = start + d * 86400000 + 6 * 3600000;
+          rows.push({ s: "heat", a: { hvac_action: "heating" }, lu: t / 1000 });
+          rows.push({
+            s: "heat",
+            a: { hvac_action: "idle" },
+            lu: (t + (1 + d / 3) * 3600000) / 1000,
+          });
+        }
+        return { [id]: rows };
+      }
+      return {};
+    },
+  };
+  return hass;
+}
