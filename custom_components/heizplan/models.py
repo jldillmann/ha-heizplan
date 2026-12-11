@@ -134,6 +134,13 @@ class RoomPlan:
             },
         )
 
+    def with_exception(self, day: date, slots: tuple[Slot, ...] | None) -> RoomPlan:
+        """This plan with the exception of ``day`` set (``None``: removed)."""
+        exceptions = {k: v for k, v in self.exceptions.items() if k != day}
+        if slots is not None:
+            exceptions[day] = slots
+        return replace(self, exceptions=exceptions)
+
     def to_dict(self) -> dict[str, Any]:
         return {
             "enabled": self.enabled,
@@ -262,6 +269,12 @@ class HeizplanData:
             "active": self.active,
             "away": self.away,
         }
+
+    def ordered(self, entity_ids: Iterable[str]) -> list[str]:
+        """``entity_ids`` in the room order; rooms without position last, sorted."""
+        wanted = set(entity_ids)
+        ordered = [e for e in self.order if e in wanted]
+        return ordered + sorted(wanted.difference(ordered))
 
     def references(self, entity_id: str) -> bool:
         """Whether a plan, override, order entry or absence mentions ``entity_id``."""

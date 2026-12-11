@@ -301,3 +301,17 @@ def test_remove_room_and_expire_overrides() -> None:
     assert data.expire_overrides(SINCE) == []
     assert data.expire_overrides(SINCE + timedelta(hours=1)) == ["climate.b"]
     assert data.overrides == {}
+
+
+def test_with_exception_and_ordered() -> None:
+    day = date(2026, 12, 24)
+    slot = Slot(time(7, 0), temperature=22.0)
+    plan = RoomPlan().with_exception(day, (slot,))
+    assert plan.exceptions == {day: (slot,)}
+    assert plan.with_exception(day, None).exceptions == {}
+    data = HeizplanData(order=["climate.b", "climate.a"])
+    assert data.ordered(["climate.c", "climate.a", "climate.b"]) == [
+        "climate.b",
+        "climate.a",
+        "climate.c",
+    ]

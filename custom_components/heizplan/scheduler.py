@@ -70,7 +70,7 @@ class Scheduler:
     def _next_change(self, data: HeizplanData, at: datetime) -> NextChange:
         coordinator = self.coordinator
         wakeup = at.astimezone(coordinator.tz)
-        rooms = coordinator.room_order(
+        rooms = data.ordered(
             e for e, due in self._due.rooms.items() if due == at and e in data.rooms
         )
         if not rooms:

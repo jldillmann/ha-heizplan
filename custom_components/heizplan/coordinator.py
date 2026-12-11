@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Iterable
-from dataclasses import replace
 from datetime import date, datetime, timedelta, tzinfo
 import logging
 from typing import Any
@@ -178,11 +177,6 @@ class HeizplanCoordinator(ChangeNotifier):
             return self.mirror.holidays
         return self.holidays
 
-    def room_order(self, entity_ids: Iterable[str]) -> list[str]:
-        wanted = set(entity_ids)
-        ordered = [e for e in self.decision_data().order if e in wanted]
-        return ordered + sorted(wanted.difference(ordered))
-
     @callback
     def async_request_evaluate(
         self,
@@ -210,7 +204,7 @@ class HeizplanCoordinator(ChangeNotifier):
                 data = self.decision_data()
                 if data.active:
                     rooms = data.rooms if entity_ids is None else entity_ids
-                    for entity_id in self.room_order(e for e in rooms if e in data.rooms):
+                    for entity_id in data.ordered(e for e in rooms if e in data.rooms):
                         try:
                             await self._async_evaluate_room(entity_id, data, now, reason)
                         except Exception:
@@ -361,13 +355,7 @@ class HeizplanCoordinator(ChangeNotifier):
         self, entity_id: str, day: date, slots: tuple[Slot, ...] | None
     ) -> None:
         """Set (or with ``None`` remove) the exception of a room for a date."""
-        plan = self.data.rooms[entity_id]
-        exceptions = dict(plan.exceptions)
-        if slots is None:
-            exceptions.pop(day, None)
-        else:
-            exceptions[day] = slots
-        self.data.rooms[entity_id] = replace(plan, exceptions=exceptions)
+        self.data.rooms[entity_id] = self.data.rooms[entity_id].with_exception(day, slots)
         self.save()
         await self.async_evaluate([entity_id], reason="exception", kind=ChangeKind.ROOMS)
 
