@@ -11,6 +11,27 @@ from .const import STORAGE_KEY, STORAGE_MINOR_VERSION, STORAGE_VERSION
 from .models import HeizplanData
 
 
+def migrate(major: int, minor: int, old_data: dict[str, Any]) -> dict[str, Any]:
+    """Bring data of schema ``major.minor`` to the current schema.
+
+    Used for the storage file and for imported exports. Minor versions are
+    backwards compatible (new keys get their defaults in
+    ``HeizplanData.from_dict``). Add a branch here for every schema change.
+    A newer major version never gets here (Store and the import reject it).
+    """
+    data = dict(old_data)
+    if major == 1 and minor < 2:
+        # 1.2: master switch and away state moved from the package's
+        # input_booleans into the storage file.
+        data.setdefault("active", True)
+        data.setdefault("away", False)
+    settings = data.get("settings")
+    if major == 1 and minor < 3 and isinstance(settings, dict):
+        # 1.3: the time of the last backup is runtime state, not a setting.
+        data["settings"] = {k: v for k, v in settings.items() if k != "backup_last"}
+    return data
+
+
 class HeizplanStore(Store[dict[str, Any]]):
     """Versioned store holding :class:`HeizplanData`.
 
@@ -34,22 +55,8 @@ class HeizplanStore(Store[dict[str, Any]]):
         old_minor_version: int,
         old_data: dict[str, Any],
     ) -> dict[str, Any]:
-        """Migrate stored data to the current schema version.
-
-        Minor versions are backwards compatible (new keys get their defaults in
-        ``HeizplanData.from_dict``). Add a branch here for every schema change.
-        """
-        data = dict(old_data)
-        if old_major_version == 1 and old_minor_version < 2:
-            # 1.2: master switch and away state moved from the package's
-            # input_booleans into the storage file.
-            data.setdefault("active", True)
-            data.setdefault("away", False)
-        settings = data.get("settings")
-        if old_major_version == 1 and old_minor_version < 3 and isinstance(settings, dict):
-            # 1.3: the time of the last backup is runtime state, not a setting.
-            data["settings"] = {k: v for k, v in settings.items() if k != "backup_last"}
-        return data
+        """Migrate stored data to the current schema version (see :func:`migrate`)."""
+        return migrate(old_major_version, old_minor_version, old_data)
 
     async def async_load_data(self) -> HeizplanData:
         """Load the stored data, or return empty defaults on first start."""

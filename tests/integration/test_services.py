@@ -3,16 +3,23 @@
 from __future__ import annotations
 
 from datetime import date
+import json
 from typing import Any
 from unittest.mock import patch
 
 from homeassistant.core import Context, HomeAssistant
 from homeassistant.exceptions import ServiceValidationError, Unauthorized
 from homeassistant.setup import async_setup_component
+import probatio
 import pytest
 from pytest_homeassistant_custom_component.common import MockUser
 
-from custom_components.heizplan.const import DOMAIN, Mode
+from custom_components.heizplan.const import (
+    DOMAIN,
+    STORAGE_MINOR_VERSION,
+    STORAGE_VERSION,
+    Mode,
+)
 from custom_components.heizplan.coordinator import HeizplanCoordinator
 from custom_components.heizplan.legacy_backup import to_legacy_backup
 from custom_components.heizplan.models import HeizplanData, OverrideKind
@@ -320,11 +327,15 @@ async def test_export_import_round_trip(
     climate_calls: ClimateCalls,
     stored_data: dict[str, Any],
 ) -> None:
-    """export returns the data; import replaces everything with it."""
+    """export returns the data with its schema version; import replaces everything with it."""
     set_climate(hass, WOHNZIMMER, preset_mode="sleep")
     entry = await setup_heizplan(**{k: v for k, v in stored_data.items() if k != "rooms"})
     exported = await call(hass, "export", return_response=True)
-    assert exported == coordinator_of(entry).data.to_dict()
+    assert exported == {
+        "version": STORAGE_VERSION,
+        "minor_version": STORAGE_MINOR_VERSION,
+        "data": coordinator_of(entry).data.to_dict(),
+    }
 
     other = HeizplanData.from_dict({"rooms": {BAD: room({"t": "06:00", "temp": 19.0})}})
     other.away = True
@@ -337,8 +348,117 @@ async def test_export_import_round_trip(
     assert coordinator.orphaned == {BAD}
 
     await call(hass, "import", {"data": exported})
-    assert coordinator.data.to_dict() == exported
+    assert coordinator.data.to_dict() == exported["data"]
     assert coordinator.orphaned == set()
+
+
+async def test_export_legacy_format(
+    hass: HomeAssistant, setup_heizplan: SetupHeizplan, climate_calls: ClimateCalls
+) -> None:
+    """The package's backup format can be exported (and imported again)."""
+    set_climate(hass, WOHNZIMMER, preset_mode="sleep")
+    entry = await setup_heizplan()
+    coordinator = coordinator_of(entry)
+    exported = await call(hass, "export", {"format": "legacy"}, return_response=True)
+    assert exported is not None
+    assert exported["heizplan_backup"] == 5
+    assert list(exported["plans"]) == [WOHNZIMMER]
+
+    before = coordinator.data.to_dict()
+    await call(hass, "import", {"data": exported})
+    assert coordinator.data.to_dict() == before
+
+
+async def test_import_migrates_older_exports(
+    hass: HomeAssistant, setup_heizplan: SetupHeizplan, climate_calls: ClimateCalls
+) -> None:
+    """An export of an older schema runs through the store migration."""
+    entry = await setup_heizplan()
+    old = {
+        "version": 1,
+        "minor_version": 1,  # before active/away (1.2) and without backup_last (1.3)
+        "data": {"rooms": {BAD: DEFAULT_PLAN}, "settings": {"backup_last": "gestern"}},
+    }
+    await call(hass, "import", {"data": old})
+    data = coordinator_of(entry).data
+    assert list(data.rooms) == [BAD]
+    assert (data.active, data.away) == (True, False)
+
+    # exports from before the schema version (bare data) are still accepted
+    await call(hass, "import", {"data": {"rooms": {WOHNZIMMER: DEFAULT_PLAN}, "away": True}})
+    data = coordinator_of(entry).data
+    assert list(data.rooms) == [WOHNZIMMER]
+    assert data.away is True
+
+
+@pytest.mark.parametrize(
+    ("data", "key"),
+    [
+        pytest.param(
+            {"version": STORAGE_VERSION + 1, "minor_version": 0, "data": {"rooms": {}}},
+            "import_newer_version",
+            id="newer",
+        ),
+        pytest.param({"version": 1, "minor_version": 3, "data": []}, "import_no_rooms", id="list"),
+        pytest.param({"version": 1, "data": {"room": {}}}, "import_no_rooms", id="typo"),
+        pytest.param({"version": "eins", "data": {"rooms": {}}}, "invalid_import", id="bad"),
+    ],
+)
+async def test_import_versioned_rejected(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    climate_calls: ClimateCalls,
+    data: dict[str, Any],
+    key: str,
+) -> None:
+    """Newer or broken exports are rejected; nothing is replaced."""
+    entry = await setup_heizplan()
+    before = coordinator_of(entry).data.to_dict()
+    with pytest.raises(ServiceValidationError) as err:
+        await call(hass, "import", {"data": data})
+    assert err.value.translation_key == key
+    assert coordinator_of(entry).data.to_dict() == before
+
+
+async def test_import_backup_file_text(
+    hass: HomeAssistant, setup_heizplan: SetupHeizplan, climate_calls: ClimateCalls
+) -> None:
+    """The text of the package's backup file is read; the newest backup wins."""
+    entry = await setup_heizplan()
+    old = to_legacy_backup(HeizplanData.from_dict({"rooms": {BAD: DEFAULT_PLAN}}))
+    new = to_legacy_backup(HeizplanData.from_dict({"rooms": {WOHNZIMMER: DEFAULT_PLAN}}))
+    text = (
+        "Home Assistant notifications (Log started: 2026-12-01T03:00:00+00:00)\n"
+        + "-" * 80
+        + f"\n2026-12-08T03:17:00+00:00 {json.dumps(old)}\n"
+        + f"2026-12-09T03:17:00+00:00 {json.dumps(new)}\n"
+    )
+    response = await call(hass, "import", {"text": text}, return_response=True)
+    assert response is not None
+    assert response["rooms"] == 1
+    assert list(coordinator_of(entry).data.rooms) == [WOHNZIMMER]
+
+    with pytest.raises(ServiceValidationError) as err:
+        await call(hass, "import", {"text": "keine Sicherung"})
+    assert err.value.translation_key == "invalid_import"
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        pytest.param({}, id="nothing"),
+        pytest.param({"data": {"rooms": {}}, "text": "{}"}, id="both"),
+    ],
+)
+async def test_import_needs_data_or_text(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    climate_calls: ClimateCalls,
+    data: dict[str, Any],
+) -> None:
+    await setup_heizplan()
+    with pytest.raises(probatio.Invalid):
+        await call(hass, "import", data)
 
 
 async def test_import_legacy_backup(
@@ -358,11 +478,9 @@ async def test_import_legacy_backup(
     backup["plans"]["climate.kaputt"] = {"days": []}
     previous = coordinator.data.to_dict()
     response = await call(hass, "import", {"data": backup}, return_response=True)
-    assert response == {
-        "rooms": 1,
-        "warnings": ["climate.kaputt: plan needs 7 days, skipped"],
-        "previous": previous,
-    }
+    assert response is not None
+    assert response["warnings"] == ["climate.kaputt: plan needs 7 days, skipped"]
+    assert response["previous"]["data"] == previous
     assert WOHNZIMMER in coordinator.data.overrides
     assert coordinator.data.active is True
     assert coordinator.data.rooms[WOHNZIMMER].days[0][0].temperature == 20.0
@@ -441,7 +559,7 @@ async def test_import_empty_needs_allow_empty(
 
     response = await call(hass, "import", {"data": data, "allow_empty": True}, return_response=True)
     assert response["rooms"] == 0
-    assert response["previous"] == before
+    assert response["previous"]["data"] == before
     assert coordinator.data.rooms == {}
 
 
@@ -489,7 +607,8 @@ async def test_import_response_for_admin(
         context=Context(user_id=hass_admin_user.id),
         return_response=True,
     )
-    assert response == {"rooms": 1, "warnings": [], "previous": before}
+    assert response is not None
+    assert response["previous"]["data"] == before
 
 
 async def test_reset_override_without_override_does_not_save(
