@@ -88,6 +88,10 @@ test("absences and settings", async ({ page }, info) => {
   const backup = card.getByRole("button", { name: /^Sicherung/ });
   if ((await backup.getAttribute("aria-expanded")) === "false") await backup.click();
   await expect(card.getByText("Automatisch in Datei sichern")).toBeVisible();
+  // no File notify entity yet: set-up guide with the path, "Jetzt sichern" waits for a target
+  await expect(card.getByText("Noch keine Sicherungsdatei eingerichtet.")).toBeVisible();
+  await expect(card.getByText("/config/heizplan_sicherung.log")).toBeVisible();
+  await expect(card.getByRole("button", { name: "Jetzt sichern" })).toBeDisabled();
   expect(await noHorizontalScroll(page)).toBe(true);
   await page.screenshot({ path: info.outputPath("absences-settings.png"), fullPage: true });
 });

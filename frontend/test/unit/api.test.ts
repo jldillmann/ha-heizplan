@@ -34,6 +34,19 @@ describe("api", () => {
     ]);
   });
 
+  it("backs up through the action and returns the number of plans", async () => {
+    const callWS = vi.fn().mockResolvedValue({ response: { rooms: 3 } });
+    const api = new HeizplanApi(() => ({ callWS }) as unknown as HomeAssistant);
+    expect(await api.backup()).toBe(3);
+    expect(callWS).toHaveBeenCalledWith({
+      type: "call_service",
+      domain: "heizplan",
+      service: "backup",
+      service_data: {},
+      return_response: true,
+    });
+  });
+
   it("reads error messages", () => {
     expect(errorText(new Error("kaputt"))).toBe("kaputt");
     expect(errorText({ message: "m" })).toBe("m");

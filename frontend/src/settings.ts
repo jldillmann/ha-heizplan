@@ -481,7 +481,75 @@ async function doImport(card: HeizplanCard): Promise<void> {
   card.requestUpdate();
 }
 
-function backup(card: HeizplanCard, s: Settings): TemplateResult {
+const BACKUP_PATH = "/config/heizplan_sicherung.log";
+
+async function backupNow(card: HeizplanCard): Promise<void> {
+  try {
+    const rooms = await card.api.backup();
+    card.info = `${rooms} Pläne in die Sicherungsdatei geschrieben.`;
+  } catch (err) {
+    card.error = `Sichern fehlgeschlagen: ${errorText(err)}`;
+  }
+  card.requestUpdate();
+}
+
+async function copyBackupPath(card: HeizplanCard): Promise<void> {
+  try {
+    await navigator.clipboard.writeText(BACKUP_PATH);
+    card.info = "Pfad kopiert.";
+  } catch {
+    card.info = `Kopieren nicht erlaubt – Pfad: ${BACKUP_PATH}`;
+  }
+  card.requestUpdate();
+}
+
+function addFileIntegration(): void {
+  history.pushState(null, "", "/config/integrations/dashboard/add?domain=file");
+  window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } }));
+}
+
+/** One-time set-up of the backup file (File integration); shown while no target exists. */
+function backupGuide(card: HeizplanCard): TemplateResult {
+  return html`<div class="setup">
+    <b>Noch keine Sicherungsdatei eingerichtet.</b> So geht's (einmalig):
+    <ol>
+      <li>
+        In <code>configuration.yaml</code> unter <code>homeassistant:</code> eintragen und Home
+        Assistant <b>neu starten</b>:<br /><code
+          >allowlist_external_dirs:<br />&nbsp;&nbsp;- /config</code
+        >
+      </li>
+      <li>
+        Integration <b>„File“</b> hinzufügen → <b>„Einrichten eines Benachrichtigungsdienstes“</b>
+      </li>
+      <li>
+        Dateipfad: <code>${BACKUP_PATH}</code>
+        <button class="link" @click=${() => void copyBackupPath(card)}>kopieren</button> ·
+        Zeitstempel <b>aus</b>
+      </li>
+      <li>Hierher zurück – die Datei erscheint dann zur Auswahl.</li>
+    </ol>
+    ${
+      card.isAdmin
+        ? html`<button class="primary small" @click=${addFileIntegration}>
+            File-Integration hinzufügen
+          </button>`
+        : nothing
+    }
+    <div class="sub">
+      Meldung „Zugriff auf den Dateipfad ist nicht zulässig“? Dann fehlt Schritt 1 oder der Neustart
+      danach.
+    </div>
+  </div>`;
+}
+
+function lastBackup(iso: string | null): string {
+  if (!iso) return "noch keine seit dem Start";
+  const d = toHA(iso);
+  return Number.isNaN(d.getTime()) ? iso : `${dShort(d)}${d.getFullYear()} ${hhmmOf(iso)}`;
+}
+
+function backup(card: HeizplanCard, data: CardState, s: Settings): TemplateResult {
   const preview = card.importPreview;
   const known = new Set(card.entities);
   const targets = card.hass ? fileTargets(card.hass) : [];
@@ -599,12 +667,27 @@ function backup(card: HeizplanCard, s: Settings): TemplateResult {
       <span>Automatisch in Datei sichern</span
       >${renderSwitch(card, "backup", "Automatisch in Datei sichern")}
     </div>
-    <div class="srow col ${s.backup ? "" : "dim"}">
-      <span>Sicherungsdatei (File-Benachrichtigung)</span>
-      ${renderSelect(card, "backup_target", targets, "– bitte wählen –")}
+    ${
+      targets.length
+        ? html`<div class="srow col ${s.backup ? "" : "dim"}">
+            <span>Sicherungsdatei (File-Benachrichtigung)</span>
+            ${renderSelect(card, "backup_target", targets, "– bitte wählen –")}
+          </div>`
+        : backupGuide(card)
+    }
+    <div class="srow ${s.backup_target ? "" : "dim"}">
+      <span class="sub">Letzte: ${lastBackup(data.backup_last)}</span>
+      <button
+        class="ghost"
+        ?disabled=${!card.isAdmin || !s.backup_target}
+        @click=${() => void backupNow(card)}
+      >
+        Jetzt sichern
+      </button>
     </div>
     <div class="sub">
-      Wiederherstellen: Datei importieren – bei einer Sicherungsdatei gilt die neueste Zeile.
+      Sichert täglich um 03:17 Uhr (inkl. Einstellungen). Wiederherstellen: Datei importieren – bei
+      einer Sicherungsdatei gilt die neueste Zeile.
     </div>
   `;
 }
@@ -624,6 +707,6 @@ export function renderSettings(card: HeizplanCard, data: CardState): TemplateRes
     ${group(card, data, "ft", "Feiertage", holidays(card, data))}
     ${group(card, data, "boost", "Boost 🚀", boost(card))}
     ${group(card, data, "ord", "Reihenfolge der Räume", order(card, data))}
-    ${group(card, data, "bak", "Sicherung", backup(card, s))}
+    ${group(card, data, "bak", "Sicherung", backup(card, data, s))}
   </div>`;
 }
