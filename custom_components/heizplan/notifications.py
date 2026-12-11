@@ -153,6 +153,11 @@ class Notifications(ChangeNotifier):
             bus.async_listen(EVENT_NOTIFICATION_ACTION, self._async_on_button),
             bus.async_listen(EVENT_SERVICE_REGISTERED, self._async_on_service),
             bus.async_listen(EVENT_SERVICE_REMOVED, self._async_on_service),
+            bus.async_listen(
+                er.EVENT_ENTITY_REGISTRY_UPDATED,
+                self._async_on_registry,
+                event_filter=self._registry_filter,
+            ),
             async_at_started(self.hass, self._async_on_started),
         ]
 
@@ -200,6 +205,24 @@ class Notifications(ChangeNotifier):
     def _async_on_service(self, event: Event[Any]) -> None:
         if self._started and event.data.get("domain") == NOTIFY_DOMAIN:
             self.notifier.check()
+
+    @callback
+    def _registry_filter(self, data: er.EventEntityRegistryUpdatedData) -> bool:
+        """Better Thermostats (added, renamed, removed) and thermostats already tracked."""
+        entity_ids = {data["entity_id"], data.get("old_entity_id")}
+        if self._started and self._tracked.intersection(entity_ids):
+            return True
+        entry = er.async_get(self.hass).async_get(data["entity_id"])
+        return (
+            self._started
+            and entry is not None
+            and entry.platform == BETTER_THERMOSTAT
+            and entry.domain == CLIMATE_DOMAIN
+        )
+
+    @callback
+    def _async_on_registry(self, _event: Event[er.EventEntityRegistryUpdatedData]) -> None:
+        self._subscribe()
 
     @callback
     def _async_on_button(self, event: Event[Any]) -> None:

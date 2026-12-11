@@ -344,6 +344,38 @@ async def test_better_thermostat_without_plan_and_area_name(
     assert state.state == "0"  # no plan: never reported as offline
 
 
+async def test_better_thermostat_added_later_is_tracked(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    notify: Notify,
+    frozen: FrozenDateTimeFactory,
+    entity_registry: er.EntityRegistry,
+) -> None:
+    """A Better Thermostat added after the start is followed; removed again, it is not."""
+    await setup(hass, setup_heizplan)
+    entity_registry.async_get_or_create(
+        "climate", "other", "x", suggested_object_id="fremd"
+    )  # not Better Thermostat: ignored
+    entry = entity_registry.async_get_or_create(
+        "climate", "better_thermostat", "bad-1", suggested_object_id="bad"
+    )
+    set_climate(hass, BAD)
+    await settle(hass)
+    open_window(hass, entity_id=BAD)
+    await settle(hass)
+    state = hass.states.get(WINDOW_SENSOR)
+    assert state is not None
+    assert state.attributes["rooms"] == [BAD]
+
+    entity_registry.async_remove(entry.entity_id)
+    await settle(hass)
+    state = hass.states.get(WINDOW_SENSOR)
+    assert state is not None
+    assert state.attributes["rooms"] == []
+    await at(hass, frozen, "2026-12-10T05:20:00+01:00")
+    assert notify.action == []
+
+
 async def test_room_name_from_device_area(
     hass: HomeAssistant,
     entity_registry: er.EntityRegistry,
