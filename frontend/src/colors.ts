@@ -210,7 +210,9 @@ export function tempColor(t: number | null | undefined, palette: Palette): strin
 
 export function slotColor(slot: Slot | null | undefined, palette: Palette): string {
   if (!slot) return NONE_COLOR;
-  return isPreset(slot) ? (palette.presets[slot.preset] ?? UNKNOWN_PRESET) : tempColor(slot.temp, palette);
+  return isPreset(slot)
+    ? (palette.presets[slot.preset] ?? UNKNOWN_PRESET)
+    : tempColor(slot.temp, palette);
 }
 
 /** More saturated, slightly darker colour (active segment without own palette). */

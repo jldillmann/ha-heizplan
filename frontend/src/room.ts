@@ -10,7 +10,14 @@ import { activeColor, textOn } from "./colors";
 import { renderEditor, renderExceptionList } from "./day-editor";
 import { presetModes } from "./entities";
 import { fmt, OFFLINE_STATES, presetName, slotLabel } from "./format";
-import { absenceOnDay, absenceTemp, isHoliday, nowAndNext, runningAbsence, upcomingAbsences } from "./plan";
+import {
+  absenceOnDay,
+  absenceTemp,
+  isHoliday,
+  nowAndNext,
+  runningAbsence,
+  upcomingAbsences,
+} from "./plan";
 import { renderStats } from "./statistics";
 import {
   addDays,
@@ -47,7 +54,9 @@ function renderStatus(card: HeizplanCard, entityId: string, plan: RoomPlan): Tem
   const now = card.now;
   if (!data || !state) return html``;
   if (OFFLINE_STATES.includes(state.state)) {
-    return html`<span class="badge offline">⚠ nicht erreichbar seit ${sinceLabel(state.last_changed, now)}</span>`;
+    return html`<span class="badge offline"
+      >⚠ nicht erreichbar seit ${sinceLabel(state.last_changed, now)}</span
+    >`;
   }
   if (!stored) return html`<span class="badge muted">kein Plan</span>`;
   if (!stored.enabled) return html`<span class="badge muted">pausiert</span>`;
@@ -59,7 +68,8 @@ function renderStatus(card: HeizplanCard, entityId: string, plan: RoomPlan): Tem
     ${override?.kind === "boost" ? "Beenden" : "Zurück zum Plan"}
   </button>`;
   if (override?.kind === "boost") {
-    return html`<span class="badge boost">🚀 Boost bis ${hhmmOf(override.until ?? "")}</span>${reset}`;
+    return html`<span class="badge boost">🚀 Boost bis ${hhmmOf(override.until ?? "")}</span
+      >${reset}`;
   }
   if (override) {
     let until = "bis Zurücksetzen";
@@ -81,9 +91,11 @@ function renderStatus(card: HeizplanCard, entityId: string, plan: RoomPlan): Tem
   const { current, next, nextDay } = nowAndNext(plan, now, card.holidays);
   const temps = card.presetTemps(entityId);
   return html`${pill(slotLabel(current, temps), activeColor(current, card.scheme))}<span class="sub"
-      >${next
-        ? `→ ${nextDay ? `${DAYS[weekday(addDays(now, nextDay))]} ` : "ab "}${next.t} ${slotLabel(next, temps)}`
-        : ""}</span
+      >${
+        next
+          ? `→ ${nextDay ? `${DAYS[weekday(addDays(now, nextDay))]} ` : "ab "}${next.t} ${slotLabel(next, temps)}`
+          : ""
+      }</span
     >`;
 }
 
@@ -104,46 +116,73 @@ function renderManual(card: HeizplanCard, entityId: string): TemplateResult {
   const step = (delta: number): void => {
     const t = Number(state?.attributes.temperature);
     if (Number.isNaN(t)) return;
-    const v = Math.max(card.config.min_temp, Math.min(card.config.max_temp, Math.round((t + delta) * 10) / 10));
+    const v = Math.max(
+      card.config.min_temp,
+      Math.min(card.config.max_temp, Math.round((t + delta) * 10) / 10),
+    );
     void card.run(() => card.api.setTemperature(entityId, v));
   };
   return html`<div class="nowctl">
     <span class="lbl">Jetzt manuell:</span>
     <div class="stepper">
-      <button aria-label="kälter" @click=${() => {
-        step(-card.config.step);
-      }}>−</button>
-      <span class="tnow"><span class="live-tgt">${fmt(state?.attributes.temperature)}</span> °C</span>
-      <button aria-label="wärmer" @click=${() => {
-        step(card.config.step);
-      }}>+</button>
+      <button
+        aria-label="kälter"
+        @click=${() => {
+          step(-card.config.step);
+        }}
+      >
+        −
+      </button>
+      <span class="tnow"
+        ><span class="live-tgt">${fmt(state?.attributes.temperature)}</span> °C</span
+      >
+      <button
+        aria-label="wärmer"
+        @click=${() => {
+          step(card.config.step);
+        }}
+      >
+        +
+      </button>
     </div>
-    ${presets.length
-      ? html`<select
-          aria-label="Preset"
-          @change=${(e: Event) => {
-            const el = e.target as HTMLSelectElement;
-            el.blur();
-            void card.run(() => card.api.setPreset(entityId, el.value));
-          }}
-        >
-          ${["none", ...presets].map(
-            (p) =>
-              html`<option value=${p} ?selected=${current === p}>
-                ${p === "none" ? presetName(p) : slotLabel({ t: "", preset: p }, temps)}
-              </option>`,
-          )}
-        </select>`
-      : nothing}
-    ${canBoost(card, entityId)
-      ? html`<button class="chip" @click=${() => void card.run(() => card.api.boost(entityId), entityId)}>
-          🚀 Boost ${boostMinutes.toFixed(0)} min
-        </button>`
-      : nothing}
+    ${
+      presets.length
+        ? html`<select
+            aria-label="Preset"
+            @change=${(e: Event) => {
+              const el = e.target as HTMLSelectElement;
+              el.blur();
+              void card.run(() => card.api.setPreset(entityId, el.value));
+            }}
+          >
+            ${["none", ...presets].map(
+              (p) =>
+                html`<option value=${p} ?selected=${current === p}>
+                  ${p === "none" ? presetName(p) : slotLabel({ t: "", preset: p }, temps)}
+                </option>`,
+            )}
+          </select>`
+        : nothing
+    }
+    ${
+      canBoost(card, entityId)
+        ? html`<button
+            class="chip"
+            @click=${() => void card.run(() => card.api.boost(entityId), entityId)}
+          >
+            🚀 Boost ${boostMinutes.toFixed(0)} min
+          </button>`
+        : nothing
+    }
   </div>`;
 }
 
-function renderWeek(card: HeizplanCard, entityId: string, plan: RoomPlan, entities: string[]): TemplateResult {
+function renderWeek(
+  card: HeizplanCard,
+  entityId: string,
+  plan: RoomPlan,
+  entities: string[],
+): TemplateResult {
   const today = card.now;
   const target = card.edit[entityId];
   const stored = card.data?.rooms[entityId];
@@ -159,13 +198,13 @@ function renderWeek(card: HeizplanCard, entityId: string, plan: RoomPlan, entiti
       const isToday = day === weekday(today);
       const exception = plan.exceptions[key] !== undefined;
       const holiday = isHoliday(date, card.holidays);
-      const selected = !!target && target.day === day && (target.date === null || target.date === key);
+      const selected =
+        !!target && target.day === day && (target.date === null || target.date === key);
       const away = absences.some((a) => absenceOnDay(a, date));
       return html`<div
-          class="row ${isToday ? "today" : ""} ${selected ? "sel" : ""} ${exception ? "hasex" : ""} ${holiday &&
-          !exception
-            ? "hol"
-            : ""}"
+          class="row ${isToday ? "today" : ""} ${selected ? "sel" : ""} ${exception ? "hasex" : ""} ${
+            holiday && !exception ? "hol" : ""
+          }"
           @click=${() => {
             if (selected) {
               card.edit[entityId] = null;
@@ -185,14 +224,20 @@ function renderWeek(card: HeizplanCard, entityId: string, plan: RoomPlan, entiti
     })}
     ${renderRuler(false)} ${renderExceptionList(card, entityId, plan)}
     <div class="actions">
-      <button class="ghost" @click=${() => {
-        card.openEdit(entityId, weekday(today), isoDate(today));
-      }}>
+      <button
+        class="ghost"
+        @click=${() => {
+          card.openEdit(entityId, weekday(today), isoDate(today));
+        }}
+      >
         ${plan.exceptions[isoDate(today)] ? "★ " : ""}Nur heute anpassen
       </button>
-      <button class="ghost" @click=${() => {
-        card.openEdit(entityId, weekday(tomorrow), isoDate(tomorrow));
-      }}>
+      <button
+        class="ghost"
+        @click=${() => {
+          card.openEdit(entityId, weekday(tomorrow), isoDate(tomorrow));
+        }}
+      >
         ${plan.exceptions[isoDate(tomorrow)] ? "★ " : ""}Nur morgen anpassen
       </button>
       <select
@@ -210,35 +255,39 @@ function renderWeek(card: HeizplanCard, entityId: string, plan: RoomPlan, entiti
           .map((e) => html`<option value=${e}>${card.name(e)}</option>`)}
       </select>
       <span class="spacer"></span>
-      ${stored && card.isAdmin
-        ? html`<button
-            class="ghost danger"
-            @click=${() => {
-              if (
-                confirm(
-                  `Plan für ${card.name(entityId)} wirklich löschen? Das Thermostat wird dann nicht mehr automatisch gesteuert.`,
-                )
-              ) {
+      ${
+        stored && card.isAdmin
+          ? html`<button
+              class="ghost danger"
+              @click=${() => {
+                if (
+                  confirm(
+                    `Plan für ${card.name(entityId)} wirklich löschen? Das Thermostat wird dann nicht mehr automatisch gesteuert.`,
+                  )
+                ) {
+                  delete card.drafts[entityId];
+                  void card.save(entityId, null);
+                }
+              }}
+            >
+              Plan löschen
+            </button>`
+          : nothing
+      }
+      ${
+        dirty
+          ? html`<button
+              class="ghost"
+              @click=${() => {
                 delete card.drafts[entityId];
-                void card.save(entityId, null);
-              }
-            }}
-          >
-            Plan löschen
-          </button>`
-        : nothing}
-      ${dirty
-        ? html`<button
-            class="ghost"
-            @click=${() => {
-              delete card.drafts[entityId];
-              card.edit[entityId] = null;
-              card.requestUpdate();
-            }}
-          >
-            Verwerfen
-          </button>`
-        : nothing}
+                card.edit[entityId] = null;
+                card.requestUpdate();
+              }}
+            >
+              Verwerfen
+            </button>`
+          : nothing
+      }
       <button
         class="primary savebtn"
         ?disabled=${!(dirty || !stored) || busy}
@@ -250,7 +299,11 @@ function renderWeek(card: HeizplanCard, entityId: string, plan: RoomPlan, entiti
   </div>`;
 }
 
-export function renderRoom(card: HeizplanCard, entityId: string, entities: string[]): TemplateResult {
+export function renderRoom(
+  card: HeizplanCard,
+  entityId: string,
+  entities: string[],
+): TemplateResult {
   const state = card.hass?.states[entityId];
   if (!state || !card.data) return html``;
   const stored = card.data.rooms[entityId];
@@ -268,19 +321,26 @@ export function renderRoom(card: HeizplanCard, entityId: string, entities: strin
     card.expanded[entityId] = !open;
     card.requestUpdate();
   };
-  return html`<div class="room ${open ? "open" : ""} ${stored && !enabled ? "paused" : ""}" data-room=${entityId}>
+  return html`<div
+    class="room ${open ? "open" : ""} ${stored && !enabled ? "paused" : ""}"
+    data-room=${entityId}
+  >
     <div class="head">
       <div class="title" @click=${toggle}>
         <span class="act ${heating ? "heating" : ""}">🔥</span>
         <div class="tt">
           <div class="name">
-            ${card.name(entityId)}${dirty ? html` <span class="badge warn">ungespeichert</span>` : nothing}${exceptionToday
-              ? html` <span class="badge ex">★ heute geändert</span>`
-              : holidayToday && stored
-                ? html` <span class="badge ex">🎉 Feiertag</span>`
-                : nothing}${state.attributes.window_open
-              ? html` <span class="badge win">🪟 Fenster offen</span>`
-              : nothing}
+            ${card.name(entityId)}${dirty ? html` <span class="badge warn">ungespeichert</span>` : nothing}${
+              exceptionToday
+                ? html` <span class="badge ex">★ heute geändert</span>`
+                : holidayToday && stored
+                  ? html` <span class="badge ex">🎉 Feiertag</span>`
+                  : nothing
+            }${
+              state.attributes.window_open
+                ? html` <span class="badge win">🪟 Fenster offen</span>`
+                : nothing
+            }
           </div>
           <div class="status">${renderStatus(card, entityId, plan)}</div>
         </div>
@@ -288,21 +348,24 @@ export function renderRoom(card: HeizplanCard, entityId: string, entities: strin
       <div class="temps" @click=${toggle}>
         <span class="big">${fmt(state.attributes.current_temperature)}°</span>
         <span class="sub"
-          >Soll ${fmt(state.attributes.temperature)}°${currentPreset !== "none"
-            ? ` · ${presetName(currentPreset)}`
-            : ""}</span
+          >Soll
+          ${fmt(state.attributes.temperature)}°${
+            currentPreset !== "none" ? ` · ${presetName(currentPreset)}` : ""
+          }</span
         >
       </div>
-      ${canBoost(card, entityId)
-        ? html`<button
-            class="icon boostbtn head-only"
-            title="Boost für ${boostMinutes.toFixed(0)} min"
-            aria-label="Boost"
-            @click=${() => void card.run(() => card.api.boost(entityId), entityId)}
-          >
-            🚀
-          </button>`
-        : nothing}
+      ${
+        canBoost(card, entityId)
+          ? html`<button
+              class="icon boostbtn head-only"
+              title="Boost für ${boostMinutes.toFixed(0)} min"
+              aria-label="Boost"
+              @click=${() => void card.run(() => card.api.boost(entityId), entityId)}
+            >
+              🚀
+            </button>`
+          : nothing
+      }
       <button
         class="switch ${enabled ? "on" : ""}"
         role="switch"
@@ -325,10 +388,12 @@ export function renderRoom(card: HeizplanCard, entityId: string, entities: strin
         ${open ? "▴" : "▾"}
       </button>
     </div>
-    ${open
-      ? renderWeek(card, entityId, plan, entities)
-      : html`<div class="mini" @click=${toggle}>
-          ${renderBar(card, entityId, plan, today, { live: true, grid: false })}
-        </div>`}
+    ${
+      open
+        ? renderWeek(card, entityId, plan, entities)
+        : html`<div class="mini" @click=${toggle}>
+            ${renderBar(card, entityId, plan, today, { live: true, grid: false })}
+          </div>`
+    }
   </div>`;
 }

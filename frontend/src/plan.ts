@@ -55,7 +55,7 @@ export function normSlots(raw: unknown): Slot[] {
   if (!Array.isArray(raw)) return [];
   const out: Slot[] = [];
   for (const item of raw as Record<string, unknown>[]) {
-    const t = String(item.t ?? "").slice(0, 5);
+    const t = typeof item.t === "string" ? item.t.slice(0, 5) : "";
     if (!/^\d\d:\d\d$/.test(t)) continue;
     if (typeof item.preset === "string" && item.preset) out.push({ t, preset: item.preset });
     else if (item.temp !== null && item.temp !== undefined && !Number.isNaN(Number(item.temp)))
@@ -177,7 +177,11 @@ export function sortByOrder(
 }
 
 /** Move `entityId` by `delta` places, or to the top with "top". */
-export function moveInOrder(list: readonly string[], entityId: string, delta: number | "top"): string[] {
+export function moveInOrder(
+  list: readonly string[],
+  entityId: string,
+  delta: number | "top",
+): string[] {
   const out = [...list];
   const i = out.indexOf(entityId);
   const j = delta === "top" ? 0 : i + delta;

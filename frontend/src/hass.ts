@@ -51,7 +51,11 @@ export interface MessageBase {
 }
 
 export interface Connection {
-  subscribeMessage<T>(callback: (message: T) => void, message: MessageBase): Promise<() => Promise<void>>;
+  // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-parameters -- typed event
+  subscribeMessage<T>(
+    callback: (message: T) => void,
+    message: MessageBase,
+  ): Promise<() => Promise<void>>;
 }
 
 export interface HomeAssistant {

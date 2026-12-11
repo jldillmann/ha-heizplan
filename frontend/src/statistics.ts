@@ -29,7 +29,8 @@ function ensureLoaded(card: HeizplanCard, entityId: string): void {
 export function renderStats(card: HeizplanCard, entityId: string): TemplateResult {
   ensureLoaded(card, entityId);
   const entry = card.stats[entityId];
-  if (entry?.error) return html`<div class="stats sub">🔥 Heizdauer nicht verfügbar (${entry.error})</div>`;
+  if (entry?.error)
+    return html`<div class="stats sub">🔥 Heizdauer nicht verfügbar (${entry.error})</div>`;
   const stats = entry?.stats;
   if (!stats) return html`<div class="stats sub">🔥 Heizdauer wird geladen …</div>`;
   if (!stats.rows) {
@@ -50,7 +51,10 @@ export function renderStats(card: HeizplanCard, entityId: string): TemplateResul
     <div class="sbars">
       ${days.map((d, i) => {
         const height = Math.round((d.ms / max) * 100);
-        return html`<div class="sbar" title="${DAYS_LONG[weekday(d.date)]}, ${dShort(d.date)}: ${fmtDur(d.ms)}">
+        return html`<div
+          class="sbar"
+          title="${DAYS_LONG[weekday(d.date)]}, ${dShort(d.date)}: ${fmtDur(d.ms)}"
+        >
           <div
             class="sfill ${i === 6 ? "today" : ""}"
             style="height:${Math.max(height, d.ms ? 4 : 0)}%;background:${color}"

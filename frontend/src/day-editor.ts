@@ -59,7 +59,8 @@ function renderSlot(card: HeizplanCard, entityId: string, slot: Slot, i: number)
     update(card, entityId, i, { ...slot, t: `${h}:${m}` });
   };
   const step = (delta: number): void => {
-    if (!isPreset(slot)) update(card, entityId, i, { t: slot.t, temp: clamp(card, slot.temp + delta) });
+    if (!isPreset(slot))
+      update(card, entityId, i, { t: slot.t, temp: clamp(card, slot.temp + delta) });
   };
   return html`<div class="slot">
     <span class="dot" style="background:${slotColor(slot, card.scheme)}"></span>
@@ -83,52 +84,67 @@ function renderSlot(card: HeizplanCard, entityId: string, slot: Slot, i: number)
       </select>
       <span class="uhr">Uhr</span>
     </span>
-    ${presets.length
-      ? html`<select
-          class="kind"
-          aria-label="Art"
-          @change=${(e: Event) => {
-            const value = (e.target as HTMLSelectElement).value;
-            update(
-              card,
-              entityId,
-              i,
-              value === "__temp"
-                ? { t: slot.t, temp: isPreset(slot) ? DEFAULT_TEMPERATURE : slot.temp }
-                : { t: slot.t, preset: value },
-            );
-          }}
-        >
-          <option value="__temp" ?selected=${!isPreset(slot)}>Temperatur</option>
-          ${presets.map(
-            (p) =>
-              html`<option value=${p} ?selected=${isPreset(slot) && slot.preset === p}>
-                ${slotLabel({ t: "", preset: p }, temps)}
-              </option>`,
-          )}
-        </select>`
-      : nothing}
-    ${isPreset(slot)
-      ? nothing
-      : html`<div class="stepper">
-          <button aria-label="kälter" @click=${() => {
-            step(-card.config.step);
-          }}>−</button>
-          <input
-            class="tval"
-            inputmode="decimal"
-            aria-label="Temperatur"
-            value=${fmt(slot.temp)}
+    ${
+      presets.length
+        ? html`<select
+            class="kind"
+            aria-label="Art"
             @change=${(e: Event) => {
-              const v = parseFloat((e.target as HTMLInputElement).value.replace(",", "."));
-              if (!Number.isNaN(v)) update(card, entityId, i, { t: slot.t, temp: clamp(card, v) });
-              else card.requestUpdate();
+              const value = (e.target as HTMLSelectElement).value;
+              update(
+                card,
+                entityId,
+                i,
+                value === "__temp"
+                  ? { t: slot.t, temp: isPreset(slot) ? DEFAULT_TEMPERATURE : slot.temp }
+                  : { t: slot.t, preset: value },
+              );
             }}
-          /><span class="unit">°C</span>
-          <button aria-label="wärmer" @click=${() => {
-            step(card.config.step);
-          }}>+</button>
-        </div>`}
+          >
+            <option value="__temp" ?selected=${!isPreset(slot)}>Temperatur</option>
+            ${presets.map(
+              (p) =>
+                html`<option value=${p} ?selected=${isPreset(slot) && slot.preset === p}>
+                  ${slotLabel({ t: "", preset: p }, temps)}
+                </option>`,
+            )}
+          </select>`
+        : nothing
+    }
+    ${
+      isPreset(slot)
+        ? nothing
+        : html`<div class="stepper">
+            <button
+              aria-label="kälter"
+              @click=${() => {
+                step(-card.config.step);
+              }}
+            >
+              −
+            </button>
+            <input
+              class="tval"
+              inputmode="decimal"
+              aria-label="Temperatur"
+              value=${fmt(slot.temp)}
+              @change=${(e: Event) => {
+                const v = parseFloat((e.target as HTMLInputElement).value.replace(",", "."));
+                if (!Number.isNaN(v))
+                  update(card, entityId, i, { t: slot.t, temp: clamp(card, v) });
+                else card.requestUpdate();
+              }}
+            /><span class="unit">°C</span>
+            <button
+              aria-label="wärmer"
+              @click=${() => {
+                step(card.config.step);
+              }}
+            >
+              +
+            </button>
+          </div>`
+    }
     <button
       class="icon del"
       title="Zeitfenster löschen"
@@ -278,12 +294,16 @@ export function renderEditor(card: HeizplanCard, entityId: string, plan: RoomPla
 
   return html`<div class="editor ${isException ? "ex" : ""}">
     ${header}
-    ${!isException && card.holidays.weekday === day
-      ? html`<div class="sub">Dieser Plan gilt auch an Feiertagen.</div>`
-      : nothing}
-    ${slots.length
-      ? slots.map((slot, i) => renderSlot(card, entityId, slot, i))
-      : html`<div class="hint">Keine Zeitfenster – es gilt die letzte Vorgabe vom Vortag.</div>`}
+    ${
+      !isException && card.holidays.weekday === day
+        ? html`<div class="sub">Dieser Plan gilt auch an Feiertagen.</div>`
+        : nothing
+    }
+    ${
+      slots.length
+        ? slots.map((slot, i) => renderSlot(card, entityId, slot, i))
+        : html`<div class="hint">Keine Zeitfenster – es gilt die letzte Vorgabe vom Vortag.</div>`
+    }
     <button
       class="ghost"
       @click=${() => {
@@ -297,7 +317,11 @@ export function renderEditor(card: HeizplanCard, entityId: string, plan: RoomPla
 }
 
 /** Exception chips, a date picker for new ones and the editor of an exception outside this week. */
-export function renderExceptionList(card: HeizplanCard, entityId: string, plan: RoomPlan): TemplateResult {
+export function renderExceptionList(
+  card: HeizplanCard,
+  entityId: string,
+  plan: RoomPlan,
+): TemplateResult {
   const target = card.edit[entityId];
   const keys = Object.keys(plan.exceptions).sort();
   const today = card.now;
@@ -307,19 +331,21 @@ export function renderExceptionList(card: HeizplanCard, entityId: string, plan: 
   const outOfWeek = target?.date && isoDate(dateForWeekday(target.day, today)) !== target.date;
   return html`<div class="exlist">
       <span class="lbl">Einmalige Ausnahmen:</span>
-      ${keys.length
-        ? keys.map(
-            (k) =>
-              html`<button
-                class="chip exchip ${target?.date === k ? "on" : ""}"
-                @click=${() => {
-                  card.openEdit(entityId, weekday(fromIso(k)), k);
-                }}
-              >
-                ★ ${dLabel(fromIso(k), today)}
-              </button>`,
-          )
-        : html`<span class="sub">keine</span>`}
+      ${
+        keys.length
+          ? keys.map(
+              (k) =>
+                html`<button
+                  class="chip exchip ${target?.date === k ? "on" : ""}"
+                  @click=${() => {
+                    card.openEdit(entityId, weekday(fromIso(k)), k);
+                  }}
+                >
+                  ★ ${dLabel(fromIso(k), today)}
+                </button>`,
+            )
+          : html`<span class="sub">keine</span>`
+      }
       <select
         class="newdate"
         aria-label="Ausnahme für ein Datum"

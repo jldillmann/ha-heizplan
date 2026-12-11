@@ -41,11 +41,13 @@ export function presetName(preset: string | null | undefined): string {
   return PRESETS[preset] ?? preset.charAt(0).toUpperCase() + preset.slice(1);
 }
 
-export const isPreset = (slot: Slot): slot is Extract<Slot, { preset: string }> =>
-  "preset" in slot;
+export const isPreset = (slot: Slot): slot is Extract<Slot, { preset: string }> => "preset" in slot;
 
 /** "21,0°", "Eco 18,0°" (with the preset's temperature) or "Eco". */
-export function slotLabel(slot: Slot | null | undefined, presetTemps: Record<string, number> = {}): string {
+export function slotLabel(
+  slot: Slot | null | undefined,
+  presetTemps: Record<string, number> = {},
+): string {
   if (!slot) return "–";
   if (!isPreset(slot)) return `${fmt(slot.temp)}°`;
   const t = presetTemps[slot.preset];

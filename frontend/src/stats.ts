@@ -52,7 +52,8 @@ export function heatingPerDay(rows: readonly HistoryRow[], startMs: number, endM
   let previousHeating = false;
   let action: unknown = null;
   for (const row of rows) {
-    const t = row.lu !== undefined ? row.lu * 1000 : Date.parse(row.last_updated ?? row.last_changed ?? "");
+    const t =
+      row.lu !== undefined ? row.lu * 1000 : Date.parse(row.last_updated ?? row.last_changed ?? "");
     const attributes = row.a ?? row.attributes;
     if (attributes && "hvac_action" in attributes) action = attributes.hvac_action;
     const state = row.s ?? row.state ?? "";
@@ -73,7 +74,11 @@ export function lastSevenDays(stats: Stats, today: Date): { date: Date; ms: numb
   });
 }
 
-export async function loadStats(hass: HomeAssistant, entityId: string, nowMs: number): Promise<Stats> {
+export async function loadStats(
+  hass: HomeAssistant,
+  entityId: string,
+  nowMs: number,
+): Promise<Stats> {
   const start = windowStart(nowMs);
   const result = await hass.callWS<Record<string, HistoryRow[] | undefined>>({
     type: "history/history_during_period",

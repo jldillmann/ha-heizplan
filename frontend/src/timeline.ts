@@ -65,9 +65,13 @@ export function renderBar(
       style=${styleMap({ left: pct(seg.from), width: `${widthPct}%`, background: bg, color: fg })}
       title="${fromMin(seg.from)}–${to} · ${label}${current ? " (jetzt)" : ""}"
     >
-      ${text
-        ? html`<span class="sl">${time ? html`<small>${time}</small>` : nothing}<b>${text}</b></span>`
-        : nothing}
+      ${
+        text
+          ? html`<span class="sl"
+              >${time ? html`<small>${time}</small>` : nothing}<b>${text}</b></span
+            >`
+          : nothing
+      }
     </div>`;
   });
 
@@ -77,7 +81,9 @@ export function renderBar(
     const widthPct = ((part.to - part.from) / 1440) * 100;
     const t = absenceTemp(absence, entityId);
     const active = live && absence.start <= stamp && stamp < absence.end;
-    const bg = active ? activeColor({ t: "00:00", temp: t }, scheme) : slotColor({ t: "00:00", temp: t }, scheme);
+    const bg = active
+      ? activeColor({ t: "00:00", temp: t }, scheme)
+      : slotColor({ t: "00:00", temp: t }, scheme);
     const fg = textOn(bg);
     return html`<div
       class="seg uov ${fg === "#fff" ? "" : "dark"} ${active ? "cur" : ""}"
@@ -90,11 +96,13 @@ export function renderBar(
 
   return html`<div class="bar ${live ? "live" : ""} ${grid ? "big" : ""}">
     ${segs}${overlays}
-    ${grid
-      ? GRID_HOURS.map(
-          (h) => html`<i class="gl ${h % 6 ? "" : "maj"}" style="left:${(h / 24) * 100}%"></i>`,
-        )
-      : nothing}
+    ${
+      grid
+        ? GRID_HOURS.map(
+            (h) => html`<i class="gl ${h % 6 ? "" : "maj"}" style="left:${(h / 24) * 100}%"></i>`,
+          )
+        : nothing
+    }
     ${live ? html`<div class="now" style="left:${pct(nowMin)}"></div>` : nothing}
   </div>`;
 }
@@ -107,7 +115,9 @@ export function renderRuler(top: boolean): TemplateResult {
       ${Array.from(
         { length: 9 },
         (_, i) =>
-          html`<span class="${i % 2 ? "minor" : ""}" style="left:${(i / 8) * 100}%">${pad(i * 3)}</span>`,
+          html`<span class="${i % 2 ? "minor" : ""}" style="left:${(i / 8) * 100}%"
+            >${pad(i * 3)}</span
+          >`,
       )}
     </div>
   </div>`;

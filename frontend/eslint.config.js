@@ -15,6 +15,9 @@ export default tseslint.config(
     },
     rules: {
       "@typescript-eslint/restrict-template-expressions": ["error", { allowNumber: true }],
+      // `as T` instead of `!` (no-non-null-assertion is on); records are deleted by key
+      "@typescript-eslint/non-nullable-type-assertion-style": "off",
+      "@typescript-eslint/no-dynamic-delete": "off",
     },
   },
   {

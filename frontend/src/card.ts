@@ -107,8 +107,8 @@ export class HeizplanCard extends LitElement {
     return {};
   }
 
-  static async getConfigElement(): Promise<LovelaceCardEditor> {
-    await import("./editor");
+  /** The editor is part of the bundle (index.ts). */
+  static getConfigElement(): LovelaceCardEditor {
     return document.createElement("heizplan-card-editor") as LovelaceCardEditor;
   }
 
@@ -149,7 +149,8 @@ export class HeizplanCard extends LitElement {
       update: (update) => {
         this.connectionError = null;
         this.data = update.state;
-        if (this.localOrder && sameList(this.localOrder, update.state.order)) this.localOrder = null;
+        if (this.localOrder && sameList(this.localOrder, update.state.order))
+          this.localOrder = null;
       },
       error: (message) => {
         this.connectionError = message;
@@ -163,7 +164,8 @@ export class HeizplanCard extends LitElement {
     // only hass changed: update if anything the card shows changed
     const signature = this.watchedEntities().map((e) => this.hass?.states[e]);
     const same =
-      signature.length === this.signature.length && signature.every((s, i) => s === this.signature[i]);
+      signature.length === this.signature.length &&
+      signature.every((s, i) => s === this.signature[i]);
     this.signature = signature;
     return !same || this.showSettings;
   }
@@ -239,9 +241,7 @@ export class HeizplanCard extends LitElement {
     const plan = this.draft(entityId);
     if (!target) return [];
     if (target.date) {
-      plan.exceptions[target.date] ??= clone(
-        baseSlots(plan, fromIso(target.date), this.holidays),
-      );
+      plan.exceptions[target.date] ??= clone(baseSlots(plan, fromIso(target.date), this.holidays));
       return plan.exceptions[target.date] ?? [];
     }
     return plan.days[target.day] ?? [];
@@ -302,19 +302,20 @@ export class HeizplanCard extends LitElement {
 
   protected override render(): TemplateResult {
     const data = this.data;
-    const body =
-      !data
-        ? html`<div class="hint pad">${this.connectionError ?? "Verbinde mit Heizplan …"}</div>`
-        : !isCompatible(data)
-          ? html`<div class="alert">
-              Die Karte passt nicht zur Version der Integration (Schnittstelle ${data.api_version},
-              erwartet ${API_VERSION}). Seite neu laden – in der App: Einstellungen → Companion App →
-              Frontend-Cache zurücksetzen.
-            </div>`
-          : this.renderBody(data);
+    const body = !data
+      ? html`<div class="hint pad">${this.connectionError ?? "Verbinde mit Heizplan …"}</div>`
+      : !isCompatible(data)
+        ? html`<div class="alert">
+            Die Karte passt nicht zur Version der Integration (Schnittstelle ${data.api_version},
+            erwartet ${API_VERSION}). Seite neu laden – in der App: Einstellungen → Companion App →
+            Frontend-Cache zurücksetzen.
+          </div>`
+        : this.renderBody(data);
     return html`<ha-card>
       ${renderTop(this)} ${body}
-      <div class="foot">heizplan-card ${CARD_VERSION}${data ? ` · Integration ${data.version}` : ""}</div>
+      <div class="foot">
+        heizplan-card ${CARD_VERSION}${data ? ` · Integration ${data.version}` : ""}
+      </div>
     </ha-card>`;
   }
 
@@ -323,12 +324,14 @@ export class HeizplanCard extends LitElement {
     return html`
       ${this.showAbsences ? renderAbsencePanel(this, data) : nothing}
       ${this.showSettings ? renderSettings(this, data) : nothing} ${renderAlerts(this, data)}
-      ${entities.length
-        ? entities.map((e) => renderRoom(this, e, entities))
-        : html`<div class="hint pad">
-            Keine Better-Thermostat-Entitäten gefunden. Mit <code>all_climate: true</code> werden alle
-            Thermostate angezeigt.
-          </div>`}
+      ${
+        entities.length
+          ? entities.map((e) => renderRoom(this, e, entities))
+          : html`<div class="hint pad">
+              Keine Better-Thermostat-Entitäten gefunden. Mit <code>all_climate: true</code> werden
+              alle Thermostate angezeigt.
+            </div>`
+      }
     `;
   }
 }

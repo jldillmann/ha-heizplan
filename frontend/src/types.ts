@@ -96,14 +96,7 @@ export interface Settings {
 
 export type Mode = "observe" | "control";
 export type Reason =
-  | "no_plan"
-  | "disabled"
-  | "override"
-  | "absence"
-  | "away"
-  | "schedule"
-  | "no_slot"
-  | "unavailable";
+  "no_plan" | "disabled" | "override" | "absence" | "away" | "schedule" | "no_slot" | "unavailable";
 
 export interface Decision {
   reason: Reason;
@@ -228,7 +221,10 @@ export const ROOM_PLAN_KEYS = [
   "days",
   "exceptions",
 ] as const satisfies readonly (keyof RoomPlan)[];
-export const SLOT_TEMPERATURE_KEYS = ["t", "temp"] as const satisfies readonly (keyof TemperatureSlot)[];
+export const SLOT_TEMPERATURE_KEYS = [
+  "t",
+  "temp",
+] as const satisfies readonly (keyof TemperatureSlot)[];
 export const SLOT_PRESET_KEYS = ["t", "preset"] as const satisfies readonly (keyof PresetSlot)[];
 export const OVERRIDE_KEYS = [
   "since",
@@ -264,7 +260,16 @@ export const ENUMS = {
   away_mode: ["away", "eco", "temperature"],
   override_mode: ["next_slot", "duration", "unlimited"],
   override_kind: ["manual", "boost"],
-  reason: ["no_plan", "disabled", "override", "absence", "away", "schedule", "no_slot", "unavailable"],
+  reason: [
+    "no_plan",
+    "disabled",
+    "override",
+    "absence",
+    "away",
+    "schedule",
+    "no_slot",
+    "unavailable",
+  ],
   change_kind: ["rooms", "settings", "state", "decisions"],
 } as const satisfies {
   mode: readonly Mode[];

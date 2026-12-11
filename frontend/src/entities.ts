@@ -66,9 +66,10 @@ export function presetTemperatures(hass: HomeAssistant, entityId: string): Recor
   const device = hass.entities[entityId]?.device_id;
   if (!device) return out;
   for (const [e, state] of Object.entries(hass.states)) {
-    if (!state || !e.startsWith("number.") || hass.entities[e]?.device_id !== device) continue;
+    const entry = hass.entities[e];
+    if (!state || !e.startsWith("number.") || entry?.device_id !== device) continue;
     const text =
-      `${e} ${hass.entities[e]?.translation_key ?? ""} ${state.attributes.friendly_name ?? ""}`.toLowerCase();
+      `${e} ${entry.translation_key ?? ""} ${state.attributes.friendly_name ?? ""}`.toLowerCase();
     if (!text.includes("preset") && !text.includes("voreinstellung")) continue;
     const value = Number(state.state);
     if (Number.isNaN(value)) continue;
@@ -96,7 +97,10 @@ export function proximitySensors(hass: HomeAssistant): string[] {
     const key = reg[e]?.translation_key;
     if (key) return key === "nearest_dist_to_zone" || key === "dist_to_zone";
     const a = hass.states[e]?.attributes;
-    return a?.device_class === "distance" || ["km", "m", "mi", "ft"].includes(a?.unit_of_measurement ?? "");
+    return (
+      a?.device_class === "distance" ||
+      ["km", "m", "mi", "ft"].includes(a?.unit_of_measurement ?? "")
+    );
   };
   let list = Object.keys(hass.states).filter(
     (e) => e.startsWith("sensor.") && reg[e]?.platform === "proximity" && isDistance(e),

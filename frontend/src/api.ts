@@ -98,7 +98,10 @@ export class HeizplanApi {
     return this.hass().callService(DOMAIN, service, data);
   }
 
-  private async callWithResponse<T>(service: string, data: Record<string, unknown> = {}): Promise<T> {
+  private async callWithResponse<T>(
+    service: string,
+    data: Record<string, unknown> = {},
+  ): Promise<T> {
     const result = await this.hass().callWS<ServiceResponse<T>>({
       type: "call_service",
       domain: DOMAIN,
@@ -168,7 +171,10 @@ export class HeizplanApi {
   }
 
   setTemperature(entityId: string, temperature: number): Promise<unknown> {
-    return this.hass().callService("climate", "set_temperature", { entity_id: entityId, temperature });
+    return this.hass().callService("climate", "set_temperature", {
+      entity_id: entityId,
+      temperature,
+    });
   }
 
   setPreset(entityId: string, preset: string): Promise<unknown> {

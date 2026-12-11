@@ -5,7 +5,17 @@ import type { HeizplanCard } from "./card";
 import { fmt } from "./format";
 import { absenceTemp, upcomingAbsences } from "./plan";
 import { renderSwitch } from "./settings-controls";
-import { addDays, DAYS, dShort, fromIso, isoDate, localStamp, pad, stampLabel, weekday } from "./time";
+import {
+  addDays,
+  DAYS,
+  dShort,
+  fromIso,
+  isoDate,
+  localStamp,
+  pad,
+  stampLabel,
+  weekday,
+} from "./time";
 import type { Absence, CardState } from "./types";
 
 const MIN = 5;
@@ -38,7 +48,9 @@ async function save(card: HeizplanCard): Promise<void> {
     card.absenceError = "Das Ende muss nach dem Beginn liegen.";
   } else if (draft.end <= localStamp(card.now)) {
     card.absenceError = "Das Ende liegt in der Vergangenheit.";
-  } else if (await card.run(() => card.api.setAbsence({ ...draft, name: draft.name.trim() }, draft.isNew))) {
+  } else if (
+    await card.run(() => card.api.setAbsence({ ...draft, name: draft.name.trim() }, draft.isNew))
+  ) {
     card.absenceDraft = null;
   }
   card.requestUpdate();
@@ -46,13 +58,23 @@ async function save(card: HeizplanCard): Promise<void> {
 
 function stepper(value: number, onStep: (delta: number) => void, inherit = false): TemplateResult {
   return html`<span class="stepper ${inherit ? "inherit" : ""}">
-    <button aria-label="kälter" @click=${() => {
-      onStep(-STEP);
-    }}>−</button>
+    <button
+      aria-label="kälter"
+      @click=${() => {
+        onStep(-STEP);
+      }}
+    >
+      −
+    </button>
     <span class="tnow">${fmt(value)} °C</span>
-    <button aria-label="wärmer" @click=${() => {
-      onStep(STEP);
-    }}>+</button>
+    <button
+      aria-label="wärmer"
+      @click=${() => {
+        onStep(STEP);
+      }}
+    >
+      +
+    </button>
   </span>`;
 }
 
@@ -65,7 +87,9 @@ function stampControl(card: HeizplanCard, draft: Absence, field: "start" | "end"
     card.absenceError = null;
     card.requestUpdate();
   };
-  const dates = new Set(Array.from({ length: DAYS_AHEAD }, (_, n) => isoDate(addDays(card.now, n))));
+  const dates = new Set(
+    Array.from({ length: DAYS_AHEAD }, (_, n) => isoDate(addDays(card.now, n))),
+  );
   dates.add(day);
   const minutes = new Set(Array.from({ length: 12 }, (_, i) => pad(i * 5)));
   minutes.add(mm);
@@ -111,29 +135,35 @@ function renderEditor(card: HeizplanCard, draft: Absence & { isNew: boolean }): 
     const planned = !!card.data?.rooms[entityId];
     return html`<div class="srow uroom">
       <span
-        >${card.name(entityId)}${planned
-          ? nothing
-          : html` <span class="sub">(kein Plan – wird nicht gesteuert)</span>`}</span
+        >${card.name(entityId)}${
+          planned ? nothing : html` <span class="sub">(kein Plan – wird nicht gesteuert)</span>`
+        }</span
       >
       <span class="uval">
-        ${custom
-          ? html`<button
-              class="link"
-              title="wie alle Räume"
-              aria-label="wie alle Räume"
-              @click=${() => {
-                const { [entityId]: _removed, ...rest } = draft.temps;
-                draft.temps = rest;
-                card.requestUpdate();
-              }}
-            >
-              ↺
-            </button>`
-          : nothing}
+        ${
+          custom
+            ? html`<button
+                class="link"
+                title="wie alle Räume"
+                aria-label="wie alle Räume"
+                @click=${() => {
+                  draft.temps = Object.fromEntries(
+                    Object.entries(draft.temps).filter(([k]) => k !== entityId),
+                  );
+                  card.requestUpdate();
+                }}
+              >
+                ↺
+              </button>`
+            : nothing
+        }
         ${stepper(
           absenceTemp(draft, entityId),
           (delta) => {
-            draft.temps = { ...draft.temps, [entityId]: clamp(absenceTemp(draft, entityId) + delta) };
+            draft.temps = {
+              ...draft.temps,
+              [entityId]: clamp(absenceTemp(draft, entityId) + delta),
+            };
             card.requestUpdate();
           },
           !custom,
@@ -156,8 +186,8 @@ function renderEditor(card: HeizplanCard, draft: Absence & { isNew: boolean }): 
     <div class="srow col"><span>Von</span>${stampControl(card, draft, "start")}</div>
     <div class="srow col"><span>Bis</span>${stampControl(card, draft, "end")}</div>
     <div class="sub">
-      Ab dem Ende gilt wieder der Wochenplan. Tipp: Ende 1–2 Stunden vor der Ankunft wählen, dann ist
-      es warm.
+      Ab dem Ende gilt wieder der Wochenplan. Tipp: Ende 1–2 Stunden vor der Ankunft wählen, dann
+      ist es warm.
     </div>
     <div class="srow">
       <span><b>Temperatur alle Räume</b></span>
@@ -234,29 +264,37 @@ export function renderAbsencePanel(card: HeizplanCard, data: CardState): Templat
   return html`<div class="upanel">
     <div class="uhead">
       <span class="h2">Geplante Abwesenheit</span>
-      ${draft
-        ? nothing
-        : html`<button class="primary small" @click=${() => {
-            newDraft(card);
-          }}>
-            + Abwesenheit planen
-          </button>`}
+      ${
+        draft
+          ? nothing
+          : html`<button
+              class="primary small"
+              @click=${() => {
+                newDraft(card);
+              }}
+            >
+              + Abwesenheit planen
+            </button>`
+      }
     </div>
-    ${rows.length
-      ? rows
-      : draft
-        ? nothing
-        : html`<div class="sub">
-            Noch nichts geplant. Während einer geplanten Abwesenheit heizt jeder Raum mit Plan auf seine
-            Abwesenheitstemperatur – unabhängig von Wochenplan, Feiertagen und Anwesenheit.
-          </div>`}
+    ${
+      rows.length
+        ? rows
+        : draft
+          ? nothing
+          : html`<div class="sub">
+              Noch nichts geplant. Während einer geplanten Abwesenheit heizt jeder Raum mit Plan auf
+              seine Abwesenheitstemperatur – unabhängig von Wochenplan, Feiertagen und Anwesenheit.
+            </div>`
+    }
     ${draft ? renderEditor(card, draft) : nothing}
     <div class="srow">
-      <span>Bei früherer Heimkehr automatisch beenden</span>${renderSwitch(card, "absence_ends_on_return")}
+      <span>Bei früherer Heimkehr automatisch beenden</span
+      >${renderSwitch(card, "absence_ends_on_return")}
     </div>
     <div class="sub">
-      Endet, sobald eine der gezählten Personen nach Hause kommt – mit „Vorheizen bei Heimkehr“ schon
-      auf dem Heimweg. Benötigt „Abwesenheit automatisch erkennen“.
+      Endet, sobald eine der gezählten Personen nach Hause kommt – mit „Vorheizen bei Heimkehr“
+      schon auf dem Heimweg. Benötigt „Abwesenheit automatisch erkennen“.
     </div>
   </div>`;
 }
