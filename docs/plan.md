@@ -63,7 +63,7 @@ Der **Coordinator** (`coordinator.py`) hält die Daten und die Entscheidungen, b
 | `LegacyMirror` | `observe.py` | Nur im Beobachtungsmodus: liest Pläne, Überschreibungen, Einstellungen und Feiertage aus `sensor.heizplan_speicher` sowie Hauptschalter und Abwesend aus den `input_boolean` des Pakets. Die Entscheidungen werden aus diesen Daten berechnet, damit Gleiches mit Gleichem verglichen wird; die eigenen Daten bleiben unberührt. Fehlt der Sensor, gelten die eigenen Daten (Diagnose: `observe.source`). |
 | `RegistryWatch` | `registry_watch.py` | Umbenannte Thermostate (Plan zieht mit), entfernte Thermostate (verwaist, Reparaturhinweis). |
 | `OverrideWatch` | `override_watch.py` | Zustandsänderungen der Thermostate: manuelle Änderungen (mit Beruhigungszeit nach dem Start), Nachholen, wenn ein Thermostat wieder erreichbar ist. |
-| `DeviationTracker` | `observe.py` | Räume, deren Thermostat nach der Karenzzeit nicht auf der Vorgabe steht. |
+| `DeviationTracker` | `deviations.py` | Räume, deren Thermostat nach der Karenzzeit nicht auf der Vorgabe steht. |
 | `Scheduler` | `scheduler.py` | Ein Timer auf den nächsten fälligen Zeitpunkt (`engine.due_times`) und die tägliche Auffrischung um Mitternacht. |
 
 **Änderungsarten:** Wer sich beim Coordinator anmeldet (`async_add_listener`), erfährt, was sich geändert hat (`ChangeKind`), und kann nur bestimmte Arten abonnieren:
@@ -248,7 +248,7 @@ ha-heizplan/
 │  ├─ coordinator.py       Daten, Entscheidungen, Änderungs-Schnittstelle
 │  ├─ runtime.py           gemeinsame Typen der Laufzeit (ChangeKind, Snapshot)
 │  ├─ scheduler.py  climate_writer.py  override_watch.py
-│  ├─ registry_watch.py  observe.py   Komponenten der Laufzeit
+│  ├─ registry_watch.py  observe.py  deviations.py   Komponenten der Laufzeit
 │  ├─ presence.py          Anwesenheit und Vorheizen
 │  ├─ notify.py            Fenster- und Ausfallhinweise
 │  ├─ heat_source/         später: Thermen-Adapter

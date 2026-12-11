@@ -7,7 +7,8 @@ decisions come from :mod:`.engine`.
 The coordinator owns the data and the decisions, evaluates rooms and offers
 the mutation API used by actions and entities. Everything with its own
 listeners or timers is a component (see :mod:`.runtime`): ``scheduler``,
-``climate_writer``, ``override_watch``, ``registry_watch`` and ``observe``.
+``climate_writer``, ``override_watch``, ``registry_watch``, ``observe`` and
+``deviations``.
 Listeners are told what changed (:class:`.runtime.ChangeKind`).
 """
 
@@ -27,9 +28,10 @@ from homeassistant.util import dt as dt_util
 from . import engine
 from .climate_writer import ClimateWriter
 from .const import SAVE_DELAY, Mode
+from .deviations import DeviationTracker
 from .engine import DecisionInputs
 from .models import HeizplanData, Override, OverrideKind, RoomPlan, Slot
-from .observe import DeviationTracker, LegacyMirror
+from .observe import LegacyMirror
 from .override_watch import OverrideWatch
 from .registry_watch import RegistryWatch
 from .runtime import (

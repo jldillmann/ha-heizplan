@@ -25,7 +25,7 @@ behavioural reference). Planning document: `docs/plan.md`.
     coordinator owns data, decisions and the mutation API; every listener or
     timer lives in a component (`runtime.Component`: `async_start`,
     `async_stop`): `scheduler`, `climate_writer` (all mode checks),
-    `override_watch`, `registry_watch`, `observe`. Listeners get a
+    `override_watch`, `registry_watch`, `observe`, `deviations`. Listeners get a
     `ChangeKind`; sensors and diagnostics read `coordinator.snapshot()`.
   - platforms (`switch.py`, `sensor.py`, …) – thin wrappers.
 - **Priority** (highest first): manual override/boost → planned absence →
