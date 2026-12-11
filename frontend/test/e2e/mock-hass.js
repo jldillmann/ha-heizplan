@@ -212,6 +212,10 @@ export function createHass(onChange) {
       onChange?.();
     },
     async callWS(message) {
+      if (message.type === "call_service") {
+        await hass.callService(message.domain, message.service, message.service_data);
+        return { context: {}, response: null };
+      }
       calls.push(message);
       if (message.type === "history/history_during_period") {
         const id = message.entity_ids[0];

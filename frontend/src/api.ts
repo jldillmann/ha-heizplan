@@ -94,8 +94,16 @@ interface ServiceResponse<T> {
 export class HeizplanApi {
   constructor(private readonly hass: () => HomeAssistant) {}
 
+  /**
+   * Call an action over the websocket: unlike `hass.callService` this shows no
+   * toast of its own on errors, the card reports them once itself.
+   */
+  private action(domain: string, service: string, data: Record<string, unknown>): Promise<unknown> {
+    return this.hass().callWS({ type: "call_service", domain, service, service_data: data });
+  }
+
   private call(service: string, data: Record<string, unknown> = {}): Promise<unknown> {
-    return this.hass().callService(DOMAIN, service, data);
+    return this.action(DOMAIN, service, data);
   }
 
   private async callWithResponse<T>(
@@ -163,18 +171,18 @@ export class HeizplanApi {
   }
 
   toggle(entityId: string): Promise<unknown> {
-    return this.hass().callService("switch", "toggle", { entity_id: entityId });
+    return this.action("switch", "toggle", { entity_id: entityId });
   }
 
   setTemperature(entityId: string, temperature: number): Promise<unknown> {
-    return this.hass().callService("climate", "set_temperature", {
+    return this.action("climate", "set_temperature", {
       entity_id: entityId,
       temperature,
     });
   }
 
   setPreset(entityId: string, preset: string): Promise<unknown> {
-    return this.hass().callService("climate", "set_preset_mode", {
+    return this.action("climate", "set_preset_mode", {
       entity_id: entityId,
       preset_mode: preset,
     });
