@@ -27,7 +27,7 @@ Die Karte `custom:heizplan-card` wird mit der Integration ausgeliefert und beim 
 - Werden die Dashboard-Ressourcen im YAML-Modus verwaltet (`lovelace: resource_mode: yaml`), kann Heizplan sie nicht selbst eintragen. Ein Reparaturhinweis nennt dann die Adresse, die unter `resources:` als `type: module` eingetragen werden muss.
 - Beim Entfernen der Integration wird die Ressource wieder gelöscht.
 
-Die Karte liest ihre Daten über die WebSocket-Befehle `heizplan/state` und `heizplan/subscribe` und schreibt über die Aktionen der Integration. Einstellungen ändern, Pläne löschen und Importieren können nur Administratoren.
+Die Karte liest ihre Daten über die WebSocket-Befehle `heizplan/state` und `heizplan/subscribe` und schreibt über die Aktionen der Integration. Lesen dürfen alle angemeldeten Benutzer, wie bei den Zuständen der Entitäten: Pläne, Abwesenheiten und Einstellungen (darin auch die ausgewählten Personen, Sensoren und Benachrichtigungsziele) sind für alle sichtbar, die das Dashboard sehen. Einstellungen ändern, Pläne löschen und Importieren können nur Administratoren.
 
 ## Entfernen
 

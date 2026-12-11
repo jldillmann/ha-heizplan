@@ -6,7 +6,10 @@
   one event loop iteration are sent as one update.
 
 The card only reads here; it writes through the ``heizplan.*`` actions (so
-the same permission rules apply as for automations). Every payload carries
+the same permission rules apply as for automations). Both commands are open
+to every logged-in user, like entity states: the payload holds plans,
+settings (entity ids of persons, sensors and notify targets) and absences,
+nothing that is not visible to users through states and the card anyway. Every payload carries
 :data:`API_VERSION`; the card refuses to work with an unknown major version.
 The card's types (``frontend/src/types.ts``) mirror this module, checked by
 ``tests/integration/test_contract.py``.

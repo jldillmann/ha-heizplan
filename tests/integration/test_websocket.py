@@ -202,3 +202,20 @@ def test_kind_names() -> None:
         "decisions",
     ]
     assert kind_names(ChangeKind.STOPPED) == []
+
+
+async def test_subscribe_as_non_admin(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    hass_ws_client: WebSocketGenerator,  # after the clock is frozen (token times)
+    climate_calls: ClimateCalls,
+    hass_read_only_access_token: str,
+) -> None:
+    """Every logged-in user may read the card state (like entity states)."""
+    await setup_heizplan()
+    client = await hass_ws_client(hass, hass_read_only_access_token)
+    for command in ("heizplan/state", "heizplan/subscribe"):
+        await client.send_json_auto_id({"type": command})
+        assert (await client.receive_json())["success"]
+    event = (await client.receive_json())["event"]
+    assert event["state"]["rooms"]
