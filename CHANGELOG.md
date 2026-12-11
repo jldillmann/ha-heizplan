@@ -16,10 +16,13 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
   Heizdauer der letzten 7 Tage, Einstellungen, Reihenfolge, Sicherung und Import),
   dazu ein visueller Karteneditor und ein Eintrag in der Kartenauswahl.
 - Die Integration liefert die Karte selbst aus
-  (`/heizplan_static/<version>/heizplan-card.js`) und trägt sie automatisch als
-  Dashboard-Ressource ein; nach Updates wird die Adresse angepasst. Im YAML-Modus
-  der Ressourcen erklärt ein Reparaturhinweis, was einzutragen ist. Loader und
-  `version.json` entfallen.
+  (`/heizplan_static/<version>-<prüfsumme>/heizplan-card.js`) und trägt sie
+  automatisch als Dashboard-Ressource ein; nach Updates wird die Adresse angepasst.
+  Im YAML-Modus der Ressourcen nennt ein Reparaturhinweis die gleichbleibende Adresse
+  `/heizplan_static/heizplan-card.js`. Steht noch die Karte des YAML-Pakets
+  (`/local/heizplan/…`) in den Ressourcen, weist ein Reparaturhinweis darauf hin;
+  entfernt wird sie nicht automatisch. Ein Fehler beim Eintragen der Ressource hält
+  die Integration nicht auf. Loader und `version.json` entfallen.
 - WebSocket-Befehle `heizplan/state` und `heizplan/subscribe` für die Karte, mit
   Versionsnummer der Schnittstelle, Art der Änderung und betroffenen Räumen;
   enthalten auch Feiertage mit Namen, offene Fenster, nicht erreichbare
