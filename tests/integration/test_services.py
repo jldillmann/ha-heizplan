@@ -659,3 +659,24 @@ async def test_reset_override_without_override_does_not_save(
         await call(hass, "reset_override", {"entity_id": WOHNZIMMER})
     assert response == {"entity_ids": []}
     save.assert_not_called()
+
+
+async def test_set_order(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    climate_calls: ClimateCalls,
+    hass_read_only_user: MockUser,
+) -> None:
+    """The order is stored without duplicates; an empty list is alphabetical; no admin needed."""
+    entry = await setup_heizplan()
+    coordinator = coordinator_of(entry)
+    kinds: list[Any] = []
+    coordinator.async_add_listener(kinds.append)
+    context = Context(user_id=hass_read_only_user.id)
+    await call(hass, "set_order", {"entity_id": [BAD, WOHNZIMMER, BAD]}, context=context)
+    assert coordinator.data.order == [BAD, WOHNZIMMER]
+    assert kinds
+    await call(hass, "set_order", {"entity_id": []})
+    assert coordinator.data.order == []
+    with pytest.raises(probatio.Invalid):
+        await call(hass, "set_order", {"entity_id": ["light.x"]})
