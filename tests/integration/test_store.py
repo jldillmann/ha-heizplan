@@ -78,6 +78,34 @@ async def test_migration_to_1_3_drops_backup_last(hass: HomeAssistant) -> None:
     assert migrated["settings"] == {"backup": True}
 
 
+async def test_migration_to_1_4_adds_boost_temperature(hass: HomeAssistant) -> None:
+    """Overrides written before 1.4 get no boost temperature (the default applies)."""
+    override = {"since": "2026-12-10T05:00:00+01:00", "until": None, "kind": "boost"}
+    migrated = await HeizplanStore(hass)._async_migrate_func(
+        1, 3, {"overrides": {"climate.bad": override}}
+    )
+    assert migrated["overrides"] == {"climate.bad": {**override, "temperature": None}}
+    assert HeizplanData.from_dict(migrated).overrides["climate.bad"].temperature is None
+
+
+async def test_boost_temperature_round_trip(
+    hass: HomeAssistant, hass_storage: dict[str, Any], stored_data: dict[str, Any]
+) -> None:
+    """The temperature asked for by a boost is persisted."""
+    stored_data["overrides"] = {
+        "climate.wohnzimmer": {
+            "since": "2026-12-10T05:00:00+01:00",
+            "until": "2026-12-10T05:30:00+01:00",
+            "kind": "boost",
+            "temperature": 23.5,
+        }
+    }
+    data = HeizplanData.from_dict(stored_data)
+    await HeizplanStore(hass).async_save(data.to_dict())
+    loaded = await HeizplanStore(hass).async_load_data()
+    assert loaded.overrides["climate.wohnzimmer"].temperature == 23.5
+
+
 async def test_switches_round_trip(hass: HomeAssistant, hass_storage: dict[str, Any]) -> None:
     """Master switch and away state are persisted."""
     await HeizplanStore(hass).async_save(HeizplanData(active=False, away=True).to_dict())

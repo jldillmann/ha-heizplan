@@ -3,7 +3,7 @@
 Pure Python, no Home Assistant imports. Shared contract between the
 calculation layer (engine), the storage layer (store) and the runtime.
 
-Storage format (``.storage/heizplan``, schema version 1.3)::
+Storage format (``.storage/heizplan``, schema version 1.4)::
 
     {
       "active": true,   # master switch (1.2)
@@ -17,7 +17,8 @@ Storage format (``.storage/heizplan``, schema version 1.3)::
         }
       },
       "overrides": {
-        "climate.wohnzimmer": {"since": "<iso>", "until": "<iso>|null", "kind": "manual"}
+        "climate.wohnzimmer": {"since": "<iso>", "until": "<iso>|null", "kind": "manual",
+                               "temperature": null}  # boost temperature asked for (1.4)
       },
       "absences": [
         {"id": "...", "name": "", "start": "YYYY-MM-DDTHH:MM", "end": "...",
@@ -165,15 +166,18 @@ class Override:
     since: datetime
     until: datetime | None  # None = until reset
     kind: OverrideKind = OverrideKind.MANUAL
+    temperature: float | None = None  # boost: temperature asked for (None = default)
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> Override:
         """Read an override; ``since`` and ``until`` must be timezone-aware."""
         until = data.get("until")
+        temperature = data.get("temperature")
         return cls(
             since=_aware(data["since"]),
             until=_aware(until) if until else None,
             kind=OverrideKind(data.get("kind", OverrideKind.MANUAL)),
+            temperature=float(temperature) if temperature is not None else None,
         )
 
     def to_dict(self) -> dict[str, Any]:
@@ -181,6 +185,7 @@ class Override:
             "since": self.since.isoformat(),
             "until": self.until.isoformat() if self.until else None,
             "kind": str(self.kind),
+            "temperature": self.temperature,
         }
 
     def active(self, now: datetime) -> bool:

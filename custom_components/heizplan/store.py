@@ -29,6 +29,14 @@ def migrate(major: int, minor: int, old_data: dict[str, Any]) -> dict[str, Any]:
     if major == 1 and minor < 3 and isinstance(settings, dict):
         # 1.3: the time of the last backup is runtime state, not a setting.
         data["settings"] = {k: v for k, v in settings.items() if k != "backup_last"}
+    overrides = data.get("overrides")
+    if major == 1 and minor < 4 and isinstance(overrides, dict):
+        # 1.4: a boost keeps the temperature asked for (applied after a restart
+        # or once the YAML package no longer blocks control).
+        data["overrides"] = {
+            e: {"temperature": None, **o} if isinstance(o, dict) else o
+            for e, o in overrides.items()
+        }
     return data
 
 
