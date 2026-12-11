@@ -71,7 +71,8 @@ class Notifier:
 
     @property
     def settings(self) -> Settings:
-        return self.coordinator.data.settings
+        """Settings in use (observe mode: the package's, like the decisions)."""
+        return self.coordinator.decision_inputs().data.settings
 
     # ------------------------------------------------------------------
     # repairs

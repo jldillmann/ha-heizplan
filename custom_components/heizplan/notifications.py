@@ -141,7 +141,8 @@ class Notifications(ChangeNotifier):
 
     @property
     def settings(self) -> Settings:
-        return self.coordinator.data.settings
+        """Settings in use (observe mode: the package's, like the decisions)."""
+        return self.coordinator.decision_inputs().data.settings
 
     async def async_start(self) -> None:
         """Track the rooms once Home Assistant runs; listen to buttons and actions."""

@@ -30,7 +30,16 @@ from custom_components.heizplan.const import (
 from custom_components.heizplan.coordinator import HeizplanCoordinator
 from custom_components.heizplan.notifications import room_name
 
-from .conftest import BAD, WOHNZIMMER, ClimateCalls, SetupHeizplan, room, set_climate
+from .conftest import (
+    BAD,
+    LEGACY_PLAN,
+    WOHNZIMMER,
+    ClimateCalls,
+    SetupHeizplan,
+    room,
+    set_climate,
+    set_legacy,
+)
 
 ACTION = "notify.mobile_app_pixel"
 ENTITY = "notify.jo"
@@ -642,6 +651,26 @@ async def test_observe_mode_sends_nothing(
         ("would_notify_clear", "outage_clear"),
         ("would_notify", "outage_cleared"),
     ]
+
+
+async def test_observe_mode_uses_the_package_settings(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    notify: Notify,
+    frozen: FrozenDateTimeFactory,
+) -> None:
+    """In observe mode the package's notification settings apply (like the decisions)."""
+    set_legacy(
+        hass,
+        {WOHNZIMMER: LEGACY_PLAN},
+        einstellungen={"fenster_hinweis": True, "fenster_minuten": 3},
+    )
+    entry = await setup(hass, setup_heizplan, mode=Mode.OBSERVE, window_notice=False)
+    open_window(hass)
+    await at(hass, frozen, "2026-12-10T05:03:00+01:00")
+    assert notify.action == []
+    events = [h["event"] for h in coordinator_of(entry).history if h.get("kind") == "window"]
+    assert events == ["would_notify"]
 
 
 async def test_sensor_entities(
