@@ -172,6 +172,7 @@ def day_slots(
     """Slots valid on local date ``day``: exception > holiday > weekday.
 
     An exception with an empty slot list means "no switching on this day".
+    Slots are sorted by start time (invariant of :class:`RoomPlan`).
     """
     exception = plan.exceptions.get(day)
     if exception is not None:
@@ -180,7 +181,7 @@ def day_slots(
         slots = plan.days[settings.holiday_weekday % WEEKDAYS]
     else:
         slots = plan.days[day.weekday()]
-    return tuple(sorted(slots, key=lambda s: s.start))
+    return slots
 
 
 def scheduled_target(

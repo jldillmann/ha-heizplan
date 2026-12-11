@@ -189,7 +189,7 @@ def _parse_slots(raw: Any, where: str, warnings: list[str]) -> tuple[Slot, ...]:
             slots.append(_parse_slot(item))
         except (TypeError, ValueError) as err:
             warnings.append(f"{where}[{index}]: slot skipped ({err})")
-    return tuple(sorted(slots, key=lambda s: s.start))
+    return tuple(slots)
 
 
 def _parse_plan(entity_id: str, raw: Any, warnings: list[str]) -> RoomPlan | None:

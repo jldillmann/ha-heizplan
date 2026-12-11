@@ -131,7 +131,7 @@ def parse_plan(raw: Mapping[str, Any]) -> RoomPlan:
 def parse_slots(raw: list[dict[str, Any]]) -> tuple[Slot, ...]:
     """Validate a list of slots; raise ServiceValidationError when invalid."""
     try:
-        return tuple(sorted((Slot.from_dict(s) for s in raw), key=lambda s: s.start))
+        return tuple(Slot.from_dict(s) for s in raw)
     except (AttributeError, KeyError, TypeError, ValueError) as err:
         raise _error("invalid_slots", error=str(err)) from err
 

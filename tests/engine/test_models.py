@@ -103,6 +103,14 @@ def test_room_plan_needs_seven_days(raw: dict[str, object]) -> None:
         RoomPlan.from_dict(raw)
 
 
+def test_room_plan_keeps_slots_sorted() -> None:
+    """Slots are sorted once, by the model; engine, services and import rely on it."""
+    late, early = Slot(time(22, 0), preset="sleep"), Slot(time(6, 0), temperature=21.0)
+    plan = RoomPlan(days=((late, early),) * 7, exceptions={date(2026, 12, 24): (late, early)})
+    assert plan.days[0] == (early, late)
+    assert plan.exceptions[date(2026, 12, 24)] == (early, late)
+
+
 def test_room_plan_round_trip() -> None:
     raw = {"enabled": False, "days": [[{"t": "06:00", "temp": 21.0}]] * 7, "exceptions": {}}
     assert RoomPlan.from_dict(raw).to_dict() == raw

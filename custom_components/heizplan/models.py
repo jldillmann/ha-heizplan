@@ -33,6 +33,7 @@ Home Assistant time zone. Override timestamps are timezone-aware ISO strings.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import asdict, dataclass, field, fields
 from datetime import UTC, date, datetime, time
 from enum import StrEnum
@@ -108,12 +109,21 @@ class Slot:
 
 
 def _slots(raw: list[dict[str, Any]] | None) -> tuple[Slot, ...]:
-    return tuple(sorted((Slot.from_dict(s) for s in raw or []), key=lambda s: s.start))
+    return tuple(Slot.from_dict(s) for s in raw or [])
+
+
+def sort_slots(slots: Iterable[Slot]) -> tuple[Slot, ...]:
+    """Slots ordered by start time (the invariant of :class:`RoomPlan`)."""
+    return tuple(sorted(slots, key=lambda s: s.start))
 
 
 @dataclass(frozen=True, slots=True)
 class RoomPlan:
-    """Weekly plan of one Better Thermostat climate entity."""
+    """Weekly plan of one Better Thermostat climate entity.
+
+    Slots of every day and exception are kept sorted by start time; nothing
+    else needs to sort them.
+    """
 
     enabled: bool = True
     days: tuple[tuple[Slot, ...], ...] = field(default_factory=lambda: ((),) * WEEKDAYS)
@@ -122,6 +132,11 @@ class RoomPlan:
     def __post_init__(self) -> None:
         if len(self.days) != WEEKDAYS:
             raise ValueError("a room plan needs exactly 7 days")
+        # frozen: assign through object.__setattr__ (only here, during init)
+        object.__setattr__(self, "days", tuple(sort_slots(d) for d in self.days))
+        object.__setattr__(
+            self, "exceptions", {k: sort_slots(v) for k, v in self.exceptions.items()}
+        )
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> RoomPlan:
