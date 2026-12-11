@@ -13,19 +13,13 @@ from custom_components.heizplan.engine import (
     SetTemperature,
     Target,
     apply_steps,
-    next_wakeup,
+    boost_target,
+    due_times,
     override_until,
     resolve,
 )
-from custom_components.heizplan.models import (
-    Absence,
-    AwayMode,
-    HeizplanData,
-    Override,
-    OverrideKind,
-    OverrideMode,
-    Settings,
-)
+from custom_components.heizplan.models import Absence, HeizplanData, Override, OverrideKind
+from custom_components.heizplan.settings import AwayMode, OverrideMode, Settings
 
 from .helpers import BERLIN, THU, local, plan, slot
 
@@ -368,13 +362,13 @@ def test_resolve_absence_ending_in_dst_gap(now: datetime, expected: Reason) -> N
 def test_absence_wakeup_matches_resolve(absence: Absence, now: datetime) -> None:
     """The decision flips exactly at the wake-up instant and not again later."""
     heizplan = HeizplanData(rooms={ROOM: plan(every_day=DAY)}, absences=[absence])
-    wakeup = next_wakeup(heizplan, now, BERLIN, set())
+    wakeup = due_times(heizplan, now, BERLIN, set()).earliest
     assert wakeup is not None
     before = _reason(absence, wakeup.astimezone(UTC) - timedelta(seconds=1))
     at = _reason(absence, wakeup)
     assert before is not at
     for minutes in range(0, 121, 10):
-        later = (wakeup.astimezone(UTC) + timedelta(minutes=minutes)).astimezone(BERLIN)
+        later = (wakeup + timedelta(minutes=minutes)).astimezone(BERLIN)
         assert _reason(absence, later) is at
 
 
@@ -438,46 +432,46 @@ def test_override_until(mode, hours, room_plan, now, expected) -> None:
 
 
 # ---------------------------------------------------------------------------
-# next_wakeup
+# due_times: earliest instant
 # ---------------------------------------------------------------------------
 
 
 def _wakeup(heizplan: HeizplanData, now: datetime = NOW) -> datetime | None:
-    return next_wakeup(heizplan, now, BERLIN, set())
+    return due_times(heizplan, now, BERLIN, set()).earliest
 
 
-def test_next_wakeup_slot_change() -> None:
+def test_wakeup_slot_change() -> None:
     result = _wakeup(data())
     assert result is not None
-    assert result.astimezone(UTC) == local(THU, "22:00").astimezone(UTC)
-    assert result.tzinfo is BERLIN
+    assert result == local(THU, "22:00")
+    assert result.tzinfo is UTC
 
 
-def test_next_wakeup_earliest_room() -> None:
+def test_wakeup_earliest_room() -> None:
     heizplan = data()
     heizplan.rooms[OTHER] = plan(every_day=[slot("06:00", 20.0), slot("13:15", 19.0)])
     assert _wakeup(heizplan) == local(THU, "13:15")
 
 
-def test_next_wakeup_override_expiry() -> None:
+def test_wakeup_override_expiry() -> None:
     heizplan = data(overrides={ROOM: manual(NOW + timedelta(minutes=30))})
     assert _wakeup(heizplan) == local(THU, "12:30")
 
 
-def test_next_wakeup_ignores_unlimited_and_expired_overrides() -> None:
+def test_wakeup_ignores_unlimited_and_expired_overrides() -> None:
     heizplan = data(overrides={ROOM: manual(None), OTHER: manual(NOW - timedelta(minutes=1))})
     assert _wakeup(heizplan) == local(THU, "22:00")
 
 
-def test_next_wakeup_absence_end() -> None:
+def test_wakeup_absence_end() -> None:
     assert _wakeup(data(absences=[HOLIDAY])) == local(THU, "18:00")
 
 
-def test_next_wakeup_absence_start() -> None:
+def test_wakeup_absence_start() -> None:
     assert _wakeup(data(absences=[HOLIDAY]), local(THU, "07:00")) == local(THU, "08:00")
 
 
-def test_next_wakeup_absence_start_in_dst_gap() -> None:
+def test_wakeup_absence_start_in_dst_gap() -> None:
     absence = Absence(id="x", start=datetime(2026, 3, 29, 2, 30), end=datetime(2026, 3, 30))
     heizplan = HeizplanData(absences=[absence])
     result = _wakeup(heizplan, local(date(2026, 3, 29), "01:00"))
@@ -485,13 +479,44 @@ def test_next_wakeup_absence_start_in_dst_gap() -> None:
     assert result.astimezone(UTC) == datetime(2026, 3, 29, 1, 0, tzinfo=UTC)
 
 
-def test_next_wakeup_skips_disabled_rooms() -> None:
+def test_wakeup_skips_disabled_rooms() -> None:
     heizplan = HeizplanData(rooms={ROOM: plan(every_day=DAY, enabled=False)})
     assert _wakeup(heizplan) is None
 
 
-def test_next_wakeup_nothing_pending() -> None:
+def test_wakeup_nothing_pending() -> None:
     assert _wakeup(HeizplanData()) is None
+
+
+def test_due_times_per_room_and_for_all_rooms() -> None:
+    """Each room is due at its own next change; absences concern all rooms."""
+    heizplan = data(overrides={OTHER: manual(NOW + timedelta(minutes=30))}, absences=[HOLIDAY])
+    heizplan.rooms[OTHER] = plan(every_day=[slot("06:00", 20.0), slot("13:15", 19.0)])
+    due = due_times(heizplan, NOW, BERLIN, set())
+    assert due.rooms == {
+        ROOM: local(THU, "22:00").astimezone(UTC),
+        OTHER: local(THU, "12:30").astimezone(UTC),  # override ends before 13:15
+    }
+    assert due.all_rooms == local(THU, "18:00").astimezone(UTC)
+    assert due.earliest == local(THU, "12:30").astimezone(UTC)
+
+
+def test_due_times_nothing_pending() -> None:
+    due = due_times(HeizplanData(), NOW, BERLIN, set())
+    assert (due.rooms, due.all_rooms, due.earliest) == ({}, None, None)
+
+
+@pytest.mark.parametrize(
+    ("preset_modes", "temperature", "expected"),
+    [
+        (["none", "boost"], None, Target(preset="boost")),
+        (["none"], None, Target(temperature=24.0)),
+        (["none", "boost"], 22.5, Target(temperature=22.5)),
+    ],
+)
+def test_boost_target(preset_modes: list[str], temperature: float | None, expected: Target) -> None:
+    """An explicit temperature wins, then the boost preset, then the setting."""
+    assert boost_target(Settings(), preset_modes, temperature) == expected
 
 
 # ---------------------------------------------------------------------------
@@ -537,6 +562,6 @@ def test_apply_steps(target, preset, temperature, modes, expected) -> None:
     assert apply_steps(target, preset, temperature, modes) == expected
 
 
-def test_next_wakeup_ignores_empty_plans() -> None:
+def test_wakeup_ignores_empty_plans() -> None:
     heizplan = HeizplanData(rooms={ROOM: plan(), OTHER: plan(every_day=DAY)})
     assert _wakeup(heizplan) == local(THU, "22:00")

@@ -9,25 +9,16 @@ from typing import Any
 
 import pytest
 
-from custom_components.heizplan import legacy
-from custom_components.heizplan.legacy import (
+from custom_components.heizplan import legacy_backup
+from custom_components.heizplan.legacy import from_legacy
+from custom_components.heizplan.legacy_backup import (
     BACKUP_VERSION,
-    from_legacy,
     from_legacy_backup,
-    overrides_to_legacy,
     parse_backup_log,
     to_legacy_backup,
 )
-from custom_components.heizplan.models import (
-    Absence,
-    AwayMode,
-    HeizplanData,
-    Override,
-    OverrideKind,
-    OverrideMode,
-    Settings,
-    Slot,
-)
+from custom_components.heizplan.models import Absence, HeizplanData, Override, OverrideKind, Slot
+from custom_components.heizplan.settings import AwayMode, OverrideMode, Settings
 
 WERKTAG = [
     {"t": "06:00", "temp": 21},
@@ -150,7 +141,6 @@ def test_from_legacy_realistic_sample() -> None:
         boost_temperature=25.0,
         backup=True,
         backup_target="notify.heizplan_sicherung",
-        backup_last="2026-12-09T03:17:00+01:00 · 2 Pläne",
     )
     assert data.absences == [
         Absence(
@@ -454,11 +444,8 @@ def test_backup_default_timestamp() -> None:
 def test_round_trip() -> None:
     data, _ = from_legacy(PLANS, EINSTELLUNGEN, OVERRIDES)
     backup = to_legacy_backup(data, datetime(2026, 12, 10, tzinfo=UTC))
-    again, warnings = from_legacy(
-        backup["plans"], backup["einstellungen"], overrides_to_legacy(data)
-    )
+    again, warnings = from_legacy(backup["plans"], backup["einstellungen"], OVERRIDES)
     assert warnings == []
-    data.settings.backup_last = ""  # cleared in backups, like the package
     assert again == data
 
 
@@ -467,13 +454,8 @@ def test_round_trip_through_storage_format() -> None:
     assert HeizplanData.from_dict(json.loads(json.dumps(data.to_dict()))) == data
 
 
-def test_overrides_to_legacy() -> None:
-    data, _ = from_legacy({}, {}, OVERRIDES)
-    assert overrides_to_legacy(data) == OVERRIDES
-
-
 def test_backup_skips_settings_without_package_key(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delitem(legacy._SETTINGS_OUT, "preheat_km")
+    monkeypatch.delitem(legacy_backup.SETTING_KEYS, "preheat_km")
     assert "vorheizen_km" not in to_legacy_backup(HeizplanData())["einstellungen"]
 
 
@@ -576,15 +558,8 @@ def test_from_legacy_backup() -> None:
     data, warnings = from_legacy_backup(parse_backup_log(BACKUP_LOG))
     assert warnings == []
     expected, _ = from_legacy(PLANS, EINSTELLUNGEN, {})
-    expected.settings.backup_last = ""
     assert data == expected
     assert data.overrides == {}  # not part of the backup format
-
-
-def test_from_legacy_backup_ignores_backup_last() -> None:
-    backup = _backup("2026-12-09T21:04:11+01:00", PLANS, sicherung_letzte="gestern · 2 Pläne")
-    data, _ = from_legacy_backup(backup)
-    assert data.settings.backup_last == ""
 
 
 def test_from_legacy_backup_round_trip() -> None:
@@ -593,7 +568,6 @@ def test_from_legacy_backup_round_trip() -> None:
     again, warnings = from_legacy_backup(parse_backup_log(BACKUP_LOG + f"2026-12-10 {line}\n"))
     assert warnings == []
     data.overrides.clear()
-    data.settings.backup_last = ""
     assert again == data
 
 

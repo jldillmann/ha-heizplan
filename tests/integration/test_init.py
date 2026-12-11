@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any
 from unittest.mock import patch
 
@@ -12,8 +13,10 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.heizplan.const import CONF_MODE, STORAGE_KEY, STORAGE_VERSION, Mode
 from custom_components.heizplan.coordinator import HeizplanCoordinator
-from custom_components.heizplan.data import HeizplanRuntime
 from custom_components.heizplan.models import HeizplanData
+from custom_components.heizplan.scheduler import Scheduler
+
+from .conftest import WOHNZIMMER, ClimateCalls, SetupHeizplan, set_climate
 
 
 async def test_setup_and_unload_empty_store(
@@ -26,7 +29,7 @@ async def test_setup_and_unload_empty_store(
 
     assert mock_config_entry.state is ConfigEntryState.LOADED
     runtime = mock_config_entry.runtime_data
-    assert isinstance(runtime, HeizplanRuntime)
+    assert isinstance(runtime, HeizplanCoordinator)
     assert runtime.data == HeizplanData()
     assert runtime.mode is Mode.OBSERVE
 
@@ -121,33 +124,17 @@ async def test_setup_newer_storage(
     assert hass_storage[STORAGE_KEY] == stored
 
 
-async def test_setup_migration_rejects_newer_storage(
-    hass: HomeAssistant, mock_config_entry: MockConfigEntry
-) -> None:
-    """The NotImplementedError of the store migration maps to newer_storage too."""
-    mock_config_entry.add_to_hass(hass)
-    with patch(
-        "custom_components.heizplan.HeizplanStore.async_load_data",
-        side_effect=NotImplementedError("storage version 2 is newer than supported 1"),
-    ):
-        assert not await hass.config_entries.async_setup(mock_config_entry.entry_id)
-    assert mock_config_entry.state is ConfigEntryState.SETUP_ERROR
-    assert mock_config_entry.error_reason_translation_key == "newer_storage"
-
-
 async def test_unload_flushes_pending_save(
     hass: HomeAssistant, hass_storage: dict[str, Any], mock_config_entry: MockConfigEntry
 ) -> None:
     """A delayed save is written when the entry is unloaded."""
     mock_config_entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
-    runtime = mock_config_entry.runtime_data
-    runtime.data.order.append("climate.bad")
-    runtime.store.async_schedule_save(runtime.data)
-    assert STORAGE_KEY not in hass_storage
+    await mock_config_entry.runtime_data.async_set_away(True)
+    assert STORAGE_KEY not in hass_storage  # delayed
 
     assert await hass.config_entries.async_unload(mock_config_entry.entry_id)
-    assert hass_storage[STORAGE_KEY]["data"]["order"] == ["climate.bad"]
+    assert hass_storage[STORAGE_KEY]["data"]["away"] is True
 
 
 async def test_unload_stops_coordinator_once(
@@ -156,12 +143,48 @@ async def test_unload_stops_coordinator_once(
     """Timers and listeners are cancelled exactly once, before pending data is written."""
     mock_config_entry.add_to_hass(hass)
     with patch.object(
-        HeizplanCoordinator,
-        "async_stop",
-        autospec=True,
-        side_effect=HeizplanCoordinator.async_stop,
+        Scheduler, "async_stop", autospec=True, side_effect=Scheduler.async_stop
     ) as stop:
         assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
         assert stop.call_count == 0
         assert await hass.config_entries.async_unload(mock_config_entry.entry_id)
     assert stop.call_count == 1
+
+
+async def test_failed_setup_stops_the_coordinator(
+    hass: HomeAssistant, mock_config_entry: MockConfigEntry
+) -> None:
+    """If starting fails, what was started is stopped again (async_on_unload)."""
+    mock_config_entry.add_to_hass(hass)
+    with patch.object(
+        HeizplanCoordinator, "async_start", autospec=True, side_effect=RuntimeError("boom")
+    ):
+        assert not await hass.config_entries.async_setup(mock_config_entry.entry_id)
+    assert mock_config_entry.state is ConfigEntryState.SETUP_ERROR
+    coordinator = mock_config_entry.runtime_data
+    assert coordinator._stopped
+
+
+async def test_pending_evaluation_after_unload_does_nothing(
+    hass: HomeAssistant, setup_heizplan: SetupHeizplan, climate_calls: ClimateCalls
+) -> None:
+    """An evaluation scheduled before the unload cannot act or re-arm the timer afterwards."""
+    set_climate(hass, WOHNZIMMER, preset_mode="none")  # stays off target (no state update)
+    entry = await setup_heizplan()
+    coordinator: HeizplanCoordinator = entry.runtime_data
+    assert climate_calls.all() == [(WOHNZIMMER, "preset", "sleep")]
+    climate_calls.clear()
+
+    await coordinator._lock.acquire()  # an evaluation is still running
+    coordinator.async_request_evaluate(None, "late")
+    await asyncio.sleep(0)  # the late evaluation now waits for the lock
+    # Home Assistant waits for the entry's tasks while unloading
+    unload = hass.async_create_task(hass.config_entries.async_unload(entry.entry_id))
+    for _ in range(5):
+        await asyncio.sleep(0)
+    assert coordinator._stopped
+    coordinator._lock.release()
+    assert await unload
+    await hass.async_block_till_done()
+    assert coordinator.scheduler._unsub_timer is None
+    assert climate_calls.all() == []

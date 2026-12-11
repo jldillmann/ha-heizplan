@@ -9,14 +9,14 @@ from typing import Any
 import pytest
 
 from custom_components.heizplan.models import (
-    ENTITY_SETTINGS,
-    InvalidSettingError,
+    Absence,
+    HeizplanData,
     Override,
     OverrideKind,
     RoomPlan,
-    Settings,
     Slot,
 )
+from custom_components.heizplan.settings import ENTITY_SETTINGS, InvalidSettingError, Settings
 
 from .helpers import BERLIN, local
 
@@ -101,6 +101,14 @@ def test_room_plan_needs_seven_days(raw: dict[str, object]) -> None:
     """No silent empty week: a plan without exactly 7 days is invalid."""
     with pytest.raises(ValueError, match="7 days"):
         RoomPlan.from_dict(raw)
+
+
+def test_room_plan_keeps_slots_sorted() -> None:
+    """Slots are sorted once, by the model; engine, services and import rely on it."""
+    late, early = Slot(time(22, 0), preset="sleep"), Slot(time(6, 0), temperature=21.0)
+    plan = RoomPlan(days=((late, early),) * 7, exceptions={date(2026, 12, 24): (late, early)})
+    assert plan.days[0] == (early, late)
+    assert plan.exceptions[date(2026, 12, 24)] == (early, late)
 
 
 def test_room_plan_round_trip() -> None:
@@ -202,3 +210,141 @@ def test_rename_entity_in_settings() -> None:
         "calendar.nrw",
         "sensor.outdoor",
     )
+
+
+@pytest.mark.parametrize(
+    ("name", "value", "expected"),
+    [
+        ("preheat", "on", True),
+        ("preheat", 0, False),
+        ("away_delay_minutes", "25", 25),
+        ("away_delay_minutes", 25.0, 25),
+        ("away_temperature", 16, 16.0),
+        ("away_mode", "eco", "eco"),
+        ("preheat_sensor", None, ""),
+        ("persons", ["person.a"], ["person.a"]),
+    ],
+)
+def test_settings_coerce_lenient(name: str, value: Any, expected: Any) -> None:
+    """The package's data (import, observe mirror) is read like the package does."""
+    converted = Settings.coerce(name, value, lenient=True)
+    assert converted == expected
+    assert type(converted) is type(getattr(Settings(), name))
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("unknown", 1),
+        ("preheat", "yes"),
+        ("away_delay_minutes", 1.5),
+        ("away_delay_minutes", True),
+        ("away_temperature", "warm"),
+        ("away_temperature", float("inf")),
+        ("away_temperature", [16]),
+        ("away_mode", "beach"),
+        ("preheat_sensor", 5),
+        ("persons", "person.a"),
+        ("holiday_weekday", 7),
+    ],
+)
+def test_settings_coerce_rejects(name: str, value: Any) -> None:
+    for lenient in (False, True):
+        with pytest.raises(InvalidSettingError) as err:
+            Settings.coerce(name, value, lenient=lenient)
+        assert err.value.setting == name
+
+
+@pytest.mark.parametrize(
+    ("name", "value", "expected"),
+    [
+        ("preheat", True, True),
+        ("away_delay_minutes", 25.0, 25),
+        ("away_temperature", 16, 16.0),
+        ("away_mode", "eco", "eco"),
+        ("persons", ["person.a"], ["person.a"]),
+    ],
+)
+def test_settings_coerce_strict(name: str, value: Any, expected: Any) -> None:
+    """Actions: values of the right type are converted (int to float and back)."""
+    assert Settings.coerce(name, value) == expected
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("preheat", "on"),
+        ("preheat", 1),
+        ("away_delay_minutes", "25"),
+        ("away_temperature", "17.5"),
+        ("preheat_sensor", None),
+    ],
+)
+def test_settings_coerce_strict_rejects_what_lenient_accepts(name: str, value: Any) -> None:
+    """Actions need real booleans and numbers; only the package's data is lenient."""
+    with pytest.raises(InvalidSettingError):
+        Settings.coerce(name, value)
+    Settings.coerce(name, value, lenient=True)
+
+
+def test_rename_room_moves_everything() -> None:
+    """Plan, override, order and absence temperatures follow a renamed entity."""
+    data = HeizplanData(
+        rooms={"climate.a": RoomPlan(), "climate.b": RoomPlan()},
+        overrides={"climate.a": Override(since=SINCE, until=None)},
+        absences=[
+            Absence(id="1", start=datetime(2027, 1, 1), end=datetime(2027, 1, 2)),
+            Absence(
+                id="2",
+                start=datetime(2027, 1, 1),
+                end=datetime(2027, 1, 2),
+                temperatures={"climate.a": 15.0},
+            ),
+        ],
+        order=["climate.a", "climate.b"],
+    )
+    assert data.rename_room("climate.a", "climate.c")
+    assert list(data.rooms) == ["climate.c", "climate.b"]
+    assert list(data.overrides) == ["climate.c"]
+    assert data.order == ["climate.c", "climate.b"]
+    assert data.absences[1].temperatures == {"climate.c": 15.0}
+    assert not data.references("climate.a")
+
+    # unknown entity, or the new id already has a plan: nothing changes
+    assert not data.rename_room("climate.x", "climate.y")
+    assert not data.rename_room("climate.c", "climate.b")
+    assert list(data.rooms) == ["climate.c", "climate.b"]
+
+
+def test_remove_room_and_expire_overrides() -> None:
+    data = HeizplanData(
+        rooms={"climate.a": RoomPlan(), "climate.b": RoomPlan()},
+        overrides={
+            "climate.a": Override(since=SINCE, until=None),
+            "climate.b": Override(since=SINCE, until=SINCE + timedelta(hours=1)),
+        },
+        order=["climate.a", "climate.b"],
+    )
+    data.remove_room("climate.a")
+    assert (list(data.rooms), list(data.overrides), data.order) == (
+        ["climate.b"],
+        ["climate.b"],
+        ["climate.b"],
+    )
+    assert data.expire_overrides(SINCE) == []
+    assert data.expire_overrides(SINCE + timedelta(hours=1)) == ["climate.b"]
+    assert data.overrides == {}
+
+
+def test_with_exception_and_ordered() -> None:
+    day = date(2026, 12, 24)
+    slot = Slot(time(7, 0), temperature=22.0)
+    plan = RoomPlan().with_exception(day, (slot,))
+    assert plan.exceptions == {day: (slot,)}
+    assert plan.with_exception(day, None).exceptions == {}
+    data = HeizplanData(order=["climate.b", "climate.a"])
+    assert data.ordered(["climate.c", "climate.a", "climate.b"]) == [
+        "climate.b",
+        "climate.a",
+        "climate.c",
+    ]

@@ -12,15 +12,13 @@ from custom_components.heizplan import legacy
 from custom_components.heizplan.legacy import from_legacy
 from custom_components.heizplan.models import (
     Absence,
-    AwayMode,
     HeizplanData,
     Override,
     OverrideKind,
-    OverrideMode,
     RoomPlan,
-    Settings,
     Slot,
 )
+from custom_components.heizplan.settings import AwayMode, OverrideMode, Settings
 
 ROOT = Path(__file__).parents[2]
 FIXTURE = Path(__file__).parent / "fixtures" / "heizplan_speicher.json"
@@ -153,7 +151,6 @@ EXPECTED = HeizplanData(
         boost_temperature=24.5,
         backup=True,
         backup_target="notify.heizplan_sicherung",
-        backup_last="2026-12-10T03:17:00.512345+01:00 · 3 Pläne",
     ),
     order=["climate.wohnzimmer", "climate.kinderzimmer", "climate.bad"],
 )
@@ -164,8 +161,13 @@ def test_fixture_has_all_card_defaults() -> None:
     defaults = _card_defaults()
     assert len(defaults) > 20  # the regex found the block
     assert defaults <= set(einstellungen)
-    # every default is either a setting or converted separately
-    assert defaults - set(legacy._SETTINGS) == {"urlaube", "reihenfolge", legacy._NOTIFY_KEY}
+    # every default is either a setting, converted separately or runtime state
+    assert defaults - set(legacy._SETTINGS) == {
+        "urlaube",
+        "reihenfolge",
+        legacy.NOTIFY_KEY,
+        "sicherung_letzte",  # time of the last backup, not a setting
+    }
 
 
 def test_full_conversion() -> None:

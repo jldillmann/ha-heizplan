@@ -41,16 +41,6 @@ async def test_user_flow_defaults_to_observe(hass: HomeAssistant) -> None:
     assert schema({}) == {CONF_MODE: Mode.OBSERVE.value}
 
 
-async def test_single_instance(hass: HomeAssistant, mock_config_entry: MockConfigEntry) -> None:
-    """A second instance is rejected."""
-    mock_config_entry.add_to_hass(hass)
-    result = await hass.config_entries.flow.async_init(
-        DOMAIN, context={"source": config_entries.SOURCE_USER}
-    )
-    assert result["type"] is FlowResultType.ABORT
-    assert result["reason"] == "single_instance_allowed"
-
-
 async def test_legacy_package_not_detected(hass: HomeAssistant) -> None:
     """Without the YAML package the plain user step is shown."""
     result = await hass.config_entries.flow.async_init(
