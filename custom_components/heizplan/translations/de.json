@@ -100,11 +100,11 @@
     "absence_not_found": {
       "message": "Es gibt keine geplante Abwesenheit mit der ID {id}."
     },
-    "absence_not_active": {
-      "message": "Die geplante Abwesenheit {id} läuft gerade nicht und kann daher nicht beendet werden."
-    },
     "invalid_absence_period": {
       "message": "Das Ende der Abwesenheit muss nach dem Beginn liegen."
+    },
+    "absence_in_past": {
+      "message": "Die Abwesenheit liegt vollständig in der Vergangenheit."
     }
   },
   "entity": {
@@ -324,7 +324,7 @@
     },
     "set_absence": {
       "name": "Abwesenheit planen",
-      "description": "Legt eine geplante Abwesenheit (Urlaub) an oder ändert sie. In diesem Zeitraum gilt in allen Räumen die Abwesenheitstemperatur. Die Antwort enthält die ID.",
+      "description": "Legt eine geplante Abwesenheit (Urlaub) an oder ändert sie. In diesem Zeitraum gilt in allen Räumen die Abwesenheitstemperatur. Bereits vergangene Abwesenheiten werden dabei entfernt. Die Antwort enthält die ID.",
       "fields": {
         "id": {
           "name": "ID",
@@ -354,11 +354,11 @@
     },
     "end_absence": {
       "name": "Abwesenheit beenden",
-      "description": "Beendet eine laufende geplante Abwesenheit sofort; danach gilt wieder der Plan. Die Antwort enthält die IDs der beendeten Abwesenheiten.",
+      "description": "Beendet eine laufende geplante Abwesenheit sofort; danach gilt wieder der Plan. Mit ID wird eine noch nicht begonnene (oder schon vergangene) Abwesenheit gelöscht. Die Antwort enthält die IDs der beendeten („ended“) und gelöschten („deleted“) Abwesenheiten.",
       "fields": {
         "id": {
           "name": "ID",
-          "description": "Nur diese Abwesenheit beenden. Ohne Angabe werden alle gerade laufenden beendet."
+          "description": "Nur diese Abwesenheit beenden bzw. löschen. Ohne Angabe werden alle gerade laufenden beendet."
         }
       }
     }

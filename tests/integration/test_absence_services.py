@@ -88,6 +88,7 @@ async def test_set_absence_creates_and_updates(
             "absence_not_found",
         ),
         ({"start": "2026-12-12T08:00", "end": "2026-12-12T08:00"}, "invalid_absence_period"),
+        ({"start": "2026-12-01T08:00", "end": "2026-12-10T05:00"}, "absence_in_past"),
     ],
 )
 async def test_set_absence_invalid(
@@ -132,12 +133,12 @@ async def test_end_absence(
     assert coordinator.decisions[WOHNZIMMER].reason == "absence"
     await advance(hass, frozen, "2026-12-10T05:12:30+01:00")
 
-    assert await call(hass, "end_absence") == {"ids": ["a1"]}
+    assert await call(hass, "end_absence") == {"ended": ["a1"], "deleted": []}
     assert coordinator.data.absences[0].end == datetime(2026, 12, 10, 5, 12)
     assert coordinator.data.absences[1].end == datetime(2027, 2, 8, 18, 0)
     assert coordinator.decisions[WOHNZIMMER].reason == "schedule"
     # nothing running any more: no error, nothing ended
-    assert await call(hass, "end_absence") == {"ids": []}
+    assert await call(hass, "end_absence") == {"ended": [], "deleted": []}
 
 
 async def test_end_absence_by_id(
@@ -147,10 +148,9 @@ async def test_end_absence_by_id(
     with pytest.raises(ServiceValidationError) as err:
         await call(hass, "end_absence", {"id": "nope"})
     assert err.value.translation_key == "absence_not_found"
-    with pytest.raises(ServiceValidationError) as err:
-        await call(hass, "end_absence", {"id": "a2"})
-    assert err.value.translation_key == "absence_not_active"
-    assert await call(hass, "end_absence", {"id": "a1"}) == {"ids": ["a1"]}
+    assert await call(hass, "end_absence", {"id": "a2"}) == {"ended": [], "deleted": ["a2"]}
+    assert [a.id for a in coordinator_of(entry).data.absences] == ["a1"]
+    assert await call(hass, "end_absence", {"id": "a1"}) == {"ended": ["a1"], "deleted": []}
     assert coordinator_of(entry).history[-1]["source"] == "manual"
 
 
@@ -159,5 +159,16 @@ async def test_end_absence_manually_in_observe_mode(
 ) -> None:
     """The action changes the own data in observe mode too (like set_plan)."""
     entry = await setup_heizplan(mode=Mode.OBSERVE, absences=[RUNNING])
-    assert await call(hass, "end_absence") == {"ids": ["a1"]}
+    assert await call(hass, "end_absence") == {"ended": ["a1"], "deleted": []}
     assert coordinator_of(entry).data.absences[0].end.date().isoformat() == "2026-12-10"
+
+
+async def test_set_absence_drops_absences_that_are_over(
+    hass: HomeAssistant, setup_heizplan: SetupHeizplan, climate_calls: ClimateCalls
+) -> None:
+    """Planning an absence removes those that are over (like the card of the package)."""
+    over = {**RUNNING, "id": "old", "start": "2026-11-01T08:00", "end": "2026-11-08T18:00"}
+    entry = await setup_heizplan(absences=[over, RUNNING])
+    await call(hass, "set_absence", {"start": "2027-03-01T08:00", "end": "2027-03-02T08:00"})
+    assert [a.id for a in coordinator_of(entry).data.absences][:1] == ["a1"]
+    assert len(coordinator_of(entry).data.absences) == 2

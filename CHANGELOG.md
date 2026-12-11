@@ -99,8 +99,10 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
   Haltezeit, 2 Minuten Richtung Zuhause, erneutes Absenken ab doppeltem Radius nach
   3 Minuten). Der Richtungssensor wird sprachunabhängig erkannt; fehlt der
   Entfernungssensor, erscheint ein Reparaturhinweis.
-- Aktionen `set_absence` (geplante Abwesenheit anlegen oder ändern) und `end_absence`
-  (laufende Abwesenheit sofort beenden).
+- Aktionen `set_absence` (geplante Abwesenheit anlegen oder ändern; vergangene
+  Abwesenheiten werden dabei entfernt, eine ganz vergangene wird abgelehnt) und
+  `end_absence` (laufende Abwesenheit sofort beenden, mit ID eine geplante löschen;
+  Antwort `ended` und `deleted`).
 - Im Beobachtungsmodus protokollieren Anwesenheit und Vorheizen nur, was sie täten.
 - Die Diagnose schwärzt, wann niemand zu Hause war (Zeitpunkte von Abwesend und
   Anwesenheit, Einträge von Anwesenheit und Vorheizen im Ereignisprotokoll).

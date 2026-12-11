@@ -355,15 +355,20 @@ class HeizplanCoordinator(ChangeNotifier):
         self.save()
 
     async def async_set_absence(self, absence: Absence) -> None:
-        """Create a planned absence or replace the one with the same id."""
+        """Create a planned absence or replace the one with the same id.
+
+        Absences that are over are dropped meanwhile.
+        """
+        over = set(engine.ended_absences(self.data.absences, dt_util.utcnow(), self.tz))
+        self.data.absences = [a for a in self.data.absences if a.id not in over]
         self.data.upsert_absence(absence)
         self.save()
         await self.async_evaluate(reason="absence", kind=ChangeKind.SETTINGS)
 
     async def async_end_absence(
         self, absence_id: str | None = None, source: AwaySource = AwaySource.MANUAL
-    ) -> list[str]:
-        """End the active absences (or only ``absence_id``); returns the ids ended.
+    ) -> engine.AbsenceEnd:
+        """End the running absences, or only ``absence_id`` (deleted if not running).
 
         Automatic sources (return home) are only logged in observe mode.
         """
@@ -374,15 +379,20 @@ class HeizplanCoordinator(ChangeNotifier):
             if ids:
                 self.history.add(None, "would_end_absence", ids=ids, source=str(source))
                 _LOGGER.info("Heizplan (observe): %s would end absence(s) %s", source, ids)
-            return []
-        self.data.absences, ended = engine.end_absences(
-            self.data.absences, now, self.tz, absence_id
-        )
-        if ended:
-            self.history.add(None, "absence_ended", ids=ended, source=str(source))
+            return engine.AbsenceEnd(self.data.absences, [], [])
+        result = engine.end_absences(self.data.absences, now, self.tz, absence_id)
+        if result.ended or result.deleted:
+            self.data.absences = result.absences
+            self.history.add(
+                None,
+                "absence_ended",
+                ended=result.ended,
+                deleted=result.deleted,
+                source=str(source),
+            )
             self.save()
             await self.async_evaluate(reason="absence", kind=ChangeKind.SETTINGS)
-        return ended
+        return result
 
     async def async_set_plan(self, entity_id: str, plan: RoomPlan) -> None:
         """Store (or replace) the plan of a room."""

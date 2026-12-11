@@ -247,6 +247,8 @@ async def _set_absence(call: ServiceCall) -> ServiceResponse:
     start, end = _local(data[ATTR_START]), _local(data[ATTR_END])
     if end <= start:
         raise _error("invalid_absence_period")
+    if end <= _local(dt_util.now()):
+        raise _error("absence_in_past")
     absence = Absence(
         id=absence_id,
         name=data.get(ATTR_NAME, current.name if current else ""),
@@ -266,11 +268,10 @@ async def _end_absence(call: ServiceCall) -> ServiceResponse:
     absence_id = call.data.get(ATTR_ID)
     if absence_id is not None and all(a.id != absence_id for a in coordinator.data.absences):
         raise _error("absence_not_found", id=absence_id)
-    ended = await coordinator.async_end_absence(absence_id)
-    if absence_id is not None and not ended:
-        raise _error("absence_not_active", id=absence_id)
-    ids: list[Any] = list(ended)
-    return {"ids": ids}
+    result = await coordinator.async_end_absence(absence_id)
+    ended: list[Any] = list(result.ended)
+    deleted: list[Any] = list(result.deleted)
+    return {"ended": ended, "deleted": deleted}
 
 
 async def _boost(call: ServiceCall) -> ServiceResponse:

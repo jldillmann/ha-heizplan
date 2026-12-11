@@ -165,19 +165,44 @@ def active_absences(absences: Sequence[Absence], now: datetime, tz: tzinfo) -> l
     return [a for a in absences if _absence_active(a, now_utc, tz)]
 
 
+@dataclass(frozen=True, slots=True)
+class AbsenceEnd:
+    """Result of :func:`end_absences`."""
+
+    absences: list[Absence]  # all absences afterwards
+    ended: list[str]  # running ones, ended now
+    deleted: list[str]  # not running ones, removed (only when asked for by id)
+
+
 def end_absences(
     absences: Sequence[Absence], now: datetime, tz: tzinfo, absence_id: str | None = None
-) -> tuple[list[Absence], list[str]]:
-    """End the active absences (or only ``absence_id``) at ``now``.
+) -> AbsenceEnd:
+    """End the running absences, or only ``absence_id`` (deleted if it is not running).
 
     Like the package's ``heizplan_urlaub_beenden``: the end moves to the
     current local minute (absences have minute precision), so the absence
-    is over at once. Returns all absences and the ids of those ended.
+    is over at once.
     """
     end = now.astimezone(tz).replace(tzinfo=None, second=0, microsecond=0)
-    active = {a.id for a in active_absences(absences, now, tz) if absence_id in (None, a.id)}
-    result = [replace(a, end=max(end, a.start)) if a.id in active else a for a in absences]
-    return result, [a.id for a in absences if a.id in active]
+    running = {a.id for a in active_absences(absences, now, tz)}
+    result: list[Absence] = []
+    ended: list[str] = []
+    deleted: list[str] = []
+    for absence in absences:
+        if absence.id != absence_id and (absence_id is not None or absence.id not in running):
+            result.append(absence)
+        elif absence.id in running:
+            ended.append(absence.id)
+            result.append(replace(absence, end=max(end, absence.start)))
+        else:
+            deleted.append(absence.id)
+    return AbsenceEnd(result, ended, deleted)
+
+
+def ended_absences(absences: Sequence[Absence], now: datetime, tz: tzinfo) -> list[str]:
+    """Ids of the absences that are over at ``now``."""
+    now_utc = now.astimezone(UTC)
+    return [a.id for a in absences if _absence_bounds(a, tz)[1] <= now_utc]
 
 
 def _add(now: datetime, delta: timedelta, tz: tzinfo) -> datetime:
@@ -405,6 +430,7 @@ def apply_steps(
 
 
 __all__ = [
+    "AbsenceEnd",
     "Action",
     "Decision",
     "DecisionInputs",
@@ -420,6 +446,7 @@ __all__ = [
     "day_slots",
     "due_times",
     "end_absences",
+    "ended_absences",
     "localize",
     "next_slot_change",
     "override_until",
