@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.const import STATE_UNAVAILABLE, EntityCategory
-from homeassistant.core import Context, CoreState, HomeAssistant, ServiceCall
+from homeassistant.core import Context, CoreState, HomeAssistant, ServiceCall, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
@@ -20,6 +20,7 @@ from pytest_homeassistant_custom_component.common import (
     async_mock_service,
 )
 
+from custom_components.heizplan.climate_writer import ClimateWriter
 from custom_components.heizplan.const import (
     DOMAIN,
     ISSUE_LEGACY_ACTIVE,
@@ -708,6 +709,30 @@ async def test_boost_requested_while_package_blocks_is_applied_later(
     # Bad is already at its plan (sleep): only the running boost is applied
     assert climate_calls.all() == [(WOHNZIMMER, "preset", "none"), (WOHNZIMMER, "temp", 23.0)]
     assert coordinator.decisions[WOHNZIMMER].reason == "override"
+
+
+async def test_unblock_seen_by_an_evaluation_is_not_swallowed(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    climate_calls: ClimateCalls,
+) -> None:
+    """If the writer's listener missed the switch-off, the next evaluation reports it."""
+    hass.states.async_set(LEGACY_CONTROL_AUTOMATION, "on")
+    set_climate(hass, WOHNZIMMER, preset_mode="sleep")
+    with patch.object(ClimateWriter, "_async_on_legacy_change", callback(lambda _self, _e: None)):
+        entry = await setup_heizplan()
+        coordinator = coordinator_of(entry)
+        await coordinator.async_boost(WOHNZIMMER, 30, 23.0)
+        assert climate_calls.all() == []
+
+        hass.states.async_set(LEGACY_CONTROL_AUTOMATION, "off")  # listener misses it
+        await hass.async_block_till_done()
+        assert coordinator.writer.blocking
+
+        await coordinator.async_evaluate()
+        await hass.async_block_till_done()
+    assert not coordinator.writer.blocking
+    assert climate_calls.all() == [(WOHNZIMMER, "preset", "none"), (WOHNZIMMER, "temp", 23.0)]
 
 
 async def test_package_automation_ignored_in_observe_mode(

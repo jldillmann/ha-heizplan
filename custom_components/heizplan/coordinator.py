@@ -191,7 +191,10 @@ class HeizplanCoordinator(ChangeNotifier):
         async with self._lock:
             now = dt_util.utcnow()
             try:
-                self.writer.refresh_blocking()
+                # Normally the writer's listener reports this first; if a state
+                # change was missed, an unblock must still apply pending boosts.
+                if self.writer.refresh_blocking():
+                    self._on_blocking_changed(self.writer.blocking)
                 self._clear_expired(now)
                 inputs = self.decision_inputs()
                 data = inputs.data
