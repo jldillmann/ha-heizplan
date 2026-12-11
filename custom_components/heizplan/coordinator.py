@@ -344,13 +344,28 @@ class HeizplanCoordinator(ChangeNotifier):
 
         In observe mode the package detects presence itself: automatic
         changes (presence, preheat) are only logged.
+
+        Presence switching away on overrides what people set by hand: all
+        manual changes and boosts of all rooms end (one log entry), then the
+        rooms follow the away state. A manually set away state leaves them
+        alone.
         """
         if self._stopped or self.logs_only(source, "would_set_away", away=away):
             return
         self.data.set_away(away, source, dt_util.utcnow())
         self.history.add(None, "away", away=away, source=str(source))
+        if away and source is AwaySource.PRESENCE:
+            self._clear_all_overrides("presence_away")
         self.save()
         await self.async_evaluate(reason="away", kind=ChangeKind.STATE)
+
+    def _clear_all_overrides(self, reason: str) -> None:
+        """End every manual change and boost (persisted by the caller)."""
+        rooms = sorted(self.data.overrides)
+        if not rooms:
+            return
+        self.data.overrides.clear()
+        self.history.add(None, "overrides_cleared", reason=reason, rooms=rooms)
 
     def logs_only(self, source: AwaySource, event: str, **details: Any) -> bool:
         """Observe mode: an automatic change (presence, preheat) is only logged."""

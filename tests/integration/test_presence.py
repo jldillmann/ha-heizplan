@@ -643,3 +643,68 @@ async def test_no_changes_after_stop(
     assert coordinator.data.away is False
     assert (result.ended, result.deleted) == ([], [])
     assert coordinator.data.absences[0].end.isoformat() == "2026-12-20T18:00:00"
+
+
+OVERRIDES = {
+    WOHNZIMMER: {
+        "since": "2026-12-10T03:00:00+00:00",
+        "until": None,
+        "kind": "manual",
+        "temperature": None,
+    },
+    "climate.bad": {
+        "since": "2026-12-10T03:30:00+00:00",
+        "until": "2026-12-10T20:00:00+00:00",
+        "kind": "boost",
+        "temperature": 24.0,
+    },
+}
+
+
+async def test_automatic_away_clears_manual_and_boost_overrides(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    climate_calls: ClimateCalls,
+    frozen: FrozenDateTimeFactory,
+) -> None:
+    """Presence switching away on ends all manual changes and boosts, once."""
+    coordinator = await setup_home(hass, setup_heizplan, persons={JO: "home"}, overrides=OVERRIDES)
+    assert set(coordinator.data.overrides) == set(OVERRIDES)
+    hass.states.async_set(JO, "not_home")
+    await hass.async_block_till_done()
+    await advance(hass, frozen, "2026-12-10T05:20:00+01:00")
+
+    assert coordinator.data.away is True
+    assert coordinator.data.overrides == {}
+    cleared = events(coordinator, "overrides_cleared")
+    assert len(cleared) == 1
+    assert cleared[0]["rooms"] == sorted(OVERRIDES)
+    # the room follows the away state although it was overridden
+    assert climate_calls.all() == [(WOHNZIMMER, "preset", "away")]
+
+
+async def test_manual_away_keeps_overrides(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    climate_calls: ClimateCalls,
+) -> None:
+    """A manually set away state leaves manual changes and boosts alone."""
+    coordinator = await setup_home(hass, setup_heizplan, persons={JO: "home"}, overrides=OVERRIDES)
+    await coordinator.async_set_away(True)
+    assert set(coordinator.data.overrides) == set(OVERRIDES)
+    assert not events(coordinator, "overrides_cleared")
+
+
+async def test_observe_mode_away_keeps_overrides(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    climate_calls: ClimateCalls,
+) -> None:
+    """Observe mode only logs the automatic away state, overrides stay."""
+    coordinator = await setup_home(
+        hass, setup_heizplan, persons={JO: "home"}, mode=Mode.OBSERVE, overrides=OVERRIDES
+    )
+    await coordinator.async_set_away(True, AwaySource.PRESENCE)
+    assert set(coordinator.data.overrides) == set(OVERRIDES)
+    assert events(coordinator, "would_set_away")
+    assert not events(coordinator, "overrides_cleared")
