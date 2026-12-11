@@ -210,3 +210,45 @@ def test_rename_entity_in_settings() -> None:
         "calendar.nrw",
         "sensor.outdoor",
     )
+
+
+@pytest.mark.parametrize(
+    ("name", "value", "expected"),
+    [
+        ("preheat", "on", True),
+        ("preheat", 0, False),
+        ("away_delay_minutes", "25", 25),
+        ("away_delay_minutes", 25.0, 25),
+        ("away_temperature", 16, 16.0),
+        ("away_mode", "eco", "eco"),
+        ("preheat_sensor", None, ""),
+        ("persons", ["person.a"], ["person.a"]),
+    ],
+)
+def test_settings_coerce(name: str, value: Any, expected: Any) -> None:
+    """One converter for actions, the package import and the observe mirror."""
+    converted = Settings.coerce(name, value)
+    assert converted == expected
+    assert type(converted) is type(getattr(Settings(), name))
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("unknown", 1),
+        ("preheat", "yes"),
+        ("away_delay_minutes", 1.5),
+        ("away_delay_minutes", True),
+        ("away_temperature", "warm"),
+        ("away_temperature", float("inf")),
+        ("away_temperature", [16]),
+        ("away_mode", "beach"),
+        ("preheat_sensor", 5),
+        ("persons", "person.a"),
+        ("holiday_weekday", 7),
+    ],
+)
+def test_settings_coerce_rejects(name: str, value: Any) -> None:
+    with pytest.raises(InvalidSettingError) as err:
+        Settings.coerce(name, value)
+    assert err.value.setting == name

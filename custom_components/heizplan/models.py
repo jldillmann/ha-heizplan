@@ -37,6 +37,7 @@ from collections.abc import Iterable
 from dataclasses import asdict, dataclass, field, fields
 from datetime import UTC, date, datetime, time
 from enum import StrEnum
+import math
 from typing import Any
 
 WEEKDAYS = 7
@@ -279,11 +280,73 @@ ENTITY_SETTINGS: tuple[str, ...] = (
 )
 
 
+_TRUE = frozenset({"true", "on", "1"})
+_FALSE = frozenset({"false", "off", "0"})
+
+
+def _to_bool(value: Any) -> bool:
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, int) and value in (0, 1):
+        return bool(value)
+    if isinstance(value, str) and value.strip().lower() in _TRUE | _FALSE:
+        return value.strip().lower() in _TRUE
+    raise ValueError("Wahrheitswert erwartet")
+
+
+def to_float(value: Any) -> float:
+    """A finite number (also from numeric text); raise TypeError/ValueError."""
+    if isinstance(value, bool) or not isinstance(value, (int, float, str)):
+        raise TypeError("Zahl erwartet")
+    result = float(value)  # ValueError for text that is no number
+    if not math.isfinite(result):
+        raise ValueError("endliche Zahl erwartet")
+    return result
+
+
+def _to_int(value: Any) -> int:
+    try:
+        number = to_float(value)
+    except (TypeError, ValueError) as err:
+        raise ValueError("ganze Zahl erwartet") from err
+    if not number.is_integer():
+        raise ValueError("ganze Zahl erwartet")
+    return int(number)
+
+
+def _to_str(value: Any) -> str:
+    if value is None:
+        return ""
+    if not isinstance(value, str):
+        raise TypeError("Text erwartet")
+    return value
+
+
+def _to_str_list(value: Any) -> list[str]:
+    if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
+        raise TypeError("Liste von Texten erwartet")
+    return list(value)
+
+
+def _convert(value: Any, default: Any) -> Any:
+    """Convert ``value`` to the type of ``default``; raise TypeError/ValueError."""
+    if isinstance(default, bool):
+        return _to_bool(value)
+    if isinstance(default, StrEnum):
+        return type(default)(value)
+    if isinstance(default, int):
+        return _to_int(value)
+    if isinstance(default, float):
+        return to_float(value)
+    if isinstance(default, str):
+        return _to_str(value)
+    return _to_str_list(value)
+
+
 def validate_setting(name: str, value: Any) -> None:
     """Check the range of one setting; raise :class:`InvalidSettingError`.
 
-    The type is not checked here (see ``Settings.from_dict`` and the
-    converters of the services and the package import).
+    The type is not checked here (see :meth:`Settings.coerce`).
     """
     if name in _MINUTE_SETTINGS and value < 0:
         raise InvalidSettingError(name, "Wert ab 0 erwartet")
@@ -352,6 +415,24 @@ class Settings:
         obj.validate()
         return obj
 
+    @classmethod
+    def coerce(cls, name: str, value: Any) -> Any:
+        """Convert and check one setting; raise :class:`InvalidSettingError`.
+
+        The single converter for every source of settings (actions, the
+        package import, the observe-mode mirror). Lenient like the package:
+        booleans also accept ``"on"``/``"off"``/``"true"``/``"false"``/0/1,
+        numbers also numeric text, ``None`` becomes an empty text.
+        """
+        if name not in SETTING_NAMES:
+            raise InvalidSettingError(name, "unbekannte Einstellung")
+        try:
+            converted = _convert(value, getattr(_DEFAULTS, name))
+        except (TypeError, ValueError) as err:
+            raise InvalidSettingError(name, str(err)) from err
+        validate_setting(name, converted)
+        return converted
+
     def validate(self) -> None:
         """Check all value ranges; raise :class:`InvalidSettingError`."""
         for f in fields(self):
@@ -376,6 +457,10 @@ class Settings:
         out["away_mode"] = str(self.away_mode)
         out["override_mode"] = str(self.override_mode)
         return out
+
+
+_DEFAULTS = Settings()
+SETTING_NAMES = frozenset(f.name for f in fields(Settings))
 
 
 @dataclass(slots=True)

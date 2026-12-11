@@ -19,7 +19,6 @@ from collections.abc import Callable, Mapping
 from dataclasses import fields
 from datetime import UTC, date, datetime, time
 import json
-import math
 import re
 from typing import Any
 
@@ -35,7 +34,7 @@ from .models import (
     RoomPlan,
     Settings,
     Slot,
-    validate_setting,
+    to_float,
 )
 
 BACKUP_VERSION = 5
@@ -65,98 +64,51 @@ _OVERRIDE_KINDS: dict[str, OverrideKind] = {
 _OVERRIDE_KINDS_OUT = {v: k for k, v in _OVERRIDE_KINDS.items()}
 
 
-# ---------------------------------------------------------------------------
-# value converters (raise ValueError/TypeError on invalid input)
-# ---------------------------------------------------------------------------
-
-
-def _to_bool(value: Any) -> bool:
-    if isinstance(value, bool):
-        return value
-    if isinstance(value, int) and value in (0, 1):
-        return bool(value)
-    if isinstance(value, str) and value.strip().lower() in ("true", "on", "1", "false", "off", "0"):
-        return value.strip().lower() in ("true", "on", "1")
-    raise ValueError(f"not a boolean: {value!r}")
-
-
-def _to_float(value: Any) -> float:
-    if isinstance(value, bool):
-        raise TypeError(f"not a number: {value!r}")
-    result = float(value)
-    if not math.isfinite(result):
-        raise ValueError(f"not a finite number: {value!r}")
-    return result
-
-
-def _to_int(value: Any) -> int:
-    number = _to_float(value)
-    if not number.is_integer():
-        raise ValueError(f"not an integer: {value!r}")
-    return int(number)
-
-
-def _to_str(value: Any) -> str:
-    if value is None:
-        return ""
-    if not isinstance(value, str):
-        raise TypeError(f"not a string: {value!r}")
-    return value
-
-
-def _to_persons(value: Any) -> list[str]:
-    if not isinstance(value, list):
-        raise TypeError(f"not a list: {value!r}")
+def _persons(value: Any) -> Any:
     # the package ignores everything that is not a person entity
+    if not isinstance(value, list):
+        return value  # rejected by Settings.coerce
     return [p for p in value if isinstance(p, str) and p.startswith("person.")]
 
 
-def _to_weekday(value: Any) -> int:
-    day = _to_int(value)
-    if not 0 <= day < WEEKDAYS:
-        raise ValueError(f"not a weekday: {value!r}")
-    return day
-
-
-def _to_away_mode(value: Any) -> AwayMode:
-    return _AWAY_MODES[str(value)]
-
-
-def _to_override_mode(value: Any) -> OverrideMode:
-    return _OVERRIDE_MODES[str(value)]
-
-
-# legacy key -> (Settings field, converter)
-_SETTINGS: dict[str, tuple[str, Callable[[Any], Any]]] = {
-    "anwesenheit_auto": ("presence_auto", _to_bool),
-    "personen": ("persons", _to_persons),
-    "abwesend_verzoegerung": ("away_delay_minutes", _to_int),
-    "abwesend_modus": ("away_mode", _to_away_mode),
-    "abwesend_temperatur": ("away_temperature", _to_float),
-    "urlaub_ende_bei_heimkehr": ("absence_ends_on_return", _to_bool),
-    "override_modus": ("override_mode", _to_override_mode),
-    "override_stunden": ("override_hours", _to_float),
-    "vorheizen": ("preheat", _to_bool),
-    "vorheizen_sensor": ("preheat_sensor", _to_str),
-    "vorheizen_richtung": ("preheat_direction_sensor", _to_str),
-    "vorheizen_km": ("preheat_km", _to_float),
-    "fenster_hinweis": ("window_notice", _to_bool),
-    "fenster_minuten": ("window_minutes", _to_int),
-    "fenster_erinnern": ("window_snooze_minutes", _to_int),
-    "aussen_entity": ("outdoor_sensor", _to_str),
-    "fenster_aussen_max": ("window_outdoor_max", _to_float),
-    "stoerung_hinweis": ("outage_notice", _to_bool),
-    "stoerung_minuten": ("outage_minutes", _to_int),
-    "feiertage": ("holidays", _to_bool),
-    "feiertage_kalender": ("holiday_calendar", _to_str),
-    "feiertage_wie": ("holiday_weekday", _to_weekday),
-    "boost_minuten": ("boost_minutes", _to_int),
-    "boost_temperatur": ("boost_temperature", _to_float),
-    "sicherung": ("backup", _to_bool),
-    "sicherung_ziel": ("backup_target", _to_str),
-    "sicherung_letzte": ("backup_last", _to_str),
+# Values of the package that differ from the integration's (before Settings.coerce).
+_VALUE_MAPS: dict[str, Callable[[Any], Any]] = {
+    "persons": _persons,
+    "away_mode": lambda v: _AWAY_MODES[str(v)],
+    "override_mode": lambda v: _OVERRIDE_MODES[str(v)],
 }
-_SETTINGS_OUT = {name: key for key, (name, _conv) in _SETTINGS.items()}
+
+# legacy key -> Settings field
+_SETTINGS: dict[str, str] = {
+    "anwesenheit_auto": "presence_auto",
+    "personen": "persons",
+    "abwesend_verzoegerung": "away_delay_minutes",
+    "abwesend_modus": "away_mode",
+    "abwesend_temperatur": "away_temperature",
+    "urlaub_ende_bei_heimkehr": "absence_ends_on_return",
+    "override_modus": "override_mode",
+    "override_stunden": "override_hours",
+    "vorheizen": "preheat",
+    "vorheizen_sensor": "preheat_sensor",
+    "vorheizen_richtung": "preheat_direction_sensor",
+    "vorheizen_km": "preheat_km",
+    "fenster_hinweis": "window_notice",
+    "fenster_minuten": "window_minutes",
+    "fenster_erinnern": "window_snooze_minutes",
+    "aussen_entity": "outdoor_sensor",
+    "fenster_aussen_max": "window_outdoor_max",
+    "stoerung_hinweis": "outage_notice",
+    "stoerung_minuten": "outage_minutes",
+    "feiertage": "holidays",
+    "feiertage_kalender": "holiday_calendar",
+    "feiertage_wie": "holiday_weekday",
+    "boost_minuten": "boost_minutes",
+    "boost_temperatur": "boost_temperature",
+    "sicherung": "backup",
+    "sicherung_ziel": "backup_target",
+    "sicherung_letzte": "backup_last",
+}
+_SETTINGS_OUT = {name: key for key, name in _SETTINGS.items()}
 # One notification target in the package; Mobile App actions and notify
 # entities are separate settings here (see Settings).
 _NOTIFY_KEY = "benachrichtigung"
@@ -176,7 +128,7 @@ def _parse_slot(raw: Any) -> Slot:
     preset = raw.get("preset")
     if preset:
         return Slot(start=time.fromisoformat(start), preset=str(preset))
-    return Slot(start=time.fromisoformat(start), temperature=_to_float(raw.get("temp")))
+    return Slot(start=time.fromisoformat(start), temperature=to_float(raw.get("temp")))
 
 
 def _parse_slots(raw: Any, where: str, warnings: list[str]) -> tuple[Slot, ...]:
@@ -258,7 +210,7 @@ def _parse_absence(index: int, raw: Any, warnings: list[str]) -> Absence:
     if isinstance(raw_temps, Mapping):
         for entity_id, value in raw_temps.items():
             try:
-                temperatures[str(entity_id)] = _to_float(value)
+                temperatures[str(entity_id)] = to_float(value)
             except TypeError, ValueError:
                 warnings.append(f"absence {absence_id}: temperature for {entity_id} skipped")
     else:
@@ -269,7 +221,7 @@ def _parse_absence(index: int, raw: Any, warnings: list[str]) -> Absence:
         name=str(raw.get("name") or ""),
         start=start,
         end=end,
-        temperature=16.0 if raw_temp is None else _to_float(raw_temp),
+        temperature=16.0 if raw_temp is None else to_float(raw_temp),
         temperatures=temperatures,
     )
 
@@ -289,16 +241,13 @@ def _parse_order(raw: Any, warnings: list[str]) -> list[str]:
 
 
 def _parse_notify(value: Any) -> dict[str, Any]:
-    target = _to_str(value)
-    if not target:
+    if value is None or value == "":
         return {}
-    converted: str | list[str]
-    if target.startswith(NOTIFY_ACTION_PREFIX):
-        name, converted = "notify_action", target
-    else:
-        name, converted = "notify_entities", [target]
-    validate_setting(name, converted)
-    return {name: converted}
+    if not isinstance(value, str):
+        raise TypeError(f"not a string: {value!r}")
+    if value.startswith(NOTIFY_ACTION_PREFIX):
+        return {"notify_action": Settings.coerce("notify_action", value)}
+    return {"notify_entities": Settings.coerce("notify_entities", [value])}
 
 
 def _parse_settings(raw: Mapping[str, Any], warnings: list[str]) -> Settings:
@@ -311,12 +260,11 @@ def _parse_settings(raw: Mapping[str, Any], warnings: list[str]) -> Settings:
     for key, value in raw.items():
         if key not in _SETTINGS:
             continue  # urlaube, reihenfolge, init and unknown keys
-        name, convert = _SETTINGS[key]
+        name = _SETTINGS[key]
         try:
-            converted = convert(value)
-            validate_setting(name, converted)
-            values[name] = converted
-        except KeyError, TypeError, ValueError:
+            mapped = _VALUE_MAPS[name](value) if name in _VALUE_MAPS else value
+            values[name] = Settings.coerce(name, mapped)
+        except KeyError, ValueError:  # InvalidSettingError is a ValueError
             warnings.append(f"setting {key}={value!r} invalid, default used")
     return Settings(**values)
 

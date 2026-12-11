@@ -11,9 +11,7 @@ that cannot be restored from the thermostats, so they need an administrator
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import fields
 from datetime import date
-from enum import StrEnum
 from typing import Any
 
 from homeassistant.const import ATTR_ENTITY_ID
@@ -35,6 +33,7 @@ from .legacy import from_legacy_backup
 from .models import (
     MAX_TEMPERATURE,
     MIN_TEMPERATURE,
+    SETTING_NAMES,
     HeizplanData,
     InvalidSettingError,
     RoomPlan,
@@ -136,50 +135,17 @@ def parse_slots(raw: list[dict[str, Any]]) -> tuple[Slot, ...]:
         raise _error("invalid_slots", error=str(err)) from err
 
 
-def _convert_setting(value: Any, default: Any) -> Any:
-    """Convert one setting to the type of its default; raise TypeError/ValueError."""
-    if isinstance(default, bool):
-        if not isinstance(value, bool):
-            raise TypeError("Wahrheitswert erwartet")
-        return value
-    if isinstance(default, StrEnum):
-        return type(default)(value)
-    if isinstance(default, int):
-        if isinstance(value, bool) or not isinstance(value, (int, float)):
-            raise TypeError("ganze Zahl erwartet")
-        if float(value) != int(value):
-            raise ValueError("ganze Zahl erwartet")
-        return int(value)
-    if isinstance(default, float):
-        if isinstance(value, bool) or not isinstance(value, (int, float)):
-            raise TypeError("Zahl erwartet")
-        return float(value)
-    if isinstance(default, str):
-        if not isinstance(value, str):
-            raise TypeError("Text erwartet")
-        return value
-    # list of entity ids (persons)
-    if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
-        raise TypeError("Liste von Texten erwartet")
-    return list(value)
-
-
 def merge_settings(current: Settings, values: Mapping[str, Any]) -> Settings:
     """Merge a partial settings dict into ``current``; raise when invalid."""
-    defaults = Settings()
-    known = {f.name for f in fields(Settings)}
     converted: dict[str, Any] = {}
     for name, value in values.items():
-        if name not in known:
+        if name not in SETTING_NAMES:
             raise _error("unknown_setting", setting=str(name))
         try:
-            converted[name] = _convert_setting(value, getattr(defaults, name))
-        except (TypeError, ValueError) as err:
-            raise _error("invalid_setting", setting=name, error=str(err)) from err
-    try:
-        return Settings.from_dict({**current.to_dict(), **converted})
-    except InvalidSettingError as err:
-        raise _error("invalid_setting", setting=err.setting, error=err.message) from err
+            converted[name] = Settings.coerce(name, value)
+        except InvalidSettingError as err:
+            raise _error("invalid_setting", setting=err.setting, error=err.message) from err
+    return Settings.from_dict({**current.to_dict(), **converted})
 
 
 async def _set_plan(call: ServiceCall) -> None:
