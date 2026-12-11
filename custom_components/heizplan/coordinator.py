@@ -81,6 +81,8 @@ class HeizplanCoordinator(ChangeNotifier):
         self.deviation_tracker = DeviationTracker(self)
         self.scheduler = Scheduler(self)
         self._lock = asyncio.Lock()
+        # temperatures asked for by active boosts (in memory; default after a restart)
+        self._boost_temperatures: dict[str, float | None] = {}
         self._unsub_started: CALLBACK_TYPE | None = None
 
     @property
@@ -139,7 +141,22 @@ class HeizplanCoordinator(ChangeNotifier):
         if blocking:
             self.notify(ChangeKind.STATE)
         else:
-            self.async_request_evaluate(None, "legacy_off", ChangeKind.STATE)
+            self.entry.async_create_task(
+                self.hass, self._async_on_unblocked(), "heizplan_legacy_off"
+            )
+
+    async def _async_on_unblocked(self) -> None:
+        """Apply boosts requested while the package blocked control; then all rooms."""
+        now = dt_util.utcnow()
+        boosts = [
+            e
+            for e, o in self.data.overrides.items()
+            if o.kind is OverrideKind.BOOST and o.active(now)
+        ]
+        self._boost_temperatures = {e: self._boost_temperatures.get(e) for e in boosts}
+        for entity_id in boosts:
+            await self._async_apply_boost(entity_id, self._boost_temperatures[entity_id])
+        await self.async_evaluate(reason="legacy_off", kind=ChangeKind.STATE)
 
     @callback
     def _on_mirror_change(self) -> None:
@@ -371,12 +388,16 @@ class HeizplanCoordinator(ChangeNotifier):
         self.data.overrides[entity_id] = Override(since=now, until=until, kind=OverrideKind.BOOST)
         self.save()
         self.history.add(entity_id, "boost", until=until.isoformat())
+        self._boost_temperatures[entity_id] = temperature
+        await self._async_apply_boost(entity_id, temperature)
+        await self.async_evaluate([entity_id], reason="boost", kind=ChangeKind.STATE)
+        return until
+
+    async def _async_apply_boost(self, entity_id: str, temperature: float | None) -> None:
         climate = ClimateState.from_state(self.hass.states.get(entity_id))
         if self.data.active and climate is not None:
             target = engine.boost_target(self.data.settings, climate.preset_modes, temperature)
             await self.writer.async_apply(entity_id, climate.steps(target))
-        await self.async_evaluate([entity_id], reason="boost", kind=ChangeKind.STATE)
-        return until
 
     async def async_reset_override(self, entity_id: str | None) -> list[str]:
         """End manual changes/boosts (``None`` = all); returns the rooms reset."""

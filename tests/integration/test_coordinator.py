@@ -686,6 +686,30 @@ async def test_control_mode_waits_while_package_automation_is_on(
     assert issue_registry.async_get_issue(DOMAIN, ISSUE_LEGACY_ACTIVE) is None
 
 
+async def test_boost_requested_while_package_blocks_is_applied_later(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    climate_calls: ClimateCalls,
+    frozen: FrozenDateTimeFactory,
+) -> None:
+    """A boost asked for while the package's automation is on is set once it is off."""
+    hass.states.async_set(LEGACY_CONTROL_AUTOMATION, "on")
+    set_climate(hass, WOHNZIMMER, preset_mode="sleep")
+    set_climate(hass, BAD, preset_mode="sleep")
+    entry = await setup_heizplan({WOHNZIMMER: DEFAULT_PLAN, BAD: DEFAULT_PLAN})
+    coordinator = coordinator_of(entry)
+    await coordinator.async_boost(WOHNZIMMER, 30, 23.0)
+    await coordinator.async_boost(BAD, 5, None)
+    assert climate_calls.all() == []
+
+    await advance(hass, frozen, "2026-12-10T05:10:00+01:00")  # the boost of BAD has ended
+    hass.states.async_set(LEGACY_CONTROL_AUTOMATION, "off")
+    await hass.async_block_till_done()
+    # Bad is already at its plan (sleep): only the running boost is applied
+    assert climate_calls.all() == [(WOHNZIMMER, "preset", "none"), (WOHNZIMMER, "temp", 23.0)]
+    assert coordinator.decisions[WOHNZIMMER].reason == "override"
+
+
 async def test_package_automation_ignored_in_observe_mode(
     hass: HomeAssistant,
     issue_registry: ir.IssueRegistry,
