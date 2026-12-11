@@ -27,8 +27,12 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 - Ein Fehler oder ein hängendes Thermostat (30 Sekunden) hält die übrigen Räume
   und den nächsten Schaltzeitpunkt nicht auf.
 - Beobachtungsmodus: Die Integration rechnet und protokolliert, schaltet aber
-  nichts. Manuelle Änderungen werden dabei nur protokolliert und nicht
-  gespeichert; Schaltungen des YAML-Pakets erkennt sie an dessen Kontext.
+  nichts. Sie rechnet dabei mit den Daten des YAML-Pakets (Pläne,
+  Überschreibungen, Einstellungen und Feiertage aus `sensor.heizplan_speicher`,
+  Hauptschalter und Abwesend aus dessen `input_boolean`), damit Gleiches mit
+  Gleichem verglichen wird; die eigenen Daten bleiben unberührt. Fehlt der
+  Sensor des Pakets, gelten die eigenen Daten (sichtbar in der Diagnose).
+  Manuelle Änderungen werden nur protokolliert.
   Der Sensor „Abweichungen“ zeigt Räume, deren Thermostat 3 Minuten nach einem
   Wechsel noch nicht der Vorgabe entspricht.
 - Entitäten: Schalter „Aktiv“ und „Abwesend“, Sensoren „Nächster Wechsel“,
@@ -38,6 +42,12 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
   `import`, `set_settings` und `delete_plan` sind Administratoren vorbehalten.
   `import` lehnt Daten ohne Räume ab, leert alle Pläne nur mit
   `allow_empty: true` und gibt den vorherigen Stand zurück.
+- `export` liefert die Schemaversion mit (`version`, `minor_version`, `data`);
+  `import` bringt ältere Exporte auf den aktuellen Stand und lehnt neuere ab.
+  `export` mit `format: legacy` liefert das Sicherungsformat des YAML-Pakets,
+  `import` nimmt mit `text` auch den Inhalt seiner Sicherungsdatei an.
+- Ein Boost, der angefordert wird, solange die Automation des YAML-Pakets die
+  Steuerung sperrt, wird gesetzt, sobald sie ausgeschaltet wird.
 - Wertebereiche: Solltemperaturen 5 bis 30 °C, Minuten ab 0, Feiertag-Wochentag
   0 bis 6. Benachrichtigungen getrennt nach Aktion der Companion-App
   (`notify.mobile_app_…`) und `notify`-Entitäten.
@@ -51,6 +61,10 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 
 - Speicherformat 1.2: Hauptschalter und Abwesenheit liegen in der Speicherdatei
   (Migration von 1.1 automatisch).
+- Speicherformat 1.3: Die Einstellung `backup_last` entfällt (Migration
+  automatisch).
+- Einstellungen über `set_settings` nehmen wie der Import aus dem Paket auch
+  `"on"`/`"off"` und Zahlen als Text an.
 
 ### Behoben
 
