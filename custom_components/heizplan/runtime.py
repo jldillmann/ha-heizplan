@@ -39,7 +39,9 @@ HISTORY = 50  # entries of the event log kept for diagnostics
 
 
 class ChangeKind(Flag):
-    """What changed; listeners get the union of everything since the last call."""
+    """What changed. Each notification carries the kinds of that one change
+    (always with ``DECISIONS`` after an evaluation); a listener is only called
+    if they overlap the kinds it registered for."""
 
     ROOMS = auto()  # plans added, removed or renamed; rooms orphaned or restored
     SETTINGS = auto()  # settings, absences
