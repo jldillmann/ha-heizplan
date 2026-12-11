@@ -554,6 +554,33 @@ async def test_rooms_follow_plan_changes(
     assert state.state == "0"
 
 
+async def test_dropped_room_removes_its_notices(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    notify: Notify,
+    frozen: FrozenDateTimeFactory,
+) -> None:
+    """Deleting the plan of a reported room removes its window and outage notices."""
+    set_climate(hass, BAD)
+    entry = await setup(hass, setup_heizplan, rooms={WOHNZIMMER: PLAN, BAD: PLAN}, outage_minutes=5)
+    open_window(hass)
+    hass.states.async_set(BAD, STATE_UNAVAILABLE)
+    await at(hass, frozen, "2026-12-10T05:10:00+01:00")
+    assert len(notify.action) == 2
+    notify.clear()
+
+    coordinator = coordinator_of(entry)
+    await coordinator.async_delete_plan(WOHNZIMMER)
+    await coordinator.async_delete_plan(BAD)
+    await settle(hass)
+    assert sorted(c.data["data"]["tag"] for c in notify.action) == [
+        "heizplan_fenster_wohnzimmer",
+        "heizplan_stoerung_bad",
+    ]
+    assert all(c.data["message"] == "clear_notification" for c in notify.action)
+    assert notify.entities == []
+
+
 # ---------------------------------------------------------------------------
 # observe mode, sensors, unload
 # ---------------------------------------------------------------------------

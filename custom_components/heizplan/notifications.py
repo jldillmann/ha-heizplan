@@ -239,12 +239,9 @@ class Notifications(ChangeNotifier):
         coordinator = self.coordinator
         rooms = set(coordinator.data.rooms).union(coordinator.decision_inputs().data.rooms)
         self._rooms = frozenset(rooms.difference(coordinator.registry.orphaned))
-        wanted = self._rooms | self._better_thermostats()
-        for watches in (self.windows, self.offline):
-            for entity_id in [e for e in watches if e not in wanted]:
-                watches.pop(entity_id).cancel()
-        for entity_id in [e for e in self.offline if e not in self._rooms]:
-            self.offline.pop(entity_id).cancel()
+        wanted = self._rooms | frozenset(self._better_thermostats())
+        self._drop(self.windows, wanted, "window", WINDOW_TAG)
+        self._drop(self.offline, self._rooms, "outage", OUTAGE_TAG)
         for entity_id in wanted:
             self._update(entity_id, self.hass.states.get(entity_id))
         if wanted != self._tracked or self._unsub_states is None:
@@ -255,6 +252,17 @@ class Notifications(ChangeNotifier):
                 self.hass, sorted(wanted), self._async_on_state
             )
         self.notify(ChangeKind.STATE)
+
+    def _drop(
+        self, watches: dict[str, Watch], keep: frozenset[str], kind: str, prefix: str
+    ) -> None:
+        """Stop following rooms no longer watched; remove their notices."""
+        for entity_id in [e for e in watches if e not in keep]:
+            watch = watches.pop(entity_id)
+            watch.cancel()
+            if watch.notified:
+                tag = self._tag(prefix, entity_id)
+                self._run(self.notifier.async_clear(entity_id, kind, tag))
 
     def _update(self, entity_id: str, state: State | None) -> bool:
         """Follow one thermostat; True if a window or its reachability changed."""
