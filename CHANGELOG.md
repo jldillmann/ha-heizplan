@@ -62,7 +62,9 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 - Feiertage aus einem Kalender (Einstellung `holiday_calendar`, z. B. die
   Integration „Holiday“): geladen über `calendar.get_events` für heute −8 bis
   +62 Tage, täglich um Mitternacht, beim Ändern der Einstellung und sobald der
-  Kalender erreichbar wird. Die erste Bewertung nach dem Start wartet höchstens
+  Kalender erreichbar wird. Anders als im Paket zählt ein mehrtägiger
+  Termin an jedem Tag, den er abdeckt (z. B. Ferienkalender), nicht nur am
+  ersten. Die erste Bewertung nach dem Start wartet höchstens
   15 Sekunden auf die Feiertage. Ein fehlender Kalender erscheint als
   Reparaturhinweis; bei einem Fehler bleiben die zuletzt geladenen Feiertage.
   Im Beobachtungsmodus gelten weiter die Feiertage des YAML-Pakets.

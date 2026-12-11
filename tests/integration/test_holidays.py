@@ -122,11 +122,12 @@ async def test_first_evaluation_does_not_wait_forever(
     set_climate(hass, WOHNZIMMER, temperature=18.0)
     with patch("custom_components.heizplan.holidays.HOLIDAY_WAIT_SECONDS", 0):
         await setup_heizplan({WOHNZIMMER: PLAN}, settings=SETTINGS)
-    assert climate_calls.all() == [(WOHNZIMMER, "temp", 20.5)]
-    assert "evaluating without them" in caplog.text
+        await hass.async_block_till_done()
+        assert climate_calls.all() == [(WOHNZIMMER, "temp", 20.5)]
+        assert "evaluating without them" in caplog.text
 
-    calendar.gate.set()
-    await settle(hass)
+        calendar.gate.set()
+        await settle(hass)
     assert climate_calls.all()[-1] == (WOHNZIMMER, "temp", 19.0)
 
 
@@ -289,26 +290,79 @@ async def test_unload_stops_loading(
     assert len(calendar.calls) == 1
 
 
+WINDOW = (date(2026, 12, 1), date(2027, 1, 31))
+
+
 @pytest.mark.parametrize(
-    ("start", "expected"),
+    ("start", "end", "expected"),
     [
-        ("2026-12-25", date(2026, 12, 25)),
-        ("2026-12-25T23:30:00+00:00", date(2026, 12, 26)),  # local date (Berlin)
-        ("2026-12-25T10:00:00", date(2026, 12, 25)),
-        (date(2026, 12, 25), date(2026, 12, 25)),
-        (datetime(2026, 12, 25, 10, 0), date(2026, 12, 25)),
-        (datetime.fromisoformat("2026-12-25T23:30:00+00:00"), date(2026, 12, 26)),
-        ("kein Datum", None),
-        (None, None),
+        # all-day events: end is exclusive
+        ("2026-12-25", "2026-12-26", ["2026-12-25"]),
+        ("2026-12-24", "2026-12-27", ["2026-12-24", "2026-12-25", "2026-12-26"]),
+        ("2026-12-25", None, ["2026-12-25"]),
+        ("2026-12-25", "2026-12-25", ["2026-12-25"]),
+        (date(2026, 12, 25), date(2026, 12, 27), ["2026-12-25", "2026-12-26"]),
+        # timed events: every local date touched (Berlin)
+        ("2026-12-25T10:00:00+01:00", "2026-12-25T12:00:00+01:00", ["2026-12-25"]),
+        ("2026-12-25T23:30:00+00:00", "2026-12-26T01:00:00+00:00", ["2026-12-26"]),
+        ("2026-12-25T22:00:00+01:00", "2026-12-26T00:00:00+01:00", ["2026-12-25"]),
+        ("2026-12-25T22:00:00+01:00", "2026-12-26T00:00:01+01:00", ["2026-12-25", "2026-12-26"]),
+        ("2026-12-25T10:00:00", "kaputt", ["2026-12-25"]),
+        (
+            datetime(2026, 12, 25, 23, 0),
+            datetime(2026, 12, 27, 1, 0),
+            ["2026-12-25", "2026-12-26", "2026-12-27"],
+        ),
+        # invalid
+        ("kein Datum", "2026-12-26", []),
+        (None, None, []),
+        (42, None, []),
     ],
 )
-async def test_parse_events(hass: HomeAssistant, start: Any, expected: date | None) -> None:
-    """Event starts as text, date or datetime; timed events use the local date."""
+async def test_parse_events(hass: HomeAssistant, start: Any, end: Any, expected: list[str]) -> None:
+    """Every local date an event covers counts (unlike the package: start only)."""
     await hass.config.async_set_time_zone("Europe/Berlin")
-    response = {CALENDAR: {"events": [{"start": start, "summary": "Tag"}, "kaputt"]}}
-    assert parse_events(response, CALENDAR) == ({expected: "Tag"} if expected else {})
+    response = {CALENDAR: {"events": [{"start": start, "end": end, "summary": "Tag"}, "kaputt"]}}
+    assert parse_events(response, CALENDAR, WINDOW) == {
+        date.fromisoformat(d): "Tag" for d in expected
+    }
 
 
 def test_parse_events_without_events() -> None:
-    assert parse_events({}, CALENDAR) == {}
-    assert parse_events({CALENDAR: {"events": None}}, CALENDAR) == {}
+    assert parse_events({}, CALENDAR, WINDOW) == {}
+    assert parse_events({CALENDAR: {"events": None}}, CALENDAR, WINDOW) == {}
+
+
+async def test_multi_day_events_are_limited_to_the_window(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    climate_calls: ClimateCalls,
+    calendar: FakeCalendar,
+) -> None:
+    """Multi-day events count on every day, but only within today -8 ... today +61."""
+    calendar.events = [
+        # crosses the lower edge (2026-12-02): only 12-02 and 12-03 remain
+        {"start": "2026-11-30", "end": "2026-12-04", "summary": "Vorher"},
+        {"start": "2026-12-23", "end": "2026-12-27", "summary": "Weihnachtsferien"},
+        # crosses the upper edge (window ends before 2027-02-10): 02-08 and 02-09 remain
+        {
+            "start": "2027-02-08T08:00:00+01:00",
+            "end": "2027-02-12T08:00:00+01:00",
+            "summary": "Nachher",
+        },
+    ]
+    set_climate(hass, WOHNZIMMER, temperature=18.0)
+    entry = await setup_heizplan({WOHNZIMMER: PLAN}, settings=SETTINGS)
+    await settle(hass)
+    holidays = coordinator_of(entry).holiday_calendar.holidays
+    assert sorted(d.isoformat() for d in holidays) == [
+        "2026-12-02",
+        "2026-12-03",
+        "2026-12-23",
+        "2026-12-24",
+        "2026-12-25",
+        "2026-12-26",
+        "2027-02-08",
+        "2027-02-09",
+    ]
+    assert holidays[date(2026, 12, 24)] == "Weihnachtsferien"

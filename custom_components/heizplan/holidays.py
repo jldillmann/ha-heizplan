@@ -1,8 +1,9 @@
 """Holidays from a calendar (``Settings.holiday_calendar``).
 
 Like the package's ``heizplan_feiertage`` automation, the holidays are loaded
-with ``calendar.get_events`` for local today -8 ... today +62 days. Each
-event marks the local date it starts on (the package's behaviour). The
+with ``calendar.get_events`` for local today -8 ... today +62 days. Unlike
+the package (start date only), an event marks every local date it covers
+(see :func:`event_days`), so multi-day holidays count on every day. The
 engine needs today -7 ... today +8 (see :mod:`.engine`), so a failed reload
 keeps the last holidays valid for days.
 
@@ -54,34 +55,65 @@ HOLIDAY_FETCH_TIMEOUT = 30  # seconds for calendar.get_events
 HOLIDAY_WAIT_SECONDS = 15  # the first evaluation waits at most this long
 
 
-def _start_date(value: Any) -> date | None:
-    """Local date an event starts on (``start`` is a date or an ISO text)."""
+def _instant(value: Any) -> date | datetime | None:
+    """Date (all-day event) or aware local datetime (timed event); None if invalid."""
+    if isinstance(value, str):
+        try:
+            value = (
+                date.fromisoformat(value)
+                if len(value) == len("2026-12-25")
+                else datetime.fromisoformat(value)
+            )
+        except ValueError:
+            return None
     if isinstance(value, datetime):
-        return dt_util.as_local(value).date() if value.tzinfo else value.date()
-    if isinstance(value, date):
-        return value
-    if not isinstance(value, str):
-        return None
-    try:
-        if len(value) == len("2026-12-25"):
-            return date.fromisoformat(value)
-        parsed = datetime.fromisoformat(value)
-    except ValueError:
-        return None
-    return dt_util.as_local(parsed).date() if parsed.tzinfo else parsed.date()
+        if value.tzinfo is None:  # naive: local wall-clock time
+            value = value.replace(tzinfo=dt_util.get_default_time_zone())
+        return dt_util.as_local(value)
+    return value if isinstance(value, date) else None
 
 
-def parse_events(response: Mapping[str, Any], calendar: str) -> dict[date, str]:
-    """Holidays (local date -> summary) from a ``calendar.get_events`` response."""
+def event_days(start: Any, end: Any) -> tuple[date, date] | None:
+    """First and last local date an event covers (inclusive).
+
+    All-day events cover ``start`` up to the day before ``end`` (exclusive
+    end, as calendars report them), timed events every local date they touch.
+    Without a valid end, only the start date counts.
+    """
+    first = _instant(start)
+    last = _instant(end)
+    if first is None:
+        return None
+    if isinstance(first, datetime):
+        if isinstance(last, datetime) and last > first:
+            return first.date(), (last - timedelta(microseconds=1)).date()
+        return first.date(), first.date()
+    if last is not None and not isinstance(last, datetime) and last > first:
+        return first, last - timedelta(days=1)
+    return first, first
+
+
+def parse_events(
+    response: Mapping[str, Any], calendar: str, window: tuple[date, date]
+) -> dict[date, str]:
+    """Holidays (local date -> summary) from a ``calendar.get_events`` response.
+
+    Every date an event covers counts (unlike the package, which only marks
+    the start date), limited to ``window`` (first and last date, inclusive).
+    """
     result = response.get(calendar)
     events = result.get("events") if isinstance(result, Mapping) else None
     holidays: dict[date, str] = {}
     for event in events if isinstance(events, list) else []:
         if not isinstance(event, Mapping):
             continue
-        day = _start_date(event.get("start"))
-        if day is not None:
+        days = event_days(event.get("start"), event.get("end"))
+        if days is None:
+            continue
+        day, last = max(days[0], window[0]), min(days[1], window[1])
+        while day <= last:
             holidays[day] = str(event.get("summary") or "")
+            day += timedelta(days=1)
     return holidays
 
 
@@ -228,7 +260,11 @@ class HolidayCalendar:
         except (HomeAssistantError, TimeoutError) as err:
             _LOGGER.warning("Could not load the holidays from %s: %s", calendar, err)
             return None
-        return parse_events(response or {}, calendar)
+        window = (
+            today.date() - timedelta(days=DAYS_BACK),
+            today.date() + timedelta(days=DAYS_AHEAD - 1),  # end is exclusive
+        )
+        return parse_events(response or {}, calendar, window)
 
     def _update_issue(self, calendar: str) -> None:
         """Repair issue while the configured calendar does not exist."""

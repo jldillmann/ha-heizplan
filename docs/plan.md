@@ -150,7 +150,7 @@ Das Herzstück ist eine reine Rechenschicht ohne Home-Assistant-Abhängigkeit (`
 - **Anwesenheit:** Sie wertet die Zustände der ausgewählten Personen direkt aus, mit Verzögerung beim Gehen und sofortiger Reaktion beim Kommen. Nach einem Neustart rechnet sie die verbliebene Wartezeit aus dem letzten Zustandswechsel nach, statt von vorn zu zählen.
 - **Vorheizen:** dieselben Regeln wie im Paket, die sich im Test bewährt haben: Einfahrt in den Radius mit 45 s Haltezeit, 2 Minuten Fahrt Richtung Zuhause innerhalb des Radius, erneutes Absenken erst ab doppelter Entfernung nach 3 Minuten. Den Proximity-Sensor erkennt sie sprachunabhängig über die Registry.
 - **Fenster-Hinweis und Ausfall-Warnung:** ein Timer je Raum statt eines Sensors im Minutentakt. Aktionstasten in der Companion App über die Aktion `notify.mobile_app_*`; für einfache Notify-Entitäten über `notify.send_message`. Ist ein Thermostat wieder erreichbar, erhalten `notify`-Entitäten (die keine Meldung entfernen können) „wieder erreichbar“ – neu gegenüber dem Paket.
-- **Feiertage:** Kalender täglich und bei Änderung der Einstellung über `calendar.get_events` laden.
+- **Feiertage:** Kalender täglich und bei Änderung der Einstellung über `calendar.get_events` laden. Bewusste Abweichung vom Paket: Ein mehrtägiger Termin zählt an jedem Tag, den er abdeckt (ganztägige Termine von Beginn bis vor das Ende, Termine mit Uhrzeit an jedem berührten lokalen Datum), begrenzt auf den geladenen Zeitraum. Das Paket wertet nur den ersten Tag; das betrifft z. B. Kalender mit Schulferien.
 - **Reparaturhinweise** statt stiller Fehler, zum Beispiel: Thermostat fehlt, Benachrichtigungsdienst existiert nicht mehr, Proximity-Sensor entfernt, YAML-Paket noch aktiv.
 
 ## Wärmeerzeuger-Modul (Gastherme über eBUS)
