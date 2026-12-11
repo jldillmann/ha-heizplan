@@ -10,7 +10,8 @@ import { DAYS, DAYS_LONG, dShort, fmtDur, weekday } from "./time";
 const REFRESH_MS = 10 * 60 * 1000;
 const HOUR = 3600 * 1000;
 
-function ensureLoaded(card: HeizplanCard, entityId: string): void {
+/** Load the history of an opened room (from `updated`, never while rendering). */
+export function ensureStats(card: HeizplanCard, entityId: string): void {
   const entry = card.stats[entityId];
   if (!card.hass || (entry && (entry.loading || Date.now() - entry.at < REFRESH_MS))) return;
   card.stats[entityId] = { ...entry, loading: true, at: entry?.at ?? 0 };
@@ -27,7 +28,6 @@ function ensureLoaded(card: HeizplanCard, entityId: string): void {
 }
 
 export function renderStats(card: HeizplanCard, entityId: string): TemplateResult {
-  ensureLoaded(card, entityId);
   const entry = card.stats[entityId];
   if (entry?.error)
     return html`<div class="stats sub">🔥 Heizdauer nicht verfügbar (${entry.error})</div>`;

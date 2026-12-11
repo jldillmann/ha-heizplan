@@ -25,6 +25,7 @@ import { renderAbsencePanel } from "./absences";
 import { renderAlerts, renderTop } from "./header";
 import { renderRoom } from "./room";
 import { renderSettings } from "./settings";
+import { ensureStats } from "./statistics";
 import { cardStyles } from "./styles";
 import { dateForWeekday, fromIso, isoDate, nowHA, setTimeZone } from "./time";
 import { API_VERSION } from "./types";
@@ -174,6 +175,13 @@ export class HeizplanCard extends LitElement {
     if (changed.has("hass") && this.hass) {
       setTimeZone(this.hass.config.time_zone);
       this.subscribe();
+    }
+  }
+
+  protected override updated(): void {
+    // statistics of opened rooms are loaded after rendering, not during it
+    for (const entityId of this.entities) {
+      if (this.expanded[entityId]) ensureStats(this, entityId);
     }
   }
 
