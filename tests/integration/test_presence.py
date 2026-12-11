@@ -567,7 +567,34 @@ async def test_observe_mode_does_not_use_stored_change(
         presence_home=False,
         presence_changed_at="2026-12-09T04:00:00+00:00",
     )
+    # stale in observe mode: cleared, not used
+    assert (coordinator.data.presence_home, coordinator.data.presence_changed_at) == (None, None)
     hass.states.async_set(JO, "not_home")
     await hass.async_block_till_done()
+    assert coordinator.data.presence_changed_at is None
     assert coordinator.presence.away_due is not None
     assert coordinator.presence.away_due.isoformat() == "2026-12-10T04:20:00+00:00"
+
+
+async def test_presence_state_not_exported_nor_imported(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    climate_calls: ClimateCalls,
+) -> None:
+    """The stored presence change belongs to this installation's persons right now."""
+    coordinator = await setup_home(hass, setup_heizplan, persons={JO: "home"})
+    assert coordinator.data.presence_home is True
+    export = await hass.services.async_call(
+        "heizplan", "export", {}, blocking=True, return_response=True
+    )
+    assert export is not None
+    assert "presence_home" not in export["data"]
+    assert "presence_changed_at" not in export["data"]
+
+    imported = dict(export["data"])
+    imported["presence_home"], imported["presence_changed_at"] = False, "2026-12-01T00:00:00+00:00"
+    await hass.services.async_call(
+        "heizplan", "import", {"data": {**export, "data": imported}}, blocking=True
+    )
+    assert coordinator.data.presence_home is None
+    assert coordinator.data.presence_changed_at is None

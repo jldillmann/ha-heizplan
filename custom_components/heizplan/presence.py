@@ -16,7 +16,7 @@ Restart and settings changes
     nobody at home the delay runs from the moment the last person left, with
     someone at home an automatic away state ends. A restart of Home Assistant
     resets the persons' last change, so in control mode the last change of
-    "anyone at home" is persisted (``presence_home``,
+    "anyone at home" is persisted (cleared in observe mode, not exported) (``presence_home``,
     ``presence_changed_at``) and used while the persons are still in the
     same state; otherwise (changed while Home Assistant was down, first
     start, settings changed) the persons' last change counts. A manual change of the away

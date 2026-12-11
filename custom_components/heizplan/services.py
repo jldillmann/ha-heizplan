@@ -298,12 +298,18 @@ async def _reset_override(call: ServiceCall) -> ServiceResponse:
     return {"entity_ids": entity_ids}
 
 
+# Runtime state of presence detection: only valid for this installation's
+# persons right now, so neither exported nor imported.
+PRESENCE_STATE_KEYS = ("presence_home", "presence_changed_at")
+
+
 def export_payload(data: HeizplanData) -> dict[str, Any]:
     """Export with its schema version; ``import`` migrates older versions."""
+    content = {k: v for k, v in data.to_dict().items() if k not in PRESENCE_STATE_KEYS}
     return {
         "version": STORAGE_VERSION,
         "minor_version": STORAGE_MINOR_VERSION,
-        "data": data.to_dict(),
+        "data": content,
     }
 
 
@@ -364,6 +370,7 @@ async def _import_data(call: ServiceCall) -> ServiceResponse:
     if not data.rooms and not call.data[ATTR_ALLOW_EMPTY]:
         raise _error("import_empty")
     previous = export_payload(coordinator.data)
+    data.presence_home, data.presence_changed_at = None, None
     await coordinator.async_import(data)
     reported: list[Any] = list(warnings)
     return {"rooms": len(data.rooms), "warnings": reported, "previous": previous}
