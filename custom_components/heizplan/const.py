@@ -15,6 +15,7 @@ STORAGE_MINOR_VERSION: Final = 5
 SAVE_DELAY: Final = 2.0  # seconds
 
 CONF_MODE: Final = "mode"
+CONF_IMPORT_LEGACY: Final = "import_legacy"  # config flow only, not stored
 
 # Storage sensor of the frozen YAML package (``legacy/packages/heizplan.yaml``).
 LEGACY_STORAGE_ENTITY: Final = "sensor.heizplan_speicher"
@@ -63,3 +64,4 @@ ISSUE_PREHEAT_SENSOR_MISSING: Final = "preheat_sensor_missing"
 ISSUE_HOLIDAY_CALENDAR_MISSING: Final = "holiday_calendar_missing"
 ISSUE_NOTIFY_ACTION_MISSING: Final = "notify_action_missing"
 ISSUE_NOTIFY_ENTITY_MISSING: Final = "notify_entity_missing"
+ISSUE_LEGACY_IMPORT_WARNINGS: Final = "legacy_import_warnings"

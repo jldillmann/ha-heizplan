@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+import logging
 from typing import Any
 
 from homeassistant.config_entries import (
@@ -10,8 +12,10 @@ from homeassistant.config_entries import (
     ConfigFlowResult,
     OptionsFlowWithReload,
 )
-from homeassistant.core import callback
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.selector import (
+    BooleanSelector,
     SelectSelector,
     SelectSelectorConfig,
     SelectSelectorMode,
@@ -19,27 +23,73 @@ from homeassistant.helpers.selector import (
 import probatio
 
 from .const import (
+    CONF_IMPORT_LEGACY,
     CONF_MODE,
     DEFAULT_MODE,
     DOMAIN,
+    ISSUE_LEGACY_IMPORT_WARNINGS,
     LEGACY_CONTROL_AUTOMATION,
     LEGACY_STORAGE_ENTITY,
     Mode,
 )
+from .legacy import from_legacy
+from .store import HeizplanStore
+
+_LOGGER = logging.getLogger(__name__)
 
 
-def _mode_schema(default: str) -> probatio.Schema:
-    return probatio.Schema(
-        {
-            probatio.Required(CONF_MODE, default=default): SelectSelector(
-                SelectSelectorConfig(
-                    options=[mode.value for mode in Mode],
-                    translation_key=CONF_MODE,
-                    mode=SelectSelectorMode.LIST,
-                )
+def _mode_schema(default: str, *, with_import: bool = False) -> probatio.Schema:
+    schema: dict[Any, Any] = {
+        probatio.Required(CONF_MODE, default=default): SelectSelector(
+            SelectSelectorConfig(
+                options=[mode.value for mode in Mode],
+                translation_key=CONF_MODE,
+                mode=SelectSelectorMode.LIST,
             )
-        }
-    )
+        )
+    }
+    if with_import:
+        schema[probatio.Required(CONF_IMPORT_LEGACY, default=True)] = BooleanSelector()
+    return probatio.Schema(schema)
+
+
+async def _async_import_legacy(hass: HomeAssistant) -> None:
+    """Store the package's plans, exceptions, absences and settings as initial data.
+
+    Read from the attributes of ``sensor.heizplan_speicher`` and written
+    through the integration's own :class:`HeizplanStore` (never by hand).
+    Entries that could not be converted are reported once as a repair issue
+    (and logged); there is nothing to do when the package holds no data.
+    """
+    state = hass.states.get(LEGACY_STORAGE_ENTITY)
+    if state is None:
+        return
+    plans = state.attributes.get("plans")
+    settings = state.attributes.get("einstellungen")
+    if not isinstance(plans, Mapping):
+        plans = {}
+    if not isinstance(settings, Mapping):
+        settings = {}
+    if not plans and not settings:
+        return
+    data, warnings = from_legacy(plans, settings, {})
+    await HeizplanStore(hass).async_save(data.to_dict())
+    _LOGGER.info("Heizplan: imported %d plan(s) from %s", len(data.rooms), LEGACY_STORAGE_ENTITY)
+    if warnings:
+        _LOGGER.warning("Heizplan: import from the YAML package skipped entries: %s", warnings)
+        ir.async_create_issue(
+            hass,
+            DOMAIN,
+            ISSUE_LEGACY_IMPORT_WARNINGS,
+            is_fixable=False,
+            is_persistent=True,
+            severity=ir.IssueSeverity.WARNING,
+            translation_key=ISSUE_LEGACY_IMPORT_WARNINGS,
+            translation_placeholders={
+                "count": str(len(warnings)),
+                "warnings": "\n".join(f"- {w}" for w in warnings),
+            },
+        )
 
 
 class HeizplanConfigFlow(ConfigFlow, domain=DOMAIN):
@@ -64,10 +114,12 @@ class HeizplanConfigFlow(ConfigFlow, domain=DOMAIN):
         that the YAML package was found and stays active for now).
         """
         if user_input is not None:
+            if user_input.get(CONF_IMPORT_LEGACY):
+                await _async_import_legacy(self.hass)
             return self._create_entry(user_input)
         return self.async_show_form(
             step_id="legacy",
-            data_schema=_mode_schema(DEFAULT_MODE),
+            data_schema=_mode_schema(DEFAULT_MODE, with_import=True),
             description_placeholders={
                 "entity_id": LEGACY_STORAGE_ENTITY,
                 "automation": LEGACY_CONTROL_AUTOMATION,
