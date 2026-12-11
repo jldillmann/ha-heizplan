@@ -480,6 +480,38 @@ async def test_missing_targets_are_repair_issues(
     assert issue_registry.async_get_issue(DOMAIN, ISSUE_NOTIFY_ENTITY_MISSING) is None
 
 
+async def test_disabled_notify_entity_counts_as_missing(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    notify: Notify,
+    entity_registry: er.EntityRegistry,
+    issue_registry: ir.IssueRegistry,
+) -> None:
+    """Registry changes of notify entities re-check the repair issue at once."""
+    hass.states.async_remove(ENTITY)  # registered first, so it keeps its entity id
+    entry = entity_registry.async_get_or_create(
+        "notify", "mobile_app", "jo", suggested_object_id="jo"
+    )
+    assert entry.entity_id == ENTITY
+    hass.states.async_set(ENTITY, "unknown")
+    await setup(hass, setup_heizplan)
+    assert issue_registry.async_get_issue(DOMAIN, ISSUE_NOTIFY_ENTITY_MISSING) is None
+
+    entity_registry.async_update_entity(ENTITY, disabled_by=er.RegistryEntryDisabler.USER)
+    await settle(hass)
+    assert issue_registry.async_get_issue(DOMAIN, ISSUE_NOTIFY_ENTITY_MISSING) is not None
+
+    entity_registry.async_update_entity(ENTITY, disabled_by=None)
+    await settle(hass)
+    assert issue_registry.async_get_issue(DOMAIN, ISSUE_NOTIFY_ENTITY_MISSING) is None
+
+    entity_registry.async_update_entity(ENTITY, new_entity_id="notify.jo_alt")
+    hass.states.async_remove(ENTITY)
+    await settle(hass)
+    # the settings follow the rename (registry_watch), so nothing is missing
+    assert issue_registry.async_get_issue(DOMAIN, ISSUE_NOTIFY_ENTITY_MISSING) is None
+
+
 async def test_failing_notify_call_is_logged(
     hass: HomeAssistant,
     setup_heizplan: SetupHeizplan,

@@ -159,6 +159,11 @@ class Notifications(ChangeNotifier):
                 self._async_on_registry,
                 event_filter=self._registry_filter,
             ),
+            bus.async_listen(
+                er.EVENT_ENTITY_REGISTRY_UPDATED,
+                self._async_on_notify_registry,
+                event_filter=self._notify_registry_filter,
+            ),
             async_at_started(self.hass, self._async_on_started),
         ]
 
@@ -220,6 +225,16 @@ class Notifications(ChangeNotifier):
             and entry.platform == BETTER_THERMOSTAT
             and entry.domain == CLIMATE_DOMAIN
         )
+
+    @callback
+    def _notify_registry_filter(self, data: er.EventEntityRegistryUpdatedData) -> bool:
+        """Notify entities added, renamed, removed, enabled or disabled."""
+        entity_ids = (data["entity_id"], str(data.get("old_entity_id") or ""))
+        return self._started and any(e.startswith(f"{NOTIFY_DOMAIN}.") for e in entity_ids)
+
+    @callback
+    def _async_on_notify_registry(self, _event: Event[er.EventEntityRegistryUpdatedData]) -> None:
+        self.notifier.check()
 
     @callback
     def _async_on_registry(self, _event: Event[er.EventEntityRegistryUpdatedData]) -> None:

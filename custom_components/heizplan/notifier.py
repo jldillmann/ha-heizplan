@@ -82,10 +82,11 @@ class Notifier:
         return self.hass.services.has_service(NOTIFY_DOMAIN, action.removeprefix("notify."))
 
     def _entity_exists(self, entity_id: str) -> bool:
-        return (
-            self.hass.states.get(entity_id) is not None
-            or er.async_get(self.hass).async_get(entity_id) is not None
-        )
+        """A notify entity that exists and is enabled."""
+        entry = er.async_get(self.hass).async_get(entity_id)
+        if entry is not None:
+            return entry.disabled_by is None
+        return self.hass.states.get(entity_id) is not None
 
     def check(self) -> None:
         """Create or remove the repair issues of the notification targets."""
