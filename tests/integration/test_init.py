@@ -8,10 +8,11 @@ from unittest.mock import patch
 
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import issue_registry as ir
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.heizplan.const import CONF_MODE, STORAGE_KEY, STORAGE_VERSION, Mode
+from custom_components.heizplan.const import CONF_MODE, DOMAIN, STORAGE_KEY, STORAGE_VERSION, Mode
 from custom_components.heizplan.coordinator import HeizplanCoordinator
 from custom_components.heizplan.models import HeizplanData
 from custom_components.heizplan.scheduler import Scheduler
@@ -188,3 +189,30 @@ async def test_pending_evaluation_after_unload_does_nothing(
     await hass.async_block_till_done()
     assert coordinator.scheduler._unsub_timer is None
     assert climate_calls.all() == []
+
+
+async def test_remove_entry_deletes_issues_keeps_storage(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    setup_heizplan: SetupHeizplan,
+    climate_calls: ClimateCalls,
+    issue_registry: ir.IssueRegistry,
+) -> None:
+    """Removing the integration deletes its repair issues, never its data."""
+    entry = await setup_heizplan(settings={"holiday_calendar": "calendar.fehlt"})
+    await hass.async_block_till_done(wait_background_tasks=True)
+    ir.async_create_issue(
+        hass,
+        "other",
+        "keep",
+        is_fixable=False,
+        severity=ir.IssueSeverity.WARNING,
+        translation_key="x",
+    )
+    assert any(d == DOMAIN for d, _ in issue_registry.issues)
+
+    assert await hass.config_entries.async_remove(entry.entry_id)
+    await hass.async_block_till_done()
+    assert not any(d == DOMAIN for d, _ in issue_registry.issues)
+    assert ("other", "keep") in issue_registry.issues
+    assert STORAGE_KEY in hass_storage
