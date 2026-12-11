@@ -26,7 +26,7 @@ Jede Phase endet mit einem lauffähigen Stand, den du installieren kannst. Das Y
 | 3 – Aufräumen | Reparaturhinweise, Diagnose, Logbuch, Dashboard auf native Karten, Paket entfernen, Wärmebedarf-Sensoren sammeln Daten | Version 1.0 |
 | 4 – Therme | Adapter für ebusd oder Hersteller-Integration, Regelung Vorlauf bzw. Heizkurve | erst, wenn du die eBUS-Anbindung hast |
 
-**Beobachtungsmodus** ist der wichtigste Sicherheitsgurt: In Phase 1 und 2 vergleicht die Integration ihre berechneten Sollwerte mit dem, was das Paket tatsächlich setzt. Abweichungen erscheinen als Hinweis. Erst wenn ein paar Tage lang alles übereinstimmt, wird umgeschaltet.
+**Beobachtungsmodus** ist der wichtigste Sicherheitsgurt: In Phase 1 und 2 vergleicht die Integration ihre berechneten Sollwerte mit dem, was das Paket tatsächlich setzt. Damit Gleiches mit Gleichem verglichen wird, rechnet sie dabei mit den Daten des Pakets (Pläne, Überschreibungen, Einstellungen, Schalter). Abweichungen erscheinen als Hinweis. Erst wenn ein paar Tage lang alles übereinstimmt, wird umgeschaltet.
 
 ## Architektur
 
@@ -49,9 +49,35 @@ Drei Schichten mit klaren Grenzen. Nur die mittlere kennt Home Assistant im Deta
 ```
 
 - **engine:** reine Funktionen, bekommen Daten und Uhrzeit hinein, geben Vorgaben und Zeitpunkte zurück.
-- **coordinator:** einziger Ort, der Timer setzt, Zustände liest und Aktionen an den Thermostaten ausführt.
-- **store:** lesen, schreiben, Schema-Migrationen.
-- **Plattformen** (`switch`, `sensor`, `binary_sensor`): dünne Hüllen um den Zustand des Coordinators.
+- **Laufzeit** (Coordinator und seine Komponenten): einziger Ort, der Timer setzt, Zustände liest und Aktionen an den Thermostaten ausführt.
+- **store:** lesen, schreiben, Schema-Migrationen (`store.migrate`, auch für importierte Exporte).
+- **Plattformen** (`switch`, `sensor`, `binary_sensor`): dünne Hüllen um den Zustand des Coordinators; sie lesen `coordinator.snapshot()`.
+
+### Laufzeit: Coordinator und Komponenten
+
+Der **Coordinator** (`coordinator.py`) hält die Daten und die Entscheidungen, bewertet die Räume (`async_evaluate`) und bietet die Änderungs-Schnittstelle für Aktionen und Entitäten (`async_set_plan`, `async_boost`, `async_import` …). Alles, was eigene Listener oder Timer braucht, ist eine **Komponente** mit `async_start()` und `async_stop()` (Protokoll `runtime.Component`). Der Coordinator startet sie in dieser Reihenfolge und stoppt sie umgekehrt:
+
+| Komponente | Datei | Aufgabe |
+| --- | --- | --- |
+| `ClimateWriter` | `climate_writer.py` | Einziger Ort für Aufrufe von `climate.*`: eigene Kontexte, Zeitlimit, Fehler einmal je Störung melden, im Beobachtungsmodus nur so tun als ob. Sperre, solange die Steuer-Automation des Pakets an ist (Reparaturhinweis). Alle Abfragen des Betriebsmodus liegen hier. |
+| `LegacyMirror` | `observe.py` | Nur im Beobachtungsmodus: liest Pläne, Überschreibungen, Einstellungen und Feiertage aus `sensor.heizplan_speicher` sowie Hauptschalter und Abwesend aus den `input_boolean` des Pakets. Die Entscheidungen werden aus diesen Daten berechnet, damit Gleiches mit Gleichem verglichen wird; die eigenen Daten bleiben unberührt. Fehlt der Sensor, gelten die eigenen Daten (Diagnose: `observe.source`). |
+| `RegistryWatch` | `registry_watch.py` | Umbenannte Thermostate (Plan zieht mit), entfernte Thermostate (verwaist, Reparaturhinweis). |
+| `OverrideWatch` | `override_watch.py` | Zustandsänderungen der Thermostate: manuelle Änderungen (mit Beruhigungszeit nach dem Start), Nachholen, wenn ein Thermostat wieder erreichbar ist. |
+| `DeviationTracker` | `observe.py` | Räume, deren Thermostat nach der Karenzzeit nicht auf der Vorgabe steht. |
+| `Scheduler` | `scheduler.py` | Ein Timer auf den nächsten fälligen Zeitpunkt (`engine.due_times`) und die tägliche Auffrischung um Mitternacht. |
+
+**Änderungsarten:** Wer sich beim Coordinator anmeldet (`async_add_listener`), erfährt, was sich geändert hat (`ChangeKind`), und kann nur bestimmte Arten abonnieren:
+
+| `ChangeKind` | Bedeutung |
+| --- | --- |
+| `ROOMS` | Pläne angelegt, gelöscht oder umbenannt; Räume verwaist oder zurück |
+| `SETTINGS` | Einstellungen, Abwesenheiten |
+| `STATE` | Hauptschalter, Abwesend, Überschreibungen, Sperre durch das Paket |
+| `DECISIONS` | Entscheidungen, nächster Wechsel, Abweichungen |
+
+Die Schalter hören auf `STATE`, die Sensoren auf `DECISIONS`, `OverrideWatch` auf `ROOMS` (welche Thermostate beobachtet werden). Die spätere WebSocket-Schnittstelle der Karte nutzt dieselben Änderungsarten und `snapshot()`.
+
+**Neue Funktionen** mit eigenen Listenern oder Timern (Anwesenheit, Vorheizen, Feiertagskalender, Hinweise, Wärmeerzeuger) kommen als weitere Komponente dazu, nicht in den Coordinator.
 - **Frontend:** Die Integration liefert die Karte selbst aus und registriert sie als Ressource. Kein Kopieren nach `/config/www` mehr, keine Cache-Probleme.
 
 ## Datenmodell und Speicherung
@@ -199,7 +225,7 @@ Der Umstieg ist in wenigen Minuten erledigt, und deine Pläne und Einstellungen 
 4. Wenn alles passt: im Optionen-Dialog auf „Steuern“ umschalten. Die Integration schaltet die Automationen des Pakets automatisch ab.
 5. Paketdatei und `heizplan-card` aus `/config/www` entfernen, Ressource löschen. Solange das Paket noch geladen ist, zeigt ein Reparaturhinweis das an.
 
-**Zurück geht es jederzeit:** Integration auf „Beobachten“ stellen und die Paket-Automationen wieder einschalten. Der Export der Integration liefert dasselbe JSON-Format wie die heutige Sicherung, damit funktioniert auch der umgekehrte Weg.
+**Zurück geht es jederzeit:** Integration auf „Beobachten“ stellen und die Paket-Automationen wieder einschalten. `heizplan.export` mit `format: legacy` liefert dasselbe JSON-Format wie die heutige Sicherung, damit funktioniert auch der umgekehrte Weg. Ohne `format` enthält der Export die Schemaversion (`version`, `minor_version`, `data`); `heizplan.import` bringt ältere Exporte auf den aktuellen Stand und nimmt auch den Inhalt der Sicherungsdatei des Pakets (`text`) an.
 
 **Entitäts-IDs:** `input_boolean.heizplan_aktiv` und `input_boolean.heizplan_abwesend` werden zu Schaltern. Wenn du sie in eigenen Automationen oder Dashboards nutzt, listet der Einrichtungsdialog diese Stellen auf, bevor du umschaltest.
 
@@ -215,9 +241,14 @@ ha-heizplan/
 │  ├─ const.py
 │  ├─ config_flow.py       Einrichtung, Optionen, Import aus dem Paket
 │  ├─ store.py             Speicher und Migrationen
-│  ├─ models.py            Datenklassen: Raum, Zeitfenster, Einstellungen
+│  ├─ models.py            Datenklassen: Raum, Zeitfenster, Abwesenheit
+│  ├─ settings.py          Einstellungen, Umwandlung und Prüfung
 │  ├─ engine.py            Vorrang und nächster Wechsel (ohne HA)
-│  ├─ coordinator.py       Timer, Listener, Thermostate setzen
+│  ├─ legacy.py  legacy_backup.py   Daten und Sicherungen des YAML-Pakets
+│  ├─ coordinator.py       Daten, Entscheidungen, Änderungs-Schnittstelle
+│  ├─ runtime.py           gemeinsame Typen der Laufzeit (ChangeKind, Snapshot)
+│  ├─ scheduler.py  climate_writer.py  override_watch.py
+│  ├─ registry_watch.py  observe.py   Komponenten der Laufzeit
 │  ├─ presence.py          Anwesenheit und Vorheizen
 │  ├─ notify.py            Fenster- und Ausfallhinweise
 │  ├─ heat_source/         später: Thermen-Adapter

@@ -15,12 +15,18 @@ behavioural reference). Planning document: `docs/plan.md`.
   `Store` for persistence (never edit `.storage` by hand), repairs instead of
   log spam, diagnostics with redaction.
 - **Layers** (see `docs/plan.md`):
-  - `models.py` – dataclasses, storage format. Shared contract; change only
-    with a schema migration in `store.py`.
+  - `models.py`, `settings.py` – dataclasses, storage format. Shared contract;
+    change only with a schema migration in `store.py` (`store.migrate`, also
+    used for imported exports).
   - `engine.py` – pure functions, **no `homeassistant` imports**. Gets data and
     "now" passed in, returns targets and next switching time.
-  - `coordinator.py` – the only place that sets timers, listens to state
-    changes and calls climate actions.
+  - The runtime (`coordinator.py` + its components) is the only place that
+    sets timers, listens to state changes and calls climate actions. The
+    coordinator owns data, decisions and the mutation API; every listener or
+    timer lives in a component (`runtime.Component`: `async_start`,
+    `async_stop`): `scheduler`, `climate_writer` (all mode checks),
+    `override_watch`, `registry_watch`, `observe`. Listeners get a
+    `ChangeKind`; sensors and diagnostics read `coordinator.snapshot()`.
   - platforms (`switch.py`, `sensor.py`, …) – thin wrappers.
 - **Priority** (highest first): manual override/boost → planned absence →
   away → date exception → holiday (plan of configured weekday) → weekday.
