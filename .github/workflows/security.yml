@@ -1,0 +1,84 @@
+name: Security
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "17 5 * * 1"  # weekly, Monday morning
+  workflow_dispatch:
+  workflow_call:  # gate in release.yml
+
+permissions:
+  contents: read
+
+jobs:
+  # Blocking: what we actually ship to Home Assistant installations.
+  shipped-dependencies:
+    name: Vulnerabilities in shipped dependencies
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+
+      - name: Python requirements from manifest.json
+        run: |
+          pip install pip-audit
+          jq -r '.requirements[]' custom_components/heizplan/manifest.json > manifest-requirements.txt
+          if [ -s manifest-requirements.txt ]; then
+            pip-audit --strict -r manifest-requirements.txt
+          else
+            echo "manifest.json has no Python requirements – nothing to audit."
+          fi
+
+      - name: Frontend runtime dependencies (npm)
+        run: |
+          if [ -f frontend/package-lock.json ]; then
+            cd frontend
+            npm ci --ignore-scripts
+            npm audit --omit=dev --audit-level=high
+          else
+            echo "No frontend/package-lock.json yet – nothing to audit."
+          fi
+
+  secrets:
+    name: Secret scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # Informational: test/dev tooling (pinned by pytest-homeassistant-custom-component),
+  # never installed on users' systems. Reported, but does not block.
+  dev-dependencies:
+    name: Vulnerabilities in test tooling (informational)
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+
+      - name: pip-audit requirements_test.txt
+        run: |
+          pip install pip-audit
+          pip-audit -r requirements_test.txt --desc on --format markdown >> "$GITHUB_STEP_SUMMARY" || {
+            echo "::warning::Known vulnerabilities in test tooling – see job summary."
+          }
+
+      - name: npm audit (all frontend dependencies)
+        if: ${{ hashFiles('frontend/package-lock.json') != '' }}
+        run: |
+          cd frontend
+          npm ci --ignore-scripts
+          npm audit || echo "::warning::npm audit reports issues in dev dependencies."
