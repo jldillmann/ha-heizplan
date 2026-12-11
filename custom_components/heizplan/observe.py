@@ -162,7 +162,7 @@ class DeviationTracker:
         deviations: dict[str, dict[str, Any]] = {}
         next_check: datetime | None = None
         grace = timedelta(seconds=DEVIATION_GRACE_SECONDS)
-        active = coordinator.decision_data().active
+        active = coordinator.decision_inputs().data.active
         for entity_id, decision in coordinator.decisions.items() if active else ():
             climate = ClimateState.from_state(coordinator.hass.states.get(entity_id))
             if decision.target is None or climate is None:

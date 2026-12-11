@@ -130,7 +130,7 @@ class OverrideWatch:
 
     def _subscribe(self) -> None:
         coordinator = self.coordinator
-        rooms = set(coordinator.data.rooms).union(coordinator.decision_data().rooms)
+        rooms = set(coordinator.data.rooms).union(coordinator.decision_inputs().data.rooms)
         wanted = frozenset(rooms.difference(coordinator.orphaned))
         if wanted == self._tracked and self._unsub_states is not None:
             return
@@ -170,7 +170,7 @@ class OverrideWatch:
 
     def _is_manual(self, entity_id: str, context: Context) -> bool:
         """Whether a target change of ``entity_id`` counts as a manual change."""
-        data = self.coordinator.decision_data()
+        data = self.coordinator.decision_inputs().data
         if self.coordinator.writer.is_own_context(context) or not data.active:
             return False
         if not self._settled:
@@ -193,13 +193,9 @@ class OverrideWatch:
             coordinator.async_update_deviations(force_notify=True)
             return
         now = dt_util.utcnow()
-        data = coordinator.decision_data()
+        inputs = coordinator.decision_inputs()
         until = engine.override_until(
-            data.rooms[entity_id],
-            now,
-            coordinator.tz,
-            coordinator.decision_holidays(),
-            data.settings,
+            inputs.data.rooms[entity_id], now, coordinator.tz, inputs.holidays, inputs.data.settings
         )
         stored = coordinator.writer.controls
         coordinator.history.add(

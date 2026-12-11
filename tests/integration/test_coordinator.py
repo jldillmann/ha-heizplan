@@ -593,7 +593,7 @@ async def test_observe_mode_decides_from_package_data(
         feiertage={"2026-12-11": "Testfeiertag", "kaputt": "ignoriert"},
     )
     await hass.async_block_till_done()
-    assert coordinator.decision_holidays() == {date(2026, 12, 11)}
+    assert coordinator.decision_inputs().holidays == {date(2026, 12, 11)}
 
     # away and master switch follow the package's input_booleans
     hass.states.async_set(LEGACY_AWAY_ENTITY, "on")
@@ -603,7 +603,7 @@ async def test_observe_mode_decides_from_package_data(
     assert coordinator.data.away is False  # own switch untouched
     hass.states.async_set(LEGACY_ACTIVE_ENTITY, "off")
     await hass.async_block_till_done()
-    assert coordinator.decision_data().active is False
+    assert coordinator.decision_inputs().data.active is False
     assert coordinator.data.active is True
     assert coordinator.deviations == {}
 

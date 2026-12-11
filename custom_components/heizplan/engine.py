@@ -71,6 +71,17 @@ class Target:
 
 
 @dataclass(frozen=True, slots=True)
+class DecisionInputs:
+    """What all decisions are made from: the data and the holidays.
+
+    Chosen in one place by the runtime (observe mode: the package's data).
+    """
+
+    data: HeizplanData
+    holidays: Holidays
+
+
+@dataclass(frozen=True, slots=True)
 class Decision:
     """Result of :func:`resolve`. ``target`` is None when nothing is to be set."""
 
@@ -386,6 +397,7 @@ def apply_steps(
 __all__ = [
     "Action",
     "Decision",
+    "DecisionInputs",
     "DueTimes",
     "Holidays",
     "Reason",

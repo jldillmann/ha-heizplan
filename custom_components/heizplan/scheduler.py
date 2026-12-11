@@ -19,7 +19,7 @@ from homeassistant.helpers.event import async_track_point_in_utc_time, async_tra
 from homeassistant.util import dt as dt_util
 
 from . import engine
-from .models import HeizplanData
+from .engine import DecisionInputs
 from .runtime import ClimateState, NextChange
 
 if TYPE_CHECKING:
@@ -58,17 +58,18 @@ class Scheduler:
             self._unsub_timer()
             self._unsub_timer = None
         coordinator = self.coordinator
-        data = coordinator.decision_data()
-        self._due = engine.due_times(data, now, coordinator.tz, coordinator.decision_holidays())
+        inputs = coordinator.decision_inputs()
+        self._due = engine.due_times(inputs.data, now, coordinator.tz, inputs.holidays)
         wakeup = self._due.earliest
-        self.next_change = None if wakeup is None else self._next_change(data, wakeup)
+        self.next_change = None if wakeup is None else self._next_change(inputs, wakeup)
         if wakeup is not None:
             self._unsub_timer = async_track_point_in_utc_time(
                 self.hass, self._async_on_timer, wakeup
             )
 
-    def _next_change(self, data: HeizplanData, at: datetime) -> NextChange:
+    def _next_change(self, inputs: DecisionInputs, at: datetime) -> NextChange:
         coordinator = self.coordinator
+        data = inputs.data
         wakeup = at.astimezone(coordinator.tz)
         rooms = data.ordered(
             e for e, due in self._due.rooms.items() if due == at and e in data.rooms
@@ -82,7 +83,7 @@ class Scheduler:
             data,
             wakeup,
             coordinator.tz,
-            coordinator.decision_holidays(),
+            inputs.holidays,
             away=data.away,
             preset_modes=climate.preset_modes if climate is not None else [],
         )

@@ -27,6 +27,7 @@ from homeassistant.util import dt as dt_util
 from . import engine
 from .climate_writer import ClimateWriter
 from .const import SAVE_DELAY, Mode
+from .engine import DecisionInputs
 from .models import HeizplanData, Override, OverrideKind, RoomPlan, Slot
 from .observe import DeviationTracker, LegacyMirror
 from .override_watch import OverrideWatch
@@ -165,17 +166,11 @@ class HeizplanCoordinator(ChangeNotifier):
     # evaluation
     # ------------------------------------------------------------------
 
-    def decision_data(self) -> HeizplanData:
-        """Data the decisions are made from (observe mode: the package's)."""
+    def decision_inputs(self) -> DecisionInputs:
+        """Data and holidays all decisions are made from (observe mode: the package's)."""
         if self.mirror is not None and self.mirror.data is not None:
-            return self.mirror.data
-        return self.data
-
-    def decision_holidays(self) -> set[date]:
-        """Holidays the decisions use (observe mode: the package's)."""
-        if self.mirror is not None and self.mirror.data is not None:
-            return self.mirror.holidays
-        return self.holidays
+            return DecisionInputs(self.mirror.data, self.mirror.holidays)
+        return DecisionInputs(self.data, self.holidays)
 
     @callback
     def async_request_evaluate(
@@ -201,12 +196,13 @@ class HeizplanCoordinator(ChangeNotifier):
             try:
                 self.writer.refresh_blocking()
                 self._clear_expired(now)
-                data = self.decision_data()
+                inputs = self.decision_inputs()
+                data = inputs.data
                 if data.active:
                     rooms = data.rooms if entity_ids is None else entity_ids
                     for entity_id in data.ordered(e for e in rooms if e in data.rooms):
                         try:
-                            await self._async_evaluate_room(entity_id, data, now, reason)
+                            await self._async_evaluate_room(entity_id, inputs, now, reason)
                         except Exception:
                             # Never let one room stop the others (or the timer).
                             _LOGGER.exception("Heizplan: could not evaluate %s", entity_id)
@@ -216,7 +212,7 @@ class HeizplanCoordinator(ChangeNotifier):
                 self._refresh(now, kind)
 
     async def _async_evaluate_room(
-        self, entity_id: str, data: HeizplanData, now: datetime, reason: str
+        self, entity_id: str, inputs: DecisionInputs, now: datetime, reason: str
     ) -> None:
         climate = ClimateState.from_state(self.hass.states.get(entity_id))
         if entity_id in self.orphaned or climate is None:
@@ -226,11 +222,11 @@ class HeizplanCoordinator(ChangeNotifier):
             return
         decision = engine.resolve(
             entity_id,
-            data,
+            inputs.data,
             now,
             self.tz,
-            self.decision_holidays(),
-            away=data.away,
+            inputs.holidays,
+            away=inputs.data.away,
             preset_modes=climate.preset_modes,
         )
         actions = climate.steps(decision.target) if decision.target is not None else []
@@ -418,7 +414,7 @@ class HeizplanCoordinator(ChangeNotifier):
             mode=self.mode,
             active=self.data.active,
             away=self.data.away,
-            holidays=frozenset(self.decision_holidays()),
+            holidays=frozenset(self.decision_inputs().holidays),
             next_change=self.next_change,
             decisions=dict(self.decisions),
             deviations=dict(self.deviations),
