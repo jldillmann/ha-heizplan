@@ -16,6 +16,7 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
 
@@ -51,6 +52,7 @@ jobs:
     # The test harness lags behind Home Assistant releases; type-check the code
     # against the newest Home Assistant release so API changes show up early.
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
 
@@ -68,6 +70,7 @@ jobs:
 
   frontend:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: frontend
@@ -98,10 +101,11 @@ jobs:
       - name: Committed bundle matches the sources
         run: npm run check-bundle
 
-      - name: Install Playwright browser
-        run: npx playwright install --with-deps chromium
-
+      # The runner image ships Google Chrome with its system libraries; using it
+      # avoids the browser download (slow and occasionally hanging).
       - name: Playwright (desktop and mobile)
+        env:
+          PLAYWRIGHT_CHROMIUM_EXECUTABLE: /usr/bin/google-chrome
         run: npm run test:e2e
 
       - name: Upload screenshots and report

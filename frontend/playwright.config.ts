@@ -1,6 +1,6 @@
 import { defineConfig, devices } from "@playwright/test";
 
-// Locally a preinstalled Chrome can be used instead of the Playwright download:
+// A preinstalled Chrome can be used instead of the Playwright download (CI does):
 // PLAYWRIGHT_CHROMIUM_EXECUTABLE=/usr/bin/google-chrome npm run test:e2e
 const executablePath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE;
 
