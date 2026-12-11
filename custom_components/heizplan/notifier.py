@@ -94,12 +94,12 @@ class Notifier:
         self._issue(
             ISSUE_NOTIFY_ACTION_MISSING,
             bool(action) and not self._action_exists(action),
-            action,
+            {"action": action},
         )
         missing = [e for e in self.settings.notify_entities if not self._entity_exists(e)]
-        self._issue(ISSUE_NOTIFY_ENTITY_MISSING, bool(missing), ", ".join(missing))
+        self._issue(ISSUE_NOTIFY_ENTITY_MISSING, bool(missing), {"entity_id": ", ".join(missing)})
 
-    def _issue(self, key: str, active: bool, entity_id: str) -> None:
+    def _issue(self, key: str, active: bool, placeholders: dict[str, str]) -> None:
         if not active:
             ir.async_delete_issue(self.hass, DOMAIN, key)
             return
@@ -110,7 +110,7 @@ class Notifier:
             is_fixable=False,
             severity=ir.IssueSeverity.WARNING,
             translation_key=key,
-            translation_placeholders={"entity_id": entity_id},
+            translation_placeholders=placeholders,
         )
 
     # ------------------------------------------------------------------

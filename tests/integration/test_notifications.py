@@ -451,7 +451,7 @@ async def test_missing_targets_are_repair_issues(
     await setup(hass, setup_heizplan, notify_entities=[ENTITY, "notify.anna"])
     issue = issue_registry.async_get_issue(DOMAIN, ISSUE_NOTIFY_ACTION_MISSING)
     assert issue is not None
-    assert issue.translation_placeholders == {"entity_id": ACTION}
+    assert issue.translation_placeholders == {"action": ACTION}
     issue = issue_registry.async_get_issue(DOMAIN, ISSUE_NOTIFY_ENTITY_MISSING)
     assert issue is not None
     assert issue.translation_placeholders == {"entity_id": f"{ENTITY}, notify.anna"}
