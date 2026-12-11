@@ -8,7 +8,9 @@ engine needs today -7 ... today +8 (see :mod:`.engine`), so a failed reload
 keeps the last holidays valid for days.
 
 Loaded once Home Assistant runs, daily at local midnight, when the setting
-changes and when the calendar entity becomes available. The coordinator's
+changes and when the calendar entity becomes available. The last successful
+load is kept in a small cache file (``.storage/heizplan.holidays_cache``),
+used after a restart until the first load succeeds. The coordinator's
 first evaluation waits for the first load (at most
 :data:`HOLIDAY_WAIT_SECONDS`), so heating never starts with a weekday plan
 on a holiday, and never stalls on a slow calendar either.
@@ -37,6 +39,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.event import async_track_state_change_event, async_track_time_change
 from homeassistant.helpers.start import async_at_started
+from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN, ISSUE_HOLIDAY_CALENDAR_MISSING
@@ -53,6 +56,10 @@ DAYS_BACK = 8  # like the package: today -8 ...
 DAYS_AHEAD = 62  # ... today +62
 HOLIDAY_FETCH_TIMEOUT = 30  # seconds for calendar.get_events
 HOLIDAY_WAIT_SECONDS = 15  # the first evaluation waits at most this long
+# Last loaded holidays, used after a restart until the first load succeeds.
+# A separate file: the main storage schema stays untouched.
+CACHE_KEY = f"{DOMAIN}.holidays_cache"
+CACHE_VERSION = 1
 
 
 def _instant(value: Any) -> date | datetime | None:
@@ -132,6 +139,7 @@ class HolidayCalendar:
         self.calendar = ""  # calendar the holidays were loaded from
         self._loaded = asyncio.Event()  # first load done (or nothing to load)
         self._lock = asyncio.Lock()  # one load at a time
+        self._cache: Store[dict[str, Any]] = Store(self.hass, CACHE_VERSION, CACHE_KEY)
         self._issue: str | None = None
         self._unsubs: list[CALLBACK_TYPE] = []
         self._unsub_state: CALLBACK_TYPE | None = None
@@ -142,7 +150,8 @@ class HolidayCalendar:
         return self.coordinator.data.settings.holiday_calendar
 
     async def async_start(self) -> None:
-        """Load once Home Assistant runs; then daily and on changes."""
+        """Use the cached holidays; load once Home Assistant runs, then daily and on changes."""
+        await self._async_restore()
         self._unsubs.append(
             async_track_time_change(self.hass, self._async_on_midnight, hour=0, minute=0, second=0)
         )
@@ -233,16 +242,35 @@ class HolidayCalendar:
                 self._loaded.set()
             if holidays is None or calendar != self._setting:
                 return  # keep the last holidays
-            self._apply(calendar, holidays, reason)
+            if self._apply(calendar, holidays, reason):
+                await self._cache.async_save(
+                    {
+                        "calendar": calendar,
+                        "holidays": {d.isoformat(): n for d, n in holidays.items()},
+                    }
+                )
 
-    def _apply(self, calendar: str, holidays: dict[date, str], reason: str) -> None:
+    def _apply(self, calendar: str, holidays: dict[date, str], reason: str) -> bool:
         """Use freshly loaded holidays; evaluate all rooms if they changed."""
+        changed = calendar != self.calendar or holidays != self.holidays
         self.calendar = calendar
-        if holidays == self.holidays:
+        if holidays != self.holidays:
+            self.holidays = holidays
+            self.coordinator.history.add(None, "holidays", trigger=reason, count=len(holidays))
+            self.coordinator.async_request_evaluate(None, "holidays")
+        return changed
+
+    async def _async_restore(self) -> None:
+        """Holidays of the last successful load, if they are of the configured calendar."""
+        raw = await self._cache.async_load()
+        if not isinstance(raw, dict) or not self._setting or raw.get("calendar") != self._setting:
             return
-        self.holidays = holidays
-        self.coordinator.history.add(None, "holidays", trigger=reason, count=len(holidays))
-        self.coordinator.async_request_evaluate(None, "holidays")
+        cached = raw.get("holidays")
+        for key, name in cached.items() if isinstance(cached, dict) else ():
+            try:
+                self.holidays[date.fromisoformat(str(key))] = str(name)
+            except ValueError:
+                continue
 
     async def _async_fetch(self, calendar: str) -> dict[date, str] | None:
         """Holidays of ``calendar``; None if they cannot be read now."""

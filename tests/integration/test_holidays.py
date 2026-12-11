@@ -19,7 +19,7 @@ from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
 from custom_components.heizplan.const import DOMAIN, Mode
 from custom_components.heizplan.coordinator import HeizplanCoordinator
-from custom_components.heizplan.holidays import calendar_issue_id, parse_events
+from custom_components.heizplan.holidays import CACHE_KEY, calendar_issue_id, parse_events
 
 from .conftest import (
     WOHNZIMMER,
@@ -228,6 +228,63 @@ async def test_overlapping_loads_keep_the_newest_calendar(
     assert [c["entity_id"] for c in calendar.calls] == [CALENDAR, CALENDAR, "calendar.neu"]
     assert holidays.holidays == {date(2026, 12, 12): "Neu"}
     assert holidays.calendar == "calendar.neu"
+
+
+def cache(data: dict[str, Any]) -> dict[str, Any]:
+    return {"version": 1, "minor_version": 1, "key": CACHE_KEY, "data": data}
+
+
+async def test_cached_holidays_until_the_first_load(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    setup_heizplan: SetupHeizplan,
+    climate_calls: ClimateCalls,
+    calendar: FakeCalendar,
+) -> None:
+    """After a restart the cached holidays apply while the calendar is not there yet."""
+    hass_storage[CACHE_KEY] = cache(
+        {"calendar": CALENDAR, "holidays": {"2026-12-10": "Aus dem Cache", "kaputt": "x"}}
+    )
+    hass.states.async_set(CALENDAR, STATE_UNAVAILABLE)
+    set_climate(hass, WOHNZIMMER, temperature=18.0)
+    entry = await setup_heizplan({WOHNZIMMER: PLAN}, settings=SETTINGS)
+    await settle(hass)
+    assert calendar.calls == []
+    assert climate_calls.all() == [(WOHNZIMMER, "temp", 19.0)]
+    assert coordinator_of(entry).holiday_calendar.holidays == {date(2026, 12, 10): "Aus dem Cache"}
+
+    calendar.events = [{"start": "2026-12-11", "summary": "Frisch"}]
+    hass.states.async_set(CALENDAR, "off")
+    await settle(hass)
+    assert coordinator_of(entry).holiday_calendar.holidays == {date(2026, 12, 11): "Frisch"}
+    assert hass_storage[CACHE_KEY]["data"] == {
+        "calendar": CALENDAR,
+        "holidays": {"2026-12-11": "Frisch"},
+    }
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        {"calendar": "calendar.anderer", "holidays": {"2026-12-10": "Fremd"}},
+        {"calendar": CALENDAR, "holidays": None},
+    ],
+)
+async def test_cache_of_another_calendar_is_ignored(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    setup_heizplan: SetupHeizplan,
+    climate_calls: ClimateCalls,
+    calendar: FakeCalendar,
+    data: dict[str, Any],
+) -> None:
+    hass_storage[CACHE_KEY] = cache(data)
+    hass.states.async_set(CALENDAR, STATE_UNAVAILABLE)
+    set_climate(hass, WOHNZIMMER, temperature=18.0)
+    entry = await setup_heizplan({WOHNZIMMER: PLAN}, settings=SETTINGS)
+    await settle(hass)
+    assert coordinator_of(entry).holiday_calendar.holidays == {}
+    assert climate_calls.all() == [(WOHNZIMMER, "temp", 20.5)]
 
 
 async def test_missing_calendar_is_a_repair_issue(
