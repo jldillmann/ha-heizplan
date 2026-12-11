@@ -74,7 +74,7 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 - Ausfall-Warnung: Thermostate mit Plan, die länger als `outage_minutes` nicht
   erreichbar sind, werden gemeldet. Sind sie wieder da, verschwindet die
   Meldung in der Companion App; `notify`-Entitäten erhalten „wieder
-  erreichbar“.
+  erreichbar“ (neu gegenüber dem Paket, das die Meldung nur entfernt).
 - Meldungen gehen an die Aktion `notify.mobile_app_…` (mit Tasten, Tag und
   Gruppe) und/oder an `notify`-Entitäten über `notify.send_message` (nur Titel
   und Text). Fehlt die Aktion oder eine Entität, erscheint ein
