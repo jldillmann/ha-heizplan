@@ -59,13 +59,17 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
   entfernte Thermostate bleibt der Plan erhalten und ein Reparaturhinweis
   bietet an, ihn zu löschen.
 - Diagnose enthält die letzten Entscheidungen je Raum und ein Ereignisprotokoll.
+- Beim Entfernen der Integration verschwinden ihre Reparaturhinweise; die
+  Speicherdatei bleibt erhalten.
 - Feiertage aus einem Kalender (Einstellung `holiday_calendar`, z. B. die
   Integration „Holiday“): geladen über `calendar.get_events` für heute −8 bis
-  +62 Tage, täglich um Mitternacht, beim Ändern der Einstellung und sobald der
+  heute +61 (Ende exklusiv: Beginn von heute +62), täglich um Mitternacht, beim Ändern der Einstellung und sobald der
   Kalender erreichbar wird. Anders als im Paket zählt ein mehrtägiger
   Termin an jedem Tag, den er abdeckt (z. B. Ferienkalender), nicht nur am
-  ersten. Die erste Bewertung nach dem Start wartet höchstens
-  15 Sekunden auf die Feiertage. Ein fehlender Kalender erscheint als
+  ersten. Bewertungen beim Start warten höchstens 15 Sekunden auf die
+  Feiertage. Die zuletzt geladenen Feiertage liegen in einer eigenen kleinen
+  Datei (`.storage/heizplan.holidays_cache`) und gelten nach einem Neustart,
+  bis der Kalender wieder geladen ist. Ein fehlender Kalender erscheint als
   Reparaturhinweis; bei einem Fehler bleiben die zuletzt geladenen Feiertage.
   Im Beobachtungsmodus gelten weiter die Feiertage des YAML-Pakets.
 - Fenster-Hinweis: Ist bei einem Raum das Fenster (`window_open` von Better

@@ -1,7 +1,8 @@
 """Holidays from a calendar (``Settings.holiday_calendar``).
 
 Like the package's ``heizplan_feiertage`` automation, the holidays are loaded
-with ``calendar.get_events`` for local today -8 ... today +62 days. Unlike
+with ``calendar.get_events`` for local today -8 ... today +61 (the request
+ends at the start of today +62, exclusive). Unlike
 the package (start date only), an event marks every local date it covers
 (see :func:`event_days`), so multi-day holidays count on every day. The
 engine needs today -7 ... today +8 (see :mod:`.engine`), so a failed reload
@@ -53,7 +54,7 @@ _LOGGER = logging.getLogger(__name__)
 CALENDAR_DOMAIN = "calendar"
 SERVICE_GET_EVENTS = "get_events"
 DAYS_BACK = 8  # like the package: today -8 ...
-DAYS_AHEAD = 62  # ... today +62
+DAYS_AHEAD = 62  # ... up to the start of today +62 (exclusive): last day today +61
 HOLIDAY_FETCH_TIMEOUT = 30  # seconds for calendar.get_events
 HOLIDAY_WAIT_SECONDS = 15  # the first evaluation waits at most this long
 # Last loaded holidays, used after a restart until the first load succeeds.
