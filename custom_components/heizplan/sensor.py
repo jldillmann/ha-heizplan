@@ -28,7 +28,7 @@ async def async_setup_entry(
             ModeSensor(entry, "mode"),
             DeviationsSensor(entry, "deviations"),
             WindowOpenSensor(entry, "window_open"),
-            OfflineSensor(entry, "offline"),
+            OfflineSensor(entry, "thermostats_offline"),
         ]
     )
 

@@ -142,8 +142,8 @@
           }
         }
       },
-      "offline": {
-        "name": "Offline",
+      "thermostats_offline": {
+        "name": "Thermostate offline",
         "state_attributes": {
           "rooms": {
             "name": "Räume"

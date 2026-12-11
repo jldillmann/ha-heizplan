@@ -17,7 +17,7 @@ SENSORS = {
     "next_change": "sensor.heizplan_nachster_wechsel",
     "deviations": "sensor.heizplan_abweichungen",
     "window_open": "sensor.heizplan_fenster_offen",
-    "offline": "sensor.heizplan_offline",
+    "thermostats_offline": "sensor.heizplan_thermostate_offline",
 }
 # set by Home Assistant itself, not translated by the integration
 BUILT_IN = {"device_class", "friendly_name", "state_class", "options", "unit_of_measurement"}

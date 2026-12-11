@@ -19,7 +19,7 @@ Outage
     entities (which cannot remove a message) are told it is back.
 
 Rooms are tracked once Home Assistant runs. The sensors
-``sensor.heizplan_fenster_offen`` and ``sensor.heizplan_offline`` listen to
+``sensor.heizplan_fenster_offen`` and ``sensor.heizplan_thermostate_offline`` listen to
 this component (``ChangeKind.STATE``). Sending: :mod:`.notifier` (observe
 mode: log only).
 """

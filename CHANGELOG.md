@@ -80,7 +80,9 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
   und Text). Fehlt die Aktion oder eine Entität, erscheint ein
   Reparaturhinweis. Im Beobachtungsmodus wird nichts gesendet, nur
   protokolliert.
-- Sensoren „Fenster offen“ und „Offline“ (Anzahl, mit den Räumen und seit wann).
+- Sensoren „Fenster offen“ (`sensor.heizplan_fenster_offen`) und „Thermostate
+  offline“ (`sensor.heizplan_thermostate_offline`; `sensor.heizplan_offline`
+  belegt der Sensor des YAML-Pakets), je mit Anzahl, Räumen und seit wann.
 
 ### Geändert
 

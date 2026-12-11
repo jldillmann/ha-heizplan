@@ -36,7 +36,7 @@ ACTION = "notify.mobile_app_pixel"
 ENTITY = "notify.jo"
 OUTDOOR = "sensor.aussen"
 WINDOW_SENSOR = "sensor.heizplan_fenster_offen"
-OFFLINE_SENSOR = "sensor.heizplan_offline"
+OFFLINE_SENSOR = "sensor.heizplan_thermostate_offline"
 PLAN = room({"t": "04:00", "temp": 20.5})
 SETTINGS: dict[str, Any] = {
     "notify_action": ACTION,
@@ -599,7 +599,7 @@ async def test_sensor_entities(
     assert window.entity_category is None
     assert offline.entity_category is EntityCategory.DIAGNOSTIC
     assert window.translation_key == "window_open"
-    assert offline.translation_key == "offline"
+    assert offline.translation_key == "thermostats_offline"
 
 
 async def test_unload_cancels_timers(
