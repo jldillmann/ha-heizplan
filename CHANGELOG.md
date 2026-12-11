@@ -59,6 +59,28 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
   entfernte Thermostate bleibt der Plan erhalten und ein Reparaturhinweis
   bietet an, ihn zu löschen.
 - Diagnose enthält die letzten Entscheidungen je Raum und ein Ereignisprotokoll.
+- Feiertage aus einem Kalender (Einstellung `holiday_calendar`, z. B. die
+  Integration „Holiday“): geladen über `calendar.get_events` für heute −8 bis
+  +62 Tage, täglich um Mitternacht, beim Ändern der Einstellung und sobald der
+  Kalender erreichbar wird. Die erste Bewertung nach dem Start wartet höchstens
+  15 Sekunden auf die Feiertage. Ein fehlender Kalender erscheint als
+  Reparaturhinweis; bei einem Fehler bleiben die zuletzt geladenen Feiertage.
+  Im Beobachtungsmodus gelten weiter die Feiertage des YAML-Pakets.
+- Fenster-Hinweis: Ist bei einem Raum das Fenster (`window_open` von Better
+  Thermostat) länger als `window_minutes` offen, kommt eine Meldung – nur, wenn
+  es draußen höchstens `window_outdoor_max` hat, sofern ein Außensensor
+  eingestellt ist. In der Companion App mit den Tasten „In X min erinnern“ und
+  „Ignorieren“; beim Schließen verschwindet die Meldung.
+- Ausfall-Warnung: Thermostate mit Plan, die länger als `outage_minutes` nicht
+  erreichbar sind, werden gemeldet. Sind sie wieder da, verschwindet die
+  Meldung in der Companion App; `notify`-Entitäten erhalten „wieder
+  erreichbar“.
+- Meldungen gehen an die Aktion `notify.mobile_app_…` (mit Tasten, Tag und
+  Gruppe) und/oder an `notify`-Entitäten über `notify.send_message` (nur Titel
+  und Text). Fehlt die Aktion oder eine Entität, erscheint ein
+  Reparaturhinweis. Im Beobachtungsmodus wird nichts gesendet, nur
+  protokolliert.
+- Sensoren „Fenster offen“ und „Offline“ (Anzahl, mit den Räumen und seit wann).
 
 ### Geändert
 

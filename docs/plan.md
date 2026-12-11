@@ -65,6 +65,8 @@ Der **Coordinator** (`coordinator.py`) hält die Daten und die Entscheidungen, b
 | `OverrideWatch` | `override_watch.py` | Zustandsänderungen der Thermostate: manuelle Änderungen (mit Beruhigungszeit nach dem Start), Nachholen, wenn ein Thermostat wieder erreichbar ist. |
 | `DeviationTracker` | `deviations.py` | Räume, deren Thermostat nach der Karenzzeit nicht auf der Vorgabe steht. |
 | `Scheduler` | `scheduler.py` | Ein Timer auf den nächsten fälligen Zeitpunkt (`engine.due_times`) und die tägliche Auffrischung um Mitternacht. |
+| `HolidayCalendar` | `holidays.py` | Feiertage über `calendar.get_events` (heute −8 bis +62 Tage): beim Start, um Mitternacht, bei geänderter Einstellung und wenn der Kalender erreichbar wird. Die erste Bewertung wartet begrenzt darauf. Reparaturhinweis, wenn der Kalender fehlt. |
+| `Notifications` | `notifications.py`, `notifier.py` | Fenster-Hinweis und Ausfall-Warnung mit einem Timer je Raum, Tasten „Erinnern“/„Ignorieren“ (`mobile_app_notification_action`), Sensoren „Fenster offen“ und „Offline“. Versand über `notify.mobile_app_*` bzw. `notify.send_message`; im Beobachtungsmodus nur Protokoll. Reparaturhinweis, wenn Aktion oder Entität fehlt. |
 
 **Änderungsarten:** Wer sich beim Coordinator anmeldet (`async_add_listener`), erfährt, was sich geändert hat (`ChangeKind`), und kann nur bestimmte Arten abonnieren:
 
@@ -253,7 +255,8 @@ ha-heizplan/
 │  ├─ scheduler.py  climate_writer.py  override_watch.py
 │  ├─ registry_watch.py  observe.py  deviations.py   Komponenten der Laufzeit
 │  ├─ presence.py          Anwesenheit und Vorheizen
-│  ├─ notify.py            Fenster- und Ausfallhinweise
+│  ├─ holidays.py          Feiertage aus dem Kalender
+│  ├─ notifications.py  notifier.py   Fenster- und Ausfallhinweise
 │  ├─ heat_source/         später: Thermen-Adapter
 │  ├─ switch.py  sensor.py  binary_sensor.py
 │  ├─ services.py  services.yaml
