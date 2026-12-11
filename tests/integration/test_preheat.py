@@ -242,26 +242,61 @@ async def test_disabled_without_presence_auto(
     assert coordinator.data.away is True
 
 
-async def test_radius_change_restarts(
+async def test_radius_change_re_evaluates(
     hass: HomeAssistant,
     setup_heizplan: SetupHeizplan,
     climate_calls: ClimateCalls,
     frozen: FrozenDateTimeFactory,
 ) -> None:
-    """A new radius applies to the next transitions."""
-    coordinator = await setup_preheat(hass, setup_heizplan, away=True)
+    """A new radius keeps the conditions: now inside it, the hold time starts."""
+    coordinator = await setup_preheat(hass, setup_heizplan, away=True)  # 20 km away
     await hass.services.async_call(
         DOMAIN, "set_settings", {"values": {"preheat_km": 25.0}}, blocking=True
     )
     await hass.async_block_till_done()
-    await wait(hass, frozen, "05:01:00")
-    assert coordinator.data.away is True  # inside the new radius already: no transition
-    set_distance(hass, 30000)
-    await hass.async_block_till_done()
-    set_distance(hass, 24000)
-    await hass.async_block_till_done()
-    await wait(hass, frozen, "05:01:45")
+    await wait(hass, frozen, "05:00:44")
+    assert coordinator.data.away is True
+    await wait(hass, frozen, "05:00:45")
     assert coordinator.data.away is False
+
+
+async def test_radius_change_keeps_running_hold(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    climate_calls: ClimateCalls,
+    frozen: FrozenDateTimeFactory,
+) -> None:
+    """A condition that still holds with the new radius keeps its hold time."""
+    coordinator = await setup_preheat(hass, setup_heizplan, away=True)
+    set_distance(hass, 4000)
+    await hass.async_block_till_done()
+    await wait(hass, frozen, "05:00:30")
+    await hass.services.async_call(
+        DOMAIN, "set_settings", {"values": {"preheat_km": 6.0}}, blocking=True
+    )
+    await hass.async_block_till_done()
+    await wait(hass, frozen, "05:00:45")
+    assert coordinator.data.away is False
+
+
+async def test_sensor_change_starts_over(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    climate_calls: ClimateCalls,
+    frozen: FrozenDateTimeFactory,
+) -> None:
+    """Another sensor resets the conditions: inside the radius at once does not fire."""
+    coordinator = await setup_preheat(hass, setup_heizplan, away=True)
+    hass.states.async_set("sensor.car_distance", "1000", {"unit_of_measurement": "m"})
+    await hass.services.async_call(
+        DOMAIN,
+        "set_settings",
+        {"values": {"preheat_sensor": "sensor.car_distance"}},
+        blocking=True,
+    )
+    await hass.async_block_till_done()
+    await wait(hass, frozen, "05:01:00")
+    assert coordinator.data.away is True
 
 
 async def test_observe_mode_only_logs(

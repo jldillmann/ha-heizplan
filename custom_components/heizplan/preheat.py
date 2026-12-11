@@ -10,8 +10,9 @@ Same three triggers as the package's ``heizplan_vorheizen``:
 
 Like a template trigger with ``for``, a condition fires once when it has
 held for its time after being false; it must become false again before it
-can fire again. A condition that already holds when watching starts does
-not fire.
+can fire again. A condition that already holds when watching starts (start,
+other sensor) does not fire. A new radius re-evaluates the conditions with
+their previous values, so one that becomes true by it starts its hold time.
 
 *near*/*towards* end a running planned absence (``absence_ends_on_return``)
 and switch away off; *far* switches away on again, unless the direction is
@@ -263,10 +264,20 @@ class PreheatWatch:
             radius_km=settings.preheat_km,
         )
         self._check_sensor(config)
-        if config == self._config:
+        previous, self._config = self._config, config
+        if config == previous:
+            return
+        if (
+            previous is not None
+            and previous.enabled
+            and enabled
+            and ((previous.sensor, previous.direction) == (config.sensor, config.direction))
+        ):
+            # only the radius changed: like a template trigger, re-evaluate and
+            # keep what held before (a condition that becomes true starts its hold)
+            self._update(config)
             return
         self._unwatch()
-        self._config = config
         if not enabled:
             return
         self._unsub_states = async_track_state_change_event(
