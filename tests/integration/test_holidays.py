@@ -11,7 +11,13 @@ from unittest.mock import patch
 
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.const import STATE_UNAVAILABLE
-from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse, SupportsResponse
+from homeassistant.core import (
+    CoreState,
+    HomeAssistant,
+    ServiceCall,
+    ServiceResponse,
+    SupportsResponse,
+)
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import issue_registry as ir
 import pytest
@@ -130,6 +136,28 @@ async def test_first_evaluation_does_not_wait_forever(
         calendar.gate.set()
         await settle(hass)
     assert climate_calls.all()[-1] == (WOHNZIMMER, "temp", 19.0)
+
+
+async def test_no_evaluation_before_the_holidays_are_loaded(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    climate_calls: ClimateCalls,
+    calendar: FakeCalendar,
+) -> None:
+    """An evaluation requested during startup waits for the holidays too."""
+    set_climate(hass, WOHNZIMMER, state=STATE_UNAVAILABLE, temperature=18.0)
+    hass.set_state(CoreState.starting)
+    with patch("custom_components.heizplan.holidays.HOLIDAY_WAIT_SECONDS", 5):
+        await setup_heizplan({WOHNZIMMER: PLAN}, settings=SETTINGS)
+        set_climate(hass, WOHNZIMMER, temperature=18.0)  # online: catch-up evaluation
+        for _ in range(10):
+            await asyncio.sleep(0)
+        assert climate_calls.all() == []
+
+        hass.set_state(CoreState.running)
+        hass.bus.async_fire("homeassistant_started")
+        await settle(hass)
+    assert climate_calls.all() == [(WOHNZIMMER, "temp", 19.0)]
 
 
 async def test_reload_at_midnight(

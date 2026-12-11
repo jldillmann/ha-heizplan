@@ -151,7 +151,8 @@ class HolidayCalendar:
 
     async def async_start(self) -> None:
         """Use the cached holidays; load once Home Assistant runs, then daily and on changes."""
-        await self._async_restore()
+        if not self._setting or await self._async_restore():
+            self._loaded.set()  # nothing to wait for: no calendar, or cached holidays
         self._unsubs.append(
             async_track_time_change(self.hass, self._async_on_midnight, hour=0, minute=0, second=0)
         )
@@ -170,7 +171,14 @@ class HolidayCalendar:
         self._loaded.set()  # never keep an evaluation waiting
 
     async def async_wait_loaded(self) -> None:
-        """Wait for the first load, at most :data:`HOLIDAY_WAIT_SECONDS`."""
+        """Wait for the first load, at most :data:`HOLIDAY_WAIT_SECONDS`.
+
+        Every evaluation calls this, so none runs with empty holidays while
+        they are still loading. Once Home Assistant runs, a timeout gives up
+        waiting for good (heating never stalls on a slow calendar).
+        """
+        if self._loaded.is_set():
+            return
         try:
             async with asyncio.timeout(HOLIDAY_WAIT_SECONDS):
                 await self._loaded.wait()
@@ -180,6 +188,8 @@ class HolidayCalendar:
                 self._setting,
                 HOLIDAY_WAIT_SECONDS,
             )
+            if self._started:
+                self._loaded.set()
 
     # ------------------------------------------------------------------
     # triggers
@@ -260,17 +270,18 @@ class HolidayCalendar:
             self.coordinator.async_request_evaluate(None, "holidays")
         return changed
 
-    async def _async_restore(self) -> None:
+    async def _async_restore(self) -> bool:
         """Holidays of the last successful load, if they are of the configured calendar."""
         raw = await self._cache.async_load()
-        if not isinstance(raw, dict) or not self._setting or raw.get("calendar") != self._setting:
-            return
+        if not isinstance(raw, dict) or raw.get("calendar") != self._setting:
+            return False
         cached = raw.get("holidays")
         for key, name in cached.items() if isinstance(cached, dict) else ():
             try:
                 self.holidays[date.fromisoformat(str(key))] = str(name)
             except ValueError:
                 continue
+        return True
 
     async def _async_fetch(self, calendar: str) -> dict[date, str] | None:
         """Holidays of ``calendar``; None if they cannot be read now."""

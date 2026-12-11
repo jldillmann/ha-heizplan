@@ -125,8 +125,6 @@ class HeizplanCoordinator(ChangeNotifier):
             component.async_stop()
 
     async def _async_on_started(self, _hass: HomeAssistant) -> None:
-        # never start with a weekday plan on a holiday (bounded wait)
-        await self.holiday_calendar.async_wait_loaded()
         await self.async_evaluate(reason="start", kind=ChangeKind.ALL)
 
     @callback
@@ -183,6 +181,8 @@ class HeizplanCoordinator(ChangeNotifier):
         kind: ChangeKind = ChangeKind.DECISIONS,
     ) -> None:
         """Bring the given rooms (default: all) to their current target."""
+        # never decide with a weekday plan on a holiday still loading (bounded)
+        await self.holiday_calendar.async_wait_loaded()
         async with self._lock:
             if self._stopped:  # a task scheduled before the unload
                 return
