@@ -52,7 +52,10 @@ async def test_state(
     assert state["overrides"][WOHNZIMMER]["kind"] == "manual"
     assert state["settings"]["boost_minutes"] == 30
     assert state["decisions"][WOHNZIMMER]["reason"] == "override"
-    assert state["holidays"] == []
+    assert state["holidays"] == {}
+    assert state["away_source"] is None
+    assert state["windows_open"] == {}
+    assert state["thermostats_offline"] == {}
     assert state["orphaned"] == []
     assert state["deviations"] == {}
     assert state["next_change"] is None or "at" in state["next_change"]
@@ -99,8 +102,9 @@ async def test_subscribe_updates(
     )
     msg = await client.receive_json()
     event = msg["event"]
-    assert event["kinds"] == ["rooms", "decisions"]
-    assert event["entity_ids"] == [BAD]
+    # the notifications component (window/offline watches) reports in the same tick
+    assert {"rooms", "decisions"} <= set(event["kinds"])
+    assert event["entity_ids"] in ([BAD], None)
     assert set(event["state"]["rooms"]) == {WOHNZIMMER, BAD}
 
     await hass.services.async_call(

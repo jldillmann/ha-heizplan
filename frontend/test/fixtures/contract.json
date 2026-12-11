@@ -6,6 +6,9 @@
     "mode",
     "active",
     "away",
+    "away_source",
+    "away_since",
+    "away_due",
     "legacy_blocking",
     "entities",
     "rooms",
@@ -17,7 +20,9 @@
     "next_change",
     "decisions",
     "deviations",
-    "orphaned"
+    "orphaned",
+    "windows_open",
+    "thermostats_offline"
   ],
   "card_update": [
     "kinds",
@@ -99,6 +104,11 @@
     "mode": [
       "observe",
       "control"
+    ],
+    "away_source": [
+      "manual",
+      "presence",
+      "preheat"
     ],
     "away_mode": [
       "away",

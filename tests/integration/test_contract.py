@@ -21,7 +21,14 @@ from pytest_homeassistant_custom_component.typing import WebSocketGenerator
 
 from custom_components.heizplan.const import Mode
 from custom_components.heizplan.engine import Reason, Target
-from custom_components.heizplan.models import Absence, Override, OverrideKind, RoomPlan, Slot
+from custom_components.heizplan.models import (
+    Absence,
+    AwaySource,
+    Override,
+    OverrideKind,
+    RoomPlan,
+    Slot,
+)
 from custom_components.heizplan.runtime import ChangeKind, NextChange, RoomDecision
 from custom_components.heizplan.settings import AwayMode, OverrideMode, Settings
 from custom_components.heizplan.websocket import API_VERSION, CardState, CardUpdate, kind_names
@@ -55,6 +62,7 @@ def contract() -> dict[str, Any]:
         "next_change": _keys(NextChange(at=NOW, entity_id=None, target=target).as_dict()),
         "enums": {
             "mode": [m.value for m in Mode],
+            "away_source": [s.value for s in AwaySource],
             "away_mode": [m.value for m in AwayMode],
             "override_mode": [m.value for m in OverrideMode],
             "override_kind": [k.value for k in OverrideKind],

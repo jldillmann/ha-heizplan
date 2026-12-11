@@ -4,7 +4,8 @@
   (entities, components, the websocket API of the card).
 * :class:`Component` - a part of the runtime with its own listeners and
   timers (``climate_writer``, ``override_watch``, ``registry_watch``,
-  ``observe``). The coordinator starts and stops them.
+  ``observe``, ``presence``, ``preheat``). The coordinator starts and stops
+  them.
 * :class:`ClimateState` - the attributes of a Better Thermostat climate
   entity that matter for a decision.
 * :class:`Snapshot` - the public, typed view of the runtime state used by
@@ -243,6 +244,9 @@ class Snapshot:
     legacy_blocking: bool  # control mode waits for the YAML package
     observe: Mapping[str, Any] | None  # observe mode: source of the decisions
     history: tuple[Mapping[str, Any], ...]
+    away_source: str | None = None  # who changed the own away state last
+    away_since: datetime | None = None  # when the own away state changed last
+    away_due: datetime | None = None  # presence: away from then on unless someone returns
 
     def as_dict(self) -> dict[str, Any]:
         """JSON-friendly form (diagnostics; nothing personal in it)."""
@@ -258,4 +262,7 @@ class Snapshot:
             "legacy_blocking": self.legacy_blocking,
             "observe": dict(self.observe) if self.observe is not None else None,
             "history": [dict(h) for h in self.history],
+            "away_source": self.away_source,
+            "away_since": self.away_since.isoformat() if self.away_since else None,
+            "away_due": self.away_due.isoformat() if self.away_due else None,
         }

@@ -94,17 +94,20 @@
     "boost_observe_mode": {
       "message": "Im Beobachtungsmodus steuert das YAML-Paket – Boost über das Skript des Pakets auslösen."
     },
-    "invalid_absence": {
-      "message": "Die Abwesenheit ist ungültig: {error}"
+    "invalid_preheat_sensor": {
+      "message": "{entity_id} ist kein Entfernungssensor: weder ein Entfernungssensor der Proximity-Integration noch ein Sensor mit Längeneinheit."
     },
-    "absence_end_before_start": {
+    "absence_not_found": {
+      "message": "Es gibt keine geplante Abwesenheit mit der ID {id}."
+    },
+    "invalid_absence_period": {
       "message": "Das Ende der Abwesenheit muss nach dem Beginn liegen."
     },
     "absence_in_past": {
-      "message": "Das Ende der Abwesenheit liegt in der Vergangenheit."
+      "message": "Die Abwesenheit liegt vollständig in der Vergangenheit."
     },
-    "no_absence": {
-      "message": "Es gibt keine geplante Abwesenheit mit der Kennung {id}."
+    "invalid_preheat_direction_sensor": {
+      "message": "Den Richtungssensor {entity_id} gibt es nicht."
     }
   },
   "entity": {
@@ -113,7 +116,20 @@
         "name": "Aktiv"
       },
       "away": {
-        "name": "Abwesend"
+        "name": "Abwesend",
+        "state_attributes": {
+          "source": {
+            "name": "Ausgelöst durch",
+            "state": {
+              "manual": "Manuell",
+              "presence": "Anwesenheit",
+              "preheat": "Vorheizen"
+            }
+          },
+          "since": {
+            "name": "Seit"
+          }
+        }
       }
     },
     "sensor": {
@@ -142,6 +158,28 @@
             "name": "Räume"
           }
         }
+      },
+      "window_open": {
+        "name": "Fenster offen",
+        "state_attributes": {
+          "rooms": {
+            "name": "Räume"
+          },
+          "since": {
+            "name": "Seit"
+          }
+        }
+      },
+      "thermostats_offline": {
+        "name": "Thermostate offline",
+        "state_attributes": {
+          "rooms": {
+            "name": "Räume"
+          },
+          "since": {
+            "name": "Seit"
+          }
+        }
       }
     }
   },
@@ -160,6 +198,22 @@
     "legacy_active": {
       "title": "YAML-Paket des Heizplans ist noch aktiv",
       "description": "Heizplan läuft im Modus **Steuern**, aber die Automation `{entity_id}` des YAML-Pakets ist eingeschaltet. Damit sich beide nicht gegenseitig überschreiben, setzt Heizplan derzeit kein Thermostat.\n\nSchalte die Automationen des YAML-Pakets aus oder stelle Heizplan in den Optionen auf **Beobachten**. Sobald die Automation aus ist, verschwindet dieser Hinweis und Heizplan übernimmt."
+    },
+    "holiday_calendar_missing": {
+      "title": "Feiertagskalender fehlt: {entity_id}",
+      "description": "Der in den Heizplan-Einstellungen gewählte Feiertagskalender `{entity_id}` existiert nicht. Solange er fehlt, gelten die zuletzt geladenen Feiertage bzw. gar keine.\n\nRichte den Kalender (z. B. die Integration „Holiday“) wieder ein oder wähle in den Einstellungen einen anderen Kalender. Sobald der Kalender da ist, verschwindet dieser Hinweis."
+    },
+    "notify_action_missing": {
+      "title": "Benachrichtigungs-Aktion fehlt: {action}",
+      "description": "Die Aktion `{action}` für Fenster- und Ausfallhinweise gibt es nicht (mehr). Meist wurde das Gerät in der Companion App umbenannt oder entfernt.\n\nWähle in den Heizplan-Einstellungen die passende Aktion `notify.mobile_app_…`. Sobald sie existiert, verschwindet dieser Hinweis."
+    },
+    "notify_entity_missing": {
+      "title": "Benachrichtigungs-Entität fehlt",
+      "description": "Diese Benachrichtigungs-Entitäten aus den Heizplan-Einstellungen gibt es nicht (mehr): {entity_id}\n\nHinweise gehen nur noch an die übrigen Ziele. Passe die Liste in den Einstellungen an; danach verschwindet dieser Hinweis."
+    },
+    "preheat_sensor_missing": {
+      "title": "Entfernungssensor für das Vorheizen fehlt: {entity_id}",
+      "description": "Das Vorheizen bei Heimkehr nutzt den Sensor `{entity_id}`, den es nicht mehr gibt. Solange er fehlt, heizt Heizplan auf dem Heimweg nicht vor; die Anwesenheitserkennung über Personen arbeitet weiter.\n\nWähle mit der Aktion „Einstellungen ändern“ (`preheat_sensor`) einen Entfernungssensor der Proximity-Integration oder schalte das Vorheizen aus (`preheat: false`). Sobald der Sensor wieder da ist, verschwindet dieser Hinweis."
     },
     "card_resource": {
       "title": "Heizplan-Karte als Dashboard-Ressource eintragen",
@@ -277,41 +331,41 @@
     },
     "set_absence": {
       "name": "Abwesenheit planen",
-      "description": "Plant eine Abwesenheit (Urlaub) oder ändert eine geplante. Währenddessen heizt jeder Raum mit Plan auf seine Abwesenheitstemperatur. Vergangene Abwesenheiten werden dabei entfernt.",
+      "description": "Legt eine geplante Abwesenheit (Urlaub) an oder ändert sie. In diesem Zeitraum gilt in allen Räumen die Abwesenheitstemperatur. Bereits vergangene Abwesenheiten werden dabei entfernt. Die Antwort enthält die ID.",
       "fields": {
         "id": {
-          "name": "Kennung",
-          "description": "Kennung einer geplanten Abwesenheit, die geändert werden soll. Ohne Angabe wird eine neue angelegt."
+          "name": "ID",
+          "description": "ID einer bestehenden Abwesenheit, die geändert werden soll. Ohne Angabe wird eine neue angelegt."
         },
         "name": {
-          "name": "Bezeichnung",
-          "description": "Optionaler Name, z. B. „Skiurlaub“."
+          "name": "Name",
+          "description": "Bezeichnung, z. B. „Skiurlaub“."
         },
         "start": {
           "name": "Beginn",
-          "description": "Ortszeit im Format JJJJ-MM-TTTHH:MM."
+          "description": "Beginn (Ortszeit, minutengenau)."
         },
         "end": {
           "name": "Ende",
-          "description": "Ortszeit im Format JJJJ-MM-TTTHH:MM. Ab dann gilt wieder der Wochenplan."
+          "description": "Ende (Ortszeit, minutengenau); muss nach dem Beginn liegen."
         },
         "temperature": {
           "name": "Temperatur",
-          "description": "Temperatur für alle Räume mit Plan."
+          "description": "Solltemperatur in allen Räumen während der Abwesenheit. Ohne Angabe 16 °C bzw. beim Ändern der bisherige Wert."
         },
         "temperatures": {
           "name": "Temperatur je Raum",
-          "description": "Abweichende Temperaturen: Thermostat → Temperatur."
+          "description": "Objekt Thermostat → Temperatur für Räume, die abweichen sollen."
         }
       }
     },
     "end_absence": {
       "name": "Abwesenheit beenden",
-      "description": "Beendet eine laufende Abwesenheit sofort oder löscht eine geplante. Ohne Kennung werden alle laufenden beendet.",
+      "description": "Beendet eine laufende geplante Abwesenheit sofort; danach gilt wieder der Plan. Mit ID wird eine noch nicht begonnene (oder schon vergangene) Abwesenheit gelöscht. Die Antwort enthält die IDs der beendeten („ended“) und gelöschten („deleted“) Abwesenheiten.",
       "fields": {
         "id": {
-          "name": "Kennung",
-          "description": "Kennung der Abwesenheit."
+          "name": "ID",
+          "description": "Nur diese Abwesenheit beenden bzw. löschen. Ohne Angabe werden alle gerade laufenden beendet."
         }
       }
     },

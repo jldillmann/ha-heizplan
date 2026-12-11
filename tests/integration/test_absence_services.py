@@ -1,4 +1,4 @@
-"""Tests for the actions ``set_absence``, ``end_absence`` and ``set_order``."""
+"""Actions ``set_absence`` and ``end_absence``."""
 
 from __future__ import annotations
 
@@ -6,38 +6,31 @@ from datetime import datetime
 from typing import Any
 
 from freezegun.api import FrozenDateTimeFactory
-from homeassistant.core import Context, HomeAssistant
+from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ServiceValidationError
 import probatio
 import pytest
-from pytest_homeassistant_custom_component.common import MockUser
 
-from custom_components.heizplan.const import DOMAIN
+from custom_components.heizplan.const import DOMAIN, Mode
 from custom_components.heizplan.coordinator import HeizplanCoordinator
 
 from .conftest import BAD, WOHNZIMMER, ClimateCalls, SetupHeizplan, advance, set_climate
 
-# START is 2026-12-10T05:00 local (Europe/Berlin)
-PLANNED = {
+RUNNING = {
     "id": "a1",
-    "name": "Skiurlaub",
-    "start": "2027-02-01T08:00",
-    "end": "2027-02-08T18:00",
+    "name": "Urlaub",
+    "start": "2026-12-09T08:00",
+    "end": "2026-12-20T18:00",
     "temp": 16.0,
     "temps": {},
 }
-RUNNING = {
-    **PLANNED,
-    "id": "a0",
-    "name": "",
-    "start": "2026-12-09T08:00",
-    "end": "2026-12-12T18:00",
-}
-PAST = {**PLANNED, "id": "old", "start": "2026-11-01T08:00", "end": "2026-11-02T08:00"}
+LATER = {**RUNNING, "id": "a2", "start": "2027-02-01T08:00", "end": "2027-02-08T18:00"}
 
 
-async def call(hass: HomeAssistant, service: str, data: dict[str, Any], **kwargs: Any) -> Any:
-    return await hass.services.async_call(DOMAIN, service, data, blocking=True, **kwargs)
+async def call(hass: HomeAssistant, service: str, data: dict[str, Any] | None = None) -> Any:
+    return await hass.services.async_call(
+        DOMAIN, service, data or {}, blocking=True, return_response=True
+    )
 
 
 def coordinator_of(entry: Any) -> HeizplanCoordinator:
@@ -45,70 +38,57 @@ def coordinator_of(entry: Any) -> HeizplanCoordinator:
     return coordinator
 
 
-async def test_set_absence_new_and_changed(
-    hass: HomeAssistant, setup_heizplan: SetupHeizplan, climate_calls: ClimateCalls
+async def test_set_absence_creates_and_updates(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    climate_calls: ClimateCalls,
+    frozen: FrozenDateTimeFactory,
 ) -> None:
-    """A new absence gets an id; the same id changes it; ended ones are dropped."""
-    set_climate(hass, WOHNZIMMER)
-    entry = await setup_heizplan(absences=[PAST, PLANNED])
+    """A new absence gets an id and applies at once; an update keeps omitted fields."""
+    set_climate(hass, WOHNZIMMER, preset_mode="sleep")
+    entry = await setup_heizplan()
+    coordinator = coordinator_of(entry)
     response = await call(
         hass,
         "set_absence",
         {
-            "name": " Weihnachten ",
-            "start": "2026-12-10T05:30:45",
-            "end": "2026-12-27T18:00",
-            "temperature": 15.5,
-            "temperatures": {WOHNZIMMER: 18},
+            "name": "Ski",
+            "start": "2026-12-10T04:00:59",
+            "end": "2026-12-12T18:00",
+            "temperature": 15,
+            "temperatures": {BAD: 12},
         },
-        return_response=True,
     )
-    coordinator = coordinator_of(entry)
-    new_id = response["id"]
-    absences = {a.id: a for a in coordinator.data.absences}
-    assert set(absences) == {"a1", new_id}  # the past one is gone
-    new = absences[new_id]
-    assert new.name == "Weihnachten"
-    assert new.start == datetime(2026, 12, 10, 5, 30)  # seconds dropped
-    assert new.temperature == 15.5
-    assert new.temperatures == {WOHNZIMMER: 18.0}
-    # sorted by start
-    assert [a.id for a in coordinator.data.absences] == [new_id, "a1"]
+    absence = coordinator.data.absences[0]
+    assert response == {"id": absence.id}
+    assert (absence.start, absence.end) == (
+        datetime(2026, 12, 10, 4, 0),
+        datetime(2026, 12, 12, 18, 0),
+    )
+    assert (absence.name, absence.temperature, absence.temperatures) == ("Ski", 15.0, {BAD: 12.0})
+    assert climate_calls.all()[-1] == (WOHNZIMMER, "temp", 15.0)
 
+    # aware times are converted to local wall time
     await call(
         hass,
         "set_absence",
-        {"id": "a1", "start": "2027-02-02T08:00", "end": "2027-02-09T18:00", "name": None},
+        {"id": absence.id, "start": "2026-12-11T07:00:00+00:00", "end": "2026-12-12T18:00"},
     )
-    changed = next(a for a in coordinator.data.absences if a.id == "a1")
-    assert changed.start == datetime(2027, 2, 2, 8, 0)
-    assert changed.name == ""
-    assert changed.temperature == 16.0
-
-
-async def test_running_absence_sets_rooms(
-    hass: HomeAssistant, setup_heizplan: SetupHeizplan, climate_calls: ClimateCalls
-) -> None:
-    """Planning an absence that runs now re-evaluates all rooms."""
-    set_climate(hass, WOHNZIMMER)
-    await setup_heizplan()
-    climate_calls.clear()
-    await call(
-        hass,
-        "set_absence",
-        {"start": "2026-12-10T04:00", "end": "2026-12-11T04:00", "temperature": 15},
-    )
-    await hass.async_block_till_done()
-    assert (WOHNZIMMER, "temp", 15.0) in climate_calls.all()
+    updated = coordinator.data.absences[0]
+    assert len(coordinator.data.absences) == 1
+    assert updated.start == datetime(2026, 12, 11, 8, 0)
+    assert (updated.name, updated.temperature) == ("Ski", 15.0)
 
 
 @pytest.mark.parametrize(
     ("data", "key"),
     [
-        ({"start": "2027-01-02T08:00", "end": "2027-01-01T08:00"}, "absence_end_before_start"),
-        ({"start": "2026-12-01T08:00", "end": "2026-12-02T08:00"}, "absence_in_past"),
-        ({"start": "morgen", "end": "2027-01-01T08:00"}, "invalid_absence"),
-        ({"start": "2027-01-01T08:00+01:00", "end": "2027-01-02T08:00"}, "invalid_absence"),
+        (
+            {"id": "nope", "start": "2026-12-11T08:00", "end": "2026-12-12T08:00"},
+            "absence_not_found",
+        ),
+        ({"start": "2026-12-12T08:00", "end": "2026-12-12T08:00"}, "invalid_absence_period"),
+        ({"start": "2026-12-01T08:00", "end": "2026-12-10T05:00"}, "absence_in_past"),
     ],
 )
 async def test_set_absence_invalid(
@@ -124,26 +104,20 @@ async def test_set_absence_invalid(
     assert err.value.translation_key == key
 
 
+@pytest.mark.parametrize(
+    "data",
+    [
+        {"start": "2026-12-11T08:00", "end": "2026-12-12T08:00", "temperature": 40},
+        {"start": "2026-12-11T08:00", "end": "2026-12-12T08:00", "temperatures": {"light.x": 15}},
+        {"start": "gestern", "end": "2026-12-12T08:00"},
+    ],
+)
 async def test_set_absence_schema(
-    hass: HomeAssistant, setup_heizplan: SetupHeizplan, climate_calls: ClimateCalls
+    hass: HomeAssistant, setup_heizplan: SetupHeizplan, climate_calls: ClimateCalls, data: Any
 ) -> None:
     await setup_heizplan()
     with pytest.raises(probatio.Invalid):
-        await call(
-            hass,
-            "set_absence",
-            {"start": "2027-01-01T08:00", "end": "2027-01-02T08:00", "temperature": 40},
-        )
-    with pytest.raises(probatio.Invalid):
-        await call(
-            hass,
-            "set_absence",
-            {
-                "start": "2027-01-01T08:00",
-                "end": "2027-01-02T08:00",
-                "temperatures": {"light.x": 5},
-            },
-        )
+        await call(hass, "set_absence", data)
 
 
 async def test_end_absence(
@@ -152,73 +126,49 @@ async def test_end_absence(
     climate_calls: ClimateCalls,
     frozen: FrozenDateTimeFactory,
 ) -> None:
-    """A running absence ends now, a planned one is deleted."""
-    set_climate(hass, WOHNZIMMER)
-    entry = await setup_heizplan(absences=[RUNNING, PLANNED])
+    """Ends the running absence now; the plan applies again."""
+    set_climate(hass, WOHNZIMMER, preset_mode="sleep")
+    entry = await setup_heizplan(absences=[RUNNING, LATER])
     coordinator = coordinator_of(entry)
-    await advance(hass, frozen, "2026-12-10T05:07:30+01:00")
+    assert coordinator.decisions[WOHNZIMMER].reason == "absence"
+    await advance(hass, frozen, "2026-12-10T05:12:30+01:00")
 
-    response = await call(hass, "end_absence", {}, return_response=True)
-    assert response == {"ids": ["a0"]}
-    running = next(a for a in coordinator.data.absences if a.id == "a0")
-    assert running.end == datetime(2026, 12, 10, 5, 7)
-
-    response = await call(hass, "end_absence", {"id": "a1"}, return_response=True)
-    assert response == {"ids": ["a1"]}
-    assert [a.id for a in coordinator.data.absences] == ["a0"]
-
-    # nothing running any more: nothing to do
-    assert await call(hass, "end_absence", {}, return_response=True) == {"ids": []}
+    assert await call(hass, "end_absence") == {"ended": ["a1"], "deleted": []}
+    assert coordinator.data.absences[0].end == datetime(2026, 12, 10, 5, 12)
+    assert coordinator.data.absences[1].end == datetime(2027, 2, 8, 18, 0)
+    assert coordinator.decisions[WOHNZIMMER].reason == "schedule"
+    # nothing running any more: no error, nothing ended
+    assert await call(hass, "end_absence") == {"ended": [], "deleted": []}
 
 
-async def test_end_running_absence_by_id(
+async def test_end_absence_by_id(
     hass: HomeAssistant, setup_heizplan: SetupHeizplan, climate_calls: ClimateCalls
 ) -> None:
-    entry = await setup_heizplan(absences=[RUNNING])
-    await call(hass, "end_absence", {"id": "a0"})
-    assert coordinator_of(entry).data.absences[0].end == datetime(2026, 12, 10, 5, 0)
-
-
-async def test_end_absence_unknown(
-    hass: HomeAssistant, setup_heizplan: SetupHeizplan, climate_calls: ClimateCalls
-) -> None:
-    await setup_heizplan()
+    entry = await setup_heizplan(absences=[RUNNING, LATER])
     with pytest.raises(ServiceValidationError) as err:
         await call(hass, "end_absence", {"id": "nope"})
-    assert err.value.translation_key == "no_absence"
+    assert err.value.translation_key == "absence_not_found"
+    assert await call(hass, "end_absence", {"id": "a2"}) == {"ended": [], "deleted": ["a2"]}
+    assert [a.id for a in coordinator_of(entry).data.absences] == ["a1"]
+    assert await call(hass, "end_absence", {"id": "a1"}) == {"ended": ["a1"], "deleted": []}
+    assert coordinator_of(entry).history[-1]["source"] == "manual"
 
 
-async def test_absence_actions_for_users(
-    hass: HomeAssistant,
-    setup_heizplan: SetupHeizplan,
-    climate_calls: ClimateCalls,
-    hass_read_only_user: MockUser,
-) -> None:
-    """Planning absences is not restricted to administrators (like the package)."""
-    entry = await setup_heizplan()
-    context = Context(user_id=hass_read_only_user.id)
-    await call(
-        hass,
-        "set_absence",
-        {"start": "2027-01-01T08:00", "end": "2027-01-02T08:00"},
-        context=context,
-    )
-    assert len(coordinator_of(entry).data.absences) == 1
-    await call(hass, "set_order", {"entity_id": [BAD, WOHNZIMMER]}, context=context)
-
-
-async def test_set_order(
+async def test_end_absence_manually_in_observe_mode(
     hass: HomeAssistant, setup_heizplan: SetupHeizplan, climate_calls: ClimateCalls
 ) -> None:
-    """The order is stored without duplicates; an empty list is alphabetical."""
-    entry = await setup_heizplan()
-    coordinator = coordinator_of(entry)
-    kinds: list[Any] = []
-    coordinator.async_add_listener(kinds.append)
-    await call(hass, "set_order", {"entity_id": [BAD, WOHNZIMMER, BAD]})
-    assert coordinator.data.order == [BAD, WOHNZIMMER]
-    assert kinds
-    await call(hass, "set_order", {"entity_id": []})
-    assert coordinator.data.order == []
-    with pytest.raises(probatio.Invalid):
-        await call(hass, "set_order", {"entity_id": ["light.x"]})
+    """The action changes the own data in observe mode too (like set_plan)."""
+    entry = await setup_heizplan(mode=Mode.OBSERVE, absences=[RUNNING])
+    assert await call(hass, "end_absence") == {"ended": ["a1"], "deleted": []}
+    assert coordinator_of(entry).data.absences[0].end.date().isoformat() == "2026-12-10"
+
+
+async def test_set_absence_drops_absences_that_are_over(
+    hass: HomeAssistant, setup_heizplan: SetupHeizplan, climate_calls: ClimateCalls
+) -> None:
+    """Planning an absence removes those that are over (like the card of the package)."""
+    over = {**RUNNING, "id": "old", "start": "2026-11-01T08:00", "end": "2026-11-08T18:00"}
+    entry = await setup_heizplan(absences=[over, RUNNING])
+    await call(hass, "set_absence", {"start": "2027-03-01T08:00", "end": "2027-03-02T08:00"})
+    assert [a.id for a in coordinator_of(entry).data.absences][:1] == ["a1"]
+    assert len(coordinator_of(entry).data.absences) == 2

@@ -2,16 +2,18 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import Any
 
 from homeassistant.core import HomeAssistant
+import pytest
 
 from custom_components.heizplan.const import (
     STORAGE_KEY,
     STORAGE_MINOR_VERSION,
     STORAGE_VERSION,
 )
-from custom_components.heizplan.models import HeizplanData
+from custom_components.heizplan.models import AwaySource, HeizplanData
 from custom_components.heizplan.store import HeizplanStore
 
 
@@ -67,7 +69,41 @@ async def test_migration_from_1_1_adds_switches(
 async def test_migration_keeps_existing_switch_values(hass: HomeAssistant) -> None:
     """Values already present (e.g. written by a newer minor version) are kept."""
     migrated = await HeizplanStore(hass)._async_migrate_func(1, 1, {"active": False, "away": True})
-    assert migrated == {"active": False, "away": True}
+    assert migrated["active"] is False
+    assert migrated["away"] is True
+
+
+@pytest.mark.parametrize(("away", "source"), [(True, "manual"), (False, None)])
+async def test_migration_to_1_5_away_source(
+    hass: HomeAssistant, away: bool, source: str | None
+) -> None:
+    """Before 1.5 only the switch set away: manual, time unknown."""
+    migrated = await HeizplanStore(hass)._async_migrate_func(1, 4, {"away": away})
+    assert migrated == {
+        "away": away,
+        "away_source": source,
+        "away_since": None,
+        "presence_home": None,
+        "presence_changed_at": None,
+    }
+    loaded = HeizplanData.from_dict(migrated)
+    assert loaded.away_source == (AwaySource.MANUAL if away else None)
+    assert loaded.away_since is None
+
+
+async def test_away_source_round_trip(hass: HomeAssistant) -> None:
+    """Who set away last and when is persisted."""
+    since = datetime(2026, 12, 10, 8, 0, tzinfo=UTC)
+    data = HeizplanData()
+    data.set_away(True, AwaySource.PRESENCE, since)
+    data.presence_home, data.presence_changed_at = False, since
+    loaded = HeizplanData.from_dict(data.to_dict())
+    assert (loaded.presence_home, loaded.presence_changed_at) == (False, since)
+    assert (loaded.away, loaded.away_source, loaded.away_since) == (
+        True,
+        AwaySource.PRESENCE,
+        since,
+    )
 
 
 async def test_migration_to_1_3_drops_backup_last(hass: HomeAssistant) -> None:

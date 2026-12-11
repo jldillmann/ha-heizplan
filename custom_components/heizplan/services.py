@@ -11,7 +11,7 @@ that cannot be restored from the thermostats, so they need an administrator
 from __future__ import annotations
 
 from collections.abc import Mapping
-from datetime import date
+from datetime import date, datetime
 from typing import Any
 
 from homeassistant.const import ATTR_ENTITY_ID
@@ -25,12 +25,15 @@ from homeassistant.core import (
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.service import async_register_admin_service
+from homeassistant.util import dt as dt_util
+from homeassistant.util.ulid import ulid_now
 import probatio
 
 from .const import CLIMATE_DOMAIN, DOMAIN, STORAGE_MINOR_VERSION, STORAGE_VERSION
 from .coordinator import HeizplanCoordinator
 from .legacy_backup import from_legacy_backup, parse_backup_log, to_legacy_backup
-from .models import HeizplanData, RoomPlan, Slot
+from .models import DEFAULT_ABSENCE_TEMPERATURE, Absence, HeizplanData, RoomPlan, Slot
+from .preheat import detect_direction_sensor, is_distance_sensor, sensor_exists
 from .settings import MAX_TEMPERATURE, MIN_TEMPERATURE, SETTING_NAMES, InvalidSettingError, Settings
 from .store import migrate
 
@@ -42,6 +45,8 @@ SERVICE_BOOST = "boost"
 SERVICE_RESET_OVERRIDE = "reset_override"
 SERVICE_EXPORT = "export"
 SERVICE_IMPORT = "import"
+SERVICE_SET_ABSENCE = "set_absence"
+SERVICE_END_ABSENCE = "end_absence"
 SERVICE_SET_ORDER = "set_order"
 
 ATTR_PLAN = "plan"
@@ -54,6 +59,11 @@ ATTR_DATA = "data"
 ATTR_ALLOW_EMPTY = "allow_empty"
 ATTR_TEXT = "text"
 ATTR_FORMAT = "format"
+ATTR_ID = "id"
+ATTR_NAME = "name"
+ATTR_START = "start"
+ATTR_END = "end"
+ATTR_TEMPERATURES = "temperatures"
 
 FORMAT_NATIVE = "native"
 FORMAT_LEGACY = "legacy"  # backup format of the YAML package
@@ -89,6 +99,20 @@ BOOST_SCHEMA = probatio.Schema(
         ),
     }
 )
+_ABSENCE_TEMPERATURE = probatio.All(
+    probatio.Coerce(float), probatio.Range(min=MIN_TEMPERATURE, max=MAX_TEMPERATURE)
+)
+SET_ABSENCE_SCHEMA = probatio.Schema(
+    {
+        probatio.Optional(ATTR_ID): cv.string,
+        probatio.Optional(ATTR_NAME): cv.string,
+        probatio.Required(ATTR_START): cv.datetime,
+        probatio.Required(ATTR_END): cv.datetime,
+        probatio.Optional(ATTR_TEMPERATURE): _ABSENCE_TEMPERATURE,
+        probatio.Optional(ATTR_TEMPERATURES): {_CLIMATE: _ABSENCE_TEMPERATURE},
+    }
+)
+END_ABSENCE_SCHEMA = probatio.Schema({probatio.Optional(ATTR_ID): cv.string})
 RESET_SCHEMA = probatio.Schema({probatio.Optional(ATTR_ENTITY_ID): _CLIMATE})
 EXPORT_SCHEMA = probatio.Schema(
     {
@@ -186,10 +210,77 @@ async def _set_exception(call: ServiceCall) -> None:
     await coordinator.async_set_exception(entity_id, day, slots)
 
 
+def _check_preheat_sensor(
+    hass: HomeAssistant, values: Mapping[str, Any], settings: Settings
+) -> None:
+    """A new distance sensor must report a distance; its direction sensor is detected.
+
+    Proximity distance sensors are recognised by their translation key
+    (language-independent), other sensors by a length unit. A direction
+    sensor given explicitly must exist.
+    """
+    direction = settings.preheat_direction_sensor
+    if "preheat_direction_sensor" in values and direction and not sensor_exists(hass, direction):
+        raise _error("invalid_preheat_direction_sensor", entity_id=direction)
+    sensor = settings.preheat_sensor
+    if "preheat_sensor" not in values or not sensor:
+        return
+    if not is_distance_sensor(hass, sensor):
+        raise _error("invalid_preheat_sensor", entity_id=sensor)
+    if "preheat_direction_sensor" not in values:
+        settings.preheat_direction_sensor = detect_direction_sensor(hass, sensor) or ""
+
+
 async def _set_settings(call: ServiceCall) -> None:
     coordinator = _coordinator(call.hass)
-    settings = merge_settings(coordinator.data.settings, call.data[ATTR_VALUES])
+    values = call.data[ATTR_VALUES]
+    settings = merge_settings(coordinator.data.settings, values)
+    _check_preheat_sensor(call.hass, values, settings)
     await coordinator.async_set_settings(settings)
+
+
+def _local(value: datetime) -> datetime:
+    """Absences use naive local times (minute precision)."""
+    if value.tzinfo is not None:
+        value = dt_util.as_local(value).replace(tzinfo=None)
+    return value.replace(second=0, microsecond=0)
+
+
+async def _set_absence(call: ServiceCall) -> ServiceResponse:
+    coordinator = _coordinator(call.hass)
+    data = call.data
+    absence_id = data.get(ATTR_ID) or ulid_now()
+    current = next((a for a in coordinator.data.absences if a.id == absence_id), None)
+    if ATTR_ID in data and current is None:
+        raise _error("absence_not_found", id=absence_id)
+    start, end = _local(data[ATTR_START]), _local(data[ATTR_END])
+    if end <= start:
+        raise _error("invalid_absence_period")
+    if end <= _local(dt_util.now()):
+        raise _error("absence_in_past")
+    absence = Absence(
+        id=absence_id,
+        name=data.get(ATTR_NAME, current.name if current else ""),
+        start=start,
+        end=end,
+        temperature=data.get(
+            ATTR_TEMPERATURE, current.temperature if current else DEFAULT_ABSENCE_TEMPERATURE
+        ),
+        temperatures=dict(data.get(ATTR_TEMPERATURES, current.temperatures if current else {})),
+    )
+    await coordinator.absences.async_set(absence)
+    return {"id": absence_id}
+
+
+async def _end_absence(call: ServiceCall) -> ServiceResponse:
+    coordinator = _coordinator(call.hass)
+    absence_id = call.data.get(ATTR_ID)
+    if absence_id is not None and all(a.id != absence_id for a in coordinator.data.absences):
+        raise _error("absence_not_found", id=absence_id)
+    result = await coordinator.absences.async_end(absence_id)
+    ended: list[Any] = list(result.ended)
+    deleted: list[Any] = list(result.deleted)
+    return {"ended": ended, "deleted": deleted}
 
 
 async def _boost(call: ServiceCall) -> ServiceResponse:
@@ -216,12 +307,18 @@ async def _reset_override(call: ServiceCall) -> ServiceResponse:
     return {"entity_ids": entity_ids}
 
 
+# Runtime state of presence detection: only valid for this installation's
+# persons right now, so neither exported nor imported.
+PRESENCE_STATE_KEYS = ("presence_home", "presence_changed_at")
+
+
 def export_payload(data: HeizplanData) -> dict[str, Any]:
     """Export with its schema version; ``import`` migrates older versions."""
+    content = {k: v for k, v in data.to_dict().items() if k not in PRESENCE_STATE_KEYS}
     return {
         "version": STORAGE_VERSION,
         "minor_version": STORAGE_MINOR_VERSION,
-        "data": data.to_dict(),
+        "data": content,
     }
 
 
@@ -255,6 +352,7 @@ def _from_backup(raw: Mapping[str, Any], current: HeizplanData) -> tuple[Heizpla
         raise _error("import_no_rooms")
     data, warnings = from_legacy_backup(raw)
     data.active, data.away = current.active, current.away
+    data.away_source, data.away_since = current.away_source, current.away_since
     data.overrides = {e: o for e, o in current.overrides.items() if e in data.rooms}
     return data, warnings
 
@@ -281,6 +379,7 @@ async def _import_data(call: ServiceCall) -> ServiceResponse:
     if not data.rooms and not call.data[ATTR_ALLOW_EMPTY]:
         raise _error("import_empty")
     previous = export_payload(coordinator.data)
+    data.presence_home, data.presence_changed_at = None, None
     await coordinator.async_import(data)
     reported: list[Any] = list(warnings)
     return {"rooms": len(data.rooms), "warnings": reported, "previous": previous}
@@ -330,5 +429,19 @@ def async_setup_services(hass: HomeAssistant) -> None:
         SERVICE_IMPORT,
         _import_data,
         schema=IMPORT_SCHEMA,
+        supports_response=SupportsResponse.OPTIONAL,
+    )
+    register(
+        DOMAIN,
+        SERVICE_SET_ABSENCE,
+        _set_absence,
+        schema=SET_ABSENCE_SCHEMA,
+        supports_response=SupportsResponse.OPTIONAL,
+    )
+    register(
+        DOMAIN,
+        SERVICE_END_ABSENCE,
+        _end_absence,
+        schema=END_ABSENCE_SCHEMA,
         supports_response=SupportsResponse.OPTIONAL,
     )

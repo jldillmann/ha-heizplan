@@ -14,6 +14,7 @@ The card's types (``frontend/src/types.ts``) mirror this module, checked by
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Any, Final, TypedDict
 
 from homeassistant.components.websocket_api import async_register_command
@@ -27,6 +28,7 @@ import probatio
 
 from .const import DOMAIN
 from .coordinator import HeizplanCoordinator
+from .notifications import Watch
 from .runtime import ChangeKind
 
 # Bump for changes that break the card (removed or renamed keys). New keys
@@ -37,6 +39,7 @@ WS_STATE: Final = "heizplan/state"
 WS_SUBSCRIBE: Final = "heizplan/subscribe"
 
 ERR_NOT_LOADED: Final = "not_loaded"
+HOLIDAY: Final = "Feiertag"  # name of a holiday the calendar has no name for
 
 # switches of the service device the card toggles (unique id suffix -> key)
 SWITCH_KEYS: Final = ("active", "away")
@@ -57,6 +60,9 @@ class CardState(TypedDict):
     mode: str  # const.Mode
     active: bool
     away: bool
+    away_source: str | None  # models.AwaySource: who set away last
+    away_since: str | None  # ISO timestamp of the last away change
+    away_due: str | None  # presence: away from then on unless someone returns
     legacy_blocking: bool
     entities: dict[str, str | None]  # SWITCH_KEYS -> entity_id
     rooms: dict[str, Any]  # entity_id -> RoomPlan.to_dict()
@@ -64,11 +70,13 @@ class CardState(TypedDict):
     absences: list[Any]  # Absence.to_dict()
     settings: dict[str, Any]  # Settings.to_dict()
     order: list[str]
-    holidays: list[str]  # ISO dates the decisions treat as holidays
+    holidays: dict[str, str]  # ISO date -> name, the holidays the decisions use
     next_change: dict[str, Any] | None  # NextChange.as_dict()
     decisions: dict[str, Any]  # entity_id -> RoomDecision.as_dict()
     deviations: dict[str, Any]  # entity_id -> deviation
     orphaned: list[str]  # rooms whose thermostat is missing
+    windows_open: dict[str, str]  # entity_id -> open since (ISO)
+    thermostats_offline: dict[str, str]  # entity_id -> unreachable since (ISO)
 
 
 class CardUpdate(TypedDict):
@@ -107,12 +115,17 @@ def card_state(hass: HomeAssistant, coordinator: HeizplanCoordinator) -> CardSta
     """The state of the card, from the coordinator's data and snapshot."""
     snapshot = coordinator.snapshot()
     data = coordinator.data.to_dict()
+    names = coordinator.holiday_calendar.holidays
+    notifications = coordinator.notifications
     return {
         "api_version": API_VERSION,
         "version": str(async_get_loaded_integration(hass, DOMAIN).version or ""),
         "mode": str(snapshot.mode),
         "active": snapshot.active,
         "away": snapshot.away,
+        "away_source": snapshot.away_source,
+        "away_since": snapshot.away_since.isoformat() if snapshot.away_since else None,
+        "away_due": snapshot.away_due.isoformat() if snapshot.away_due else None,
         "legacy_blocking": snapshot.legacy_blocking,
         "entities": _switches(hass, coordinator),
         "rooms": data["rooms"],
@@ -120,12 +133,18 @@ def card_state(hass: HomeAssistant, coordinator: HeizplanCoordinator) -> CardSta
         "absences": data["absences"],
         "settings": data["settings"],
         "order": data["order"],
-        "holidays": sorted(d.isoformat() for d in snapshot.holidays),
+        "holidays": {d.isoformat(): names.get(d) or HOLIDAY for d in sorted(snapshot.holidays)},
         "next_change": snapshot.next_change.as_dict() if snapshot.next_change else None,
         "decisions": {e: d.as_dict() for e, d in sorted(snapshot.decisions.items())},
         "deviations": {e: dict(d) for e, d in sorted(snapshot.deviations.items())},
         "orphaned": sorted(snapshot.orphaned),
+        "windows_open": _since(notifications.windows),
+        "thermostats_offline": _since(notifications.offline),
     }
+
+
+def _since(watches: Mapping[str, Watch]) -> dict[str, str]:
+    return {e: watches[e].since.isoformat() for e in sorted(watches)}
 
 
 def kind_names(kind: ChangeKind) -> list[str]:
@@ -167,13 +186,18 @@ class _Subscription:
         self.kind = ChangeKind(0)
         self.entity_ids: set[str] | None = set()
         self.scheduled = False
-        self.unsub = coordinator.async_add_room_listener(
-            self._on_change, ChangeKind.ALL | ChangeKind.STOPPED
-        )
+        self.unsubs = [
+            coordinator.async_add_room_listener(
+                self._on_change, ChangeKind.ALL | ChangeKind.STOPPED
+            ),
+            # open windows and unreachable thermostats
+            coordinator.notifications.async_add_room_listener(self._on_change, ChangeKind.STATE),
+        ]
 
     @callback
     def unsubscribe(self) -> None:
-        self.unsub()
+        for unsub in self.unsubs:
+            unsub()
 
     @callback
     def send(self, kind: ChangeKind, entity_ids: set[str] | None) -> None:
@@ -189,7 +213,7 @@ class _Subscription:
         if kind & ChangeKind.STOPPED:
             # Unloaded (e.g. a reload after changing the options): end the
             # subscription; the card subscribes again after a moment.
-            self.unsub()
+            self.unsubscribe()
             self.connection.subscriptions.pop(self.msg_id, None)
             stopped: CardStopped = {"stopped": True}
             self.connection.send_message(event_message(self.msg_id, stopped))

@@ -100,6 +100,6 @@ class Scheduler:
 
     @callback
     def _async_on_midnight(self, _now: datetime) -> None:
-        # Phase 2 reloads the holidays here. Clear expired overrides and
-        # re-plan; nothing is set unless a room is due.
+        # Clear expired overrides and re-plan; nothing is set unless a room
+        # is due. The holidays reload themselves (see holidays.py).
         self.coordinator.async_request_evaluate([], "midnight")

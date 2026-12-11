@@ -21,9 +21,10 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
   der Ressourcen erklärt ein Reparaturhinweis, was einzutragen ist. Loader und
   `version.json` entfallen.
 - WebSocket-Befehle `heizplan/state` und `heizplan/subscribe` für die Karte, mit
-  Versionsnummer der Schnittstelle, Art der Änderung und betroffenen Räumen.
-- Aktionen `set_absence` und `end_absence` (geplante Abwesenheiten anlegen,
-  ändern, beenden oder löschen) und `set_order` (Reihenfolge der Räume).
+  Versionsnummer der Schnittstelle, Art der Änderung und betroffenen Räumen;
+  enthalten auch Feiertage mit Namen, offene Fenster, nicht erreichbare
+  Thermostate und wer „Abwesend“ zuletzt gesetzt hat.
+- Aktion `set_order` (Reihenfolge der Räume, auch aus der Karte).
 - Beispiel-Dashboard `examples/dashboard.yaml` mit eingebauter Überschriftenkarte
   und Badges statt Mushroom.
 - Grundgerüst der Integration: Einrichtung über die Oberfläche (genau eine Instanz),
@@ -76,6 +77,54 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
   entfernte Thermostate bleibt der Plan erhalten und ein Reparaturhinweis
   bietet an, ihn zu löschen.
 - Diagnose enthält die letzten Entscheidungen je Raum und ein Ereignisprotokoll.
+- Beim Entfernen der Integration verschwinden ihre Reparaturhinweise; die
+  Speicherdatei bleibt erhalten.
+- Feiertage aus einem Kalender (Einstellung `holiday_calendar`, z. B. die
+  Integration „Holiday“): geladen über `calendar.get_events` für heute −8 bis
+  heute +61 (Ende exklusiv: Beginn von heute +62), täglich um Mitternacht, beim Ändern der Einstellung und sobald der
+  Kalender erreichbar wird. Anders als im Paket zählt ein mehrtägiger
+  Termin an jedem Tag, den er abdeckt (z. B. Ferienkalender), nicht nur am
+  ersten. Bewertungen beim Start warten höchstens 15 Sekunden auf die
+  Feiertage. Die zuletzt geladenen Feiertage liegen in einer eigenen kleinen
+  Datei (`.storage/heizplan.holidays_cache`) und gelten nach einem Neustart,
+  bis der Kalender wieder geladen ist. Ein fehlender Kalender erscheint als
+  Reparaturhinweis; bei einem Fehler bleiben die zuletzt geladenen Feiertage.
+  Im Beobachtungsmodus gelten weiter die Feiertage des YAML-Pakets.
+- Fenster-Hinweis: Ist bei einem Raum das Fenster (`window_open` von Better
+  Thermostat) länger als `window_minutes` offen, kommt eine Meldung – nur, wenn
+  es draußen höchstens `window_outdoor_max` hat, sofern ein Außensensor
+  eingestellt ist. In der Companion App mit den Tasten „In X min erinnern“ und
+  „Ignorieren“; beim Schließen verschwindet die Meldung.
+- Ausfall-Warnung: Thermostate mit Plan, die länger als `outage_minutes` nicht
+  erreichbar sind, werden gemeldet. Sind sie wieder da, verschwindet die
+  Meldung in der Companion App; `notify`-Entitäten erhalten „wieder
+  erreichbar“ (neu gegenüber dem Paket, das die Meldung nur entfernt).
+  Nach einem Neustart zählen offene Fenster und Ausfälle ab dem Neustart.
+- Meldungen gehen an die Aktion `notify.mobile_app_…` (mit Tasten, Tag und
+  Gruppe) und/oder an `notify`-Entitäten über `notify.send_message` (nur Titel
+  und Text). Fehlt die Aktion oder eine Entität, erscheint ein
+  Reparaturhinweis. Im Beobachtungsmodus wird nichts gesendet, nur
+  protokolliert.
+- Sensoren „Fenster offen“ (`sensor.heizplan_fenster_offen`) und „Thermostate
+  offline“ (`sensor.heizplan_thermostate_offline`; `sensor.heizplan_offline`
+  belegt der Sensor des YAML-Pakets), je mit Anzahl, Räumen und seit wann.
+- Anwesenheit: „Abwesend“ schaltet sich ein, wenn die ausgewählten Personen (leer =
+  alle) die eingestellte Zeit lang nicht zu Hause sind, und sofort aus, sobald jemand
+  heimkommt; eine laufende geplante Abwesenheit endet dabei (abschaltbar). Nach einem
+  Neustart oder Neuladen läuft die restliche Wartezeit weiter. Der Schalter zeigt, wer ihn zuletzt
+  geschaltet hat (manuell, Anwesenheit, Vorheizen).
+- Vorheizen bei Heimkehr mit der Proximity-Integration wie im Paket (Radius mit 45 s
+  Haltezeit, 2 Minuten Richtung Zuhause, erneutes Absenken ab doppeltem Radius nach
+  3 Minuten). Der Richtungssensor wird sprachunabhängig erkannt; fehlt der
+  Entfernungssensor, erscheint ein Reparaturhinweis.
+- Aktionen `set_absence` (geplante Abwesenheit anlegen oder ändern; vergangene
+  Abwesenheiten werden dabei entfernt, eine ganz vergangene wird abgelehnt) und
+  `end_absence` (laufende Abwesenheit sofort beenden, mit ID eine geplante löschen;
+  Antwort `ended` und `deleted`).
+- Im Beobachtungsmodus protokollieren Anwesenheit und Vorheizen nur, was sie täten.
+- Die Diagnose schwärzt, wann niemand zu Hause war (Zeitpunkte von Abwesend und
+  Anwesenheit, Beginn und Ende geplanter Abwesenheiten, Einträge von Anwesenheit
+  und Vorheizen im Ereignisprotokoll).
 
 ### Geändert
 
@@ -83,6 +132,12 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
   (Migration von 1.1 automatisch).
 - Speicherformat 1.3: Die Einstellung `backup_last` entfällt (Migration
   automatisch).
+- Speicherformat 1.5: Wer „Abwesend“ zuletzt geschaltet hat und wann
+  (`away_source`, `away_since`) und ob jemand zu Hause ist und seit wann
+  (`presence_home`, `presence_changed_at`); Migration automatisch, bisherige Abwesenheit gilt als
+  manuell.
+- `set_settings` prüft einen neuen `preheat_sensor` (Entfernungssensor) und trägt
+  den passenden Richtungssensor ein.
 
 ### Behoben
 

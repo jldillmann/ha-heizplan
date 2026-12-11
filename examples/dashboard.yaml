@@ -8,10 +8,8 @@
 # „custom:heizplan-card“ liefert die Integration mit und trägt sie automatisch als
 # Dashboard-Ressource ein. Alle Einstellungen: ⚙ oben in der Heizplan-Karte.
 #
-# Die Badges „Fenster“ und „Offline“ nutzen die Sensoren
-# sensor.heizplan_fenster_offen und sensor.heizplan_offline. Fehlen sie in deiner
-# Version noch, zeigt das Dashboard dort „Entität nicht gefunden“ – dann die
-# beiden Badges einfach löschen.
+# Die Badges „Fenster offen“ und „Offline“ erscheinen nur, wenn ein Fenster offen
+# bzw. ein Thermostat mit Plan nicht erreichbar ist.
 title: Heizung
 views:
   - title: Heizplan
@@ -57,14 +55,14 @@ views:
                     entity: sensor.heizplan_fenster_offen
                     above: 0
               - type: entity
-                entity: sensor.heizplan_offline
+                entity: sensor.heizplan_thermostate_offline
                 name: Offline
                 show_state: true
                 show_icon: true
                 color: red
                 visibility:
                   - condition: numeric_state
-                    entity: sensor.heizplan_offline
+                    entity: sensor.heizplan_thermostate_offline
                     above: 0
 
           - type: custom:heizplan-card

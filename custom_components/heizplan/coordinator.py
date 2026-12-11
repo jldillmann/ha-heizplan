@@ -7,8 +7,8 @@ decisions come from :mod:`.engine`.
 The coordinator owns the data and the decisions, evaluates rooms and offers
 the mutation API used by actions and entities. Everything with its own
 listeners or timers is a component (see :mod:`.runtime`): ``scheduler``,
-``climate_writer``, ``override_watch``, ``registry_watch``, ``observe`` and
-``deviations``.
+``climate_writer``, ``override_watch``, ``registry_watch``, ``observe``,
+``deviations``, ``holidays``, ``notifications``, ``presence`` and ``preheat``.
 Listeners are told what changed (:class:`.runtime.ChangeKind`).
 """
 
@@ -26,13 +26,18 @@ from homeassistant.helpers.start import async_at_started
 from homeassistant.util import dt as dt_util
 
 from . import engine
+from .absences import Absences
 from .climate_writer import ClimateWriter
 from .const import SAVE_DELAY, Mode
 from .deviations import DeviationTracker
 from .engine import DecisionInputs
-from .models import Absence, HeizplanData, Override, OverrideKind, RoomPlan, Slot
+from .holidays import HolidayCalendar
+from .models import AwaySource, HeizplanData, Override, OverrideKind, RoomPlan, Slot
+from .notifications import Notifications
 from .observe import LegacyMirror
 from .override_watch import OverrideWatch
+from .preheat import PreheatWatch
+from .presence import PresenceWatch
 from .registry_watch import RegistryWatch
 from .runtime import (
     ChangeKind,
@@ -71,8 +76,6 @@ class HeizplanCoordinator(ChangeNotifier):
         self.store = store
         self.data = data
         self.mode = mode
-        # Phase 2 loads holidays from a calendar (local dates, see engine).
-        self.holidays: set[date] = set()
         self.decisions: dict[str, RoomDecision] = {}
         self.history = EventLog()
         self.writer = ClimateWriter(hass, mode, self.history, self._on_blocking_changed)
@@ -81,6 +84,11 @@ class HeizplanCoordinator(ChangeNotifier):
         self.overrides = OverrideWatch(self)
         self.deviation_tracker = DeviationTracker(self)
         self.scheduler = Scheduler(self)
+        self.absences = Absences(self)
+        self.holiday_calendar = HolidayCalendar(self)
+        self.notifications = Notifications(self)
+        self.presence = PresenceWatch(self)
+        self.preheat = PreheatWatch(self)
         self._lock = asyncio.Lock()
         self._unsub_started: CALLBACK_TYPE | None = None
         self._stopped = False  # after async_stop nothing may re-arm timers
@@ -92,7 +100,14 @@ class HeizplanCoordinator(ChangeNotifier):
         if self.mirror is not None:
             components.append(self.mirror)
         components += [self.registry, self.overrides, self.deviation_tracker, self.scheduler]
+        components += [self.holiday_calendar, self.notifications]
+        components += [self.presence, self.preheat]
         return components
+
+    @property
+    def stopped(self) -> bool:
+        """After :meth:`async_stop` nothing may change the data any more."""
+        return self._stopped
 
     @property
     def tz(self) -> tzinfo:
@@ -158,7 +173,7 @@ class HeizplanCoordinator(ChangeNotifier):
         """Data and holidays all decisions are made from (observe mode: the package's)."""
         if self.mirror is not None and self.mirror.data is not None:
             return DecisionInputs(self.mirror.data, self.mirror.holidays)
-        return DecisionInputs(self.data, self.holidays)
+        return DecisionInputs(self.data, self.holiday_calendar.holidays)
 
     @callback
     def async_request_evaluate(
@@ -180,6 +195,8 @@ class HeizplanCoordinator(ChangeNotifier):
     ) -> None:
         """Bring the given rooms (default: all) to their current target."""
         rooms_changed = None if entity_ids is None else list(entity_ids)
+        # never decide with a weekday plan on a holiday still loading (bounded)
+        await self.holiday_calendar.async_wait_loaded()
         async with self._lock:
             if self._stopped:  # a task scheduled before the unload
                 return
@@ -322,11 +339,40 @@ class HeizplanCoordinator(ChangeNotifier):
         else:
             self._refresh(dt_util.utcnow(), ChangeKind.STATE)
 
-    async def async_set_away(self, away: bool) -> None:
-        """Away state; every change re-evaluates all rooms."""
-        self.data.away = away
+    async def async_set_away(self, away: bool, source: AwaySource = AwaySource.MANUAL) -> None:
+        """Away state; every change re-evaluates all rooms.
+
+        In observe mode the package detects presence itself: automatic
+        changes (presence, preheat) are only logged.
+        """
+        if self._stopped or self.logs_only(source, "would_set_away", away=away):
+            return
+        self.data.set_away(away, source, dt_util.utcnow())
+        self.history.add(None, "away", away=away, source=str(source))
         self.save()
         await self.async_evaluate(reason="away", kind=ChangeKind.STATE)
+
+    def logs_only(self, source: AwaySource, event: str, **details: Any) -> bool:
+        """Observe mode: an automatic change (presence, preheat) is only logged."""
+        if source is AwaySource.MANUAL or self.writer.controls:
+            return False
+        self.history.add(None, event, source=str(source), **details)
+        _LOGGER.info("Heizplan (observe): %s by %s: %s", event, source, details)
+        return True
+
+    def set_presence(self, home: bool | None, since: datetime | None) -> None:
+        """Remember whether anyone is at home since when (survives restarts).
+
+        Only in control mode; in observe mode a stored value would go stale,
+        so it is cleared.
+        """
+        data = self.data
+        if not self.writer.controls:
+            home, since = None, None
+        if (data.presence_home, data.presence_changed_at) == (home, since):
+            return
+        data.presence_home, data.presence_changed_at = home, since
+        self.save()
 
     async def async_set_plan(self, entity_id: str, plan: RoomPlan) -> None:
         """Store (or replace) the plan of a room."""
@@ -396,12 +442,6 @@ class HeizplanCoordinator(ChangeNotifier):
         await self.async_evaluate(rooms, reason="reset", kind=ChangeKind.STATE)
         return rooms
 
-    async def async_set_absences(self, absences: list[Absence]) -> None:
-        """Replace the planned absences; all rooms are re-evaluated."""
-        self.data.absences = sorted(absences, key=lambda a: a.start)
-        self.save()
-        await self.async_evaluate(reason="absence", kind=ChangeKind.SETTINGS)
-
     def set_order(self, order: list[str]) -> None:
         """Order of the rooms (card, sensors); decides nothing."""
         self.data.order = list(dict.fromkeys(order))
@@ -434,6 +474,9 @@ class HeizplanCoordinator(ChangeNotifier):
             legacy_blocking=self.writer.blocking,
             observe=self.mirror.as_diagnostics() if self.mirror is not None else None,
             history=tuple(self.history),
+            away_source=str(self.data.away_source) if self.data.away_source else None,
+            away_since=self.data.away_since,
+            away_due=self.presence.away_due,
         )
 
 

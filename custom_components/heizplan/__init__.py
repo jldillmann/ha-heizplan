@@ -8,9 +8,9 @@ from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryError, UnsupportedStorageVersionError
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.typing import ConfigType
 
-from .absence_services import async_setup_absence_services
 from .const import CONF_MODE, DEFAULT_MODE, DOMAIN, Mode
 from .coordinator import HeizplanConfigEntry, HeizplanCoordinator
 from .frontend import async_register_resource, async_register_static_path, async_remove_resource
@@ -28,18 +28,21 @@ PLATFORMS: list[Platform] = [Platform.SENSOR, Platform.SWITCH]
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     """Register actions, websocket commands and the card (even while no entry is loaded)."""
     async_setup_services(hass)
-    async_setup_absence_services(hass)
     async_setup_websocket(hass)
     await async_register_static_path(hass)
     return True
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: HeizplanConfigEntry) -> None:
-    """Remove the card's dashboard resource.
+    """Delete our repair issues and the card's dashboard resource.
 
-    ``.storage/heizplan`` survives on purpose: adding the integration again
-    restores all plans, absences and settings.
+    The storage is left alone on purpose: ``.storage/heizplan`` survives
+    removing the integration, so adding it again restores all plans,
+    absences and settings.
     """
+    issue_ids = [i for d, i in ir.async_get(hass).issues if d == DOMAIN]
+    for issue_id in issue_ids:
+        ir.async_delete_issue(hass, DOMAIN, issue_id)
     await async_remove_resource(hass)
 
 

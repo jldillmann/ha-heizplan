@@ -233,7 +233,7 @@ async def test_exception_and_holiday_plan(
     assert (WOHNZIMMER, "temp", 22.0) in climate_calls.all()
 
     coordinator = coordinator_of(entry)
-    coordinator.holidays = {datetime.fromisoformat("2026-12-10").date()}
+    coordinator.holiday_calendar.holidays = {datetime.fromisoformat("2026-12-10").date(): "Test"}
     coordinator.data.settings.holidays = True
     del coordinator.data.rooms[WOHNZIMMER].exceptions[datetime.fromisoformat("2026-12-10").date()]
     climate_calls.clear()
