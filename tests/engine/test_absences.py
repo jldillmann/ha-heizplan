@@ -29,7 +29,8 @@ def test_end_all_active_at_current_minute() -> None:
     result = end_absences([RUNNING, LATER, JUST_STARTED], now, BERLIN)
     assert (result.ended, result.deleted) == (["run", "new"], [])
     assert result.absences[0].end == datetime(2026, 12, 10, 12, 30)
-    assert result.absences[1] == LATER
+    # started in this minute: empty after ending, dropped
+    assert result.absences[1:] == [LATER]
     assert active_absences(result.absences, now, BERLIN) == []
 
 

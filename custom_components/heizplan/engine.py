@@ -181,7 +181,7 @@ def end_absences(
 
     Like the package's ``heizplan_urlaub_beenden``: the end moves to the
     current local minute (absences have minute precision), so the absence
-    is over at once.
+    is over at once; one that started in this minute is dropped (empty).
     """
     end = now.astimezone(tz).replace(tzinfo=None, second=0, microsecond=0)
     running = {a.id for a in active_absences(absences, now, tz)}
@@ -193,7 +193,8 @@ def end_absences(
             result.append(absence)
         elif absence.id in running:
             ended.append(absence.id)
-            result.append(replace(absence, end=max(end, absence.start)))
+            if end > absence.start:  # started in this minute: nothing left to keep
+                result.append(replace(absence, end=end))
         else:
             deleted.append(absence.id)
     return AbsenceEnd(result, ended, deleted)
