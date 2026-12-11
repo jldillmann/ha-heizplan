@@ -9,8 +9,9 @@ DOMAIN: Final = "heizplan"
 
 STORAGE_KEY: Final = DOMAIN
 STORAGE_VERSION: Final = 1
-# 1.2: active, away; 1.3: no backup_last; 1.4: boost temperature in overrides
-STORAGE_MINOR_VERSION: Final = 4
+# 1.2: active, away; 1.3: no backup_last; 1.4: boost temperature in overrides;
+# 1.5: away_source, away_since
+STORAGE_MINOR_VERSION: Final = 5
 SAVE_DELAY: Final = 2.0  # seconds
 
 CONF_MODE: Final = "mode"
@@ -58,3 +59,4 @@ MANUAL_SETTLE_SECONDS: Final = 90
 
 ISSUE_ORPHANED_ROOM: Final = "orphaned_room"
 ISSUE_LEGACY_ACTIVE: Final = "legacy_active"
+ISSUE_PREHEAT_SENSOR_MISSING: Final = "preheat_sensor_missing"

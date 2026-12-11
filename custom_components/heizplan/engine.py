@@ -27,7 +27,7 @@ Holidays:
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence, Set
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta, tzinfo
 from enum import StrEnum
 
@@ -157,6 +157,27 @@ def _absence_active(absence: Absence, now_utc: datetime, tz: tzinfo) -> bool:
     """
     start, end = _absence_bounds(absence, tz)
     return start <= now_utc < end
+
+
+def active_absences(absences: Sequence[Absence], now: datetime, tz: tzinfo) -> list[Absence]:
+    """The absences that cover the aware instant ``now``."""
+    now_utc = now.astimezone(UTC)
+    return [a for a in absences if _absence_active(a, now_utc, tz)]
+
+
+def end_absences(
+    absences: Sequence[Absence], now: datetime, tz: tzinfo, absence_id: str | None = None
+) -> tuple[list[Absence], list[str]]:
+    """End the active absences (or only ``absence_id``) at ``now``.
+
+    Like the package's ``heizplan_urlaub_beenden``: the end moves to the
+    current local minute (absences have minute precision), so the absence
+    is over at once. Returns all absences and the ids of those ended.
+    """
+    end = now.astimezone(tz).replace(tzinfo=None, second=0, microsecond=0)
+    active = {a.id for a in active_absences(absences, now, tz) if absence_id in (None, a.id)}
+    result = [replace(a, end=max(end, a.start)) if a.id in active else a for a in absences]
+    return result, [a.id for a in absences if a.id in active]
 
 
 def _add(now: datetime, delta: timedelta, tz: tzinfo) -> datetime:
@@ -393,10 +414,12 @@ __all__ = [
     "SetPreset",
     "SetTemperature",
     "Target",
+    "active_absences",
     "apply_steps",
     "boost_target",
     "day_slots",
     "due_times",
+    "end_absences",
     "localize",
     "next_slot_change",
     "override_until",

@@ -7,8 +7,8 @@ decisions come from :mod:`.engine`.
 The coordinator owns the data and the decisions, evaluates rooms and offers
 the mutation API used by actions and entities. Everything with its own
 listeners or timers is a component (see :mod:`.runtime`): ``scheduler``,
-``climate_writer``, ``override_watch``, ``registry_watch``, ``observe`` and
-``deviations``.
+``climate_writer``, ``override_watch``, ``registry_watch``, ``observe``,
+``deviations``, ``presence`` and ``preheat``.
 Listeners are told what changed (:class:`.runtime.ChangeKind`).
 """
 
@@ -30,9 +30,11 @@ from .climate_writer import ClimateWriter
 from .const import SAVE_DELAY, Mode
 from .deviations import DeviationTracker
 from .engine import DecisionInputs
-from .models import HeizplanData, Override, OverrideKind, RoomPlan, Slot
+from .models import Absence, AwaySource, HeizplanData, Override, OverrideKind, RoomPlan, Slot
 from .observe import LegacyMirror
 from .override_watch import OverrideWatch
+from .preheat import PreheatWatch
+from .presence import PresenceWatch
 from .registry_watch import RegistryWatch
 from .runtime import (
     ChangeKind,
@@ -81,6 +83,8 @@ class HeizplanCoordinator(ChangeNotifier):
         self.overrides = OverrideWatch(self)
         self.deviation_tracker = DeviationTracker(self)
         self.scheduler = Scheduler(self)
+        self.presence = PresenceWatch(self)
+        self.preheat = PreheatWatch(self)
         self._lock = asyncio.Lock()
         self._unsub_started: CALLBACK_TYPE | None = None
         self._stopped = False  # after async_stop nothing may re-arm timers
@@ -92,6 +96,7 @@ class HeizplanCoordinator(ChangeNotifier):
         if self.mirror is not None:
             components.append(self.mirror)
         components += [self.registry, self.overrides, self.deviation_tracker, self.scheduler]
+        components += [self.presence, self.preheat]
         return components
 
     @property
@@ -318,11 +323,50 @@ class HeizplanCoordinator(ChangeNotifier):
         else:
             self._refresh(dt_util.utcnow(), ChangeKind.STATE)
 
-    async def async_set_away(self, away: bool) -> None:
-        """Away state; every change re-evaluates all rooms."""
-        self.data.away = away
+    async def async_set_away(self, away: bool, source: AwaySource = AwaySource.MANUAL) -> None:
+        """Away state; every change re-evaluates all rooms.
+
+        In observe mode the package detects presence itself: automatic
+        changes (presence, preheat) are only logged.
+        """
+        if source is not AwaySource.MANUAL and not self.writer.controls:
+            self.history.add(None, "would_set_away", away=away, source=str(source))
+            _LOGGER.info("Heizplan (observe): %s would set away to %s", source, away)
+            return
+        self.data.set_away(away, source, dt_util.utcnow())
+        self.history.add(None, "away", away=away, source=str(source))
         self.save()
         await self.async_evaluate(reason="away", kind=ChangeKind.STATE)
+
+    async def async_set_absence(self, absence: Absence) -> None:
+        """Create a planned absence or replace the one with the same id."""
+        self.data.upsert_absence(absence)
+        self.save()
+        await self.async_evaluate(reason="absence", kind=ChangeKind.SETTINGS)
+
+    async def async_end_absence(
+        self, absence_id: str | None = None, source: AwaySource = AwaySource.MANUAL
+    ) -> list[str]:
+        """End the active absences (or only ``absence_id``); returns the ids ended.
+
+        Automatic sources (return home) are only logged in observe mode.
+        """
+        now = dt_util.utcnow()
+        if source is not AwaySource.MANUAL and not self.writer.controls:
+            active = engine.active_absences(self.decision_inputs().data.absences, now, self.tz)
+            ids = [a.id for a in active if absence_id in (None, a.id)]
+            if ids:
+                self.history.add(None, "would_end_absence", ids=ids, source=str(source))
+                _LOGGER.info("Heizplan (observe): %s would end absence(s) %s", source, ids)
+            return []
+        self.data.absences, ended = engine.end_absences(
+            self.data.absences, now, self.tz, absence_id
+        )
+        if ended:
+            self.history.add(None, "absence_ended", ids=ended, source=str(source))
+            self.save()
+            await self.async_evaluate(reason="absence", kind=ChangeKind.SETTINGS)
+        return ended
 
     async def async_set_plan(self, entity_id: str, plan: RoomPlan) -> None:
         """Store (or replace) the plan of a room."""
@@ -417,6 +461,9 @@ class HeizplanCoordinator(ChangeNotifier):
             legacy_blocking=self.writer.blocking,
             observe=self.mirror.as_diagnostics() if self.mirror is not None else None,
             history=tuple(self.history),
+            away_source=str(self.data.away_source) if self.data.away_source else None,
+            away_since=self.data.away_since,
+            away_due=self.presence.away_due,
         )
 
 

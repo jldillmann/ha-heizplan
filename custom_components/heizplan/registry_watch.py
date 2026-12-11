@@ -85,6 +85,8 @@ class RegistryWatch:
             coordinator.history.add(new, "renamed_in_settings", old_entity_id=old)
             _LOGGER.info("Heizplan: settings now use %s instead of %s", new, old)
             coordinator.save()
+            # components watching entities of the settings follow the new id
+            coordinator.notify(ChangeKind.SETTINGS)
         if new in data.rooms and data.references(old):
             _LOGGER.warning(
                 "%s was renamed to %s, which already has a plan; the plan of %s is kept as is",

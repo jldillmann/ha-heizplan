@@ -41,13 +41,23 @@ class ActiveSwitch(HeizplanEntity, SwitchEntity):
 
 
 class AwaySwitch(HeizplanEntity, SwitchEntity):
-    """Nobody at home (set manually until presence detection follows)."""
+    """Nobody at home: set manually, by presence detection or by preheating."""
 
     _change_kinds = ChangeKind.STATE
+    _unrecorded_attributes = frozenset({"since"})
 
     @property
     def is_on(self) -> bool:
         return self.coordinator.data.away
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Who changed the switch last (manual, presence, preheat) and when."""
+        data = self.coordinator.data
+        return {
+            "source": str(data.away_source) if data.away_source else None,
+            "since": data.away_since.isoformat() if data.away_since else None,
+        }
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         await self.coordinator.async_set_away(True)

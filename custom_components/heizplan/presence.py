@@ -1,0 +1,255 @@
+"""Presence detection: away when nobody is at home, back when someone returns.
+
+Same rules as the package's ``heizplan_anwesenheit``:
+
+* Watches the selected persons (``Settings.persons``; empty = every
+  ``person.*`` entity). A person counts as at home only in the state
+  ``home``. Without any person nothing happens.
+* Nobody at home for ``away_delay_minutes`` -> away on.
+* Someone comes home -> away off at once; a running planned absence ends
+  when ``absence_ends_on_return`` is set (also if away was already off).
+* Only while ``presence_auto`` is on.
+
+Restart and settings changes
+    Once Home Assistant runs (and whenever a relevant setting changes) the
+    state is reconciled instead of waiting for the next transition: with
+    nobody at home the delay runs from the persons' last change (a reload
+    resumes the remaining delay; after a restart of Home Assistant the
+    person entities report the restart as their last change), with someone
+    at home an automatic away state ends. A manual change of the away
+    switch made after that moment is respected. Switching ``presence_auto``
+    on applies the presence at once, like the package.
+
+Observe mode
+    The settings and the away state come from the decision inputs (the
+    package's data). The coordinator only logs what would change (see
+    ``HeizplanCoordinator.async_set_away``).
+"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+import logging
+from typing import TYPE_CHECKING
+
+from homeassistant.const import STATE_HOME
+from homeassistant.core import (
+    CALLBACK_TYPE,
+    Event,
+    EventStateChangedData,
+    HomeAssistant,
+    State,
+    callback,
+)
+from homeassistant.helpers.event import (
+    TrackStates,
+    async_track_point_in_utc_time,
+    async_track_state_change_filtered,
+)
+from homeassistant.helpers.start import async_at_started
+from homeassistant.util import dt as dt_util
+
+from .models import AwaySource, HeizplanData
+from .runtime import ChangeKind
+from .settings import Settings
+
+if TYPE_CHECKING:
+    from .coordinator import HeizplanCoordinator
+
+_LOGGER = logging.getLogger(__name__)
+
+PERSON_DOMAIN = "person"
+PERSON_PREFIX = f"{PERSON_DOMAIN}."
+
+
+def selected_persons(settings: Settings) -> list[str]:
+    """The persons chosen in the settings (empty: all persons)."""
+    return [p for p in settings.persons if p.startswith(PERSON_PREFIX)]
+
+
+def person_states(hass: HomeAssistant, settings: Settings) -> list[State]:
+    """States of the watched persons (missing entities are left out)."""
+    selected = selected_persons(settings)
+    if not selected:
+        return hass.states.async_all(PERSON_DOMAIN)
+    return [s for e in selected if (s := hass.states.get(e)) is not None]
+
+
+def anyone_home(states: Sequence[State]) -> bool | None:
+    """Whether a person is at home; None without any person (never away)."""
+    if not states:
+        return None
+    return any(s.state == STATE_HOME for s in states)
+
+
+def manual_since(data: HeizplanData, instant: datetime) -> bool:
+    """Whether the away switch was set manually at or after ``instant``.
+
+    Data without a time (older storage) counts as manual before anything.
+    """
+    if data.away_source is not AwaySource.MANUAL:
+        return False
+    return data.away_since is None or data.away_since >= instant
+
+
+@dataclass(frozen=True, slots=True)
+class _Config:
+    """The settings presence detection depends on."""
+
+    auto: bool
+    persons: tuple[str, ...]
+    delay: timedelta
+
+
+class PresenceWatch:
+    """Sets away from the persons' states."""
+
+    def __init__(self, coordinator: HeizplanCoordinator) -> None:
+        self.coordinator = coordinator
+        self.hass: HomeAssistant = coordinator.hass
+        self.away_due: datetime | None = None  # away from then on (delay running)
+        self._config: _Config | None = None
+        self._home: bool | None = None
+        self._unsubs: list[CALLBACK_TYPE] = []
+        self._unsub_states: CALLBACK_TYPE | None = None
+        self._unsub_timer: CALLBACK_TYPE | None = None
+
+    async def async_start(self) -> None:
+        """Follow the settings; watch the persons once Home Assistant runs."""
+        self._unsubs.append(async_at_started(self.hass, self._async_on_started))
+
+    @callback
+    def async_stop(self) -> None:
+        """Cancel all listeners and the delay."""
+        for unsub in self._unsubs:
+            unsub()
+        self._unsubs.clear()
+        self._unwatch()
+        self._config = None
+
+    # ------------------------------------------------------------------
+    # configuration
+    # ------------------------------------------------------------------
+
+    @callback
+    def _async_on_started(self, _hass: HomeAssistant) -> None:
+        self._unsubs.append(
+            self.coordinator.async_add_listener(self._async_on_settings, ChangeKind.SETTINGS)
+        )
+        self._configure()
+
+    @callback
+    def _async_on_settings(self, _kind: ChangeKind) -> None:
+        self._configure()
+
+    def _configure(self) -> None:
+        """(Re)start watching when a relevant setting changed."""
+        settings = self.coordinator.decision_inputs().data.settings
+        config = _Config(
+            auto=settings.presence_auto,
+            persons=tuple(selected_persons(settings)),
+            delay=timedelta(minutes=settings.away_delay_minutes),
+        )
+        if config == self._config:
+            return
+        just_enabled = self._config is not None and not self._config.auto and config.auto
+        self._unwatch()
+        self._config = config
+        if not config.auto:
+            return
+        track = (
+            TrackStates(False, set(config.persons), set())
+            if config.persons
+            else TrackStates(False, set(), {PERSON_DOMAIN})
+        )
+        self._unsub_states = async_track_state_change_filtered(
+            self.hass, track, self._async_on_person
+        ).async_remove
+        self._reconcile(respect_manual=not just_enabled)
+
+    def _unwatch(self) -> None:
+        if self._unsub_states is not None:
+            self._unsub_states()
+            self._unsub_states = None
+        self._cancel_timer()
+        self._home = None
+
+    def _reconcile(self, *, respect_manual: bool) -> None:
+        """Bring the away state in line with the persons (start, settings)."""
+        states = person_states(self.hass, self.coordinator.decision_inputs().data.settings)
+        self._home = anyone_home(states)
+        if self._home is None:
+            return
+        data = self.coordinator.decision_inputs().data
+        latest = max(s.last_changed for s in states)
+        if respect_manual and manual_since(data, latest):
+            _LOGGER.debug("Heizplan: away was set manually after the last presence change")
+            return
+        if self._home:
+            if data.away:
+                self._request_away(False)
+        elif not data.away:
+            self._arm(latest)
+
+    # ------------------------------------------------------------------
+    # transitions and the delay
+    # ------------------------------------------------------------------
+
+    @callback
+    def _async_on_person(self, _event: Event[EventStateChangedData]) -> None:
+        settings = self.coordinator.decision_inputs().data.settings
+        home = anyone_home(person_states(self.hass, settings))
+        previous, self._home = self._home, home
+        if home == previous:
+            return
+        self._cancel_timer()
+        if home:
+            self.coordinator.history.add(None, "presence_home")
+            self.coordinator.entry.async_create_task(
+                self.hass, self._async_on_return(), "heizplan_presence_home"
+            )
+        elif home is False:
+            self._arm(dt_util.utcnow())
+
+    async def _async_on_return(self) -> None:
+        coordinator = self.coordinator
+        if coordinator.decision_inputs().data.settings.absence_ends_on_return:
+            await coordinator.async_end_absence(source=AwaySource.PRESENCE)
+        if coordinator.decision_inputs().data.away:
+            await coordinator.async_set_away(False, AwaySource.PRESENCE)
+
+    def _arm(self, nobody_since: datetime) -> None:
+        """Away once nobody has been at home for the delay."""
+        assert self._config is not None
+        self._cancel_timer()
+        self.away_due = nobody_since + self._config.delay
+        self.coordinator.history.add(None, "presence_nobody", due=self.away_due.isoformat())
+        now = dt_util.utcnow()
+        if self.away_due <= now:  # delay already over (start, reload)
+            self._async_on_due(now)
+            return
+        self._unsub_timer = async_track_point_in_utc_time(
+            self.hass, self._async_on_due, self.away_due
+        )
+
+    def _cancel_timer(self) -> None:
+        if self._unsub_timer is not None:
+            self._unsub_timer()
+            self._unsub_timer = None
+        self.away_due = None
+
+    @callback
+    def _async_on_due(self, _now: datetime) -> None:
+        self._unsub_timer = None
+        self.away_due = None
+        if self._home is False and not self.coordinator.decision_inputs().data.away:
+            self._request_away(True)
+
+    def _request_away(self, away: bool) -> None:
+        self.coordinator.entry.async_create_task(
+            self.hass,
+            self.coordinator.async_set_away(away, AwaySource.PRESENCE),
+            "heizplan_presence_away",
+        )

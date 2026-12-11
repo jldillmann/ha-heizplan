@@ -3,11 +3,13 @@
 Pure Python, no Home Assistant imports. Shared contract between the
 calculation layer (engine), the storage layer (store) and the runtime.
 
-Storage format (``.storage/heizplan``, schema version 1.4)::
+Storage format (``.storage/heizplan``, schema version 1.5)::
 
     {
       "active": true,   # master switch (1.2)
       "away": false,    # nobody at home (1.2)
+      "away_source": "presence",   # who set away last: manual|presence|preheat|null (1.5)
+      "away_since": "<iso>|null",  # when away was set last (1.5)
       "rooms": {
         "climate.wohnzimmer": {
           "enabled": true,
@@ -41,6 +43,16 @@ from enum import StrEnum
 from typing import Any
 
 from .settings import MAX_TEMPERATURE, MIN_TEMPERATURE, WEEKDAYS, Settings
+
+DEFAULT_ABSENCE_TEMPERATURE = 16.0  # °C
+
+
+class AwaySource(StrEnum):
+    """Who changed the away state last."""
+
+    MANUAL = "manual"  # switch, voice assistant, action
+    PRESENCE = "presence"  # presence detection (persons)
+    PREHEAT = "preheat"  # preheating on the way home (proximity)
 
 
 class OverrideKind(StrEnum):
@@ -211,7 +223,7 @@ class Absence:
     id: str
     start: datetime
     end: datetime
-    temperature: float = 16.0
+    temperature: float = DEFAULT_ABSENCE_TEMPERATURE
     temperatures: dict[str, float] = field(default_factory=dict)
     name: str = ""
 
@@ -251,12 +263,18 @@ class HeizplanData:
     order: list[str] = field(default_factory=list)
     active: bool = True  # master switch
     away: bool = False  # nobody at home
+    away_source: AwaySource | None = None  # who changed ``away`` last (None: never)
+    away_since: datetime | None = None  # when ``away`` was changed last (aware)
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> HeizplanData:
+        source = data.get("away_source")
+        since = data.get("away_since")
         return cls(
             active=bool(data.get("active", True)),
             away=bool(data.get("away", False)),
+            away_source=AwaySource(source) if source else None,
+            away_since=_aware(since) if since else None,
             rooms={k: RoomPlan.from_dict(v) for k, v in (data.get("rooms") or {}).items()},
             overrides={k: Override.from_dict(v) for k, v in (data.get("overrides") or {}).items()},
             absences=[Absence.from_dict(a) for a in data.get("absences") or []],
@@ -273,7 +291,23 @@ class HeizplanData:
             "order": list(self.order),
             "active": self.active,
             "away": self.away,
+            "away_source": str(self.away_source) if self.away_source else None,
+            "away_since": self.away_since.isoformat() if self.away_since else None,
         }
+
+    def set_away(self, away: bool, source: AwaySource, now: datetime) -> None:
+        """Set the away state and remember who changed it when."""
+        self.away = away
+        self.away_source = source
+        self.away_since = now
+
+    def upsert_absence(self, absence: Absence) -> None:
+        """Replace the absence with the same id, or append it."""
+        for index, current in enumerate(self.absences):
+            if current.id == absence.id:
+                self.absences[index] = absence
+                return
+        self.absences.append(absence)
 
     def ordered(self, entity_ids: Iterable[str]) -> list[str]:
         """``entity_ids`` in the room order; rooms without position last, sorted."""

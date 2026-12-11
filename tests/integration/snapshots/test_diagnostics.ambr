@@ -15,6 +15,8 @@
       ]),
       'active': True,
       'away': False,
+      'away_since': None,
+      'away_source': None,
       'order': list([
         'climate.wohnzimmer',
       ]),
@@ -147,6 +149,9 @@
     'runtime': dict({
       'active': True,
       'away': False,
+      'away_due': None,
+      'away_since': None,
+      'away_source': None,
       'decisions': dict({
         'climate.wohnzimmer': dict({
           'actions': list([
@@ -195,7 +200,7 @@
       ]),
     }),
     'storage': dict({
-      'minor_version': 4,
+      'minor_version': 5,
       'version': 1,
     }),
   })

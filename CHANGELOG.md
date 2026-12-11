@@ -59,6 +59,18 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
   entfernte Thermostate bleibt der Plan erhalten und ein Reparaturhinweis
   bietet an, ihn zu löschen.
 - Diagnose enthält die letzten Entscheidungen je Raum und ein Ereignisprotokoll.
+- Anwesenheit: „Abwesend“ schaltet sich ein, wenn die ausgewählten Personen (leer =
+  alle) die eingestellte Zeit lang nicht zu Hause sind, und sofort aus, sobald jemand
+  heimkommt; eine laufende geplante Abwesenheit endet dabei (abschaltbar). Nach dem
+  Neuladen läuft die restliche Wartezeit weiter. Der Schalter zeigt, wer ihn zuletzt
+  geschaltet hat (manuell, Anwesenheit, Vorheizen).
+- Vorheizen bei Heimkehr mit der Proximity-Integration wie im Paket (Radius mit 45 s
+  Haltezeit, 2 Minuten Richtung Zuhause, erneutes Absenken ab doppeltem Radius nach
+  3 Minuten). Der Richtungssensor wird sprachunabhängig erkannt; fehlt der
+  Entfernungssensor, erscheint ein Reparaturhinweis.
+- Aktionen `set_absence` (geplante Abwesenheit anlegen oder ändern) und `end_absence`
+  (laufende Abwesenheit sofort beenden).
+- Im Beobachtungsmodus protokollieren Anwesenheit und Vorheizen nur, was sie täten.
 
 ### Geändert
 
@@ -66,6 +78,11 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
   (Migration von 1.1 automatisch).
 - Speicherformat 1.3: Die Einstellung `backup_last` entfällt (Migration
   automatisch).
+- Speicherformat 1.5: Wer „Abwesend“ zuletzt geschaltet hat und wann
+  (`away_source`, `away_since`; Migration automatisch, bisherige Abwesenheit gilt als
+  manuell).
+- `set_settings` prüft einen neuen `preheat_sensor` (Entfernungssensor) und trägt
+  den passenden Richtungssensor ein.
 
 ### Behoben
 

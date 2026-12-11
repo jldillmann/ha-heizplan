@@ -37,6 +37,11 @@ def migrate(major: int, minor: int, old_data: dict[str, Any]) -> dict[str, Any]:
             e: {"temperature": None, **o} if isinstance(o, dict) else o
             for e, o in overrides.items()
         }
+    if major == 1 and minor < 5:
+        # 1.5: who set the away state last and when. Before, only the switch
+        # (or an import) could set it: manual, time unknown.
+        data.setdefault("away_source", "manual" if data.get("away") else None)
+        data.setdefault("away_since", None)
     return data
 
 
