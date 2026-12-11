@@ -4,10 +4,10 @@
     'data': dict({
       'absences': list([
         dict({
-          'end': '2027-02-08T18:00',
+          'end': '**REDACTED**',
           'id': 'a1',
           'name': '**REDACTED**',
-          'start': '2027-02-01T08:00',
+          'start': '**REDACTED**',
           'temp': 16.0,
           'temps': dict({
           }),

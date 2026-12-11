@@ -18,8 +18,9 @@ TO_REDACT_SETTINGS = {
     "preheat_sensor",
     "preheat_direction_sensor",
 }
-# Absence names are free text ("Skiurlaub bei Oma").
-TO_REDACT_ABSENCE = {"name"}
+# Absence names are free text ("Skiurlaub bei Oma"); start and end tell when
+# nobody is at home.
+TO_REDACT_ABSENCE = {"name", "start", "end"}
 # When the home was empty or someone came home.
 TO_REDACT_PRESENCE = {"away_since", "away_due", "presence_changed_at"}
 # History entries of presence detection and preheating (and changes they

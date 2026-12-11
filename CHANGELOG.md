@@ -105,7 +105,8 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
   Antwort `ended` und `deleted`).
 - Im Beobachtungsmodus protokollieren Anwesenheit und Vorheizen nur, was sie täten.
 - Die Diagnose schwärzt, wann niemand zu Hause war (Zeitpunkte von Abwesend und
-  Anwesenheit, Einträge von Anwesenheit und Vorheizen im Ereignisprotokoll).
+  Anwesenheit, Beginn und Ende geplanter Abwesenheiten, Einträge von Anwesenheit
+  und Vorheizen im Ereignisprotokoll).
 
 ### Geändert
 
