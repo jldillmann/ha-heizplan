@@ -628,3 +628,18 @@ async def test_presence_auto_on_applies_at_once(
     assert coordinator.data.away is away
     assert coordinator.data.away_source is AwaySource.PRESENCE
     assert coordinator.presence.away_due is None
+
+
+async def test_no_changes_after_stop(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    climate_calls: ClimateCalls,
+) -> None:
+    """A task scheduled before the unload changes nothing afterwards."""
+    coordinator = await setup_home(hass, setup_heizplan, persons={}, absences=[ABSENCE])
+    coordinator.async_stop()
+    await coordinator.async_set_away(True, AwaySource.PRESENCE)
+    result = await coordinator.async_end_absence(source=AwaySource.PRESENCE)
+    assert coordinator.data.away is False
+    assert (result.ended, result.deleted) == ([], [])
+    assert coordinator.data.absences[0].end.isoformat() == "2026-12-20T18:00:00"

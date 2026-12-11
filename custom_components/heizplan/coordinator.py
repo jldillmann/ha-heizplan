@@ -334,6 +334,8 @@ class HeizplanCoordinator(ChangeNotifier):
         In observe mode the package detects presence itself: automatic
         changes (presence, preheat) are only logged.
         """
+        if self._stopped:  # a task scheduled before the unload
+            return
         if source is not AwaySource.MANUAL and not self.writer.controls:
             self.history.add(None, "would_set_away", away=away, source=str(source))
             _LOGGER.info("Heizplan (observe): %s would set away to %s", source, away)
@@ -375,6 +377,8 @@ class HeizplanCoordinator(ChangeNotifier):
 
         Automatic sources (return home) are only logged in observe mode.
         """
+        if self._stopped:  # a task scheduled before the unload
+            return engine.AbsenceEnd(self.data.absences, [], [])
         now = dt_util.utcnow()
         if source is not AwaySource.MANUAL and not self.writer.controls:
             active = engine.active_absences(self.decision_inputs().data.absences, now, self.tz)
