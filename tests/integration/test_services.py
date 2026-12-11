@@ -673,7 +673,13 @@ async def test_set_order(
     kinds: list[Any] = []
     coordinator.async_add_listener(kinds.append)
     context = Context(user_id=hass_read_only_user.id)
-    await call(hass, "set_order", {"entity_id": [BAD, WOHNZIMMER, BAD]}, context=context)
+    set_climate(hass, BAD)  # a thermostat without plan, but existing
+    await call(
+        hass,
+        "set_order",
+        {"entity_id": [BAD, "climate.gibts_nicht", WOHNZIMMER, BAD]},
+        context=context,
+    )
     assert coordinator.data.order == [BAD, WOHNZIMMER]
     assert kinds
     await call(hass, "set_order", {"entity_id": []})

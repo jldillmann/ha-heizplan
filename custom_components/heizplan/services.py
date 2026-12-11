@@ -386,7 +386,14 @@ async def _import_data(call: ServiceCall) -> ServiceResponse:
 
 
 async def _set_order(call: ServiceCall) -> None:
-    _coordinator(call.hass).set_order(call.data[ATTR_ENTITY_ID])
+    """Store the room order; unknown thermostats (no plan, no state) are dropped."""
+    coordinator = _coordinator(call.hass)
+    known = [
+        e
+        for e in call.data[ATTR_ENTITY_ID]
+        if e in coordinator.data.rooms or call.hass.states.get(e) is not None
+    ]
+    coordinator.set_order(known)
 
 
 @callback
