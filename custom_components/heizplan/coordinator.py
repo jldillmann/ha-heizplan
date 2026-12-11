@@ -45,7 +45,7 @@ from . import engine
 from .climate_writer import ClimateWriter
 from .const import SAVE_DELAY, Mode
 from .engine import Target
-from .models import HeizplanData, Override, OverrideKind, RoomPlan, Settings, Slot
+from .models import HeizplanData, Override, OverrideKind, RoomPlan, Slot
 from .observe import DeviationTracker, LegacyMirror
 from .override_watch import OverrideWatch
 from .registry_watch import RegistryWatch
@@ -61,6 +61,7 @@ from .runtime import (
     describe,
     target_value,
 )
+from .settings import Settings
 from .store import HeizplanStore
 
 _LOGGER = logging.getLogger(__name__)
@@ -301,9 +302,8 @@ class HeizplanCoordinator:
         )
 
     def _clear_expired(self, now: datetime) -> None:
-        expired = [e for e, o in self.data.overrides.items() if not o.active(now)]
+        expired = self.data.expire_overrides(now)
         for entity_id in expired:
-            del self.data.overrides[entity_id]
             self.history.add(entity_id, "override_expired")
         if expired:
             self._save()
@@ -390,41 +390,22 @@ class HeizplanCoordinator:
 
     def rename_entity(self, old: str, new: str) -> None:
         """Follow a renamed entity: plan, override, order, absences and settings."""
-        data = self.data
-        if data.settings.rename_entity(old, new):
+        if self.data.settings.rename_entity(old, new):
             self.history.add(new, "renamed_in_settings", old_entity_id=old)
             _LOGGER.info("Heizplan: settings now use %s instead of %s", new, old)
             self._save()
-        known = (
-            old in data.rooms
-            or old in data.overrides
-            or old in data.order
-            or any(old in a.temperatures for a in data.absences)
-        )
-        if not known:
-            return
-        if new in data.rooms:
+        if new in self.data.rooms and self.data.references(old):
             _LOGGER.warning(
                 "%s was renamed to %s, which already has a plan; the plan of %s is kept as is",
                 old,
                 new,
                 old,
             )
+        if not self.data.rename_room(old, new):
             return
-
-        def rename[V](mapping: dict[str, V]) -> dict[str, V]:
-            return {(new if key == old else key): value for key, value in mapping.items()}
-
-        data.rooms = rename(data.rooms)
-        data.overrides = rename(data.overrides)
-        data.order = [new if e == old else e for e in data.order]
-        data.absences = [
-            replace(a, temperatures=rename(a.temperatures)) if old in a.temperatures else a
-            for a in data.absences
-        ]
-        self.decisions = rename(self.decisions)
-        if old in self.orphaned:
-            self.registry.clear(old)
+        if old in self.decisions:
+            self.decisions[new] = self.decisions.pop(old)
+        self.registry.clear(old)
         self.history.add(new, "renamed", old_entity_id=old)
         _LOGGER.info("Heizplan: moved the plan of %s to %s", old, new)
         self._save()
@@ -477,9 +458,7 @@ class HeizplanCoordinator:
 
     async def async_delete_plan(self, entity_id: str) -> None:
         """Delete the plan, override and order entry of a room."""
-        self.data.rooms.pop(entity_id, None)
-        self.data.overrides.pop(entity_id, None)
-        self.data.order = [e for e in self.data.order if e != entity_id]
+        self.data.remove_room(entity_id)
         self.decisions.pop(entity_id, None)
         self._save()
         self.registry.clear(entity_id)

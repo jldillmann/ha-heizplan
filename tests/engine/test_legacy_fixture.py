@@ -12,15 +12,13 @@ from custom_components.heizplan import legacy
 from custom_components.heizplan.legacy import from_legacy
 from custom_components.heizplan.models import (
     Absence,
-    AwayMode,
     HeizplanData,
     Override,
     OverrideKind,
-    OverrideMode,
     RoomPlan,
-    Settings,
     Slot,
 )
+from custom_components.heizplan.settings import AwayMode, OverrideMode, Settings
 
 ROOT = Path(__file__).parents[2]
 FIXTURE = Path(__file__).parent / "fixtures" / "heizplan_speicher.json"

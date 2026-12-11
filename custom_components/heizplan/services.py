@@ -30,16 +30,8 @@ import probatio
 from .const import CLIMATE_DOMAIN, DOMAIN
 from .coordinator import HeizplanCoordinator
 from .legacy import from_legacy_backup
-from .models import (
-    MAX_TEMPERATURE,
-    MIN_TEMPERATURE,
-    SETTING_NAMES,
-    HeizplanData,
-    InvalidSettingError,
-    RoomPlan,
-    Settings,
-    Slot,
-)
+from .models import HeizplanData, RoomPlan, Slot
+from .settings import MAX_TEMPERATURE, MIN_TEMPERATURE, SETTING_NAMES, InvalidSettingError, Settings
 
 SERVICE_SET_PLAN = "set_plan"
 SERVICE_DELETE_PLAN = "delete_plan"

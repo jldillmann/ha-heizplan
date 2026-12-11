@@ -9,14 +9,14 @@ from typing import Any
 import pytest
 
 from custom_components.heizplan.models import (
-    ENTITY_SETTINGS,
-    InvalidSettingError,
+    Absence,
+    HeizplanData,
     Override,
     OverrideKind,
     RoomPlan,
-    Settings,
     Slot,
 )
+from custom_components.heizplan.settings import ENTITY_SETTINGS, InvalidSettingError, Settings
 
 from .helpers import BERLIN, local
 
@@ -252,3 +252,52 @@ def test_settings_coerce_rejects(name: str, value: Any) -> None:
     with pytest.raises(InvalidSettingError) as err:
         Settings.coerce(name, value)
     assert err.value.setting == name
+
+
+def test_rename_room_moves_everything() -> None:
+    """Plan, override, order and absence temperatures follow a renamed entity."""
+    data = HeizplanData(
+        rooms={"climate.a": RoomPlan(), "climate.b": RoomPlan()},
+        overrides={"climate.a": Override(since=SINCE, until=None)},
+        absences=[
+            Absence(id="1", start=datetime(2027, 1, 1), end=datetime(2027, 1, 2)),
+            Absence(
+                id="2",
+                start=datetime(2027, 1, 1),
+                end=datetime(2027, 1, 2),
+                temperatures={"climate.a": 15.0},
+            ),
+        ],
+        order=["climate.a", "climate.b"],
+    )
+    assert data.rename_room("climate.a", "climate.c")
+    assert list(data.rooms) == ["climate.c", "climate.b"]
+    assert list(data.overrides) == ["climate.c"]
+    assert data.order == ["climate.c", "climate.b"]
+    assert data.absences[1].temperatures == {"climate.c": 15.0}
+    assert not data.references("climate.a")
+
+    # unknown entity, or the new id already has a plan: nothing changes
+    assert not data.rename_room("climate.x", "climate.y")
+    assert not data.rename_room("climate.c", "climate.b")
+    assert list(data.rooms) == ["climate.c", "climate.b"]
+
+
+def test_remove_room_and_expire_overrides() -> None:
+    data = HeizplanData(
+        rooms={"climate.a": RoomPlan(), "climate.b": RoomPlan()},
+        overrides={
+            "climate.a": Override(since=SINCE, until=None),
+            "climate.b": Override(since=SINCE, until=SINCE + timedelta(hours=1)),
+        },
+        order=["climate.a", "climate.b"],
+    )
+    data.remove_room("climate.a")
+    assert (list(data.rooms), list(data.overrides), data.order) == (
+        ["climate.b"],
+        ["climate.b"],
+        ["climate.b"],
+    )
+    assert data.expire_overrides(SINCE) == []
+    assert data.expire_overrides(SINCE + timedelta(hours=1)) == ["climate.b"]
+    assert data.overrides == {}

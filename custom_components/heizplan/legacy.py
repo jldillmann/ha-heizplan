@@ -22,20 +22,8 @@ import json
 import re
 from typing import Any
 
-from .models import (
-    NOTIFY_ACTION_PREFIX,
-    WEEKDAYS,
-    Absence,
-    AwayMode,
-    HeizplanData,
-    Override,
-    OverrideKind,
-    OverrideMode,
-    RoomPlan,
-    Settings,
-    Slot,
-    to_float,
-)
+from .models import Absence, HeizplanData, Override, OverrideKind, RoomPlan, Slot
+from .settings import NOTIFY_ACTION_PREFIX, WEEKDAYS, AwayMode, OverrideMode, Settings, to_float
 
 BACKUP_VERSION = 5
 _HHMM = re.compile(r"^\d\d:\d\d$")

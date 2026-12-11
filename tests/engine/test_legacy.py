@@ -18,16 +18,8 @@ from custom_components.heizplan.legacy import (
     parse_backup_log,
     to_legacy_backup,
 )
-from custom_components.heizplan.models import (
-    Absence,
-    AwayMode,
-    HeizplanData,
-    Override,
-    OverrideKind,
-    OverrideMode,
-    Settings,
-    Slot,
-)
+from custom_components.heizplan.models import Absence, HeizplanData, Override, OverrideKind, Slot
+from custom_components.heizplan.settings import AwayMode, OverrideMode, Settings
 
 WERKTAG = [
     {"t": "06:00", "temp": 21},

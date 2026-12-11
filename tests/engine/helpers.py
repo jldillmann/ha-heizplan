@@ -5,7 +5,8 @@ from __future__ import annotations
 from datetime import UTC, date, datetime, time
 from zoneinfo import ZoneInfo
 
-from custom_components.heizplan.models import WEEKDAYS, RoomPlan, Slot
+from custom_components.heizplan.models import RoomPlan, Slot
+from custom_components.heizplan.settings import WEEKDAYS
 
 BERLIN = ZoneInfo("Europe/Berlin")
 

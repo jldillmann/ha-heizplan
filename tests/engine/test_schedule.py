@@ -13,7 +13,7 @@ from custom_components.heizplan.engine import (
     next_slot_change,
     scheduled_target,
 )
-from custom_components.heizplan.models import Settings
+from custom_components.heizplan.settings import Settings
 
 from .helpers import BERLIN, MON, THU, local, plan, slot
 

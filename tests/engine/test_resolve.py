@@ -18,15 +18,8 @@ from custom_components.heizplan.engine import (
     override_until,
     resolve,
 )
-from custom_components.heizplan.models import (
-    Absence,
-    AwayMode,
-    HeizplanData,
-    Override,
-    OverrideKind,
-    OverrideMode,
-    Settings,
-)
+from custom_components.heizplan.models import Absence, HeizplanData, Override, OverrideKind
+from custom_components.heizplan.settings import AwayMode, OverrideMode, Settings
 
 from .helpers import BERLIN, THU, local, plan, slot
 

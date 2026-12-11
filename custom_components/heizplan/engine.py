@@ -31,16 +31,8 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta, tzinfo
 from enum import StrEnum
 
-from .models import (
-    WEEKDAYS,
-    Absence,
-    AwayMode,
-    HeizplanData,
-    OverrideMode,
-    RoomPlan,
-    Settings,
-    Slot,
-)
+from .models import Absence, HeizplanData, RoomPlan, Slot
+from .settings import WEEKDAYS, AwayMode, OverrideMode, Settings
 
 type Holidays = Mapping[date, str] | Set[date]  # local dates, today -7 ... today +8
 
