@@ -5,11 +5,13 @@ from __future__ import annotations
 from typing import Any
 
 from freezegun.api import FrozenDateTimeFactory
+from homeassistant.components.diagnostics import REDACTED
 from homeassistant.core import HomeAssistant
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.heizplan.const import LEGACY_AWAY_ENTITY, Mode
 from custom_components.heizplan.coordinator import HeizplanCoordinator
+from custom_components.heizplan.diagnostics import async_get_config_entry_diagnostics
 from custom_components.heizplan.models import AwaySource
 
 from .conftest import (
@@ -410,6 +412,34 @@ async def test_observe_mode_only_logs(
     assert coordinator.data.absences[0].end.isoformat() == "2026-12-20T18:00:00"
     assert events(coordinator, "would_end_absence")[0]["ids"] == ["a1"]
     assert climate_calls.all() == []
+
+
+async def test_diagnostics_hide_presence_times(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    climate_calls: ClimateCalls,
+    frozen: FrozenDateTimeFactory,
+) -> None:
+    """When the home was empty is personal: only event types remain."""
+    coordinator = await setup_home(hass, setup_heizplan, persons={JO: "home"})
+    hass.states.async_set(JO, "not_home")
+    await hass.async_block_till_done()
+    diag = await async_get_config_entry_diagnostics(hass, coordinator.entry)
+    assert diag["runtime"]["away_due"] == REDACTED
+    assert diag["data"]["presence_empty_since"] == REDACTED
+
+    await advance(hass, frozen, "2026-12-10T05:20:00+01:00")
+    diag = await async_get_config_entry_diagnostics(hass, coordinator.entry)
+    assert diag["data"]["away_since"] == REDACTED
+    assert diag["runtime"]["away_since"] == REDACTED
+    history = diag["runtime"]["history"]
+    presence = [h for h in history if h["event"] in ("presence_nobody", "away")]
+    assert presence == [
+        {"event": "presence_nobody", "time": REDACTED},
+        {"event": "away", "time": REDACTED},
+    ]
+    # other entries keep their details
+    assert any(h["event"] == "set" and "time" in h and h["time"] != REDACTED for h in history)
 
 
 async def test_ha_restart_resumes_from_stored_time(

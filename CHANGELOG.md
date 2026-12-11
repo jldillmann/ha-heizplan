@@ -71,6 +71,8 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 - Aktionen `set_absence` (geplante Abwesenheit anlegen oder ändern) und `end_absence`
   (laufende Abwesenheit sofort beenden).
 - Im Beobachtungsmodus protokollieren Anwesenheit und Vorheizen nur, was sie täten.
+- Die Diagnose schwärzt, wann niemand zu Hause war (Zeitpunkte von Abwesend und
+  Anwesenheit, Einträge von Anwesenheit und Vorheizen im Ereignisprotokoll).
 
 ### Geändert
 

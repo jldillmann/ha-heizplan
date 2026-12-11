@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from homeassistant.components.diagnostics import async_redact_data
+from homeassistant.components.diagnostics import REDACTED, async_redact_data
 from homeassistant.core import HomeAssistant
 
 from .coordinator import HeizplanConfigEntry
@@ -20,6 +20,19 @@ TO_REDACT_SETTINGS = {
 }
 # Absence names are free text ("Skiurlaub bei Oma").
 TO_REDACT_ABSENCE = {"name"}
+# When the home was empty or someone came home.
+TO_REDACT_PRESENCE = {"away_since", "away_due", "presence_empty_since"}
+# History entries of presence detection and preheating (and changes they
+# caused) keep only their event type: times and details tell when nobody is home.
+PRESENCE_EVENT_PREFIXES = ("presence_", "preheat_")
+PRESENCE_SOURCES = {"presence", "preheat"}
+
+
+def _redact_history(entry: dict[str, Any]) -> dict[str, Any]:
+    event = str(entry.get("event", ""))
+    if event.startswith(PRESENCE_EVENT_PREFIXES) or entry.get("source") in PRESENCE_SOURCES:
+        return {"event": event, "time": REDACTED}
+    return entry
 
 
 async def async_get_config_entry_diagnostics(
@@ -30,6 +43,9 @@ async def async_get_config_entry_diagnostics(
     data = coordinator.data.to_dict()
     data["settings"] = async_redact_data(data["settings"], TO_REDACT_SETTINGS)
     data["absences"] = [async_redact_data(a, TO_REDACT_ABSENCE) for a in data["absences"]]
+    data = async_redact_data(data, TO_REDACT_PRESENCE)
+    runtime = async_redact_data(coordinator.snapshot().as_dict(), TO_REDACT_PRESENCE)
+    runtime["history"] = [_redact_history(h) for h in runtime["history"]]
     return {
         "entry": {
             "version": entry.version,
@@ -43,6 +59,6 @@ async def async_get_config_entry_diagnostics(
         },
         "data": data,
         # decisions, deviations and the event log hold entity ids, targets
-        # and timestamps only; nothing personal to redact
-        "runtime": coordinator.snapshot().as_dict(),
+        # and timestamps; only presence times are personal
+        "runtime": runtime,
     }
