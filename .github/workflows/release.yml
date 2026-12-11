@@ -32,9 +32,14 @@ jobs:
     needs: version
     uses: ./.github/workflows/ci.yml
 
+  security:
+    name: Security checks
+    needs: version
+    uses: ./.github/workflows/security.yml
+
   release:
     name: Create GitHub release
-    needs: test
+    needs: [test, security]
     runs-on: ubuntu-latest
     permissions:
       contents: write
