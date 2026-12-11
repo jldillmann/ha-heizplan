@@ -604,6 +604,9 @@ async def test_observe_mode_decides_from_package_data(
     assert coordinator.data.away is False  # own switch untouched
     hass.states.async_set(LEGACY_ACTIVE_ENTITY, "off")
     await hass.async_block_till_done()
+    assert coordinator.snapshot().observe is not None
+    assert coordinator.snapshot().observe["active"] is False
+    assert coordinator.snapshot().observe["away"] is True
     assert coordinator.decision_inputs().data.active is False
     assert coordinator.data.active is True
     assert coordinator.deviation_tracker.deviations == {}
@@ -623,7 +626,12 @@ async def test_observe_mode_without_package_uses_own_data(
     entry = await setup_heizplan(mode=Mode.OBSERVE)
     coordinator = coordinator_of(entry)
     assert coordinator.decisions[WOHNZIMMER].target == Target(preset="sleep")
-    assert coordinator.snapshot().observe == {"source": "own_data", "warnings": []}
+    assert coordinator.snapshot().observe == {
+        "source": "own_data",
+        "active": None,
+        "away": None,
+        "warnings": [],
+    }
 
     # the package appears (or comes back): its data is used from now on
     set_legacy(hass, {WOHNZIMMER: legacy_plan({"t": "04:00", "temp": 19.0}), "light.x": {}})
@@ -631,6 +639,7 @@ async def test_observe_mode_without_package_uses_own_data(
     assert coordinator.decisions[WOHNZIMMER].target == Target(temperature=19.0)
     observe = coordinator.snapshot().observe
     assert observe["source"] == "legacy"
+    assert (observe["active"], observe["away"]) == (True, False)
     assert observe["warnings"] == ["light.x: not a climate entity, skipped"]
 
     hass.states.async_set(LEGACY_STORAGE_ENTITY, "unavailable")

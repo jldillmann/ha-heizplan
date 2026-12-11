@@ -185,6 +185,8 @@
         'target': 'sleep',
       }),
       'observe': dict({
+        'active': None,
+        'away': None,
         'source': 'own_data',
         'warnings': list([
         ]),

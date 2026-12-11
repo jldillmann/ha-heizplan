@@ -126,5 +126,10 @@ class LegacyMirror:
         return state.state == STATE_ON
 
     def as_diagnostics(self) -> dict[str, Any]:
-        """Source of the decisions and problems found in the package's data."""
-        return {"source": self.source, "warnings": list(self.warnings)}
+        """Source of the decisions, mirrored switches and problems in the package's data."""
+        return {
+            "source": self.source,
+            "active": self.data.active if self.data is not None else None,
+            "away": self.data.away if self.data is not None else None,
+            "warnings": list(self.warnings),
+        }
