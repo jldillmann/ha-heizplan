@@ -111,7 +111,6 @@
         'away_mode': 'away',
         'away_temperature': 17.5,
         'backup': False,
-        'backup_last': '',
         'backup_target': '**REDACTED**',
         'boost_minutes': 30,
         'boost_temperature': 24.0,
@@ -190,7 +189,7 @@
       }),
     }),
     'storage': dict({
-      'minor_version': 2,
+      'minor_version': 3,
       'save_pending': False,
       'version': 1,
     }),

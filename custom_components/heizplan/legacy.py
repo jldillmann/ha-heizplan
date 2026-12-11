@@ -106,7 +106,6 @@ _SETTINGS: dict[str, str] = {
     "boost_temperatur": "boost_temperature",
     "sicherung": "backup",
     "sicherung_ziel": "backup_target",
-    "sicherung_letzte": "backup_last",
 }
 _SETTINGS_OUT = {name: key for key, name in _SETTINGS.items()}
 # One notification target in the package; Mobile App actions and notify
@@ -369,9 +368,8 @@ def parse_backup_log(text: str) -> dict[str, Any]:
 def from_legacy_backup(backup: Mapping[str, Any]) -> tuple[HeizplanData, list[str]]:
     """Convert a backup of the package (see :func:`parse_backup_log`).
 
-    Backups contain plans and settings but no overrides. ``sicherung_letzte``
-    is not taken over, like the card's import. Raises ValueError if
-    ``plans`` is not an object.
+    Backups contain plans and settings but no overrides. Raises ValueError
+    if ``plans`` is not an object.
     """
     plans = backup.get("plans")
     if not isinstance(plans, Mapping):
@@ -380,7 +378,7 @@ def from_legacy_backup(backup: Mapping[str, Any]) -> tuple[HeizplanData, list[st
     raw_settings = backup.get("einstellungen")
     einstellungen: dict[str, Any] = {}
     if isinstance(raw_settings, Mapping):
-        einstellungen = {k: v for k, v in raw_settings.items() if k != "sicherung_letzte"}
+        einstellungen = dict(raw_settings)
     elif raw_settings is not None:
         warnings.append("einstellungen: not an object, ignored")
     data, more = from_legacy(plans, einstellungen, {})

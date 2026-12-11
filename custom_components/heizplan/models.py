@@ -3,7 +3,7 @@
 Pure Python, no Home Assistant imports. Shared contract between the
 calculation layer (engine), the storage layer (store) and the runtime.
 
-Storage format (``.storage/heizplan``, schema version 1.2)::
+Storage format (``.storage/heizplan``, schema version 1.3)::
 
     {
       "active": true,   # master switch (1.2)
@@ -404,7 +404,6 @@ class Settings:
     # backup file
     backup: bool = False
     backup_target: str = ""
-    backup_last: str = ""
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> Settings:

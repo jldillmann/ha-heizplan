@@ -150,7 +150,6 @@ def test_from_legacy_realistic_sample() -> None:
         boost_temperature=25.0,
         backup=True,
         backup_target="notify.heizplan_sicherung",
-        backup_last="2026-12-09T03:17:00+01:00 · 2 Pläne",
     )
     assert data.absences == [
         Absence(
@@ -458,7 +457,6 @@ def test_round_trip() -> None:
         backup["plans"], backup["einstellungen"], overrides_to_legacy(data)
     )
     assert warnings == []
-    data.settings.backup_last = ""  # cleared in backups, like the package
     assert again == data
 
 
@@ -576,15 +574,8 @@ def test_from_legacy_backup() -> None:
     data, warnings = from_legacy_backup(parse_backup_log(BACKUP_LOG))
     assert warnings == []
     expected, _ = from_legacy(PLANS, EINSTELLUNGEN, {})
-    expected.settings.backup_last = ""
     assert data == expected
     assert data.overrides == {}  # not part of the backup format
-
-
-def test_from_legacy_backup_ignores_backup_last() -> None:
-    backup = _backup("2026-12-09T21:04:11+01:00", PLANS, sicherung_letzte="gestern · 2 Pläne")
-    data, _ = from_legacy_backup(backup)
-    assert data.settings.backup_last == ""
 
 
 def test_from_legacy_backup_round_trip() -> None:
@@ -593,7 +584,6 @@ def test_from_legacy_backup_round_trip() -> None:
     again, warnings = from_legacy_backup(parse_backup_log(BACKUP_LOG + f"2026-12-10 {line}\n"))
     assert warnings == []
     data.overrides.clear()
-    data.settings.backup_last = ""
     assert again == data
 
 

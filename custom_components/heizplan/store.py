@@ -51,6 +51,10 @@ class HeizplanStore(Store[dict[str, Any]]):
             # input_booleans into the storage file.
             data.setdefault("active", True)
             data.setdefault("away", False)
+        settings = data.get("settings")
+        if old_major_version == 1 and old_minor_version < 3 and isinstance(settings, dict):
+            # 1.3: the time of the last backup is runtime state, not a setting.
+            data["settings"] = {k: v for k, v in settings.items() if k != "backup_last"}
         return data
 
     async def async_load_data(self) -> HeizplanData:

@@ -148,7 +148,10 @@ async def test_migration_from_1_1_adds_switches(
     # the next write uses the new version
     await store.async_save_data(loaded)
     written = hass_storage[STORAGE_KEY]
-    assert (written["version"], written["minor_version"]) == (1, 2)
+    assert (written["version"], written["minor_version"]) == (
+        STORAGE_VERSION,
+        STORAGE_MINOR_VERSION,
+    )
     assert written["data"]["active"] is True
     assert written["data"]["away"] is False
 
@@ -157,6 +160,14 @@ async def test_migration_keeps_existing_switch_values(hass: HomeAssistant) -> No
     """Values already present (e.g. written by a newer minor version) are kept."""
     migrated = await HeizplanStore(hass)._async_migrate_func(1, 1, {"active": False, "away": True})
     assert migrated == {"active": False, "away": True}
+
+
+async def test_migration_to_1_3_drops_backup_last(hass: HomeAssistant) -> None:
+    """The time of the last backup is no setting any more."""
+    migrated = await HeizplanStore(hass)._async_migrate_func(
+        1, 2, {"settings": {"backup": True, "backup_last": "gestern"}}
+    )
+    assert migrated["settings"] == {"backup": True}
 
 
 async def test_switches_round_trip(hass: HomeAssistant, hass_storage: dict[str, Any]) -> None:
