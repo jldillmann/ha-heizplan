@@ -117,6 +117,15 @@
     },
     "invalid_preheat_direction_sensor": {
       "message": "Den Richtungssensor {entity_id} gibt es nicht."
+    },
+    "backup_no_target": {
+      "message": "Es ist keine Sicherungsdatei eingerichtet: In den Heizplan-Einstellungen eine Benachrichtigungs-Entität der File-Integration als Sicherungsdatei wählen."
+    },
+    "backup_no_plans": {
+      "message": "Es gibt keine Pläne zum Sichern. Leere Pläne werden nie gesichert."
+    },
+    "backup_failed": {
+      "message": "Die Sicherung konnte nicht in die Datei geschrieben werden (Zeitüberschreitung)."
     }
   },
   "entity": {
@@ -235,6 +244,10 @@
     "legacy_import_warnings": {
       "title": "Beim Übernehmen aus dem YAML-Paket wurden Einträge ausgelassen",
       "description": "Beim Übernehmen der Daten des YAML-Pakets konnten {count} Einträge nicht oder nur mit Standardwert übernommen werden:\n\n{warnings}\n\nPrüfe diese Einträge in der Heizplan-Karte und lege sie bei Bedarf neu an."
+    },
+    "backup_target_missing": {
+      "title": "Sicherungsdatei von Heizplan fehlt",
+      "description": "Die automatische Sicherung ist eingeschaltet, aber die gewählte Sicherungsdatei (Benachrichtigungs-Entität der File-Integration) gibt es nicht (mehr). Es wird nichts gesichert.\n\nRichte die Datei in der File-Integration ein (Dateipfad `/config/heizplan_sicherung.log`, Zeitstempel aus) und wähle sie in den Heizplan-Einstellungen unter „Sicherung“ aus, oder schalte die automatische Sicherung aus. Danach verschwindet dieser Hinweis."
     }
   },
   "services": {
@@ -399,6 +412,10 @@
           "description": "Thermostate in der gewünschten Reihenfolge."
         }
       }
+    },
+    "backup": {
+      "name": "Sichern",
+      "description": "Hängt alle Pläne und Einstellungen als eine JSON-Zeile an die Sicherungsdatei an (Einstellung „Sicherungsdatei“, ein Benachrichtigungsdienst der File-Integration). Das Format ist dasselbe wie das der Sicherung des YAML-Pakets; die neueste Zeile lässt sich mit „Importieren“ wiederherstellen. Nur für Administratoren."
     }
   }
 }

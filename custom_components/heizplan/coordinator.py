@@ -8,7 +8,8 @@ The coordinator owns the data and the decisions, evaluates rooms and offers
 the mutation API used by actions and entities. Everything with its own
 listeners or timers is a component (see :mod:`.runtime`): ``scheduler``,
 ``climate_writer``, ``override_watch``, ``registry_watch``, ``observe``,
-``deviations``, ``holidays``, ``notifications``, ``presence`` and ``preheat``.
+``deviations``, ``holidays``, ``notifications``, ``presence``, ``preheat`` and
+``backup``.
 Listeners are told what changed (:class:`.runtime.ChangeKind`).
 """
 
@@ -27,6 +28,7 @@ from homeassistant.util import dt as dt_util
 
 from . import engine
 from .absences import Absences
+from .backup import BackupWriter
 from .climate_writer import ClimateWriter
 from .const import SAVE_DELAY, Mode
 from .deviations import DeviationTracker
@@ -89,6 +91,7 @@ class HeizplanCoordinator(ChangeNotifier):
         self.notifications = Notifications(self)
         self.presence = PresenceWatch(self)
         self.preheat = PreheatWatch(self)
+        self.backup = BackupWriter(self)
         self._lock = asyncio.Lock()
         self._unsub_started: CALLBACK_TYPE | None = None
         self._stopped = False  # after async_stop nothing may re-arm timers
@@ -101,7 +104,7 @@ class HeizplanCoordinator(ChangeNotifier):
             components.append(self.mirror)
         components += [self.registry, self.overrides, self.deviation_tracker, self.scheduler]
         components += [self.holiday_calendar, self.notifications]
-        components += [self.presence, self.preheat]
+        components += [self.presence, self.preheat, self.backup]
         return components
 
     @property
@@ -492,6 +495,7 @@ class HeizplanCoordinator(ChangeNotifier):
             away_source=str(self.data.away_source) if self.data.away_source else None,
             away_since=self.data.away_since,
             away_due=self.presence.away_due,
+            backup_last=self.backup.last,
         )
 
 

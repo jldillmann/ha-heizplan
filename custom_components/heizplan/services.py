@@ -3,7 +3,7 @@
 Registered once in ``async_setup``; each call looks up the single loaded
 config entry and fails with a translated error while there is none.
 
-``import``, ``set_settings`` and ``delete_plan`` replace or delete data
+``import``, ``backup``, ``set_settings`` and ``delete_plan`` replace or delete data
 that cannot be restored from the thermostats, so they need an administrator
 (``async_register_admin_service``; responses work as with any action).
 """
@@ -45,6 +45,7 @@ SERVICE_BOOST = "boost"
 SERVICE_RESET_OVERRIDE = "reset_override"
 SERVICE_EXPORT = "export"
 SERVICE_IMPORT = "import"
+SERVICE_BACKUP = "backup"
 SERVICE_SET_ABSENCE = "set_absence"
 SERVICE_END_ABSENCE = "end_absence"
 SERVICE_SET_ORDER = "set_order"
@@ -390,6 +391,12 @@ async def _import_data(call: ServiceCall) -> ServiceResponse:
     return {"rooms": len(data.rooms), "warnings": reported, "previous": previous}
 
 
+async def _backup(call: ServiceCall) -> ServiceResponse:
+    """Append a backup line to the configured backup file (File notify entity)."""
+    rooms = await _coordinator(call.hass).backup.async_backup()
+    return {"rooms": rooms}
+
+
 async def _set_order(call: ServiceCall) -> None:
     """Store the room order; unknown thermostats (no plan, no state) are dropped."""
     coordinator = _coordinator(call.hass)
@@ -441,6 +448,14 @@ def async_setup_services(hass: HomeAssistant) -> None:
         SERVICE_IMPORT,
         _import_data,
         schema=IMPORT_SCHEMA,
+        supports_response=SupportsResponse.OPTIONAL,
+    )
+    async_register_admin_service(
+        hass,
+        DOMAIN,
+        SERVICE_BACKUP,
+        _backup,
+        schema=probatio.Schema({}),
         supports_response=SupportsResponse.OPTIONAL,
     )
     register(

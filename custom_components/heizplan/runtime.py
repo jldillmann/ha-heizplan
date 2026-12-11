@@ -247,6 +247,7 @@ class Snapshot:
     away_source: str | None = None  # who changed the own away state last
     away_since: datetime | None = None  # when the own away state changed last
     away_due: datetime | None = None  # presence: away from then on unless someone returns
+    backup_last: datetime | None = None  # last successful backup file write
 
     def as_dict(self) -> dict[str, Any]:
         """JSON-friendly form (diagnostics; nothing personal in it)."""
@@ -265,4 +266,5 @@ class Snapshot:
             "away_source": self.away_source,
             "away_since": self.away_since.isoformat() if self.away_since else None,
             "away_due": self.away_due.isoformat() if self.away_due else None,
+            "backup_last": self.backup_last.isoformat() if self.backup_last else None,
         }
