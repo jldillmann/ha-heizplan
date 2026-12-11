@@ -1,0 +1,232 @@
+"""WebSocket API of the Heizplan card.
+
+* ``heizplan/state`` - one-shot :class:`CardState`.
+* ``heizplan/subscribe`` - sends a :class:`CardUpdate` with the full state
+  right away and again after every change of the coordinator. Changes within
+  one event loop iteration are sent as one update.
+
+The card only reads here; it writes through the ``heizplan.*`` actions (so
+the same permission rules apply as for automations). Every payload carries
+:data:`API_VERSION`; the card refuses to work with an unknown major version.
+The card's types (``frontend/src/types.ts``) mirror this module, checked by
+``tests/integration/test_contract.py``.
+"""
+
+from __future__ import annotations
+
+from typing import Any, Final, TypedDict
+
+from homeassistant.components.websocket_api import async_register_command
+from homeassistant.components.websocket_api.connection import ActiveConnection
+from homeassistant.components.websocket_api.decorators import websocket_command
+from homeassistant.components.websocket_api.messages import event_message
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import entity_registry as er
+from homeassistant.loader import async_get_loaded_integration
+import probatio
+
+from .const import DOMAIN
+from .coordinator import HeizplanCoordinator
+from .runtime import ChangeKind
+
+# Bump for changes that break the card (removed or renamed keys). New keys
+# do not need a new version: the card ignores what it does not know.
+API_VERSION: Final = 1
+
+WS_STATE: Final = "heizplan/state"
+WS_SUBSCRIBE: Final = "heizplan/subscribe"
+
+ERR_NOT_LOADED: Final = "not_loaded"
+
+# switches of the service device the card toggles (unique id suffix -> key)
+SWITCH_KEYS: Final = ("active", "away")
+
+_KIND_NAMES: Final = {
+    ChangeKind.ROOMS: "rooms",
+    ChangeKind.SETTINGS: "settings",
+    ChangeKind.STATE: "state",
+    ChangeKind.DECISIONS: "decisions",
+}
+
+
+class CardState(TypedDict):
+    """Everything the card shows; mirrored by ``CardState`` in ``types.ts``."""
+
+    api_version: int
+    version: str  # integration version (the card warns if it was built for another)
+    mode: str  # const.Mode
+    active: bool
+    away: bool
+    legacy_blocking: bool
+    entities: dict[str, str | None]  # SWITCH_KEYS -> entity_id
+    rooms: dict[str, Any]  # entity_id -> RoomPlan.to_dict()
+    overrides: dict[str, Any]  # entity_id -> Override.to_dict()
+    absences: list[Any]  # Absence.to_dict()
+    settings: dict[str, Any]  # Settings.to_dict()
+    order: list[str]
+    holidays: list[str]  # ISO dates the decisions treat as holidays
+    next_change: dict[str, Any] | None  # NextChange.as_dict()
+    decisions: dict[str, Any]  # entity_id -> RoomDecision.as_dict()
+    deviations: dict[str, Any]  # entity_id -> deviation
+    orphaned: list[str]  # rooms whose thermostat is missing
+
+
+class CardUpdate(TypedDict):
+    """Event of ``heizplan/subscribe``."""
+
+    kinds: list[str]  # names of the ChangeKind flags; all of them on the first event
+    entity_ids: list[str] | None  # rooms the change is about; None = any or all
+    state: CardState
+
+
+class CardStopped(TypedDict):
+    """Last event of ``heizplan/subscribe`` when Heizplan is unloaded."""
+
+    stopped: bool
+
+
+def _coordinator(hass: HomeAssistant) -> HeizplanCoordinator | None:
+    entries = hass.config_entries.async_loaded_entries(DOMAIN)
+    if not entries:
+        return None
+    coordinator: HeizplanCoordinator = entries[0].runtime_data
+    return coordinator
+
+
+def _switches(hass: HomeAssistant, coordinator: HeizplanCoordinator) -> dict[str, str | None]:
+    registry = er.async_get(hass)
+    entry_id = coordinator.entry.entry_id
+    return {
+        key: registry.async_get_entity_id("switch", DOMAIN, f"{entry_id}_{key}")
+        for key in SWITCH_KEYS
+    }
+
+
+@callback
+def card_state(hass: HomeAssistant, coordinator: HeizplanCoordinator) -> CardState:
+    """The state of the card, from the coordinator's data and snapshot."""
+    snapshot = coordinator.snapshot()
+    data = coordinator.data.to_dict()
+    return {
+        "api_version": API_VERSION,
+        "version": str(async_get_loaded_integration(hass, DOMAIN).version or ""),
+        "mode": str(snapshot.mode),
+        "active": snapshot.active,
+        "away": snapshot.away,
+        "legacy_blocking": snapshot.legacy_blocking,
+        "entities": _switches(hass, coordinator),
+        "rooms": data["rooms"],
+        "overrides": data["overrides"],
+        "absences": data["absences"],
+        "settings": data["settings"],
+        "order": data["order"],
+        "holidays": sorted(d.isoformat() for d in snapshot.holidays),
+        "next_change": snapshot.next_change.as_dict() if snapshot.next_change else None,
+        "decisions": {e: d.as_dict() for e, d in sorted(snapshot.decisions.items())},
+        "deviations": {e: dict(d) for e, d in sorted(snapshot.deviations.items())},
+        "orphaned": sorted(snapshot.orphaned),
+    }
+
+
+def kind_names(kind: ChangeKind) -> list[str]:
+    """Names of the flags in ``kind`` (``STOPPED`` is never sent as a kind)."""
+    return [name for flag, name in _KIND_NAMES.items() if flag & kind]
+
+
+def _not_loaded(connection: ActiveConnection, msg_id: int) -> None:
+    connection.send_error(
+        msg_id, ERR_NOT_LOADED, "Heizplan ist nicht eingerichtet oder nicht geladen."
+    )
+
+
+@websocket_command({probatio.Required("type"): WS_STATE})
+@callback
+def ws_state(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Send the state once."""
+    coordinator = _coordinator(hass)
+    if coordinator is None:
+        _not_loaded(connection, msg["id"])
+        return
+    connection.send_result(msg["id"], card_state(hass, coordinator))
+
+
+class _Subscription:
+    """Forwards coalesced coordinator changes to one websocket subscription."""
+
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        connection: ActiveConnection,
+        msg_id: int,
+        coordinator: HeizplanCoordinator,
+    ) -> None:
+        self.hass = hass
+        self.connection = connection
+        self.msg_id = msg_id
+        self.coordinator = coordinator
+        self.kind = ChangeKind(0)
+        self.entity_ids: set[str] | None = set()
+        self.scheduled = False
+        self.unsub = coordinator.async_add_room_listener(
+            self._on_change, ChangeKind.ALL | ChangeKind.STOPPED
+        )
+
+    @callback
+    def unsubscribe(self) -> None:
+        self.unsub()
+
+    @callback
+    def send(self, kind: ChangeKind, entity_ids: set[str] | None) -> None:
+        update: CardUpdate = {
+            "kinds": kind_names(kind),
+            "entity_ids": sorted(entity_ids) if entity_ids is not None else None,
+            "state": card_state(self.hass, self.coordinator),
+        }
+        self.connection.send_message(event_message(self.msg_id, update))
+
+    @callback
+    def _on_change(self, kind: ChangeKind, entity_ids: frozenset[str] | None) -> None:
+        if kind & ChangeKind.STOPPED:
+            # Unloaded (e.g. a reload after changing the options): end the
+            # subscription; the card subscribes again after a moment.
+            self.unsub()
+            self.connection.subscriptions.pop(self.msg_id, None)
+            stopped: CardStopped = {"stopped": True}
+            self.connection.send_message(event_message(self.msg_id, stopped))
+            return
+        self.kind |= kind
+        if self.entity_ids is not None:
+            self.entity_ids = None if entity_ids is None else self.entity_ids | entity_ids
+        if not self.scheduled:
+            self.scheduled = True
+            self.hass.loop.call_soon(self._flush)
+
+    @callback
+    def _flush(self) -> None:
+        self.scheduled = False
+        if self.msg_id not in self.connection.subscriptions:
+            return  # unsubscribed or stopped in the meantime
+        kind, entity_ids = self.kind, self.entity_ids
+        self.kind, self.entity_ids = ChangeKind(0), set()
+        self.send(kind, entity_ids)
+
+
+@websocket_command({probatio.Required("type"): WS_SUBSCRIBE})
+@callback
+def ws_subscribe(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Send the state now and after every change."""
+    coordinator = _coordinator(hass)
+    if coordinator is None:
+        _not_loaded(connection, msg["id"])
+        return
+    subscription = _Subscription(hass, connection, msg["id"], coordinator)
+    connection.subscriptions[msg["id"]] = subscription.unsubscribe
+    connection.send_result(msg["id"])
+    subscription.send(ChangeKind.ALL, None)
+
+
+@callback
+def async_setup_websocket(hass: HomeAssistant) -> None:
+    """Register the commands (once, in ``async_setup``)."""
+    async_register_command(hass, ws_state)
+    async_register_command(hass, ws_subscribe)

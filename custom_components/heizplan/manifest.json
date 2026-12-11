@@ -3,7 +3,7 @@
   "name": "Heizplan",
   "codeowners": ["@jldillmann"],
   "config_flow": true,
-  "dependencies": [],
+  "dependencies": ["http", "lovelace", "websocket_api"],
   "documentation": "https://github.com/jldillmann/ha-heizplan",
   "integration_type": "service",
   "iot_class": "calculated",

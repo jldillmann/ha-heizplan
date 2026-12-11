@@ -93,6 +93,18 @@
     },
     "boost_observe_mode": {
       "message": "Im Beobachtungsmodus steuert das YAML-Paket – Boost über das Skript des Pakets auslösen."
+    },
+    "invalid_absence": {
+      "message": "Die Abwesenheit ist ungültig: {error}"
+    },
+    "absence_end_before_start": {
+      "message": "Das Ende der Abwesenheit muss nach dem Beginn liegen."
+    },
+    "absence_in_past": {
+      "message": "Das Ende der Abwesenheit liegt in der Vergangenheit."
+    },
+    "no_absence": {
+      "message": "Es gibt keine geplante Abwesenheit mit der Kennung {id}."
     }
   },
   "entity": {
@@ -148,6 +160,10 @@
     "legacy_active": {
       "title": "YAML-Paket des Heizplans ist noch aktiv",
       "description": "Heizplan läuft im Modus **Steuern**, aber die Automation `{entity_id}` des YAML-Pakets ist eingeschaltet. Damit sich beide nicht gegenseitig überschreiben, setzt Heizplan derzeit kein Thermostat.\n\nSchalte die Automationen des YAML-Pakets aus oder stelle Heizplan in den Optionen auf **Beobachten**. Sobald die Automation aus ist, verschwindet dieser Hinweis und Heizplan übernimmt."
+    },
+    "card_resource": {
+      "title": "Heizplan-Karte als Dashboard-Ressource eintragen",
+      "description": "Die Dashboard-Ressourcen werden im YAML-Modus verwaltet, deshalb kann Heizplan seine Karte nicht selbst eintragen.\n\nTrage in der Konfiguration unter `lovelace:` → `resources:` diese Ressource ein und lade die Ressourcen neu:\n\n```yaml\n- url: {url}\n  type: module\n```\n\nDie Adresse enthält die Version der Integration und ändert sich mit jedem Update. Steht der Eintrag, verschwindet dieser Hinweis beim nächsten Start."
     }
   },
   "services": {
@@ -256,6 +272,56 @@
         "allow_empty": {
           "name": "Leeren Import erlauben",
           "description": "Erlaubt Daten ohne einen einzigen Raum. Damit werden alle Pläne gelöscht."
+        }
+      }
+    },
+    "set_absence": {
+      "name": "Abwesenheit planen",
+      "description": "Plant eine Abwesenheit (Urlaub) oder ändert eine geplante. Währenddessen heizt jeder Raum mit Plan auf seine Abwesenheitstemperatur. Vergangene Abwesenheiten werden dabei entfernt.",
+      "fields": {
+        "id": {
+          "name": "Kennung",
+          "description": "Kennung einer geplanten Abwesenheit, die geändert werden soll. Ohne Angabe wird eine neue angelegt."
+        },
+        "name": {
+          "name": "Bezeichnung",
+          "description": "Optionaler Name, z. B. „Skiurlaub“."
+        },
+        "start": {
+          "name": "Beginn",
+          "description": "Ortszeit im Format JJJJ-MM-TTTHH:MM."
+        },
+        "end": {
+          "name": "Ende",
+          "description": "Ortszeit im Format JJJJ-MM-TTTHH:MM. Ab dann gilt wieder der Wochenplan."
+        },
+        "temperature": {
+          "name": "Temperatur",
+          "description": "Temperatur für alle Räume mit Plan."
+        },
+        "temperatures": {
+          "name": "Temperatur je Raum",
+          "description": "Abweichende Temperaturen: Thermostat → Temperatur."
+        }
+      }
+    },
+    "end_absence": {
+      "name": "Abwesenheit beenden",
+      "description": "Beendet eine laufende Abwesenheit sofort oder löscht eine geplante. Ohne Kennung werden alle laufenden beendet.",
+      "fields": {
+        "id": {
+          "name": "Kennung",
+          "description": "Kennung der Abwesenheit."
+        }
+      }
+    },
+    "set_order": {
+      "name": "Reihenfolge der Räume",
+      "description": "Legt die Reihenfolge der Räume in der Karte fest. Eine leere Liste sortiert alphabetisch.",
+      "fields": {
+        "entity_id": {
+          "name": "Thermostate",
+          "description": "Thermostate in der gewünschten Reihenfolge."
         }
       }
     }

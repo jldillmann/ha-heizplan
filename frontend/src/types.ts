@@ -1,0 +1,311 @@
+/**
+ * Types of the Heizplan websocket API and storage format.
+ *
+ * Mirrors `custom_components/heizplan/models.py`, `settings.py` and
+ * `websocket.py`. The `*_KEYS` lists are checked against
+ * `test/fixtures/contract.json` (written by `tests/integration/test_contract.py`);
+ * the `Exact` checks below make the compiler fail if a list and its interface
+ * drift apart.
+ */
+
+/** Compile-time check: `K` lists exactly the keys of `T`. */
+type Exact<T, K extends readonly (keyof T)[]> = [Exclude<keyof T, K[number]>] extends [never]
+  ? true
+  : false;
+
+/** Major version of the websocket API this card understands. */
+export const API_VERSION = 1;
+
+/* ---------- storage format (models.py) ---------- */
+
+export interface TemperatureSlot {
+  t: string; // "HH:MM", local wall-clock time
+  temp: number;
+}
+
+export interface PresetSlot {
+  t: string;
+  preset: string;
+}
+
+export type Slot = TemperatureSlot | PresetSlot;
+
+export interface RoomPlan {
+  enabled: boolean;
+  /** 7 lists, 0 = Monday, sorted by time */
+  days: Slot[][];
+  /** ISO date -> slots (an empty list: no switching on that day) */
+  exceptions: Record<string, Slot[]>;
+}
+
+export type OverrideKind = "manual" | "boost";
+
+export interface Override {
+  since: string; // aware ISO timestamp
+  until: string | null; // null = until reset
+  kind: OverrideKind;
+  temperature: number | null;
+}
+
+export interface Absence {
+  id: string;
+  name: string;
+  start: string; // "YYYY-MM-DDTHH:MM", local
+  end: string;
+  temp: number;
+  temps: Record<string, number>;
+}
+
+/* ---------- settings.py ---------- */
+
+export type AwayMode = "away" | "eco" | "temperature";
+export type OverrideMode = "next_slot" | "duration" | "unlimited";
+
+export interface Settings {
+  presence_auto: boolean;
+  persons: string[];
+  away_delay_minutes: number;
+  away_mode: AwayMode;
+  away_temperature: number;
+  absence_ends_on_return: boolean;
+  override_mode: OverrideMode;
+  override_hours: number;
+  preheat: boolean;
+  preheat_sensor: string;
+  preheat_direction_sensor: string;
+  preheat_km: number;
+  notify_action: string;
+  notify_entities: string[];
+  window_notice: boolean;
+  window_minutes: number;
+  window_snooze_minutes: number;
+  outdoor_sensor: string;
+  window_outdoor_max: number;
+  outage_notice: boolean;
+  outage_minutes: number;
+  holidays: boolean;
+  holiday_calendar: string;
+  holiday_weekday: number;
+  boost_minutes: number;
+  boost_temperature: number;
+  backup: boolean;
+  backup_target: string;
+}
+
+/* ---------- runtime.py / websocket.py ---------- */
+
+export type Mode = "observe" | "control";
+export type Reason =
+  | "no_plan"
+  | "disabled"
+  | "override"
+  | "absence"
+  | "away"
+  | "schedule"
+  | "no_slot"
+  | "unavailable";
+
+export interface Decision {
+  reason: Reason;
+  target: number | string | null;
+  actions: string[];
+  would_act: boolean;
+  executed: boolean;
+  timestamp: string;
+  since: string;
+}
+
+export interface NextChange {
+  at: string;
+  entity_id: string | null;
+  target: number | string | null;
+}
+
+export interface Deviation {
+  entity_id: string;
+  target: number | string | null;
+  preset_mode: string | null;
+  temperature: number | null;
+  since: string;
+}
+
+export interface CardState {
+  api_version: number;
+  version: string;
+  mode: Mode;
+  active: boolean;
+  away: boolean;
+  legacy_blocking: boolean;
+  /** switches of the service device ("active", "away") -> entity_id */
+  entities: Record<string, string | null>;
+  rooms: Record<string, RoomPlan>;
+  overrides: Record<string, Override>;
+  absences: Absence[];
+  settings: Settings;
+  order: string[];
+  /** ISO dates treated as holidays */
+  holidays: string[];
+  next_change: NextChange | null;
+  decisions: Record<string, Decision>;
+  deviations: Record<string, Deviation>;
+  orphaned: string[];
+}
+
+export type ChangeKindName = "rooms" | "settings" | "state" | "decisions";
+
+export interface CardUpdate {
+  kinds: ChangeKindName[];
+  entity_ids: string[] | null;
+  state: CardState;
+}
+
+/** last event of a subscription when Heizplan is unloaded */
+export interface CardStopped {
+  stopped: true;
+}
+
+/* ---------- key lists checked against the Python side ---------- */
+
+export const CARD_STATE_KEYS = [
+  "api_version",
+  "version",
+  "mode",
+  "active",
+  "away",
+  "legacy_blocking",
+  "entities",
+  "rooms",
+  "overrides",
+  "absences",
+  "settings",
+  "order",
+  "holidays",
+  "next_change",
+  "decisions",
+  "deviations",
+  "orphaned",
+] as const satisfies readonly (keyof CardState)[];
+
+export const CARD_UPDATE_KEYS = [
+  "kinds",
+  "entity_ids",
+  "state",
+] as const satisfies readonly (keyof CardUpdate)[];
+
+export const SETTINGS_KEYS = [
+  "presence_auto",
+  "persons",
+  "away_delay_minutes",
+  "away_mode",
+  "away_temperature",
+  "absence_ends_on_return",
+  "override_mode",
+  "override_hours",
+  "preheat",
+  "preheat_sensor",
+  "preheat_direction_sensor",
+  "preheat_km",
+  "notify_action",
+  "notify_entities",
+  "window_notice",
+  "window_minutes",
+  "window_snooze_minutes",
+  "outdoor_sensor",
+  "window_outdoor_max",
+  "outage_notice",
+  "outage_minutes",
+  "holidays",
+  "holiday_calendar",
+  "holiday_weekday",
+  "boost_minutes",
+  "boost_temperature",
+  "backup",
+  "backup_target",
+] as const satisfies readonly (keyof Settings)[];
+
+export const ROOM_PLAN_KEYS = [
+  "enabled",
+  "days",
+  "exceptions",
+] as const satisfies readonly (keyof RoomPlan)[];
+export const SLOT_TEMPERATURE_KEYS = ["t", "temp"] as const satisfies readonly (keyof TemperatureSlot)[];
+export const SLOT_PRESET_KEYS = ["t", "preset"] as const satisfies readonly (keyof PresetSlot)[];
+export const OVERRIDE_KEYS = [
+  "since",
+  "until",
+  "kind",
+  "temperature",
+] as const satisfies readonly (keyof Override)[];
+export const ABSENCE_KEYS = [
+  "id",
+  "name",
+  "start",
+  "end",
+  "temp",
+  "temps",
+] as const satisfies readonly (keyof Absence)[];
+export const DECISION_KEYS = [
+  "reason",
+  "target",
+  "actions",
+  "would_act",
+  "executed",
+  "timestamp",
+  "since",
+] as const satisfies readonly (keyof Decision)[];
+export const NEXT_CHANGE_KEYS = [
+  "at",
+  "entity_id",
+  "target",
+] as const satisfies readonly (keyof NextChange)[];
+
+export const ENUMS = {
+  mode: ["observe", "control"],
+  away_mode: ["away", "eco", "temperature"],
+  override_mode: ["next_slot", "duration", "unlimited"],
+  override_kind: ["manual", "boost"],
+  reason: ["no_plan", "disabled", "override", "absence", "away", "schedule", "no_slot", "unavailable"],
+  change_kind: ["rooms", "settings", "state", "decisions"],
+} as const satisfies {
+  mode: readonly Mode[];
+  away_mode: readonly AwayMode[];
+  override_mode: readonly OverrideMode[];
+  override_kind: readonly OverrideKind[];
+  reason: readonly Reason[];
+  change_kind: readonly ChangeKindName[];
+};
+
+// Each list names every key of its interface (fails to compile otherwise).
+export const KEY_CHECKS: Record<string, true> = {
+  card_state: true satisfies Exact<CardState, typeof CARD_STATE_KEYS>,
+  card_update: true satisfies Exact<CardUpdate, typeof CARD_UPDATE_KEYS>,
+  settings: true satisfies Exact<Settings, typeof SETTINGS_KEYS>,
+  room_plan: true satisfies Exact<RoomPlan, typeof ROOM_PLAN_KEYS>,
+  slot_temperature: true satisfies Exact<TemperatureSlot, typeof SLOT_TEMPERATURE_KEYS>,
+  slot_preset: true satisfies Exact<PresetSlot, typeof SLOT_PRESET_KEYS>,
+  override: true satisfies Exact<Override, typeof OVERRIDE_KEYS>,
+  absence: true satisfies Exact<Absence, typeof ABSENCE_KEYS>,
+  decision: true satisfies Exact<Decision, typeof DECISION_KEYS>,
+  next_change: true satisfies Exact<NextChange, typeof NEXT_CHANGE_KEYS>,
+};
+
+/* ---------- card configuration ---------- */
+
+export interface CardConfig {
+  type: string;
+  title?: string;
+  entities?: string[];
+  exclude?: string[];
+  all_climate?: boolean;
+  min_temp?: number;
+  max_temp?: number;
+  step?: number;
+  farbschema?: string;
+}
+
+export interface ResolvedConfig extends CardConfig {
+  title: string;
+  min_temp: number;
+  max_temp: number;
+  step: number;
+}

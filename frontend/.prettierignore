@@ -1,0 +1,6 @@
+node_modules
+dist
+playwright-report
+test-results
+# written by tests/integration/test_contract.py (json.dumps)
+test/fixtures/contract.json

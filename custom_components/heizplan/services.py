@@ -42,6 +42,7 @@ SERVICE_BOOST = "boost"
 SERVICE_RESET_OVERRIDE = "reset_override"
 SERVICE_EXPORT = "export"
 SERVICE_IMPORT = "import"
+SERVICE_SET_ORDER = "set_order"
 
 ATTR_PLAN = "plan"
 ATTR_DATE = "date"
@@ -95,6 +96,10 @@ EXPORT_SCHEMA = probatio.Schema(
             [FORMAT_NATIVE, FORMAT_LEGACY]
         )
     }
+)
+# empty list: alphabetical order
+SET_ORDER_SCHEMA = probatio.Schema(
+    {probatio.Required(ATTR_ENTITY_ID): probatio.All(cv.ensure_list, [_CLIMATE])}
 )
 IMPORT_SCHEMA = probatio.All(
     probatio.Schema(
@@ -281,6 +286,10 @@ async def _import_data(call: ServiceCall) -> ServiceResponse:
     return {"rooms": len(data.rooms), "warnings": reported, "previous": previous}
 
 
+async def _set_order(call: ServiceCall) -> None:
+    _coordinator(call.hass).set_order(call.data[ATTR_ENTITY_ID])
+
+
 @callback
 def async_setup_services(hass: HomeAssistant) -> None:
     """Register the actions of the integration."""
@@ -314,6 +323,7 @@ def async_setup_services(hass: HomeAssistant) -> None:
         schema=EXPORT_SCHEMA,
         supports_response=SupportsResponse.ONLY,
     )
+    register(DOMAIN, SERVICE_SET_ORDER, _set_order, schema=SET_ORDER_SCHEMA)
     async_register_admin_service(
         hass,
         DOMAIN,

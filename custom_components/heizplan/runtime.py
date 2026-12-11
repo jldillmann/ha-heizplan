@@ -1,7 +1,7 @@
 """Shared types of the runtime: the coordinator and its components.
 
 * :class:`ChangeKind` - what changed when the coordinator notifies listeners
-  (entities, components, later the websocket API).
+  (entities, components, the websocket API of the card).
 * :class:`Component` - a part of the runtime with its own listeners and
   timers (``climate_writer``, ``override_watch``, ``registry_watch``,
   ``observe``). The coordinator starts and stops them.
@@ -14,7 +14,7 @@
 from __future__ import annotations
 
 from collections import deque
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from datetime import date, datetime
 from enum import Flag, auto
@@ -48,37 +48,51 @@ class ChangeKind(Flag):
     STATE = auto()  # master switch, away, overrides, package lock
     DECISIONS = auto()  # decisions, next change, deviations
     ALL = ROOMS | SETTINGS | STATE | DECISIONS
+    # The runtime stopped (unload); not part of ALL, ask for it explicitly.
+    STOPPED = auto()
 
 
 type ChangeListener = Callable[[ChangeKind], None]
+# ``entity_ids``: the rooms the change is about; None = any or all rooms
+# (global changes such as settings, the master switch or a full evaluation).
+type RoomChangeListener = Callable[[ChangeKind, frozenset[str] | None], None]
 
 
 class ChangeNotifier:
     """Listeners told what changed (base of the coordinator)."""
 
     def __init__(self) -> None:
-        self._listeners: list[tuple[ChangeListener, ChangeKind]] = []
+        self._listeners: list[tuple[RoomChangeListener, ChangeKind]] = []
 
     @callback
     def async_add_listener(
         self, update_callback: ChangeListener, kinds: ChangeKind = ChangeKind.ALL
     ) -> CALLBACK_TYPE:
         """Call ``update_callback(kind)`` whenever something of ``kinds`` changes."""
+        return self.async_add_room_listener(lambda kind, _ids: update_callback(kind), kinds)
+
+    @callback
+    def async_add_room_listener(
+        self, update_callback: RoomChangeListener, kinds: ChangeKind = ChangeKind.ALL
+    ) -> CALLBACK_TYPE:
+        """Like :meth:`async_add_listener`, also told which rooms changed."""
         listener = (update_callback, kinds)
         self._listeners.append(listener)
 
         @callback
         def remove() -> None:
-            self._listeners.remove(listener)
+            if listener in self._listeners:
+                self._listeners.remove(listener)
 
         return remove
 
     @callback
-    def notify(self, kind: ChangeKind) -> None:
-        """Tell the listeners interested in ``kind``."""
+    def notify(self, kind: ChangeKind, entity_ids: Iterable[str] | None = None) -> None:
+        """Tell the listeners interested in ``kind`` (about ``entity_ids``, None = all)."""
+        rooms = frozenset(entity_ids) if entity_ids is not None else None
         for update_callback, kinds in list(self._listeners):
             if kinds & kind:
-                update_callback(kind)
+                update_callback(kind, rooms)
 
 
 class Component(Protocol):

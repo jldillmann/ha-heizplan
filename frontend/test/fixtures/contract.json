@@ -1,0 +1,134 @@
+{
+  "api_version": 1,
+  "card_state": [
+    "api_version",
+    "version",
+    "mode",
+    "active",
+    "away",
+    "legacy_blocking",
+    "entities",
+    "rooms",
+    "overrides",
+    "absences",
+    "settings",
+    "order",
+    "holidays",
+    "next_change",
+    "decisions",
+    "deviations",
+    "orphaned"
+  ],
+  "card_update": [
+    "kinds",
+    "entity_ids",
+    "state"
+  ],
+  "settings": [
+    "presence_auto",
+    "persons",
+    "away_delay_minutes",
+    "away_mode",
+    "away_temperature",
+    "absence_ends_on_return",
+    "override_mode",
+    "override_hours",
+    "preheat",
+    "preheat_sensor",
+    "preheat_direction_sensor",
+    "preheat_km",
+    "notify_action",
+    "notify_entities",
+    "window_notice",
+    "window_minutes",
+    "window_snooze_minutes",
+    "outdoor_sensor",
+    "window_outdoor_max",
+    "outage_notice",
+    "outage_minutes",
+    "holidays",
+    "holiday_calendar",
+    "holiday_weekday",
+    "boost_minutes",
+    "boost_temperature",
+    "backup",
+    "backup_target"
+  ],
+  "room_plan": [
+    "enabled",
+    "days",
+    "exceptions"
+  ],
+  "slot_temperature": [
+    "t",
+    "temp"
+  ],
+  "slot_preset": [
+    "t",
+    "preset"
+  ],
+  "override": [
+    "since",
+    "until",
+    "kind",
+    "temperature"
+  ],
+  "absence": [
+    "id",
+    "name",
+    "start",
+    "end",
+    "temp",
+    "temps"
+  ],
+  "decision": [
+    "reason",
+    "target",
+    "actions",
+    "would_act",
+    "executed",
+    "timestamp",
+    "since"
+  ],
+  "next_change": [
+    "at",
+    "entity_id",
+    "target"
+  ],
+  "enums": {
+    "mode": [
+      "observe",
+      "control"
+    ],
+    "away_mode": [
+      "away",
+      "eco",
+      "temperature"
+    ],
+    "override_mode": [
+      "next_slot",
+      "duration",
+      "unlimited"
+    ],
+    "override_kind": [
+      "manual",
+      "boost"
+    ],
+    "reason": [
+      "no_plan",
+      "disabled",
+      "override",
+      "absence",
+      "away",
+      "schedule",
+      "no_slot",
+      "unavailable"
+    ],
+    "change_kind": [
+      "rooms",
+      "settings",
+      "state",
+      "decisions"
+    ]
+  }
+}

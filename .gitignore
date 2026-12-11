@@ -17,3 +17,5 @@ frontend/dist/
 # downloaded packages
 *.whl
 *.tar.gz
+frontend/playwright-report/
+frontend/test-results/

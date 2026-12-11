@@ -96,3 +96,49 @@ import:
       default: false
       selector:
         boolean:
+
+set_absence:
+  fields:
+    id:
+      selector:
+        text:
+    name:
+      selector:
+        text:
+    start:
+      required: true
+      example: "2027-02-01T08:00"
+      selector:
+        text:
+    end:
+      required: true
+      example: "2027-02-08T18:00"
+      selector:
+        text:
+    temperature:
+      default: 16
+      selector:
+        number:
+          min: 5
+          max: 30
+          step: 0.5
+          unit_of_measurement: °C
+    temperatures:
+      example: '{"climate.bad": 18}'
+      selector:
+        object:
+
+end_absence:
+  fields:
+    id:
+      selector:
+        text:
+
+set_order:
+  fields:
+    entity_id:
+      required: true
+      selector:
+        entity:
+          domain: climate
+          multiple: true
