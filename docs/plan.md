@@ -162,7 +162,10 @@ Die Karte bleibt optisch, wie sie ist (Nordisch, 24-Stunden-Zeitstrahl, mobile A
 - liest per WebSocket-Abo statt aus Sensor-Attributen; der Verlauf für die Statistik kommt weiter aus der History-Schnittstelle
 - schreibt über `heizplan.*`-Aktionen statt Scripts
 - wird von der Integration ausgeliefert und automatisch als Ressource eingetragen; Loader und `version.json` entfallen
-- Quelltext in mehrere Module aufteilen (Zeitstrahl, Editor, Einstellungen, Statistik), gebaut mit esbuild zu einer Datei
+- Neu aufgebaut in **TypeScript (strict) mit Lit**, wie das Frontend von Home Assistant selbst; aufgeteilt in Module (Zeitstrahl, Editor, Einstellungen, Statistik), gebaut mit esbuild zu einer Datei. Optik und Bedienung der Karte 5.5 bleiben gleich (Nordisch, 24 h, Handyansicht); die alte Karte unter `legacy/` dient als Vorlage
+- Typen für Pläne, Einstellungen und WebSocket-Antworten passend zu `models.py`; ein Test prüft, dass beide Seiten übereinstimmen
+- Werkzeuge: ESLint, Prettier, Vitest für die Logik (Zeitstrahl, Zeitzone, Formatierung), Playwright für Desktop- und Handyansicht; die CI baut die Karte bei jedem Pull Request und Release
+- Umstellung in Phase 2 zusammen mit dem Wechsel auf WebSocket und Aktionen, nicht als eigener Umbau vorher
 - visueller Karteneditor (`getConfigElement`) und Eintrag in der Kartenauswahl (`window.customCards`)
 
 **Dashboard** (Abschnittsansicht bleibt)
@@ -228,7 +231,7 @@ ha-heizplan/
 │  ├─ repairs.py  diagnostics.py  logbook.py
 │  ├─ strings.json  translations/de.json   Texte nur auf Deutsch
 │  └─ www/heizplan-card.js gebaute Karte
-├─ frontend/              Quelltext der Karte, esbuild
+├─ frontend/              Quelltext der Karte (TypeScript + Lit), esbuild
 ├─ tests/                 pytest-homeassistant-custom-component
 ├─ legacy/                YAML-Paket 5.5, eingefroren
 ├─ docs/                  Anleitung, Architektur, Entscheidungen
