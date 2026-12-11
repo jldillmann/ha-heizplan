@@ -83,6 +83,7 @@ class HeizplanCoordinator(ChangeNotifier):
         self.scheduler = Scheduler(self)
         self._lock = asyncio.Lock()
         self._unsub_started: CALLBACK_TYPE | None = None
+        self._stopped = False  # after async_stop nothing may re-arm timers
 
     @property
     def components(self) -> list[Component]:
@@ -110,7 +111,10 @@ class HeizplanCoordinator(ChangeNotifier):
 
     @callback
     def async_stop(self) -> None:
-        """Cancel the listeners and timers of all components."""
+        """Cancel the listeners and timers of all components (once)."""
+        if self._stopped:
+            return
+        self._stopped = True
         if self._unsub_started is not None:
             self._unsub_started()
             self._unsub_started = None
@@ -175,6 +179,8 @@ class HeizplanCoordinator(ChangeNotifier):
     ) -> None:
         """Bring the given rooms (default: all) to their current target."""
         async with self._lock:
+            if self._stopped:  # a task scheduled before the unload
+                return
             now = dt_util.utcnow()
             try:
                 # Normally the writer's listener reports this first; if a state
@@ -248,6 +254,8 @@ class HeizplanCoordinator(ChangeNotifier):
 
     def _refresh(self, now: datetime, kind: ChangeKind) -> None:
         """Re-plan, recompute the deviations and tell the listeners."""
+        if self._stopped:
+            return
         self.scheduler.replan(now)
         self.deviation_tracker.update(now)
         self.notify(kind | ChangeKind.DECISIONS)

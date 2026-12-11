@@ -58,6 +58,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: HeizplanConfigEntry) -> 
     entry.runtime_data = coordinator
     _LOGGER.debug("Heizplan set up in mode %s with %d room(s)", coordinator.mode, len(data.rooms))
 
+    # Registered first: also stops what was started if the setup fails later.
+    entry.async_on_unload(coordinator.async_stop)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     await coordinator.async_start()
     return True
@@ -67,7 +69,8 @@ async def async_unload_entry(hass: HomeAssistant, entry: HeizplanConfigEntry) ->
     """Unload a config entry and write pending data."""
     unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unload_ok:
-        # Stop before writing: no timer may act while the flush awaits.
+        # Stop before writing: no timer may act while the save awaits (the
+        # on_unload callback then finds it stopped already).
         entry.runtime_data.async_stop()
         await entry.runtime_data.async_save()
     return unload_ok
