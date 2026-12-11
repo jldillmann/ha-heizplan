@@ -1,0 +1,221 @@
+"""Tests for the websocket API of the card."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from homeassistant.core import HomeAssistant
+from homeassistant.setup import async_setup_component
+from pytest_homeassistant_custom_component.typing import WebSocketGenerator
+
+from custom_components.heizplan.const import DOMAIN
+from custom_components.heizplan.coordinator import HeizplanCoordinator
+from custom_components.heizplan.runtime import ChangeKind
+from custom_components.heizplan.websocket import API_VERSION, kind_names
+
+from .conftest import BAD, DEFAULT_PLAN, WOHNZIMMER, ClimateCalls, SetupHeizplan, set_climate
+
+
+async def test_state(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    hass_ws_client: WebSocketGenerator,  # after the clock is frozen (token times)
+    climate_calls: ClimateCalls,
+) -> None:
+    """The one-shot state carries data, decisions and the switches."""
+    set_climate(hass, WOHNZIMMER)
+    await setup_heizplan(
+        overrides={
+            WOHNZIMMER: {
+                "since": "2026-12-10T03:00:00+00:00",
+                "until": None,
+                "kind": "manual",
+                "temperature": None,
+            }
+        }
+    )
+    client = await hass_ws_client(hass)
+    await client.send_json_auto_id({"type": "heizplan/state"})
+    msg = await client.receive_json()
+    assert msg["success"]
+    state = msg["result"]
+    assert state["api_version"] == API_VERSION
+    assert state["version"] == "0.1.0"
+    assert state["mode"] == "control"
+    assert state["active"] is True
+    assert state["away"] is False
+    assert state["entities"] == {
+        "active": "switch.heizplan_aktiv",
+        "away": "switch.heizplan_abwesend",
+    }
+    assert state["rooms"] == {WOHNZIMMER: DEFAULT_PLAN}
+    assert state["overrides"][WOHNZIMMER]["kind"] == "manual"
+    assert state["settings"]["boost_minutes"] == 30
+    assert state["decisions"][WOHNZIMMER]["reason"] == "override"
+    assert state["holidays"] == {}
+    assert state["away_source"] is None
+    assert state["windows_open"] == {}
+    assert state["thermostats_offline"] == {}
+    assert state["orphaned"] == []
+    assert state["deviations"] == {}
+    assert state["next_change"] is None or "at" in state["next_change"]
+
+
+async def test_not_loaded(hass: HomeAssistant, hass_ws_client: WebSocketGenerator) -> None:
+    """Both commands answer with an error while Heizplan is not loaded."""
+    assert await async_setup_component(hass, DOMAIN, {})
+    client = await hass_ws_client(hass)
+    for command in ("heizplan/state", "heizplan/subscribe"):
+        await client.send_json_auto_id({"type": command})
+        msg = await client.receive_json()
+        assert not msg["success"]
+        assert msg["error"]["code"] == "not_loaded"
+
+
+async def _subscribe(hass: HomeAssistant, hass_ws_client: WebSocketGenerator) -> Any:
+    client = await hass_ws_client(hass)
+    await client.send_json_auto_id({"type": "heizplan/subscribe"})
+    msg = await client.receive_json()
+    assert msg["success"]
+    first = await client.receive_json()
+    assert first["type"] == "event"
+    assert first["event"]["kinds"] == ["rooms", "settings", "state", "decisions"]
+    assert first["event"]["entity_ids"] is None
+    assert first["event"]["state"]["api_version"] == API_VERSION
+    return client
+
+
+async def test_subscribe_updates(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    hass_ws_client: WebSocketGenerator,  # after the clock is frozen (token times)
+    climate_calls: ClimateCalls,
+) -> None:
+    """Changes are sent with their kinds and rooms."""
+    set_climate(hass, WOHNZIMMER)
+    set_climate(hass, BAD)
+    await setup_heizplan()
+    client = await _subscribe(hass, hass_ws_client)
+
+    await hass.services.async_call(
+        DOMAIN, "set_plan", {"entity_id": BAD, "plan": DEFAULT_PLAN}, blocking=True
+    )
+    msg = await client.receive_json()
+    event = msg["event"]
+    # the notifications component (window/offline watches) reports in the same tick
+    assert {"rooms", "decisions"} <= set(event["kinds"])
+    assert event["entity_ids"] in ([BAD], None)
+    assert set(event["state"]["rooms"]) == {WOHNZIMMER, BAD}
+
+    await hass.services.async_call(
+        DOMAIN, "set_settings", {"values": {"boost_minutes": 45}}, blocking=True
+    )
+    event = (await client.receive_json())["event"]
+    assert event["kinds"] == ["settings", "decisions"]
+    assert event["entity_ids"] is None
+    assert event["state"]["settings"]["boost_minutes"] == 45
+
+
+async def test_subscribe_coalesces(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    hass_ws_client: WebSocketGenerator,  # after the clock is frozen (token times)
+    climate_calls: ClimateCalls,
+) -> None:
+    """Notifications within one loop iteration are sent as one update."""
+    entry = await setup_heizplan()
+    client = await _subscribe(hass, hass_ws_client)
+    coordinator: HeizplanCoordinator = entry.runtime_data
+    coordinator.notify(ChangeKind.STATE, [WOHNZIMMER])
+    coordinator.notify(ChangeKind.DECISIONS, [BAD])
+    event = (await client.receive_json())["event"]
+    assert event["kinds"] == ["state", "decisions"]
+    assert event["entity_ids"] == [BAD, WOHNZIMMER]
+
+    coordinator.notify(ChangeKind.STATE, [WOHNZIMMER])
+    coordinator.notify(ChangeKind.SETTINGS)
+    coordinator.notify(ChangeKind.ROOMS, [BAD])
+    event = (await client.receive_json())["event"]
+    assert event["kinds"] == ["rooms", "settings", "state"]
+    assert event["entity_ids"] is None
+
+
+async def test_unsubscribe(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    hass_ws_client: WebSocketGenerator,  # after the clock is frozen (token times)
+    climate_calls: ClimateCalls,
+) -> None:
+    """After unsubscribing the listener is gone and nothing is sent."""
+    entry = await setup_heizplan()
+    coordinator: HeizplanCoordinator = entry.runtime_data
+    client = await _subscribe(hass, hass_ws_client)
+    listeners = len(coordinator._listeners)
+    await client.send_json_auto_id({"type": "unsubscribe_events", "subscription": 1})
+    assert (await client.receive_json())["success"]
+    assert len(coordinator._listeners) == listeners - 1
+    coordinator.notify(ChangeKind.STATE)
+    await client.send_json_auto_id({"type": "ping"})
+    assert (await client.receive_json())["type"] == "pong"
+
+
+async def test_stop_drops_pending_update(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    hass_ws_client: WebSocketGenerator,  # after the clock is frozen (token times)
+    climate_calls: ClimateCalls,
+) -> None:
+    """A change still pending when the runtime stops is not sent any more."""
+    entry = await setup_heizplan()
+    coordinator: HeizplanCoordinator = entry.runtime_data
+    client = await _subscribe(hass, hass_ws_client)
+    coordinator.notify(ChangeKind.STATE)
+    coordinator.notify(ChangeKind.STOPPED)
+    assert (await client.receive_json())["event"] == {"stopped": True}
+    await client.send_json_auto_id({"type": "ping"})
+    assert (await client.receive_json())["type"] == "pong"
+
+
+async def test_unload_ends_subscription(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    hass_ws_client: WebSocketGenerator,  # after the clock is frozen (token times)
+    climate_calls: ClimateCalls,
+) -> None:
+    """Unloading sends a last ``stopped`` event; the card subscribes again."""
+    entry = await setup_heizplan()
+    client = await _subscribe(hass, hass_ws_client)
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    msg = await client.receive_json()
+    assert msg["event"] == {"stopped": True}
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    await client.send_json_auto_id({"type": "heizplan/subscribe"})
+    assert (await client.receive_json())["success"]
+
+
+def test_kind_names() -> None:
+    assert kind_names(ChangeKind.ALL | ChangeKind.STOPPED) == [
+        "rooms",
+        "settings",
+        "state",
+        "decisions",
+    ]
+    assert kind_names(ChangeKind.STOPPED) == []
+
+
+async def test_subscribe_as_non_admin(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    hass_ws_client: WebSocketGenerator,  # after the clock is frozen (token times)
+    climate_calls: ClimateCalls,
+    hass_read_only_access_token: str,
+) -> None:
+    """Every logged-in user may read the card state (like entity states)."""
+    await setup_heizplan()
+    client = await hass_ws_client(hass, hass_read_only_access_token)
+    for command in ("heizplan/state", "heizplan/subscribe"):
+        await client.send_json_auto_id({"type": command})
+        assert (await client.receive_json())["success"]
+    event = (await client.receive_json())["event"]
+    assert event["state"]["rooms"]

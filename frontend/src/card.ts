@@ -1,0 +1,366 @@
+/**
+ * <heizplan-card> – weekly plan editor for Better Thermostat.
+ *
+ * Reads the state of the integration through the websocket subscription
+ * (`heizplan/subscribe`) and writes through the `heizplan.*` actions. Room
+ * temperatures, presets and window state come from `hass.states`.
+ */
+
+import { LitElement, html, nothing, type PropertyValues, type TemplateResult } from "lit";
+import { HeizplanApi, errorText, isCompatible, subscribeState } from "./api";
+import type { ImportPreview } from "./backup";
+import { schemeOf, type Scheme } from "./colors";
+import { persons, presetTemperatures, roomName, thermostats } from "./entities";
+import type { HomeAssistant, LovelaceCardEditor } from "./hass";
+import {
+  baseSlots,
+  clone,
+  defaultPlan,
+  NO_HOLIDAYS,
+  normPlan,
+  sortByOrder,
+  type HolidayRule,
+} from "./plan";
+import { renderAbsencePanel } from "./absences";
+import { renderAlerts, renderTop } from "./header";
+import { renderRoom } from "./room";
+import { renderSettings } from "./settings";
+import { ensureStats } from "./statistics";
+import { cardStyles } from "./styles";
+import { dateForWeekday, fromIso, isoDate, nowHA, setTimeZone } from "./time";
+import { API_VERSION } from "./types";
+import type { Absence, CardConfig, CardState, ResolvedConfig, RoomPlan, Slot } from "./types";
+import type { Stats } from "./stats";
+
+declare const __CARD_VERSION__: string;
+export const CARD_VERSION = typeof __CARD_VERSION__ === "string" ? __CARD_VERSION__ : "dev";
+
+export interface EditTarget {
+  day: number; // weekday, 0 = Monday
+  date: string | null; // ISO date of an exception, null = every week
+}
+
+export interface AbsenceDraft extends Absence {
+  isNew: boolean;
+}
+
+export interface StatsEntry {
+  loading: boolean;
+  at: number;
+  stats?: Stats;
+  error?: string;
+}
+
+const DEFAULTS = { title: "Heizplan", min_temp: 5, max_temp: 30, step: 0.5 };
+
+export class HeizplanCard extends LitElement {
+  static override styles = cardStyles;
+
+  static override get properties() {
+    return {
+      hass: { attribute: false },
+      config: { state: true },
+      data: { state: true },
+      width: { state: true },
+    };
+  }
+
+  hass?: HomeAssistant;
+  config: ResolvedConfig = { type: "custom:heizplan-card", ...DEFAULTS };
+  data?: CardState;
+  width = 800;
+
+  /* UI state (mutated in place, followed by requestUpdate) */
+  drafts: Record<string, RoomPlan> = {};
+  expanded: Record<string, boolean> = {};
+  edit: Record<string, EditTarget | null> = {};
+  copyTargets: Record<string, Set<number>> = {};
+  busy: Record<string, boolean> = {};
+  error: string | null = null;
+  info: string | null = null;
+  connectionError: string | null = null;
+  showSettings = false;
+  showAbsences = false;
+  absenceDraft: AbsenceDraft | null = null;
+  absenceError: string | null = null;
+  groups: Record<string, boolean> = {};
+  importPreview: ImportPreview | null = null;
+  importSettings = true;
+  importing = false;
+  pasteText = "";
+  showPaste = false;
+  localOrder: string[] | null = null;
+  stats: Record<string, StatsEntry> = {};
+
+  readonly api = new HeizplanApi(() => this.hass as HomeAssistant);
+  private unsubscribe: (() => void) | null = null;
+  private timer: ReturnType<typeof setInterval> | undefined;
+  private resizeObserver: ResizeObserver | undefined;
+  private signature: unknown[] = [];
+
+  /* ---------- Lovelace API ---------- */
+
+  setConfig(config: CardConfig): void {
+    if (typeof config !== "object") throw new Error("Ungültige Konfiguration");
+    this.config = { ...DEFAULTS, ...config };
+  }
+
+  static getStubConfig(): Partial<CardConfig> {
+    return {};
+  }
+
+  /** The editor is part of the bundle (index.ts). */
+  static getConfigElement(): LovelaceCardEditor {
+    return document.createElement("heizplan-card-editor") as LovelaceCardEditor;
+  }
+
+  getCardSize(): number {
+    return 3 + this.entities.length * 2;
+  }
+
+  getGridOptions(): Record<string, unknown> {
+    return { columns: "full", min_columns: 6 };
+  }
+
+  /* ---------- lifecycle ---------- */
+
+  override connectedCallback(): void {
+    super.connectedCallback();
+    this.timer = setInterval(() => {
+      this.requestUpdate();
+    }, 60000);
+    this.resizeObserver = new ResizeObserver((entries) => {
+      const w = entries[0]?.contentRect.width;
+      if (w && Math.abs(w - this.width) > 1) this.width = w;
+    });
+    this.resizeObserver.observe(this);
+    this.subscribe();
+  }
+
+  override disconnectedCallback(): void {
+    super.disconnectedCallback();
+    clearInterval(this.timer);
+    this.resizeObserver?.disconnect();
+    this.unsubscribe?.();
+    this.unsubscribe = null;
+  }
+
+  private subscribe(): void {
+    if (this.unsubscribe || !this.hass || !this.isConnected) return;
+    this.unsubscribe = subscribeState(this.hass, {
+      update: (update) => {
+        this.connectionError = null;
+        this.data = update.state;
+        if (this.localOrder && sameList(this.localOrder, update.state.order))
+          this.localOrder = null;
+      },
+      error: (message) => {
+        this.connectionError = message;
+        this.requestUpdate();
+      },
+    });
+  }
+
+  protected override shouldUpdate(changed: PropertyValues): boolean {
+    if (changed.size !== 1 || !changed.has("hass") || !this.hass) return true;
+    // only hass changed: update if anything the card shows changed
+    const signature = this.currentSignature();
+    return !(
+      signature.length === this.signature.length &&
+      signature.every((s, i) => s === this.signature[i])
+    );
+  }
+
+  protected override willUpdate(changed: PropertyValues): void {
+    if (changed.has("hass") && this.hass) {
+      setTimeZone(this.hass.config.time_zone);
+      this.subscribe();
+    }
+  }
+
+  private currentSignature(): unknown[] {
+    return this.watchedEntities().map((e) => this.hass?.states[e]);
+  }
+
+  protected override updated(): void {
+    // what the last render showed (compared in shouldUpdate)
+    this.signature = this.currentSignature();
+    // statistics of opened rooms are loaded after rendering, not during it
+    for (const entityId of this.entities) {
+      if (this.expanded[entityId]) ensureStats(this, entityId);
+    }
+  }
+
+  /** Entities whose state the card shows (a change of another one does not render). */
+  watchedEntities(): string[] {
+    const switches = Object.values(this.data?.entities ?? {}).filter((e): e is string => !!e);
+    const watched = [...this.entities, ...switches];
+    const s = this.data?.settings;
+    if (this.showSettings && this.hass && s) {
+      // persons (home dot), preheat distance/direction, outdoor temperature
+      watched.push(...persons(this.hass), s.preheat_sensor, s.preheat_direction_sensor);
+      watched.push(s.outdoor_sensor);
+    }
+    return watched.filter(Boolean);
+  }
+
+  /* ---------- derived data ---------- */
+
+  get scheme(): Scheme {
+    return schemeOf(this.config.farbschema);
+  }
+
+  get now(): Date {
+    return nowHA();
+  }
+
+  get isAdmin(): boolean {
+    return this.hass?.user?.is_admin ?? false;
+  }
+
+  get holidays(): HolidayRule {
+    const s = this.data?.settings;
+    if (!s?.holidays) return NO_HOLIDAYS;
+    return {
+      dates: new Map(Object.entries(this.data?.holidays ?? {})),
+      weekday: s.holiday_weekday,
+    };
+  }
+
+  get order(): string[] {
+    return this.localOrder ?? this.data?.order ?? [];
+  }
+
+  get entities(): string[] {
+    if (!this.hass) return [];
+    const list = thermostats(this.hass, this.config);
+    if (Array.isArray(this.config.entities)) return list;
+    return sortByOrder(list, this.order, (e) => this.name(e));
+  }
+
+  name(entityId: string): string {
+    return this.hass ? roomName(this.hass, entityId) : entityId;
+  }
+
+  presetTemps(entityId: string): Record<string, number> {
+    return this.hass ? presetTemperatures(this.hass, entityId) : {};
+  }
+
+  stored(entityId: string): RoomPlan | null {
+    const plan = this.data?.rooms[entityId];
+    return plan ? normPlan(plan, this.now) : null;
+  }
+
+  plan(entityId: string): RoomPlan {
+    return this.drafts[entityId] ?? this.stored(entityId) ?? defaultPlan();
+  }
+
+  draft(entityId: string): RoomPlan {
+    this.drafts[entityId] ??= clone(this.plan(entityId));
+    return this.drafts[entityId];
+  }
+
+  /** Slots the day editor currently edits (creates the exception if needed). */
+  editSlots(entityId: string): Slot[] {
+    const target = this.edit[entityId];
+    const plan = this.draft(entityId);
+    if (!target) return [];
+    if (target.date) {
+      plan.exceptions[target.date] ??= clone(baseSlots(plan, fromIso(target.date), this.holidays));
+      return plan.exceptions[target.date] ?? [];
+    }
+    return plan.days[target.day] ?? [];
+  }
+
+  openEdit(entityId: string, day: number, date: string | null): void {
+    this.expanded[entityId] = true;
+    this.edit[entityId] = { day, date };
+    this.copyTargets[entityId] = new Set();
+    if (date) this.editSlots(entityId);
+    this.requestUpdate();
+  }
+
+  /** ISO date of weekday `day` in the current week. */
+  weekdayKey(day: number): string {
+    return isoDate(dateForWeekday(day, this.now));
+  }
+
+  /* ---------- actions ---------- */
+
+  /** Run a write; report errors in the card. */
+  async run(action: () => Promise<unknown>, entityId?: string): Promise<boolean> {
+    if (entityId) this.busy[entityId] = true;
+    this.error = null;
+    this.requestUpdate();
+    try {
+      await action();
+      return true;
+    } catch (err) {
+      this.error = `Fehlgeschlagen: ${errorText(err)}`;
+      return false;
+    } finally {
+      if (entityId) this.busy[entityId] = false;
+      this.requestUpdate();
+    }
+  }
+
+  async save(entityId: string, plan: RoomPlan | null): Promise<void> {
+    const ok = await this.run(
+      () =>
+        plan ? this.api.setPlan(entityId, normPlan(plan, this.now)) : this.api.deletePlan(entityId),
+      entityId,
+    );
+    if (ok) {
+      delete this.drafts[entityId];
+      if (!plan) this.edit[entityId] = null;
+      this.requestUpdate();
+    }
+  }
+
+  async setOrder(list: string[]): Promise<void> {
+    this.localOrder = list;
+    this.requestUpdate();
+    await this.run(() => this.api.setOrder(list));
+  }
+
+  /* ---------- rendering ---------- */
+
+  protected override render(): TemplateResult {
+    const data = this.data;
+    const body = !data
+      ? html`<div class="hint pad">${this.connectionError ?? "Verbinde mit Heizplan …"}</div>`
+      : !isCompatible(data)
+        ? html`<div class="alert">
+            Die Karte passt nicht zur Version der Integration (Schnittstelle ${data.api_version},
+            erwartet ${API_VERSION}). Seite neu laden – in der App: Einstellungen → Companion App →
+            Frontend-Cache zurücksetzen.
+          </div>`
+        : this.renderBody(data);
+    return html`<ha-card>
+      ${renderTop(this)} ${body}
+      <div class="foot">
+        heizplan-card ${CARD_VERSION}${data ? ` · Integration ${data.version}` : ""}
+      </div>
+    </ha-card>`;
+  }
+
+  private renderBody(data: CardState): TemplateResult {
+    const entities = this.entities;
+    return html`
+      ${this.showAbsences ? renderAbsencePanel(this, data) : nothing}
+      ${this.showSettings ? renderSettings(this, data) : nothing} ${renderAlerts(this, data)}
+      ${
+        entities.length
+          ? entities.map((e) => renderRoom(this, e, entities))
+          : html`<div class="hint pad">
+              Keine Better-Thermostat-Entitäten gefunden. Mit <code>all_climate: true</code> werden
+              alle Thermostate angezeigt.
+            </div>`
+      }
+    `;
+  }
+}
+
+function sameList(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((x, i) => x === b[i]);
+}

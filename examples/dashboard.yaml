@@ -1,0 +1,91 @@
+# Dashboard „Heizung“ – Entwurf zum Einfügen
+#
+# Neues Dashboard anlegen (Einstellungen → Dashboards → Dashboard hinzufügen →
+# „Neues Dashboard von Grund auf“), dann oben rechts ⋮ → „Raw-Konfigurationseditor“
+# und diesen Inhalt einfügen.
+#
+# Braucht nichts aus dem Marketplace außer Heizplan selbst: Die Karte
+# „custom:heizplan-card“ liefert die Integration mit und trägt sie automatisch als
+# Dashboard-Ressource ein. Alle Einstellungen: ⚙ oben in der Heizplan-Karte.
+#
+# Die Badges „Fenster offen“ und „Offline“ erscheinen nur, wenn ein Fenster offen
+# bzw. ein Thermostat mit Plan nicht erreichbar ist.
+title: Heizung
+views:
+  - title: Heizplan
+    path: heizplan
+    icon: mdi:calendar-clock
+    type: sections
+    max_columns: 2
+    sections:
+      - type: grid
+        column_span: 2
+        cards:
+          - type: heading
+            heading: Heizung
+            heading_style: title
+            icon: mdi:radiator
+            grid_options:
+              columns: full
+            badges:
+              - type: entity
+                entity: switch.heizplan_aktiv
+                name: Aktiv
+                show_state: true
+                show_icon: true
+                color: green
+                tap_action:
+                  action: toggle
+              - type: entity
+                entity: switch.heizplan_abwesend
+                name: Abwesend
+                show_state: true
+                show_icon: true
+                color: blue-grey
+                tap_action:
+                  action: toggle
+              - type: entity
+                entity: sensor.heizplan_fenster_offen
+                name: Fenster offen
+                show_state: true
+                show_icon: true
+                color: light-blue
+                visibility:
+                  - condition: numeric_state
+                    entity: sensor.heizplan_fenster_offen
+                    above: 0
+              - type: entity
+                entity: sensor.heizplan_thermostate_offline
+                name: Offline
+                show_state: true
+                show_icon: true
+                color: red
+                visibility:
+                  - condition: numeric_state
+                    entity: sensor.heizplan_thermostate_offline
+                    above: 0
+
+          - type: custom:heizplan-card
+            title: Wochenplan
+            grid_options:
+              columns: full
+            # farbschema: nord   # nord (Standard) | nord_kraeftig | nord_sanft | regenbogen | glut | ozean | pastell | mono
+            # Optional:
+            # exclude: [climate.bt_keller]
+            # all_climate: true
+            # step: 0.5
+
+      # Optional je Raum eine Kachel zum schnellen Eingreifen (Solltemperatur, Preset):
+      # - type: grid
+      #   cards:
+      #     - type: heading
+      #       heading: Räume
+      #       heading_style: subtitle
+      #     - type: tile
+      #       entity: climate.wohnzimmer
+      #       grid_options:
+      #         columns: 6
+      #       features:
+      #         - type: target-temperature
+      #         - type: climate-preset-modes
+      #           style: dropdown

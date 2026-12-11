@@ -9,6 +9,30 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 
 ### Hinzugefügt
 
+- Dashboard-Karte neu in TypeScript mit Lit (Phase 2): Aussehen und Bedienung wie
+  die Karte 5.5 des YAML-Pakets (Farbschema Nordisch, 24-Stunden-Zeitstrahl mit
+  3-Stunden-Raster, Handyansicht, Bearbeiten je Tag, Ausnahmen für heute, morgen
+  und beliebige Tage, geplante Abwesenheiten mit Temperatur je Raum, Boost,
+  Heizdauer der letzten 7 Tage, Einstellungen, Reihenfolge, Sicherung und Import),
+  dazu ein visueller Karteneditor und ein Eintrag in der Kartenauswahl.
+- Die Integration liefert die Karte selbst aus
+  (`/heizplan_static/<version>-<prüfsumme>/heizplan-card.js`) und trägt sie
+  automatisch als Dashboard-Ressource ein; nach Updates wird die Adresse angepasst.
+  Im YAML-Modus der Ressourcen nennt ein Reparaturhinweis die gleichbleibende Adresse
+  `/heizplan_static/heizplan-card.js`. Steht noch die Karte des YAML-Pakets
+  (`/local/heizplan/…`) in den Ressourcen, weist ein Reparaturhinweis darauf hin;
+  entfernt wird sie nicht automatisch. Ein Fehler beim Eintragen der Ressource hält
+  die Integration nicht auf. Loader und `version.json` entfallen.
+- WebSocket-Befehle `heizplan/state` und `heizplan/subscribe` für die Karte, mit
+  Versionsnummer der Schnittstelle, Art der Änderung und betroffenen Räumen;
+  enthalten auch Feiertage mit Namen, offene Fenster, nicht erreichbare
+  Thermostate und wer „Abwesend“ zuletzt gesetzt hat.
+- Aktion `set_order` (Reihenfolge der Räume, auch aus der Karte).
+- `heizplan.import` mit `include_settings` (Standard an): ausgeschaltet werden Pläne,
+  Ausnahmen und Abwesenheiten übernommen, die aktuellen Einstellungen bleiben – wie
+  „Einstellungen ebenfalls übernehmen“ in der Karte des YAML-Pakets.
+- Beispiel-Dashboard `examples/dashboard.yaml` mit eingebauter Überschriftenkarte
+  und Badges statt Mushroom.
 - Grundgerüst der Integration: Einrichtung über die Oberfläche (genau eine Instanz),
   Betriebsart „Beobachten“ oder „Steuern“, Erkennung des YAML-Pakets, eigene
   Speicherdatei mit Versionsnummer, Diagnose mit geschwärzten persönlichen Daten.

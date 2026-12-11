@@ -1,0 +1,67 @@
+/** Heating time of the last 7 days (bars) for an opened room. */
+
+import { html, type TemplateResult } from "lit";
+import type { HeizplanCard } from "./card";
+import { errorText } from "./api";
+import { activeColor } from "./colors";
+import { lastSevenDays, loadStats } from "./stats";
+import { DAYS, DAYS_LONG, dShort, fmtDur, weekday } from "./time";
+
+const REFRESH_MS = 10 * 60 * 1000;
+const HOUR = 3600 * 1000;
+
+/** Load the history of an opened room (from `updated`, never while rendering). */
+export function ensureStats(card: HeizplanCard, entityId: string): void {
+  const entry = card.stats[entityId];
+  if (!card.hass || (entry && (entry.loading || Date.now() - entry.at < REFRESH_MS))) return;
+  card.stats[entityId] = { ...entry, loading: true, at: entry?.at ?? 0 };
+  loadStats(card.hass, entityId, Date.now()).then(
+    (stats) => {
+      card.stats[entityId] = { loading: false, at: Date.now(), stats };
+      card.requestUpdate();
+    },
+    (err: unknown) => {
+      card.stats[entityId] = { loading: false, at: Date.now(), error: errorText(err) };
+      card.requestUpdate();
+    },
+  );
+}
+
+export function renderStats(card: HeizplanCard, entityId: string): TemplateResult {
+  const entry = card.stats[entityId];
+  if (entry?.error)
+    return html`<div class="stats sub">🔥 Heizdauer nicht verfügbar (${entry.error})</div>`;
+  const stats = entry?.stats;
+  if (!stats) return html`<div class="stats sub">🔥 Heizdauer wird geladen …</div>`;
+  if (!stats.rows) {
+    return html`<div class="stats sub">
+      🔥 Keine Verlaufsdaten – ist der Thermostat im Recorder ausgeschlossen?
+    </div>`;
+  }
+  const days = lastSevenDays(stats, card.now);
+  const max = Math.max(...days.map((d) => d.ms), HOUR);
+  const sum = days.reduce((a, d) => a + d.ms, 0);
+  const color = activeColor({ t: "00:00", temp: 22 }, card.scheme);
+  const today = days[days.length - 1]?.ms ?? 0;
+  return html`<div class="stats">
+    <div class="stxt">
+      🔥 Heizdauer heute <b>${fmtDur(today)}</b> · 7 Tage <b>${fmtDur(sum)}</b>
+      <span class="sub">(Ø ${fmtDur(sum / 7)}/Tag)</span>
+    </div>
+    <div class="sbars">
+      ${days.map((d, i) => {
+        const height = Math.round((d.ms / max) * 100);
+        return html`<div
+          class="sbar"
+          title="${DAYS_LONG[weekday(d.date)]}, ${dShort(d.date)}: ${fmtDur(d.ms)}"
+        >
+          <div
+            class="sfill ${i === 6 ? "today" : ""}"
+            style="height:${Math.max(height, d.ms ? 4 : 0)}%;background:${color}"
+          ></div>
+          <span>${DAYS[weekday(d.date)]}</span>
+        </div>`;
+      })}
+    </div>
+  </div>`;
+}

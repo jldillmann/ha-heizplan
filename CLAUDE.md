@@ -29,6 +29,10 @@ behavioural reference). Planning document: `docs/plan.md`.
     `notifications`, `presence`, `preheat`. Listeners get a `ChangeKind`;
     sensors and diagnostics read `coordinator.snapshot()`.
   - platforms (`switch.py`, `sensor.py`, …) – thin wrappers.
+  - card interface: `websocket.py` (`heizplan/state`, `heizplan/subscribe`,
+    payload from `snapshot()`, versioned by `API_VERSION`) and `frontend.py`
+    (serves `www/heizplan-card.js`, registers the dashboard resource). The card
+    writes only through actions.
 - **Priority** (highest first): manual override/boost → planned absence →
   away → date exception → holiday (plan of configured weekday) → weekday.
 - **Better Thermostat stays in charge** of window detection, outdoor

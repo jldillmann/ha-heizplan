@@ -659,3 +659,48 @@ async def test_reset_override_without_override_does_not_save(
         await call(hass, "reset_override", {"entity_id": WOHNZIMMER})
     assert response == {"entity_ids": []}
     save.assert_not_called()
+
+
+async def test_set_order(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    climate_calls: ClimateCalls,
+    hass_read_only_user: MockUser,
+) -> None:
+    """The order is stored without duplicates; an empty list is alphabetical; no admin needed."""
+    entry = await setup_heizplan()
+    coordinator = coordinator_of(entry)
+    kinds: list[Any] = []
+    coordinator.async_add_listener(kinds.append)
+    context = Context(user_id=hass_read_only_user.id)
+    set_climate(hass, BAD)  # a thermostat without plan, but existing
+    await call(
+        hass,
+        "set_order",
+        {"entity_id": [BAD, "climate.gibts_nicht", WOHNZIMMER, BAD]},
+        context=context,
+    )
+    assert coordinator.data.order == [BAD, WOHNZIMMER]
+    assert kinds
+    await call(hass, "set_order", {"entity_id": []})
+    assert coordinator.data.order == []
+    with pytest.raises(probatio.Invalid):
+        await call(hass, "set_order", {"entity_id": ["light.x"]})
+
+
+async def test_import_without_settings(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    climate_calls: ClimateCalls,
+) -> None:
+    """include_settings=false restores plans but keeps the current settings."""
+    entry = await setup_heizplan(settings={"boost_minutes": 45})
+    other = HeizplanData.from_dict(
+        {"rooms": {BAD: room({"t": "06:00", "temp": 19.0})}, "settings": {"boost_minutes": 10}}
+    )
+    await call(hass, "import", {"data": other.to_dict(), "include_settings": False})
+    coordinator = coordinator_of(entry)
+    assert list(coordinator.data.rooms) == [BAD]
+    assert coordinator.data.settings.boost_minutes == 45
+    await call(hass, "import", {"data": other.to_dict()})
+    assert coordinator.data.settings.boost_minutes == 10

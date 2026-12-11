@@ -1,0 +1,190 @@
+/**
+ * Talking to the integration: the websocket subscription for reading,
+ * `heizplan.*` actions for writing (same permissions as automations).
+ */
+
+import type { HomeAssistant } from "./hass";
+import type { Absence, CardState, CardStopped, CardUpdate, RoomPlan, Settings } from "./types";
+import { API_VERSION } from "./types";
+
+export const DOMAIN = "heizplan";
+const RETRY_MIN_MS = 2000;
+const RETRY_MAX_MS = 30000;
+
+/** Readable message of an error from `callService`/`callWS`. */
+export function errorText(err: unknown): string {
+  if (err instanceof Error) return err.message;
+  if (typeof err === "object" && err !== null) {
+    const e = err as { message?: unknown; error?: { message?: unknown }; code?: unknown };
+    if (typeof e.message === "string") return e.message;
+    if (typeof e.error?.message === "string") return e.error.message;
+    if (typeof e.code === "string") return e.code;
+  }
+  return String(err);
+}
+
+export function isCompatible(state: CardState): boolean {
+  return state.api_version === API_VERSION;
+}
+
+export interface SubscriptionHandlers {
+  update(update: CardUpdate): void;
+  /** subscription failed or Heizplan is not loaded; it is retried */
+  error(message: string): void;
+}
+
+/**
+ * Subscribe to `heizplan/subscribe`; retries with back-off when Heizplan is
+ * not loaded or was reloaded. Returns a function that ends the subscription.
+ */
+export function subscribeState(hass: HomeAssistant, handlers: SubscriptionHandlers): () => void {
+  let closed = false;
+  let unsubscribe: (() => Promise<void>) | null = null;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let delay = RETRY_MIN_MS;
+
+  const retry = (): void => {
+    if (closed) return;
+    clearTimeout(timer);
+    timer = setTimeout(() => void start(), delay);
+    delay = Math.min(delay * 2, RETRY_MAX_MS);
+  };
+
+  const onEvent = (event: CardUpdate | CardStopped): void => {
+    if ("stopped" in event) {
+      // unloaded (e.g. options changed): the subscription has ended on the server
+      unsubscribe = null;
+      handlers.error("Heizplan wird neu geladen …");
+      retry();
+      return;
+    }
+    delay = RETRY_MIN_MS;
+    handlers.update(event);
+  };
+
+  const start = async (): Promise<void> => {
+    try {
+      const unsub = await hass.connection.subscribeMessage(onEvent, { type: "heizplan/subscribe" });
+      if (closed) {
+        await unsub().catch(() => undefined);
+        return;
+      }
+      unsubscribe = unsub;
+    } catch (err) {
+      handlers.error(errorText(err));
+      retry();
+    }
+  };
+
+  void start();
+  return () => {
+    closed = true;
+    clearTimeout(timer);
+    const unsub = unsubscribe;
+    unsubscribe = null;
+    if (unsub) void unsub().catch(() => undefined);
+  };
+}
+
+interface ServiceResponse<T> {
+  response: T;
+}
+
+/** Writes through the actions of the integration. */
+export class HeizplanApi {
+  constructor(private readonly hass: () => HomeAssistant) {}
+
+  /**
+   * Call an action over the websocket: unlike `hass.callService` this shows no
+   * toast of its own on errors, the card reports them once itself.
+   */
+  private action(domain: string, service: string, data: Record<string, unknown>): Promise<unknown> {
+    return this.hass().callWS({ type: "call_service", domain, service, service_data: data });
+  }
+
+  private call(service: string, data: Record<string, unknown> = {}): Promise<unknown> {
+    return this.action(DOMAIN, service, data);
+  }
+
+  private async callWithResponse<T>(
+    service: string,
+    data: Record<string, unknown> = {},
+  ): Promise<T> {
+    const result = await this.hass().callWS<ServiceResponse<T>>({
+      type: "call_service",
+      domain: DOMAIN,
+      service,
+      service_data: data,
+      return_response: true,
+    });
+    return result.response;
+  }
+
+  setPlan(entityId: string, plan: RoomPlan): Promise<unknown> {
+    return this.call("set_plan", { entity_id: entityId, plan });
+  }
+
+  deletePlan(entityId: string): Promise<unknown> {
+    return this.call("delete_plan", { entity_id: entityId });
+  }
+
+  boost(entityId: string): Promise<unknown> {
+    return this.call("boost", { entity_id: entityId });
+  }
+
+  resetOverride(entityId: string): Promise<unknown> {
+    return this.call("reset_override", { entity_id: entityId });
+  }
+
+  setSettings(values: Partial<Settings>): Promise<unknown> {
+    return this.call("set_settings", { values });
+  }
+
+  setOrder(entityIds: string[]): Promise<unknown> {
+    return this.call("set_order", { entity_id: entityIds });
+  }
+
+  setAbsence(absence: Absence, isNew: boolean): Promise<unknown> {
+    return this.call("set_absence", {
+      ...(isNew ? {} : { id: absence.id }),
+      name: absence.name,
+      start: absence.start,
+      end: absence.end,
+      temperature: absence.temp,
+      temperatures: absence.temps,
+    });
+  }
+
+  endAbsence(id?: string): Promise<unknown> {
+    return this.call("end_absence", id === undefined ? {} : { id });
+  }
+
+  exportData(): Promise<Record<string, unknown>> {
+    return this.callWithResponse("export", { format: "native" });
+  }
+
+  importData(
+    payload: { data: Record<string, unknown> } | { text: string },
+    includeSettings: boolean,
+  ): Promise<{ rooms: number; warnings: string[] }> {
+    return this.callWithResponse("import", { ...payload, include_settings: includeSettings });
+  }
+
+  toggle(entityId: string): Promise<unknown> {
+    return this.action("switch", "toggle", { entity_id: entityId });
+  }
+
+  setTemperature(entityId: string, temperature: number): Promise<unknown> {
+    return this.action("climate", "set_temperature", {
+      entity_id: entityId,
+      temperature,
+    });
+  }
+
+  setPreset(entityId: string, preset: string): Promise<unknown> {
+    return this.action("climate", "set_preset_mode", {
+      entity_id: entityId,
+      preset_mode: preset,
+    });
+  }
+}

@@ -13,8 +13,15 @@ from homeassistant.helpers.typing import ConfigType
 
 from .const import CONF_MODE, DEFAULT_MODE, DOMAIN, Mode
 from .coordinator import HeizplanConfigEntry, HeizplanCoordinator
+from .frontend import (
+    STABLE_URL,
+    async_register_resource,
+    async_register_static_path,
+    async_remove_resource,
+)
 from .services import async_setup_services
 from .store import HeizplanStore
+from .websocket import async_setup_websocket
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -24,13 +31,15 @@ PLATFORMS: list[Platform] = [Platform.SENSOR, Platform.SWITCH]
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
-    """Register the actions (they exist even while no entry is loaded)."""
+    """Register actions, websocket commands and the card (even while no entry is loaded)."""
     async_setup_services(hass)
+    async_setup_websocket(hass)
+    await async_register_static_path(hass)
     return True
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: HeizplanConfigEntry) -> None:
-    """Delete our repair issues; they make no sense without the integration.
+    """Delete our repair issues and the card's dashboard resource.
 
     The storage is left alone on purpose: ``.storage/heizplan`` survives
     removing the integration, so adding it again restores all plans,
@@ -39,6 +48,7 @@ async def async_remove_entry(hass: HomeAssistant, entry: HeizplanConfigEntry) ->
     issue_ids = [i for d, i in ir.async_get(hass).issues if d == DOMAIN]
     for issue_id in issue_ids:
         ir.async_delete_issue(hass, DOMAIN, issue_id)
+    await async_remove_resource(hass)
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: HeizplanConfigEntry) -> bool:
@@ -71,6 +81,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: HeizplanConfigEntry) -> 
     entry.async_on_unload(coordinator.async_stop)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     await coordinator.async_start()
+    try:
+        await async_register_resource(hass)
+    except Exception:
+        _LOGGER.warning(
+            "Heizplan: could not register the card as dashboard resource; "
+            "add %s by hand if the card is missing",
+            STABLE_URL,
+            exc_info=True,
+        )
     return True
 
 

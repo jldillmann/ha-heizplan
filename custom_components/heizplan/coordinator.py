@@ -135,6 +135,7 @@ class HeizplanCoordinator(ChangeNotifier):
             self._unsub_started = None
         for component in reversed(self.components):
             component.async_stop()
+        self.notify(ChangeKind.STOPPED)
 
     async def _async_on_started(self, _hass: HomeAssistant) -> None:
         await self.async_evaluate(reason="start", kind=ChangeKind.ALL)
@@ -193,6 +194,7 @@ class HeizplanCoordinator(ChangeNotifier):
         kind: ChangeKind = ChangeKind.DECISIONS,
     ) -> None:
         """Bring the given rooms (default: all) to their current target."""
+        rooms_changed = None if entity_ids is None else list(entity_ids)
         # never decide with a weekday plan on a holiday still loading (bounded)
         await self.holiday_calendar.async_wait_loaded()
         async with self._lock:
@@ -208,7 +210,7 @@ class HeizplanCoordinator(ChangeNotifier):
                 inputs = self.decision_inputs()
                 data = inputs.data
                 if data.active:
-                    rooms = data.rooms if entity_ids is None else entity_ids
+                    rooms = data.rooms if rooms_changed is None else rooms_changed
                     for entity_id in data.ordered(e for e in rooms if e in data.rooms):
                         try:
                             await self._async_evaluate_room(entity_id, inputs, now, reason)
@@ -218,7 +220,7 @@ class HeizplanCoordinator(ChangeNotifier):
                             self.history.add(entity_id, "error", trigger=reason)
             finally:
                 # Without a re-plan there would be no timer until midnight.
-                self._refresh(now, kind)
+                self._refresh(now, kind, rooms_changed)
 
     async def _async_evaluate_room(
         self, entity_id: str, inputs: DecisionInputs, now: datetime, reason: str
@@ -269,13 +271,15 @@ class HeizplanCoordinator(ChangeNotifier):
         if expired:
             self.save()
 
-    def _refresh(self, now: datetime, kind: ChangeKind) -> None:
-        """Re-plan, recompute the deviations and tell the listeners."""
+    def _refresh(
+        self, now: datetime, kind: ChangeKind, entity_ids: Iterable[str] | None = None
+    ) -> None:
+        """Re-plan, recompute the deviations and tell the listeners (``None``: all rooms)."""
         if self._stopped:
             return
         self.scheduler.replan(now)
         self.deviation_tracker.update(now)
-        self.notify(kind | ChangeKind.DECISIONS)
+        self.notify(kind | ChangeKind.DECISIONS, entity_ids)
 
     @callback
     def async_update_deviations(self, *, force_notify: bool = False) -> None:
@@ -303,12 +307,12 @@ class HeizplanCoordinator(ChangeNotifier):
         if old in self.decisions:
             self.decisions[new] = self.decisions.pop(old)
         self.save()
-        self._refresh(dt_util.utcnow(), ChangeKind.ROOMS | ChangeKind.SETTINGS)
+        self._refresh(dt_util.utcnow(), ChangeKind.ROOMS | ChangeKind.SETTINGS, (old, new))
 
     def room_orphaned(self, entity_id: str) -> None:
         """The thermostat of a plan was removed."""
         self.decisions.pop(entity_id, None)
-        self._refresh(dt_util.utcnow(), ChangeKind.ROOMS)
+        self._refresh(dt_util.utcnow(), ChangeKind.ROOMS, (entity_id,))
 
     # ------------------------------------------------------------------
     # changes requested through actions and entities
@@ -385,7 +389,8 @@ class HeizplanCoordinator(ChangeNotifier):
         self.decisions.pop(entity_id, None)
         self.save()
         self.registry.clear(entity_id)
-        await self.async_evaluate([], reason="plan", kind=ChangeKind.ROOMS)
+        # the room has no plan any more: evaluating it only tells the listeners
+        await self.async_evaluate([entity_id], reason="plan", kind=ChangeKind.ROOMS)
 
     async def async_set_exception(
         self, entity_id: str, day: date, slots: tuple[Slot, ...] | None
@@ -437,6 +442,12 @@ class HeizplanCoordinator(ChangeNotifier):
         await self.async_evaluate(rooms, reason="reset", kind=ChangeKind.STATE)
         return rooms
 
+    def set_order(self, order: list[str]) -> None:
+        """Order of the rooms (card, sensors); decides nothing."""
+        self.data.order = list(dict.fromkeys(order))
+        self.save()
+        self.notify(ChangeKind.SETTINGS)
+
     async def async_import(self, data: HeizplanData) -> None:
         """Replace all data."""
         self.data = data
@@ -446,7 +457,7 @@ class HeizplanCoordinator(ChangeNotifier):
         await self.async_evaluate(reason="import", kind=ChangeKind.ALL)
 
     # ------------------------------------------------------------------
-    # state for sensors, diagnostics (and later the websocket API)
+    # state for sensors, diagnostics and the websocket API
     # ------------------------------------------------------------------
 
     def snapshot(self) -> Snapshot:

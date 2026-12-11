@@ -47,6 +47,7 @@ SERVICE_EXPORT = "export"
 SERVICE_IMPORT = "import"
 SERVICE_SET_ABSENCE = "set_absence"
 SERVICE_END_ABSENCE = "end_absence"
+SERVICE_SET_ORDER = "set_order"
 
 ATTR_PLAN = "plan"
 ATTR_DATE = "date"
@@ -56,6 +57,7 @@ ATTR_MINUTES = "minutes"
 ATTR_TEMPERATURE = "temperature"
 ATTR_DATA = "data"
 ATTR_ALLOW_EMPTY = "allow_empty"
+ATTR_INCLUDE_SETTINGS = "include_settings"
 ATTR_TEXT = "text"
 ATTR_FORMAT = "format"
 ATTR_ID = "id"
@@ -120,12 +122,17 @@ EXPORT_SCHEMA = probatio.Schema(
         )
     }
 )
+# empty list: alphabetical order
+SET_ORDER_SCHEMA = probatio.Schema(
+    {probatio.Required(ATTR_ENTITY_ID): probatio.All(cv.ensure_list, [_CLIMATE])}
+)
 IMPORT_SCHEMA = probatio.All(
     probatio.Schema(
         {
             probatio.Exclusive(ATTR_DATA, "source"): dict,
             probatio.Exclusive(ATTR_TEXT, "source"): cv.string,
             probatio.Optional(ATTR_ALLOW_EMPTY, default=False): cv.boolean,
+            probatio.Optional(ATTR_INCLUDE_SETTINGS, default=True): cv.boolean,
         }
     ),
     cv.has_at_least_one_key(ATTR_DATA, ATTR_TEXT),
@@ -374,10 +381,24 @@ async def _import_data(call: ServiceCall) -> ServiceResponse:
     if not data.rooms and not call.data[ATTR_ALLOW_EMPTY]:
         raise _error("import_empty")
     previous = export_payload(coordinator.data)
+    if not call.data[ATTR_INCLUDE_SETTINGS]:
+        # like the package's card: restore plans etc. but keep the current settings
+        data.settings = coordinator.data.settings
     data.presence_home, data.presence_changed_at = None, None
     await coordinator.async_import(data)
     reported: list[Any] = list(warnings)
     return {"rooms": len(data.rooms), "warnings": reported, "previous": previous}
+
+
+async def _set_order(call: ServiceCall) -> None:
+    """Store the room order; unknown thermostats (no plan, no state) are dropped."""
+    coordinator = _coordinator(call.hass)
+    known = [
+        e
+        for e in call.data[ATTR_ENTITY_ID]
+        if e in coordinator.data.rooms or call.hass.states.get(e) is not None
+    ]
+    coordinator.set_order(known)
 
 
 @callback
@@ -413,6 +434,7 @@ def async_setup_services(hass: HomeAssistant) -> None:
         schema=EXPORT_SCHEMA,
         supports_response=SupportsResponse.ONLY,
     )
+    register(DOMAIN, SERVICE_SET_ORDER, _set_order, schema=SET_ORDER_SCHEMA)
     async_register_admin_service(
         hass,
         DOMAIN,
