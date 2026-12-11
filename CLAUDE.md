@@ -55,6 +55,9 @@ behavioural reference). Planning document: `docs/plan.md`.
   gitleaks secret scan. Test tooling is audited informationally only (it is
   never installed on users' systems). A release is only created when the
   security job is green.
+  Bypass for a new advisory that blocks a release but does not affect us:
+  `pip-audit --ignore-vuln <ID>` (with a comment why) or, for an already
+  rotated old leak, an entry in `.gitleaksignore` – never disable the job.
 
 ### Recurring structural reviews
 

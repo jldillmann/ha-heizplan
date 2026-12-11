@@ -19,6 +19,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-python@v7
         with:
@@ -26,7 +28,7 @@ jobs:
 
       - name: Python requirements from manifest.json
         run: |
-          pip install pip-audit
+          pip install pip-audit==2.10.1  # pinned; bump by hand
           jq -r '.requirements[]' custom_components/heizplan/manifest.json > manifest-requirements.txt
           if [ -s manifest-requirements.txt ]; then
             pip-audit --strict -r manifest-requirements.txt
@@ -38,8 +40,7 @@ jobs:
         run: |
           if [ -f frontend/package-lock.json ]; then
             cd frontend
-            npm ci --ignore-scripts
-            npm audit --omit=dev --audit-level=high
+            npm audit --package-lock-only --omit=dev --audit-level=high
           else
             echo "No frontend/package-lock.json yet – nothing to audit."
           fi
@@ -51,8 +52,10 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       # gitleaks CLI over the full history; no GitHub API access needed.
+      # Image pinned by tag (Dependabot does not track docker run); bump by hand.
       - name: gitleaks
         run: |
           docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.24.3 \
@@ -62,10 +65,14 @@ jobs:
   # never installed on users' systems. Reported, but does not block.
   dev-dependencies:
     name: Vulnerabilities in test tooling (informational)
+    # Skipped in release runs: it gates nothing and resolving the HA tree is slow.
+    if: ${{ !startsWith(github.ref, 'refs/tags/') }}
     runs-on: ubuntu-latest
     continue-on-error: true
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-python@v7
         with:
@@ -73,7 +80,7 @@ jobs:
 
       - name: pip-audit requirements_test.txt
         run: |
-          pip install pip-audit
+          pip install pip-audit==2.10.1  # pinned; bump by hand
           pip-audit -r requirements_test.txt --desc on --format markdown >> "$GITHUB_STEP_SUMMARY" || {
             echo "::warning::Known vulnerabilities in test tooling – see job summary."
           }
@@ -82,5 +89,4 @@ jobs:
         if: ${{ hashFiles('frontend/package-lock.json') != '' }}
         run: |
           cd frontend
-          npm ci --ignore-scripts
-          npm audit || echo "::warning::npm audit reports issues in dev dependencies."
+          npm audit --package-lock-only || echo "::warning::npm audit reports issues in dev dependencies."
