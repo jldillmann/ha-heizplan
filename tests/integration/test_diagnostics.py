@@ -68,4 +68,5 @@ async def test_diagnostics(
         "preheat_direction_sensor",
     ):
         assert settings[key] == REDACTED
-    assert diag["data"]["absences"][0]["name"] == REDACTED
+    absence = diag["data"]["absences"][0]
+    assert (absence["name"], absence["start"], absence["end"]) == (REDACTED,) * 3

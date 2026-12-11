@@ -4,10 +4,10 @@
     'data': dict({
       'absences': list([
         dict({
-          'end': '2027-02-08T18:00',
+          'end': '**REDACTED**',
           'id': 'a1',
           'name': '**REDACTED**',
-          'start': '2027-02-01T08:00',
+          'start': '**REDACTED**',
           'temp': 16.0,
           'temps': dict({
           }),
@@ -15,11 +15,15 @@
       ]),
       'active': True,
       'away': False,
+      'away_since': None,
+      'away_source': None,
       'order': list([
         'climate.wohnzimmer',
       ]),
       'overrides': dict({
       }),
+      'presence_changed_at': None,
+      'presence_home': None,
       'rooms': dict({
         'climate.wohnzimmer': dict({
           'days': list([
@@ -147,6 +151,9 @@
     'runtime': dict({
       'active': True,
       'away': False,
+      'away_due': None,
+      'away_since': None,
+      'away_source': None,
       'decisions': dict({
         'climate.wohnzimmer': dict({
           'actions': list([
@@ -195,7 +202,7 @@
       ]),
     }),
     'storage': dict({
-      'minor_version': 4,
+      'minor_version': 5,
       'version': 1,
     }),
   })

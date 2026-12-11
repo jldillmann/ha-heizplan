@@ -103,8 +103,10 @@ async def test_setup_invalid_storage(
     assert not await hass.config_entries.async_setup(mock_config_entry.entry_id)
     assert mock_config_entry.state is ConfigEntryState.SETUP_ERROR
     assert mock_config_entry.error_reason_translation_key == "invalid_storage"
-    # the broken file is left untouched
-    assert hass_storage[STORAGE_KEY]["data"] == data
+    # nothing of the broken file is lost (the mock storage hands the stored
+    # dict to the store, whose migration adds the keys of newer minor versions)
+    stored = hass_storage[STORAGE_KEY]["data"]
+    assert {k: stored[k] for k in data} == data
 
 
 async def test_setup_newer_storage(

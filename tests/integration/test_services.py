@@ -23,6 +23,7 @@ from custom_components.heizplan.const import (
 from custom_components.heizplan.coordinator import HeizplanCoordinator
 from custom_components.heizplan.legacy_backup import to_legacy_backup
 from custom_components.heizplan.models import HeizplanData, OverrideKind
+from custom_components.heizplan.services import export_payload
 
 from .conftest import (
     BAD,
@@ -44,6 +45,12 @@ async def call(
 def coordinator_of(entry: Any) -> HeizplanCoordinator:
     coordinator: HeizplanCoordinator = entry.runtime_data
     return coordinator
+
+
+def exported_data(coordinator: HeizplanCoordinator) -> dict[str, Any]:
+    """The data as exported (without the runtime state of presence detection)."""
+    content: dict[str, Any] = export_payload(coordinator.data)["data"]
+    return content
 
 
 async def test_not_loaded(hass: HomeAssistant) -> None:
@@ -363,7 +370,7 @@ async def test_export_import_round_trip(
     assert exported == {
         "version": STORAGE_VERSION,
         "minor_version": STORAGE_MINOR_VERSION,
-        "data": coordinator_of(entry).data.to_dict(),
+        "data": exported_data(coordinator_of(entry)),
     }
 
     other = HeizplanData.from_dict({"rooms": {BAD: room({"t": "06:00", "temp": 19.0})}})
@@ -377,7 +384,7 @@ async def test_export_import_round_trip(
     assert coordinator.registry.orphaned == {BAD}
 
     await call(hass, "import", {"data": exported})
-    assert coordinator.data.to_dict() == exported["data"]
+    assert exported_data(coordinator) == exported["data"]
     assert coordinator.registry.orphaned == set()
 
 
@@ -505,7 +512,7 @@ async def test_import_legacy_backup(
         HeizplanData.from_dict({"rooms": {WOHNZIMMER: room({"t": "05:30", "temp": 20.0})}})
     )
     backup["plans"]["climate.kaputt"] = {"days": []}
-    previous = coordinator.data.to_dict()
+    previous = exported_data(coordinator)
     response = await call(hass, "import", {"data": backup}, return_response=True)
     assert response is not None
     assert response["warnings"] == ["climate.kaputt: plan needs 7 days, skipped"]
@@ -580,11 +587,11 @@ async def test_import_empty_needs_allow_empty(
     """Importing no rooms at all needs allow_empty; the response holds the old data."""
     entry = await setup_heizplan()
     coordinator = coordinator_of(entry)
-    before = coordinator.data.to_dict()
+    before = exported_data(coordinator)
     with pytest.raises(ServiceValidationError) as err:
         await call(hass, "import", {"data": data})
     assert err.value.translation_key == "import_empty"
-    assert coordinator.data.to_dict() == before
+    assert exported_data(coordinator) == before
 
     response = await call(hass, "import", {"data": data, "allow_empty": True}, return_response=True)
     assert response["rooms"] == 0
@@ -628,7 +635,7 @@ async def test_import_response_for_admin(
 ) -> None:
     """The admin-only import still returns its response."""
     entry = await setup_heizplan()
-    before = coordinator_of(entry).data.to_dict()
+    before = exported_data(coordinator_of(entry))
     response = await call(
         hass,
         "import",

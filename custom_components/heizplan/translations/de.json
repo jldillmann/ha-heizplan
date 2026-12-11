@@ -93,6 +93,21 @@
     },
     "boost_observe_mode": {
       "message": "Im Beobachtungsmodus steuert das YAML-Paket – Boost über das Skript des Pakets auslösen."
+    },
+    "invalid_preheat_sensor": {
+      "message": "{entity_id} ist kein Entfernungssensor: weder ein Entfernungssensor der Proximity-Integration noch ein Sensor mit Längeneinheit."
+    },
+    "absence_not_found": {
+      "message": "Es gibt keine geplante Abwesenheit mit der ID {id}."
+    },
+    "invalid_absence_period": {
+      "message": "Das Ende der Abwesenheit muss nach dem Beginn liegen."
+    },
+    "absence_in_past": {
+      "message": "Die Abwesenheit liegt vollständig in der Vergangenheit."
+    },
+    "invalid_preheat_direction_sensor": {
+      "message": "Den Richtungssensor {entity_id} gibt es nicht."
     }
   },
   "entity": {
@@ -101,7 +116,20 @@
         "name": "Aktiv"
       },
       "away": {
-        "name": "Abwesend"
+        "name": "Abwesend",
+        "state_attributes": {
+          "source": {
+            "name": "Ausgelöst durch",
+            "state": {
+              "manual": "Manuell",
+              "presence": "Anwesenheit",
+              "preheat": "Vorheizen"
+            }
+          },
+          "since": {
+            "name": "Seit"
+          }
+        }
       }
     },
     "sensor": {
@@ -182,6 +210,10 @@
     "notify_entity_missing": {
       "title": "Benachrichtigungs-Entität fehlt",
       "description": "Diese Benachrichtigungs-Entitäten aus den Heizplan-Einstellungen gibt es nicht (mehr): {entity_id}\n\nHinweise gehen nur noch an die übrigen Ziele. Passe die Liste in den Einstellungen an; danach verschwindet dieser Hinweis."
+    },
+    "preheat_sensor_missing": {
+      "title": "Entfernungssensor für das Vorheizen fehlt: {entity_id}",
+      "description": "Das Vorheizen bei Heimkehr nutzt den Sensor `{entity_id}`, den es nicht mehr gibt. Solange er fehlt, heizt Heizplan auf dem Heimweg nicht vor; die Anwesenheitserkennung über Personen arbeitet weiter.\n\nWähle mit der Aktion „Einstellungen ändern“ (`preheat_sensor`) einen Entfernungssensor der Proximity-Integration oder schalte das Vorheizen aus (`preheat: false`). Sobald der Sensor wieder da ist, verschwindet dieser Hinweis."
     }
   },
   "services": {
@@ -290,6 +322,46 @@
         "allow_empty": {
           "name": "Leeren Import erlauben",
           "description": "Erlaubt Daten ohne einen einzigen Raum. Damit werden alle Pläne gelöscht."
+        }
+      }
+    },
+    "set_absence": {
+      "name": "Abwesenheit planen",
+      "description": "Legt eine geplante Abwesenheit (Urlaub) an oder ändert sie. In diesem Zeitraum gilt in allen Räumen die Abwesenheitstemperatur. Bereits vergangene Abwesenheiten werden dabei entfernt. Die Antwort enthält die ID.",
+      "fields": {
+        "id": {
+          "name": "ID",
+          "description": "ID einer bestehenden Abwesenheit, die geändert werden soll. Ohne Angabe wird eine neue angelegt."
+        },
+        "name": {
+          "name": "Name",
+          "description": "Bezeichnung, z. B. „Skiurlaub“."
+        },
+        "start": {
+          "name": "Beginn",
+          "description": "Beginn (Ortszeit, minutengenau)."
+        },
+        "end": {
+          "name": "Ende",
+          "description": "Ende (Ortszeit, minutengenau); muss nach dem Beginn liegen."
+        },
+        "temperature": {
+          "name": "Temperatur",
+          "description": "Solltemperatur in allen Räumen während der Abwesenheit. Ohne Angabe 16 °C bzw. beim Ändern der bisherige Wert."
+        },
+        "temperatures": {
+          "name": "Temperatur je Raum",
+          "description": "Objekt Thermostat → Temperatur für Räume, die abweichen sollen."
+        }
+      }
+    },
+    "end_absence": {
+      "name": "Abwesenheit beenden",
+      "description": "Beendet eine laufende geplante Abwesenheit sofort; danach gilt wieder der Plan. Mit ID wird eine noch nicht begonnene (oder schon vergangene) Abwesenheit gelöscht. Die Antwort enthält die IDs der beendeten („ended“) und gelöschten („deleted“) Abwesenheiten.",
+      "fields": {
+        "id": {
+          "name": "ID",
+          "description": "Nur diese Abwesenheit beenden bzw. löschen. Ohne Angabe werden alle gerade laufenden beendet."
         }
       }
     }
