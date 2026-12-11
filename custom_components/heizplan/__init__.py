@@ -13,7 +13,12 @@ from homeassistant.helpers.typing import ConfigType
 
 from .const import CONF_MODE, DEFAULT_MODE, DOMAIN, Mode
 from .coordinator import HeizplanConfigEntry, HeizplanCoordinator
-from .frontend import async_register_resource, async_register_static_path, async_remove_resource
+from .frontend import (
+    STABLE_URL,
+    async_register_resource,
+    async_register_static_path,
+    async_remove_resource,
+)
 from .services import async_setup_services
 from .store import HeizplanStore
 from .websocket import async_setup_websocket
@@ -76,7 +81,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: HeizplanConfigEntry) -> 
     entry.async_on_unload(coordinator.async_stop)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     await coordinator.async_start()
-    await async_register_resource(hass)
+    try:
+        await async_register_resource(hass)
+    except Exception:
+        _LOGGER.warning(
+            "Heizplan: could not register the card as dashboard resource; "
+            "add %s by hand if the card is missing",
+            STABLE_URL,
+            exc_info=True,
+        )
     return True
 
 

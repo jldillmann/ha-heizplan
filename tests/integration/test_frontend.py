@@ -4,9 +4,12 @@ from __future__ import annotations
 
 import hashlib
 from typing import Any
+from unittest.mock import patch
 
 from homeassistant.components.lovelace.const import LOVELACE_DATA
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.setup import async_setup_component
 import pytest
@@ -174,3 +177,19 @@ async def test_legacy_resource_reported(
         assert await hass.config_entries.async_reload(entry.entry_id)
         await hass.async_block_till_done()
         assert issue_registry.async_get_issue(DOMAIN, ISSUE_LEGACY_RESOURCE) is None
+
+
+async def test_resource_error_does_not_fail_setup(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    climate_calls: ClimateCalls,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A broken resource collection only logs a warning; Heizplan runs."""
+    with patch(
+        "custom_components.heizplan.async_register_resource",
+        side_effect=HomeAssistantError("storage broken"),
+    ):
+        entry = await setup_heizplan()
+    assert entry.state is ConfigEntryState.LOADED
+    assert "could not register the card" in caplog.text
