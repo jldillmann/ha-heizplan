@@ -151,7 +151,7 @@ def _absence_bounds(absence: Absence, tz: tzinfo) -> tuple[datetime, datetime]:
 def _absence_active(absence: Absence, now_utc: datetime, tz: tzinfo) -> bool:
     """Whether ``absence`` covers the instant ``now_utc`` (start incl., end excl.).
 
-    Uses the same localized instants as :func:`next_wakeup`, so an absence
+    Uses the same localized instants as :func:`due_times`, so an absence
     ending in the repeated hour of a DST fall-back ends at its first
     occurrence and does not become active again in the second one.
     """
@@ -348,17 +348,6 @@ def due_times(data: HeizplanData, now: datetime, tz: tzinfo, holidays: Holidays)
     )
 
 
-def next_wakeup(
-    data: HeizplanData, now: datetime, tz: tzinfo, holidays: Holidays
-) -> datetime | None:
-    """Earliest future instant at which any decision may change (in ``tz``).
-
-    The earliest of :func:`due_times`; None if nothing is pending.
-    """
-    earliest = due_times(data, now, tz, holidays).earliest
-    return earliest.astimezone(tz) if earliest is not None else None
-
-
 # ---------------------------------------------------------------------------
 # climate actions
 # ---------------------------------------------------------------------------
@@ -410,7 +399,6 @@ __all__ = [
     "due_times",
     "localize",
     "next_slot_change",
-    "next_wakeup",
     "override_until",
     "resolve",
     "scheduled_target",
