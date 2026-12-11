@@ -290,7 +290,7 @@ export function renderAbsencePanel(card: HeizplanCard, data: CardState): Templat
     ${draft ? renderEditor(card, draft) : nothing}
     <div class="srow">
       <span>Bei früherer Heimkehr automatisch beenden</span
-      >${renderSwitch(card, "absence_ends_on_return")}
+      >${renderSwitch(card, "absence_ends_on_return", "Bei früherer Heimkehr automatisch beenden")}
     </div>
     <div class="sub">
       Endet, sobald eine der gezählten Personen nach Hause kommt – mit „Vorheizen bei Heimkehr“

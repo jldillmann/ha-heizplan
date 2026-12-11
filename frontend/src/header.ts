@@ -47,6 +47,8 @@ export function renderTop(card: HeizplanCard): TemplateResult {
           ? html`<button
               class="pill ${data.away ? "on away" : ""}"
               title="Abwesenheit manuell umschalten"
+              aria-label="Abwesend"
+              aria-pressed=${data.away ? "true" : "false"}
               @click=${() => void card.run(() => card.api.toggle(awaySwitch))}
             >
               ${data.away ? "🚪 Abwesend" : "🏠 Zuhause"}
@@ -59,6 +61,7 @@ export function renderTop(card: HeizplanCard): TemplateResult {
               class="switch big-switch ${data.active ? "on" : ""}"
               role="switch"
               aria-checked=${data.active ? "true" : "false"}
+              aria-label="Heizplan aktiv"
               title="Heizplan global ${data.active ? "aus" : "ein"}schalten"
               @click=${() => void card.run(() => card.api.toggle(activeSwitch))}
             >

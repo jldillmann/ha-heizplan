@@ -103,7 +103,10 @@ function presence(card: HeizplanCard, s: Settings): TemplateResult {
     setSetting(card, { persons: next.length === all.length ? [] : next });
   };
   return html`
-    <div class="srow"><span>Automatisch erkennen</span>${renderSwitch(card, "presence_auto")}</div>
+    <div class="srow">
+      <span>Automatisch erkennen</span
+      >${renderSwitch(card, "presence_auto", "Abwesenheit automatisch erkennen")}
+    </div>
     <div class="srow col ${s.presence_auto ? "" : "dim"}">
       <span>Zählt, wenn diese Personen weg sind <span class="sub">(● = zu Hause)</span></span>
       <div class="chips">
@@ -188,7 +191,9 @@ function preheat(card: HeizplanCard, s: Settings): TemplateResult {
     : "";
   const dirState = hass?.states[direction]?.state;
   return html`
-    <div class="srow"><span>Aktiv</span>${renderSwitch(card, "preheat")}</div>
+    <div class="srow">
+      <span>Aktiv</span>${renderSwitch(card, "preheat", "Vorheizen bei Heimkehr")}
+    </div>
     ${
       s.presence_auto
         ? nothing
@@ -269,7 +274,8 @@ function notifications(card: HeizplanCard, s: Settings): TemplateResult {
     </div>
     <div class="sub2">🪟 Fenster offen</div>
     <div class="srow">
-      <span>Hinweis bei offenem Fenster</span>${renderSwitch(card, "window_notice")}
+      <span>Hinweis bei offenem Fenster</span
+      >${renderSwitch(card, "window_notice", "Hinweis bei offenem Fenster")}
     </div>
     <div class="srow ${s.window_notice ? "" : "dim"}">
       <span>Hinweis nach</span>${renderNumber(card, "window_minutes", "min", 1, 1, 120)}
@@ -296,7 +302,9 @@ function notifications(card: HeizplanCard, s: Settings): TemplateResult {
       das Fenster zu ist.
     </div>
     <div class="sub2">⚠ Thermostat nicht erreichbar</div>
-    <div class="srow"><span>Warnung bei Ausfall</span>${renderSwitch(card, "outage_notice")}</div>
+    <div class="srow">
+      <span>Warnung bei Ausfall</span>${renderSwitch(card, "outage_notice", "Warnung bei Ausfall")}
+    </div>
     <div class="srow ${s.outage_notice ? "" : "dim"}">
       <span>Warnen nach</span>${renderNumber(card, "outage_minutes", "min", 15, 15, 720)}
     </div>
@@ -318,7 +326,10 @@ function holidays(card: HeizplanCard, data: CardState): TemplateResult {
     .map(([d, name]) => `${dLabel(fromIso(d), card.now)} ${name}`)
     .join(" · ");
   return html`
-    <div class="srow"><span>Wie Wochenende heizen</span>${renderSwitch(card, "holidays")}</div>
+    <div class="srow">
+      <span>Wie Wochenende heizen</span
+      >${renderSwitch(card, "holidays", "Feiertage wie Wochenende heizen")}
+    </div>
     <div class="srow col ${s.holidays ? "" : "dim"}">
       <span>Kalender</span>${renderSelect(card, "holiday_calendar", options, "– bitte wählen –")}
       ${
@@ -566,7 +577,10 @@ function backup(card: HeizplanCard, s: Settings): TemplateResult {
           </div>`
         : nothing
     }
-    <div class="srow"><span>Automatisch in Datei sichern</span>${renderSwitch(card, "backup")}</div>
+    <div class="srow">
+      <span>Automatisch in Datei sichern</span
+      >${renderSwitch(card, "backup", "Automatisch in Datei sichern")}
+    </div>
     <div class="srow col ${s.backup ? "" : "dim"}">
       <span>Sicherungsdatei (File-Benachrichtigung)</span>
       ${renderSelect(card, "backup_target", targets, "– bitte wählen –")}

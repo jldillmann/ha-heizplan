@@ -14,12 +14,17 @@ export function setSetting(card: HeizplanCard, values: Partial<Settings>): void 
 
 const readOnly = (card: HeizplanCard): boolean => !card.isAdmin;
 
-export function renderSwitch(card: HeizplanCard, key: KeysOf<boolean>): TemplateResult {
+export function renderSwitch(
+  card: HeizplanCard,
+  key: KeysOf<boolean>,
+  label: string,
+): TemplateResult {
   const on = card.data?.settings[key] ?? false;
   return html`<button
     class="switch ${on ? "on" : ""}"
     role="switch"
     aria-checked=${on ? "true" : "false"}
+    aria-label=${label}
     ?disabled=${readOnly(card)}
     @click=${() => {
       setSetting(card, { [key]: !on });
@@ -40,6 +45,7 @@ export function renderChoice<K extends keyof Settings>(
       ([value, label]) =>
         html`<button
           class=${value === current ? "on" : ""}
+          aria-pressed=${value === current ? "true" : "false"}
           ?disabled=${readOnly(card)}
           @click=${() => {
             setSetting(card, { [key]: value });

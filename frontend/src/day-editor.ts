@@ -238,6 +238,7 @@ export function renderEditor(card: HeizplanCard, entityId: string, plan: RoomPla
     ? html`<div class="seg-ctl">
         <button
           class=${isException ? "" : "on"}
+          aria-pressed=${isException ? "false" : "true"}
           @click=${() => {
             card.edit[entityId] = { day, date: null };
             card.requestUpdate();
@@ -247,6 +248,7 @@ export function renderEditor(card: HeizplanCard, entityId: string, plan: RoomPla
         </button>
         <button
           class=${isException ? "on" : ""}
+          aria-pressed=${isException ? "true" : "false"}
           @click=${() => {
             card.openEdit(entityId, day, isoDate(dateForWeekday(day, today)));
           }}

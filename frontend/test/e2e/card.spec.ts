@@ -17,6 +17,14 @@ test("overview: rooms, status and timeline", async ({ page }, info) => {
   await open(page);
   const card = page.locator("heizplan-card");
   await expect(card.locator(".h1")).toHaveText("Heizplan");
+  await expect(card.getByRole("switch", { name: "Heizplan aktiv" })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
+  await expect(card.getByRole("button", { name: "Abwesend" })).toHaveAttribute(
+    "aria-pressed",
+    "false",
+  );
   await expect(card.locator(".room .name").first()).toContainText("Arbeitszimmer");
   // boost until 10:00 UTC = 11:00 in Berlin
   await expect(card.getByText("🚀 Boost bis 11:00")).toBeVisible();
