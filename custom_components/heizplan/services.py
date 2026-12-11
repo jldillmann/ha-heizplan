@@ -29,7 +29,7 @@ import probatio
 
 from .const import CLIMATE_DOMAIN, DOMAIN
 from .coordinator import HeizplanCoordinator
-from .legacy import from_legacy_backup
+from .legacy_backup import from_legacy_backup
 from .models import HeizplanData, RoomPlan, Slot
 from .settings import MAX_TEMPERATURE, MIN_TEMPERATURE, SETTING_NAMES, InvalidSettingError, Settings
 

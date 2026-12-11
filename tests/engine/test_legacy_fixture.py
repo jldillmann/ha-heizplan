@@ -165,7 +165,7 @@ def test_fixture_has_all_card_defaults() -> None:
     assert defaults - set(legacy._SETTINGS) == {
         "urlaube",
         "reihenfolge",
-        legacy._NOTIFY_KEY,
+        legacy.NOTIFY_KEY,
         "sicherung_letzte",  # time of the last backup, not a setting
     }
 

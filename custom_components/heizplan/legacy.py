@@ -6,26 +6,19 @@ Pure Python, no Home Assistant imports.
   ``overrides`` of ``sensor.heizplan_speicher`` (or the same keys of a backup
   file) and returns a :class:`HeizplanData` plus a list of warnings for
   entries that were skipped or reset to their default.
-* :func:`parse_backup_log` finds the newest backup in the package's backup
-  file, :func:`from_legacy_backup` converts it.
-* :func:`to_legacy_backup` writes the package's backup JSON format
-  (``{"heizplan_backup": 5, "zeit", "plans", "einstellungen"}``), so an export
-  of the integration can be imported by the card of the package again.
+* Backup files of the package (import and export) are in :mod:`.legacy_backup`.
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
-from dataclasses import fields
-from datetime import UTC, date, datetime, time
-import json
+from datetime import date, datetime, time
 import re
 from typing import Any
 
 from .models import Absence, HeizplanData, Override, OverrideKind, RoomPlan, Slot
 from .settings import NOTIFY_ACTION_PREFIX, WEEKDAYS, AwayMode, OverrideMode, Settings, to_float
 
-BACKUP_VERSION = 5
 _HHMM = re.compile(r"^\d\d:\d\d$")
 
 _AWAY_MODES: dict[str, AwayMode] = {
@@ -34,7 +27,7 @@ _AWAY_MODES: dict[str, AwayMode] = {
     "temp": AwayMode.TEMPERATURE,
     "temperatur": AwayMode.TEMPERATURE,
 }
-_AWAY_MODES_OUT: dict[AwayMode, str] = {
+AWAY_MODE_NAMES: dict[AwayMode, str] = {  # integration -> package
     AwayMode.AWAY: "away",
     AwayMode.ECO: "eco",
     AwayMode.TEMPERATURE: "temp",
@@ -44,12 +37,11 @@ _OVERRIDE_MODES: dict[str, OverrideMode] = {
     "dauer": OverrideMode.DURATION,
     "unbegrenzt": OverrideMode.UNLIMITED,
 }
-_OVERRIDE_MODES_OUT = {v: k for k, v in _OVERRIDE_MODES.items()}
+OVERRIDE_MODE_NAMES = {v: k for k, v in _OVERRIDE_MODES.items()}  # integration -> package
 _OVERRIDE_KINDS: dict[str, OverrideKind] = {
     "manuell": OverrideKind.MANUAL,
     "boost": OverrideKind.BOOST,
 }
-_OVERRIDE_KINDS_OUT = {v: k for k, v in _OVERRIDE_KINDS.items()}
 
 
 def _persons(value: Any) -> Any:
@@ -95,10 +87,10 @@ _SETTINGS: dict[str, str] = {
     "sicherung": "backup",
     "sicherung_ziel": "backup_target",
 }
-_SETTINGS_OUT = {name: key for key, name in _SETTINGS.items()}
+SETTING_KEYS = {name: key for key, name in _SETTINGS.items()}  # Settings field -> package key
 # One notification target in the package; Mobile App actions and notify
 # entities are separate settings here (see Settings).
-_NOTIFY_KEY = "benachrichtigung"
+NOTIFY_KEY = "benachrichtigung"
 
 
 # ---------------------------------------------------------------------------
@@ -239,11 +231,11 @@ def _parse_notify(value: Any) -> dict[str, Any]:
 
 def _parse_settings(raw: Mapping[str, Any], warnings: list[str]) -> Settings:
     values: dict[str, Any] = {}
-    if _NOTIFY_KEY in raw:
+    if NOTIFY_KEY in raw:
         try:
-            values.update(_parse_notify(raw[_NOTIFY_KEY]))
+            values.update(_parse_notify(raw[NOTIFY_KEY]))
         except TypeError, ValueError:
-            warnings.append(f"setting {_NOTIFY_KEY}={raw[_NOTIFY_KEY]!r} invalid, default used")
+            warnings.append(f"setting {NOTIFY_KEY}={raw[NOTIFY_KEY]!r} invalid, default used")
     for key, value in raw.items():
         if key not in _SETTINGS:
             continue  # urlaube, reihenfolge, init and unknown keys
@@ -315,140 +307,4 @@ def from_legacy(
     return data, warnings
 
 
-def _backup_object(text: str) -> dict[str, Any] | None:
-    try:
-        obj = json.loads(text)
-    except ValueError:
-        return None
-    if isinstance(obj, dict) and isinstance(obj.get("plans"), dict):
-        return obj
-    return None
-
-
-def parse_backup_log(text: str) -> dict[str, Any]:
-    """Newest backup in the package's backup file (or a single export JSON).
-
-    The package's script ``heizplan_sichern`` sends one JSON line per backup
-    through a file notify entity, which appends it to the file (newest
-    last). The file integration writes a header when the file is created
-    (``Home Assistant notifications (Log started: <iso>)`` and a line of
-    dashes) and, if enabled, prefixes each line with an ISO timestamp and a
-    space. Like ``parseBackup`` of the card, the whole text is tried as one
-    JSON object first; otherwise each line is read from its first ``{`` on,
-    newest first. A backup is valid if it is an object with a ``plans``
-    object.
-
-    Raises ValueError if the text holds no valid backup.
-    """
-    whole = _backup_object(text.strip())
-    if whole is not None:
-        return whole
-    for line in reversed(text.splitlines()):
-        start = line.find("{")
-        if start < 0:
-            continue
-        backup = _backup_object(line[start:])
-        if backup is not None:
-            return backup
-    raise ValueError("no valid Heizplan backup found")
-
-
-def from_legacy_backup(backup: Mapping[str, Any]) -> tuple[HeizplanData, list[str]]:
-    """Convert a backup of the package (see :func:`parse_backup_log`).
-
-    Backups contain plans and settings but no overrides. Raises ValueError
-    if ``plans`` is not an object.
-    """
-    plans = backup.get("plans")
-    if not isinstance(plans, Mapping):
-        raise ValueError("backup without plans")  # noqa: TRY004 - same error as parse_backup_log
-    warnings: list[str] = []
-    raw_settings = backup.get("einstellungen")
-    einstellungen: dict[str, Any] = {}
-    if isinstance(raw_settings, Mapping):
-        einstellungen = dict(raw_settings)
-    elif raw_settings is not None:
-        warnings.append("einstellungen: not an object, ignored")
-    data, more = from_legacy(plans, einstellungen, {})
-    return data, warnings + more
-
-
-# ---------------------------------------------------------------------------
-# export
-# ---------------------------------------------------------------------------
-
-
-def _plan_to_legacy(plan: RoomPlan) -> dict[str, Any]:
-    return {
-        "enabled": plan.enabled,
-        "days": [[s.to_dict() for s in day] for day in plan.days],
-        "ausnahmen": {
-            k.isoformat(): [s.to_dict() for s in v] for k, v in sorted(plan.exceptions.items())
-        },
-    }
-
-
-def _settings_to_legacy(data: HeizplanData) -> dict[str, Any]:
-    settings = data.settings
-    out: dict[str, Any] = {}
-    for f in fields(settings):
-        key = _SETTINGS_OUT.get(f.name)
-        if key is None:  # setting without counterpart in the package
-            continue
-        value = getattr(settings, f.name)
-        out[key] = list(value) if isinstance(value, list) else value
-    out[_NOTIFY_KEY] = settings.notify_action or next(iter(settings.notify_entities), "")
-    out["abwesend_modus"] = _AWAY_MODES_OUT[settings.away_mode]
-    out["override_modus"] = _OVERRIDE_MODES_OUT[settings.override_mode]
-    out["sicherung_letzte"] = ""  # like the package's backup script
-    out["urlaube"] = [
-        {
-            "id": a.id,
-            "name": a.name,
-            "von": a.start.strftime("%Y-%m-%dT%H:%M"),
-            "bis": a.end.strftime("%Y-%m-%dT%H:%M"),
-            "temp": a.temperature,
-            "temps": dict(a.temperatures),
-        }
-        for a in data.absences
-    ]
-    out["reihenfolge"] = list(data.order)
-    out["init"] = BACKUP_VERSION
-    return out
-
-
-def to_legacy_backup(data: HeizplanData, now: datetime | None = None) -> dict[str, Any]:
-    """Backup JSON in the format of the package (``heizplan_backup: 5``).
-
-    ``now`` is the timestamp written to ``zeit`` (default: current UTC time).
-    Overrides are not part of the package's backup format.
-    """
-    stamp = now if now is not None else datetime.now(UTC)
-    return {
-        "heizplan_backup": BACKUP_VERSION,
-        "zeit": stamp.isoformat(),
-        "plans": {eid: _plan_to_legacy(plan) for eid, plan in data.rooms.items()},
-        "einstellungen": _settings_to_legacy(data),
-    }
-
-
-def overrides_to_legacy(data: HeizplanData) -> dict[str, dict[str, str]]:
-    """Overrides in the package's attribute format (``bis`` "" = unlimited)."""
-    return {
-        eid: {
-            "seit": o.since.isoformat(),
-            "bis": o.until.isoformat() if o.until else "",
-            "art": _OVERRIDE_KINDS_OUT[o.kind],
-        }
-        for eid, o in data.overrides.items()
-    }
-
-
-__all__ = [
-    "BACKUP_VERSION",
-    "from_legacy",
-    "from_legacy_backup",
-    "overrides_to_legacy",
-    "parse_backup_log",
-    "to_legacy_backup",
-]
+__all__ = ["NOTIFY_KEY", "from_legacy"]

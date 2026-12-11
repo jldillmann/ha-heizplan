@@ -14,7 +14,7 @@ from pytest_homeassistant_custom_component.common import MockUser
 
 from custom_components.heizplan.const import DOMAIN, Mode
 from custom_components.heizplan.coordinator import HeizplanCoordinator
-from custom_components.heizplan.legacy import to_legacy_backup
+from custom_components.heizplan.legacy_backup import to_legacy_backup
 from custom_components.heizplan.models import HeizplanData, OverrideKind
 
 from .conftest import (
