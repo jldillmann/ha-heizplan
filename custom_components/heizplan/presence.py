@@ -174,7 +174,7 @@ class PresenceWatch:
         self._unsub_states = async_track_state_change_filtered(
             self.hass, track, self._async_on_person
         ).async_remove
-        self._reconcile(respect_manual=not just_enabled)
+        self._reconcile(just_enabled=just_enabled)
 
     def _unwatch(self) -> None:
         if self._unsub_states is not None:
@@ -183,8 +183,13 @@ class PresenceWatch:
         self._cancel_timer()
         self._home = None
 
-    def _reconcile(self, *, respect_manual: bool) -> None:
-        """Bring the away state in line with the persons (start, settings)."""
+    def _reconcile(self, *, just_enabled: bool) -> None:
+        """Bring the away state in line with the persons (start, settings).
+
+        Right after ``presence_auto`` was switched on the presence applies at
+        once, without delay and regardless of a manual switch (the package's
+        ``gerade_an``).
+        """
         states = person_states(self.hass, self.coordinator.decision_inputs().data.settings)
         self._home = anyone_home(states)
         if self._home is None:
@@ -192,7 +197,12 @@ class PresenceWatch:
         data = self.coordinator.decision_inputs().data
         latest = self._stored_change(self._home) or max(s.last_changed for s in states)
         self.coordinator.set_presence(self._home, latest)
-        if respect_manual and manual_since(data, latest):
+        if just_enabled:
+            nobody_home = not self._home
+            if data.away != nobody_home:
+                self._request_away(nobody_home)
+            return
+        if manual_since(data, latest):
             _LOGGER.debug("Heizplan: away was set manually after the last presence change")
             return
         if self._home:

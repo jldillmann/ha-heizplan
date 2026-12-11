@@ -598,3 +598,33 @@ async def test_presence_state_not_exported_nor_imported(
     )
     assert coordinator.data.presence_home is None
     assert coordinator.data.presence_changed_at is None
+
+
+@pytest.mark.parametrize(("person", "away"), [("not_home", True), ("home", False)])
+async def test_presence_auto_on_applies_at_once(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    climate_calls: ClimateCalls,
+    frozen: FrozenDateTimeFactory,
+    person: str,
+    away: bool,
+) -> None:
+    """Switching presence_auto on applies the presence without delay (package: gerade_an)."""
+    coordinator = await setup_home(
+        hass,
+        setup_heizplan,
+        persons={JO: "home"},
+        settings={"presence_auto": False},
+        away=not away,
+        away_source="manual",
+    )
+    await advance(hass, frozen, "2026-12-10T05:02:00+01:00")
+    hass.states.async_set(JO, person)  # just now (or still at home)
+    await hass.async_block_till_done()
+    await hass.services.async_call(
+        "heizplan", "set_settings", {"values": {"presence_auto": True}}, blocking=True
+    )
+    await hass.async_block_till_done()
+    assert coordinator.data.away is away
+    assert coordinator.data.away_source is AwaySource.PRESENCE
+    assert coordinator.presence.away_due is None
