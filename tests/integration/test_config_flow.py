@@ -70,7 +70,10 @@ async def test_legacy_package_detected(hass: HomeAssistant) -> None:
     )
     assert result["type"] is FlowResultType.FORM
     assert result["step_id"] == "legacy"
-    assert result["description_placeholders"] == {"entity_id": LEGACY_STORAGE_ENTITY}
+    assert result["description_placeholders"] == {
+        "entity_id": LEGACY_STORAGE_ENTITY,
+        "automation": "automation.heizplan_steuerung",
+    }
     schema = result["data_schema"]
     assert schema is not None
     assert schema({}) == {CONF_MODE: Mode.OBSERVE.value}
@@ -95,6 +98,7 @@ async def test_options_flow_changes_mode(
     result = await hass.config_entries.options.async_init(mock_config_entry.entry_id)
     assert result["type"] is FlowResultType.FORM
     assert result["step_id"] == "init"
+    assert result["description_placeholders"] == {"automation": "automation.heizplan_steuerung"}
     schema = result["data_schema"]
     assert schema is not None
     assert schema({}) == {CONF_MODE: Mode.OBSERVE.value}

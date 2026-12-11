@@ -13,7 +13,7 @@
       },
       "legacy": {
         "title": "Heizplan einrichten",
-        "description": "Wochenplan für alle Thermostate von Better Thermostat.\n\nIm Modus **Beobachten** berechnet die Integration die Vorgaben nur und schaltet nichts. Im Modus **Steuern** setzt sie Preset und Solltemperatur selbst.\n\nDas YAML-Paket (`{entity_id}`) wurde gefunden. Die Übernahme von Plänen, Ausnahmen, Urlauben und Einstellungen wird in einer späteren Version angeboten. Bis dahin bleibt das Paket unverändert aktiv.",
+        "description": "Wochenplan für alle Thermostate von Better Thermostat.\n\nIm Modus **Beobachten** berechnet die Integration die Vorgaben nur und schaltet nichts. Im Modus **Steuern** setzt sie Preset und Solltemperatur selbst.\n\nDas YAML-Paket (`{entity_id}`) wurde gefunden. Die Übernahme von Plänen, Ausnahmen, Urlauben und Einstellungen wird in einer späteren Version angeboten. Bis dahin bleibt das Paket unverändert aktiv.\n\nIm Modus **Steuern** setzt Heizplan erst Thermostate, wenn die Automation `{automation}` des Pakets ausgeschaltet ist.",
         "data": {
           "mode": "Betriebsart"
         },
@@ -30,7 +30,7 @@
     "step": {
       "init": {
         "title": "Heizplan-Optionen",
-        "description": "Im Modus **Beobachten** berechnet die Integration die Vorgaben nur. Im Modus **Steuern** setzt sie Preset und Solltemperatur selbst.",
+        "description": "Im Modus **Beobachten** berechnet die Integration die Vorgaben nur. Im Modus **Steuern** setzt sie Preset und Solltemperatur selbst.\n\nSolange die Automation `{automation}` des YAML-Pakets eingeschaltet ist, setzt Heizplan auch im Modus **Steuern** kein Thermostat.",
         "data": {
           "mode": "Betriebsart"
         },
@@ -54,6 +54,188 @@
     },
     "invalid_storage": {
       "message": "Die Speicherdatei von Heizplan ist ungültig: {error}"
+    },
+    "not_loaded": {
+      "message": "Heizplan ist nicht eingerichtet oder nicht geladen."
+    },
+    "no_plan": {
+      "message": "Für {entity_id} gibt es keinen Heizplan."
+    },
+    "invalid_plan": {
+      "message": "Der Plan ist ungültig: {error}"
+    },
+    "invalid_slots": {
+      "message": "Die Zeitfenster sind ungültig: {error}"
+    },
+    "unknown_setting": {
+      "message": "Unbekannte Einstellung: {setting}"
+    },
+    "invalid_setting": {
+      "message": "Ungültiger Wert für die Einstellung {setting}: {error}"
+    },
+    "invalid_import": {
+      "message": "Die Daten lassen sich nicht übernehmen: {error}"
+    },
+    "import_no_rooms": {
+      "message": "Die Daten enthalten keine Räume („rooms“ bzw. bei einer Sicherung des YAML-Pakets „plans“). Es wurde nichts geändert."
+    },
+    "import_empty": {
+      "message": "Die Daten enthalten keinen einzigen Raum. Ein Import würde alle Pläne löschen; dafür „Leeren Import erlauben“ einschalten."
+    }
+  },
+  "entity": {
+    "switch": {
+      "active": {
+        "name": "Aktiv"
+      },
+      "away": {
+        "name": "Abwesend"
+      }
+    },
+    "sensor": {
+      "next_change": {
+        "name": "Nächster Wechsel",
+        "state_attributes": {
+          "thermostat": {
+            "name": "Thermostat"
+          },
+          "target": {
+            "name": "Vorgabe"
+          }
+        }
+      },
+      "mode": {
+        "name": "Betriebsart",
+        "state": {
+          "observe": "Beobachten",
+          "control": "Steuern"
+        }
+      },
+      "deviations": {
+        "name": "Abweichungen",
+        "state_attributes": {
+          "rooms": {
+            "name": "Räume"
+          }
+        }
+      }
+    }
+  },
+  "issues": {
+    "orphaned_room": {
+      "title": "Thermostat für Heizplan fehlt: {entity_id}",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Plan von {entity_id} löschen?",
+            "description": "Das Thermostat `{entity_id}` gibt es nicht mehr. Der Heizplan hat seinen Plan aufbewahrt, steuert den Raum aber nicht mehr.\n\nWenn du das Thermostat neu eingebunden hast, benenne es wieder in `{entity_id}` um oder übertrage den Plan mit der Aktion „Plan speichern“ auf das neue Thermostat. Mit **Absenden** wird der Plan endgültig gelöscht."
+          }
+        }
+      }
+    },
+    "legacy_active": {
+      "title": "YAML-Paket des Heizplans ist noch aktiv",
+      "description": "Heizplan läuft im Modus **Steuern**, aber die Automation `{entity_id}` des YAML-Pakets ist eingeschaltet. Damit sich beide nicht gegenseitig überschreiben, setzt Heizplan derzeit kein Thermostat.\n\nSchalte die Automationen des YAML-Pakets aus oder stelle Heizplan in den Optionen auf **Beobachten**. Sobald die Automation aus ist, verschwindet dieser Hinweis und Heizplan übernimmt."
+    }
+  },
+  "services": {
+    "set_plan": {
+      "name": "Plan speichern",
+      "description": "Speichert den Wochenplan eines Thermostats oder ersetzt ihn.",
+      "fields": {
+        "entity_id": {
+          "name": "Thermostat",
+          "description": "Klima-Entität von Better Thermostat."
+        },
+        "plan": {
+          "name": "Plan",
+          "description": "Objekt mit „enabled“, „days“ (7 Listen von Zeitfenstern, 0 = Montag, je Zeitfenster „t“ und „temp“ oder „preset“) und „exceptions“ (Datum → Zeitfenster)."
+        }
+      }
+    },
+    "delete_plan": {
+      "name": "Plan löschen",
+      "description": "Löscht den Wochenplan eines Thermostats samt manueller Änderung. Nur für Administratoren.",
+      "fields": {
+        "entity_id": {
+          "name": "Thermostat",
+          "description": "Klima-Entität von Better Thermostat."
+        }
+      }
+    },
+    "set_exception": {
+      "name": "Ausnahme setzen",
+      "description": "Legt für ein Datum eigene Zeitfenster fest oder entfernt die Ausnahme.",
+      "fields": {
+        "entity_id": {
+          "name": "Thermostat",
+          "description": "Klima-Entität von Better Thermostat."
+        },
+        "date": {
+          "name": "Datum",
+          "description": "Tag, für den die Ausnahme gilt."
+        },
+        "slots": {
+          "name": "Zeitfenster",
+          "description": "Liste von Zeitfenstern; eine leere Liste bedeutet „an diesem Tag nicht schalten“. Weglassen entfernt die Ausnahme."
+        }
+      }
+    },
+    "set_settings": {
+      "name": "Einstellungen ändern",
+      "description": "Übernimmt einzelne Einstellungen; alle übrigen bleiben unverändert. Nur für Administratoren.",
+      "fields": {
+        "values": {
+          "name": "Werte",
+          "description": "Objekt mit den zu ändernden Einstellungen, z. B. Override-Modus oder Boost-Dauer."
+        }
+      }
+    },
+    "boost": {
+      "name": "Boost",
+      "description": "Heizt einen Raum für eine begrenzte Zeit, danach gilt wieder der Plan.",
+      "fields": {
+        "entity_id": {
+          "name": "Thermostat",
+          "description": "Klima-Entität von Better Thermostat."
+        },
+        "minutes": {
+          "name": "Dauer",
+          "description": "Dauer in Minuten. Ohne Angabe gilt die eingestellte Boost-Dauer."
+        },
+        "temperature": {
+          "name": "Temperatur",
+          "description": "Solltemperatur während des Boosts. Ohne Angabe wird das Preset „boost“ des Thermostats genutzt, sonst die eingestellte Boost-Temperatur."
+        }
+      }
+    },
+    "reset_override": {
+      "name": "Zurück zum Plan",
+      "description": "Hebt eine manuelle Änderung oder einen Boost auf.",
+      "fields": {
+        "entity_id": {
+          "name": "Thermostat",
+          "description": "Ohne Angabe werden alle Räume zurückgesetzt."
+        }
+      }
+    },
+    "export": {
+      "name": "Exportieren",
+      "description": "Gibt alle Pläne, Ausnahmen, Abwesenheiten und Einstellungen als Antwort zurück."
+    },
+    "import": {
+      "name": "Importieren",
+      "description": "Ersetzt alle Daten durch einen Export dieser Integration oder eine Sicherung des YAML-Pakets. Die Antwort enthält den vorherigen Stand („previous“). Nur für Administratoren.",
+      "fields": {
+        "data": {
+          "name": "Daten",
+          "description": "Antwort der Aktion „Exportieren“ oder Inhalt einer Sicherungsdatei des YAML-Pakets (mit „heizplan_backup“)."
+        },
+        "allow_empty": {
+          "name": "Leeren Import erlauben",
+          "description": "Erlaubt Daten ohne einen einzigen Raum. Damit werden alle Pläne gelöscht."
+        }
+      }
     }
   }
 }

@@ -1,0 +1,51 @@
+"""Switches of the Heizplan integration: master switch and away."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from homeassistant.components.switch import SwitchEntity
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+
+from .data import HeizplanConfigEntry
+from .entity import HeizplanEntity
+
+PARALLEL_UPDATES = 0
+
+
+async def async_setup_entry(
+    hass: HomeAssistant,
+    entry: HeizplanConfigEntry,
+    async_add_entities: AddConfigEntryEntitiesCallback,
+) -> None:
+    """Set up the switches."""
+    async_add_entities([ActiveSwitch(entry, "active"), AwaySwitch(entry, "away")])
+
+
+class ActiveSwitch(HeizplanEntity, SwitchEntity):
+    """Master switch: off = Heizplan leaves all thermostats alone."""
+
+    @property
+    def is_on(self) -> bool:
+        return self.coordinator.data.active
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        await self.coordinator.async_set_active(True)
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        await self.coordinator.async_set_active(False)
+
+
+class AwaySwitch(HeizplanEntity, SwitchEntity):
+    """Nobody at home (set manually until presence detection follows)."""
+
+    @property
+    def is_on(self) -> bool:
+        return self.coordinator.data.away
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        await self.coordinator.async_set_away(True)
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        await self.coordinator.async_set_away(False)

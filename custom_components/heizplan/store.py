@@ -45,8 +45,13 @@ class HeizplanStore(Store[dict[str, Any]]):
             raise NotImplementedError(
                 f"storage version {old_major_version} is newer than supported {STORAGE_VERSION}"
             )
-        # No migrations yet: major version 1 is the first schema.
-        return old_data
+        data = dict(old_data)
+        if old_major_version == 1 and old_minor_version < 2:
+            # 1.2: master switch and away state moved from the package's
+            # input_booleans into the storage file.
+            data.setdefault("active", True)
+            data.setdefault("away", False)
+        return data
 
     async def async_load_data(self) -> HeizplanData:
         """Load the stored data, or return empty defaults on first start."""

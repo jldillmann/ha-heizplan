@@ -13,6 +13,8 @@
           }),
         }),
       ]),
+      'active': True,
+      'away': False,
       'order': list([
         'climate.wohnzimmer',
       ]),
@@ -116,7 +118,8 @@
         'holiday_calendar': '',
         'holiday_weekday': 6,
         'holidays': False,
-        'notify_target': '**REDACTED**',
+        'notify_action': '**REDACTED**',
+        'notify_entities': '**REDACTED**',
         'outage_minutes': 60,
         'outage_notice': False,
         'outdoor_sensor': '',
@@ -142,8 +145,52 @@
       'version': 1,
     }),
     'mode': 'observe',
+    'runtime': dict({
+      'active': True,
+      'away': False,
+      'decisions': dict({
+        'climate.wohnzimmer': dict({
+          'actions': list([
+            'set_temperature:21.0',
+          ]),
+          'executed': False,
+          'reason': 'schedule',
+          'since': '2026-12-10T06:30:00+00:00',
+          'target': 21.0,
+          'timestamp': '2026-12-10T06:30:00+00:00',
+          'would_act': True,
+        }),
+      }),
+      'deviations': dict({
+      }),
+      'history': list([
+        dict({
+          'actions': list([
+            'set_temperature:21.0',
+          ]),
+          'entity_id': 'climate.wohnzimmer',
+          'event': 'would_set',
+          'reason': 'schedule',
+          'target': 21.0,
+          'time': '2026-12-10T06:30:00+00:00',
+          'trigger': 'start',
+        }),
+      ]),
+      'holidays': list([
+      ]),
+      'mode': 'observe',
+      'next_change': dict({
+        'at': '2026-12-10T22:00:00+01:00',
+        'entity_id': 'climate.wohnzimmer',
+        'target': 'sleep',
+      }),
+      'orphaned': list([
+      ]),
+      'shadow_overrides': dict({
+      }),
+    }),
     'storage': dict({
-      'minor_version': 1,
+      'minor_version': 2,
       'save_pending': False,
       'version': 1,
     }),

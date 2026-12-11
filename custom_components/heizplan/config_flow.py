@@ -18,7 +18,14 @@ from homeassistant.helpers.selector import (
 )
 import probatio
 
-from .const import CONF_MODE, DEFAULT_MODE, DOMAIN, LEGACY_STORAGE_ENTITY, Mode
+from .const import (
+    CONF_MODE,
+    DEFAULT_MODE,
+    DOMAIN,
+    LEGACY_CONTROL_AUTOMATION,
+    LEGACY_STORAGE_ENTITY,
+    Mode,
+)
 
 
 def _mode_schema(default: str) -> probatio.Schema:
@@ -61,7 +68,10 @@ class HeizplanConfigFlow(ConfigFlow, domain=DOMAIN):
         return self.async_show_form(
             step_id="legacy",
             data_schema=_mode_schema(DEFAULT_MODE),
-            description_placeholders={"entity_id": LEGACY_STORAGE_ENTITY},
+            description_placeholders={
+                "entity_id": LEGACY_STORAGE_ENTITY,
+                "automation": LEGACY_CONTROL_AUTOMATION,
+            },
         )
 
     def _create_entry(self, user_input: dict[str, Any]) -> ConfigFlowResult:
@@ -87,4 +97,8 @@ class HeizplanOptionsFlow(OptionsFlowWithReload):
             return self.async_create_entry(data={**self.config_entry.options, **user_input})
 
         current = self.config_entry.options.get(CONF_MODE, DEFAULT_MODE)
-        return self.async_show_form(step_id="init", data_schema=_mode_schema(current))
+        return self.async_show_form(
+            step_id="init",
+            data_schema=_mode_schema(current),
+            description_placeholders={"automation": LEGACY_CONTROL_AUTOMATION},
+        )

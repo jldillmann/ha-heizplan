@@ -138,7 +138,7 @@ EXPECTED = HeizplanData(
         preheat_sensor="sensor.zuhause_nearest_distance",
         preheat_direction_sensor="sensor.zuhause_nearest_direction_of_travel",
         preheat_km=7.5,
-        notify_target="notify.mobile_app_pixel_8",
+        notify_action="notify.mobile_app_pixel_8",
         window_notice=True,
         window_minutes=12,
         window_snooze_minutes=15,
@@ -164,8 +164,8 @@ def test_fixture_has_all_card_defaults() -> None:
     defaults = _card_defaults()
     assert len(defaults) > 20  # the regex found the block
     assert defaults <= set(einstellungen)
-    # every default is either a setting or a separately converted list
-    assert defaults - set(legacy._SETTINGS) == {"urlaube", "reihenfolge"}
+    # every default is either a setting or converted separately
+    assert defaults - set(legacy._SETTINGS) == {"urlaube", "reihenfolge", legacy._NOTIFY_KEY}
 
 
 def test_full_conversion() -> None:
