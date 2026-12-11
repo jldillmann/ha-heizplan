@@ -392,7 +392,7 @@ def apply_steps(
         if preset_now != target.preset and target.preset in preset_modes:
             return [SetPreset(target.preset)]
         return []
-    assert target.temperature is not None  # guaranteed by Target
+    assert target.temperature is not None  # noqa: S101 - type narrowing, guaranteed by Target
     actions: list[Action] = []
     if preset_now != PRESET_NONE and PRESET_NONE in preset_modes:
         actions.append(SetPreset(PRESET_NONE))
