@@ -18,6 +18,17 @@ Solange das Repository privat ist:
 3. Home Assistant neu starten.
 4. **Einstellungen → Geräte & Dienste → Integration hinzufügen → Heizplan**.
 
+## Dashboard-Karte
+
+Die Karte `custom:heizplan-card` wird mit der Integration ausgeliefert und beim Einrichten automatisch als Dashboard-Ressource eingetragen; nach einem Update zieht die Adresse von selbst mit. Kein Kopieren nach `/config/www`, kein Loader, keine Ressource von Hand. Nach dem ersten Einrichten einmal die Seite neu laden.
+
+- Karte hinzufügen: Dashboard bearbeiten → **Karte hinzufügen** → **Heizplan** (mit visuellem Editor).
+- Ein fertiger Entwurf mit Überschrift und Badges liegt in [`examples/dashboard.yaml`](examples/dashboard.yaml) (Abschnittsansicht, nur eingebaute Karten außer der Heizplan-Karte).
+- Werden die Dashboard-Ressourcen im YAML-Modus verwaltet (`lovelace: resource_mode: yaml`), kann Heizplan sie nicht selbst eintragen. Ein Reparaturhinweis nennt dann die Adresse, die unter `resources:` als `type: module` eingetragen werden muss.
+- Beim Entfernen der Integration wird die Ressource wieder gelöscht.
+
+Die Karte liest ihre Daten über die WebSocket-Befehle `heizplan/state` und `heizplan/subscribe` und schreibt über die Aktionen der Integration. Einstellungen ändern, Pläne löschen und Importieren können nur Administratoren.
+
 ## Entfernen
 
 Beim Entfernen der Integration bleiben Pläne, Ausnahmen, Urlaube und Einstellungen in der Speicherdatei erhalten. Wird Heizplan später wieder hinzugefügt, ist alles wieder da.
@@ -28,7 +39,7 @@ Beim Einrichten erkennt die Integration ein vorhandenes Paket und übernimmt Pl�
 
 ## Entwicklung
 
-Siehe [CLAUDE.md](CLAUDE.md) für Konventionen und Befehle.
+Siehe [CLAUDE.md](CLAUDE.md) für Konventionen und Befehle. Die Karte liegt als TypeScript-Quelltext in [`frontend/`](frontend/) und wird mit `npm run build` nach `custom_components/heizplan/www/heizplan-card.js` gebaut; die gebaute Datei gehört mit in den Commit, weil der Marketplace die Quellen installiert.
 
 ## Lizenz
 
