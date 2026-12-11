@@ -183,10 +183,13 @@
         'entity_id': 'climate.wohnzimmer',
         'target': 'sleep',
       }),
+      'observe': dict({
+        'source': 'own_data',
+        'warnings': list([
+        ]),
+      }),
       'orphaned': list([
       ]),
-      'shadow_overrides': dict({
-      }),
     }),
     'storage': dict({
       'minor_version': 3,

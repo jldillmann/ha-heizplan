@@ -30,15 +30,10 @@ YAML package still active
     change carrying the context of that automation is never manual.
 
 Observe mode
-    Nothing is executed; every decision records what would be done. Manual
-    changes are detected as in control mode but **not stored**: the YAML
-    package keeps controlling the thermostats and stores its own overrides.
-    Changes made by the package's control automation (recognised by its
-    context, like the package itself does) are logged as ``legacy_change``.
-    Other manual changes are logged and kept as an in-memory *shadow*
-    override, so the decisions (and the deviation sensor) mirror what the
-    package does instead of reporting every manual change as a deviation.
-    Shadow overrides are lost on restart and never written to storage.
+    Nothing is executed; every decision records what would be done. The
+    decisions are made from the package's data (see :mod:`.observe`), so the
+    deviations compare like with like. Manual changes are only logged: the
+    package detects and stores them itself, and the mirror picks them up.
 """
 
 from __future__ import annotations
@@ -102,6 +97,7 @@ from .const import (
 )
 from .engine import Action, SetPreset, Target
 from .models import HeizplanData, Override, OverrideKind, RoomPlan, Settings, Slot
+from .observe import LegacyMirror
 from .store import HeizplanStore
 
 _LOGGER = logging.getLogger(__name__)
@@ -207,7 +203,7 @@ class HeizplanCoordinator:
         self.orphaned: set[str] = set()
         self.next_change: NextChange | None = None
         self.history: deque[dict[str, Any]] = deque(maxlen=HISTORY)
-        self._shadow: dict[str, Override] = {}  # observe mode only, never stored
+        self.mirror = LegacyMirror(hass, self._on_mirror_change) if mode is Mode.OBSERVE else None
         self._own_contexts: deque[str] = deque(maxlen=OWN_CONTEXTS)
         self._listeners: list[CALLBACK_TYPE] = []
         self._lock = asyncio.Lock()
@@ -249,6 +245,8 @@ class HeizplanCoordinator:
                 )
             )
             self._update_legacy_blocking()
+        if self.mirror is not None:
+            await self.mirror.async_start()
         self._subscribe_states()
         self._replan(dt_util.utcnow())
         self._unsubs.append(async_at_started(self.hass, self._async_on_started))
@@ -265,6 +263,8 @@ class HeizplanCoordinator:
                 unsub_attr()
                 setattr(self, name, None)
         self._tracked = frozenset()
+        if self.mirror is not None:
+            self.mirror.async_stop()
         if self._legacy_blocking:
             self._legacy_blocking = False
             ir.async_delete_issue(self.hass, DOMAIN, ISSUE_LEGACY_ACTIVE)
@@ -352,11 +352,24 @@ class HeizplanCoordinator:
     # evaluation
     # ------------------------------------------------------------------
 
-    def effective_data(self) -> HeizplanData:
-        """Data used for decisions: stored data plus shadow overrides."""
-        if not self._shadow:
-            return self.data
-        return replace(self.data, overrides={**self.data.overrides, **self._shadow})
+    def decision_data(self) -> HeizplanData:
+        """Data the decisions are made from (observe mode: the package's)."""
+        if self.mirror is not None and self.mirror.data is not None:
+            return self.mirror.data
+        return self.data
+
+    def decision_holidays(self) -> set[date]:
+        """Holidays the decisions use (observe mode: the package's)."""
+        if self.mirror is not None and self.mirror.data is not None:
+            return self.mirror.holidays
+        return self.holidays
+
+    @callback
+    def _on_mirror_change(self) -> None:
+        self._subscribe_states()
+        self.entry.async_create_task(
+            self.hass, self.async_evaluate(reason="legacy_data"), "heizplan_legacy_data"
+        )
 
     def _room_order(self, entity_ids: Iterable[str]) -> list[str]:
         wanted = set(entity_ids)
@@ -372,10 +385,10 @@ class HeizplanCoordinator:
             try:
                 self._update_legacy_blocking()
                 self._clear_expired(now)
-                if self.data.active:
-                    rooms = self.data.rooms if entity_ids is None else entity_ids
-                    effective = self.effective_data()
-                    for entity_id in self._room_order(e for e in rooms if e in self.data.rooms):
+                effective = self.decision_data()
+                if effective.active:
+                    rooms = effective.rooms if entity_ids is None else entity_ids
+                    for entity_id in self._room_order(e for e in rooms if e in effective.rooms):
                         try:
                             await self._async_evaluate_room(entity_id, effective, now, reason)
                         except Exception:
@@ -401,8 +414,8 @@ class HeizplanCoordinator:
             effective,
             now,
             self.tz,
-            self.holidays,
-            away=self.data.away,
+            self.decision_holidays(),
+            away=effective.away,
             preset_modes=preset_modes,
         )
         actions: list[Action] = []
@@ -505,8 +518,6 @@ class HeizplanCoordinator:
         for entity_id in expired:
             del self.data.overrides[entity_id]
             self._log(entity_id, "override_expired")
-        for entity_id in [e for e, o in self._shadow.items() if not o.active(now)]:
-            del self._shadow[entity_id]
         if expired:
             self._save()
 
@@ -519,8 +530,8 @@ class HeizplanCoordinator:
         if self._unsub_timer is not None:
             self._unsub_timer()
             self._unsub_timer = None
-        effective = self.effective_data()
-        due = engine.due_times(effective, now, self.tz, self.holidays)
+        effective = self.decision_data()
+        due = engine.due_times(effective, now, self.tz, self.decision_holidays())
         self._due = due.rooms
         self._due_all = due.all_rooms
         wakeup = None if due.earliest is None else due.earliest.astimezone(self.tz)
@@ -547,8 +558,8 @@ class HeizplanCoordinator:
             effective,
             wakeup,
             self.tz,
-            self.holidays,
-            away=self.data.away,
+            self.decision_holidays(),
+            away=effective.away,
             preset_modes=preset_modes,
         )
         return NextChange(at=wakeup, entity_id=entity_id, target=decision.target)
@@ -582,7 +593,8 @@ class HeizplanCoordinator:
         deviations: dict[str, dict[str, Any]] = {}
         next_check: datetime | None = None
         grace = timedelta(seconds=DEVIATION_GRACE_SECONDS)
-        for entity_id, decision in self.decisions.items() if self.data.active else ():
+        active = self.decision_data().active
+        for entity_id, decision in self.decisions.items() if active else ():
             if decision.target is None:
                 continue
             state = self.hass.states.get(entity_id)
@@ -622,7 +634,8 @@ class HeizplanCoordinator:
     # ------------------------------------------------------------------
 
     def _subscribe_states(self) -> None:
-        wanted = frozenset(self.data.rooms).difference(self.orphaned)
+        rooms = set(self.data.rooms).union(self.decision_data().rooms)
+        wanted = frozenset(rooms.difference(self.orphaned))
         if wanted == self._tracked and self._unsub_states is not None:
             return
         if self._unsub_states is not None:
@@ -677,15 +690,16 @@ class HeizplanCoordinator:
             ATTR_PRESET_MODE
         ) == new_attrs.get(ATTR_PRESET_MODE):
             return False
-        if self.is_own_context(context) or not self.data.active:
+        data = self.decision_data()
+        if self.is_own_context(context) or not data.active:
             return False
         if not self._settled:
             _LOGGER.debug("Ignoring change of %s while Home Assistant settles", entity_id)
             return False
-        plan = self.data.rooms.get(entity_id)
+        plan = data.rooms.get(entity_id)
         if plan is None or not plan.enabled:
             return False
-        override = self.effective_data().overrides.get(entity_id)
+        override = data.overrides.get(entity_id)
         return not (
             override is not None
             and override.kind is OverrideKind.BOOST
@@ -703,22 +717,23 @@ class HeizplanCoordinator:
             self._update_deviations(now)
             self._notify()
             return
+        data = self.decision_data()
         until = engine.override_until(
-            self.data.rooms[entity_id], now, self.tz, self.holidays, self.data.settings
+            data.rooms[entity_id], now, self.tz, self.decision_holidays(), data.settings
         )
-        override = Override(since=now, until=until, kind=OverrideKind.MANUAL)
         stored = self.mode is Mode.CONTROL
-        if stored:
-            self.data.overrides[entity_id] = override
-            self._save()
-        else:
-            self._shadow[entity_id] = override
         self._log(
             entity_id,
             "manual_change",
             until=until.isoformat() if until else None,
             stored=stored,
         )
+        if not stored:
+            # Observe mode: the package stores its own override; the mirror
+            # re-evaluates once it does. Until then the room is no deviation.
+            return
+        self.data.overrides[entity_id] = Override(since=now, until=until, kind=OverrideKind.MANUAL)
+        self._save()
         self.entry.async_create_task(
             self.hass, self.async_evaluate([entity_id], reason="manual"), "heizplan_manual"
         )
@@ -778,7 +793,6 @@ class HeizplanCoordinator:
             replace(a, temperatures=rename(a.temperatures)) if old in a.temperatures else a
             for a in data.absences
         ]
-        self._shadow = rename(self._shadow)
         self.decisions = rename(self.decisions)
         if old in self.orphaned:
             self._clear_orphaned(old)
@@ -886,7 +900,6 @@ class HeizplanCoordinator:
         """Delete the plan, override and order entry of a room."""
         self.data.rooms.pop(entity_id, None)
         self.data.overrides.pop(entity_id, None)
-        self._shadow.pop(entity_id, None)
         self.data.order = [e for e in self.data.order if e != entity_id]
         self.decisions.pop(entity_id, None)
         self._save()
@@ -923,16 +936,9 @@ class HeizplanCoordinator:
         duration = minutes if minutes is not None else self.data.settings.boost_minutes
         until = now + timedelta(minutes=duration)
         # Set the override first, so our own change is never taken as manual.
-        override = Override(since=now, until=until, kind=OverrideKind.BOOST)
-        stored = self.mode is Mode.CONTROL
-        if stored:
-            self.data.overrides[entity_id] = override
-            self._shadow.pop(entity_id, None)
-            self._save()
-        else:
-            # observe mode: in memory only, like every other observe-mode override
-            self._shadow[entity_id] = override
-        self._log(entity_id, "boost", until=until.isoformat(), stored=stored)
+        self.data.overrides[entity_id] = Override(since=now, until=until, kind=OverrideKind.BOOST)
+        self._save()
+        self._log(entity_id, "boost", until=until.isoformat())
         state = self.hass.states.get(entity_id)
         if (
             self.mode is Mode.CONTROL
@@ -964,13 +970,9 @@ class HeizplanCoordinator:
 
     async def async_reset_override(self, entity_id: str | None) -> list[str]:
         """End manual changes/boosts (``None`` = all); returns the rooms reset."""
-        if entity_id is None:
-            rooms = sorted(set(self.data.overrides) | set(self._shadow))
-        else:
-            rooms = [entity_id]
+        rooms = sorted(self.data.overrides) if entity_id is None else [entity_id]
         stored = False
         for room in rooms:
-            self._shadow.pop(room, None)
             if self.data.overrides.pop(room, None) is not None:
                 self._log(room, "override_reset")
                 stored = True
@@ -982,7 +984,6 @@ class HeizplanCoordinator:
     async def async_import(self, data: HeizplanData) -> None:
         """Replace all data."""
         self.data = data
-        self._shadow.clear()
         self.decisions.clear()
         self._save()
         self._check_orphans()
@@ -1012,7 +1013,7 @@ class HeizplanCoordinator:
             ),
             "decisions": {e: d.as_dict() for e, d in sorted(self.decisions.items())},
             "deviations": dict(sorted(self.deviations.items())),
-            "shadow_overrides": {e: o.to_dict() for e, o in sorted(self._shadow.items())},
+            "observe": self.mirror.as_diagnostics() if self.mirror is not None else None,
             "orphaned": sorted(self.orphaned),
             "history": list(self.history),
         }

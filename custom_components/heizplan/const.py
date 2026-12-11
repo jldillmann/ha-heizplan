@@ -16,6 +16,9 @@ CONF_MODE: Final = "mode"
 
 # Storage sensor of the frozen YAML package (``legacy/packages/heizplan.yaml``).
 LEGACY_STORAGE_ENTITY: Final = "sensor.heizplan_speicher"
+# Master switch and away state of the package (mirrored in observe mode).
+LEGACY_ACTIVE_ENTITY: Final = "input_boolean.heizplan_aktiv"
+LEGACY_AWAY_ENTITY: Final = "input_boolean.heizplan_abwesend"
 
 
 class Mode(StrEnum):

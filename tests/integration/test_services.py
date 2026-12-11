@@ -270,15 +270,14 @@ async def test_boost_preset_and_default_duration(
 async def test_boost_without_boost_preset_in_observe_mode(
     hass: HomeAssistant, setup_heizplan: SetupHeizplan, climate_calls: ClimateCalls
 ) -> None:
-    """Observe mode keeps the boost in memory only and does not touch the thermostat."""
+    """Observe mode stores the boost but does not touch the thermostat."""
     set_climate(hass, WOHNZIMMER, preset_modes=["none"])
     entry = await setup_heizplan(mode=Mode.OBSERVE)
     coordinator = coordinator_of(entry)
     await call(hass, "boost", {"entity_id": WOHNZIMMER})
     assert climate_calls.all() == []
-    assert coordinator.data.overrides == {}
-    assert coordinator.effective_data().overrides[WOHNZIMMER].kind is OverrideKind.BOOST
-    assert coordinator.decisions[WOHNZIMMER].reason == "override"
+    assert coordinator.data.overrides[WOHNZIMMER].kind is OverrideKind.BOOST
+    assert coordinator.decisions[WOHNZIMMER].reason == "override"  # no package: own data
 
 
 async def test_boost_falls_back_to_boost_temperature(
