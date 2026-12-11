@@ -29,12 +29,19 @@ class HeizplanEntity(Entity):
             entry_type=DeviceEntryType.SERVICE,
         )
 
+        self._update_from_coordinator()
+
+    def _update_from_coordinator(self) -> None:
+        """Read the state from the coordinator once (override in entities with ``_attr_*``)."""
+
     async def async_added_to_hass(self) -> None:
-        """Write the state whenever the coordinator changes."""
+        """Read the current state; write it again whenever the coordinator changes."""
+        self._update_from_coordinator()
         self.async_on_remove(
             self.coordinator.async_add_listener(self._async_on_change, self._change_kinds)
         )
 
     @callback
     def _async_on_change(self, _kind: ChangeKind) -> None:
+        self._update_from_coordinator()
         self.async_write_ha_state()

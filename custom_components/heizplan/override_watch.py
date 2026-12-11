@@ -131,7 +131,7 @@ class OverrideWatch:
     def _subscribe(self) -> None:
         coordinator = self.coordinator
         rooms = set(coordinator.data.rooms).union(coordinator.decision_inputs().data.rooms)
-        wanted = frozenset(rooms.difference(coordinator.orphaned))
+        wanted = frozenset(rooms.difference(coordinator.registry.orphaned))
         if wanted == self._tracked and self._unsub_states is not None:
             return
         if self._unsub_states is not None:

@@ -374,11 +374,11 @@ async def test_export_import_round_trip(
     assert list(coordinator.data.rooms) == [BAD]
     assert coordinator.data.away is True
     # the thermostat of the imported plan does not exist
-    assert coordinator.orphaned == {BAD}
+    assert coordinator.registry.orphaned == {BAD}
 
     await call(hass, "import", {"data": exported})
     assert coordinator.data.to_dict() == exported["data"]
-    assert coordinator.orphaned == set()
+    assert coordinator.registry.orphaned == set()
 
 
 async def test_export_legacy_format(

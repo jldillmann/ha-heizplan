@@ -40,7 +40,6 @@ from .runtime import (
     ClimateState,
     Component,
     EventLog,
-    NextChange,
     RoomDecision,
     Snapshot,
     describe,
@@ -98,21 +97,6 @@ class HeizplanCoordinator(ChangeNotifier):
     def tz(self) -> tzinfo:
         """Home Assistant time zone."""
         return dt_util.get_default_time_zone()
-
-    @property
-    def orphaned(self) -> set[str]:
-        """Rooms whose thermostat was removed (see :mod:`.registry_watch`)."""
-        return self.registry.orphaned
-
-    @property
-    def next_change(self) -> NextChange | None:
-        """Next planned switching point (see :mod:`.scheduler`)."""
-        return self.scheduler.next_change
-
-    @property
-    def deviations(self) -> dict[str, dict[str, Any]]:
-        """Rooms whose thermostat differs from the decided target."""
-        return self.deviation_tracker.deviations
 
     # ------------------------------------------------------------------
     # lifecycle and listeners
@@ -217,7 +201,7 @@ class HeizplanCoordinator(ChangeNotifier):
         self, entity_id: str, inputs: DecisionInputs, now: datetime, reason: str
     ) -> None:
         climate = ClimateState.from_state(self.hass.states.get(entity_id))
-        if entity_id in self.orphaned or climate is None:
+        if entity_id in self.registry.orphaned or climate is None:
             self.decisions[entity_id] = RoomDecision.follow(
                 self.decisions.get(entity_id), REASON_UNAVAILABLE, None, (), executed=False, now=now
             )
@@ -418,10 +402,10 @@ class HeizplanCoordinator(ChangeNotifier):
             active=self.data.active,
             away=self.data.away,
             holidays=frozenset(self.decision_inputs().holidays),
-            next_change=self.next_change,
+            next_change=self.scheduler.next_change,
             decisions=dict(self.decisions),
-            deviations=dict(self.deviations),
-            orphaned=frozenset(self.orphaned),
+            deviations=dict(self.deviation_tracker.deviations),
+            orphaned=frozenset(self.registry.orphaned),
             legacy_blocking=self.writer.blocking,
             observe=self.mirror.as_diagnostics() if self.mirror is not None else None,
             history=tuple(self.history),

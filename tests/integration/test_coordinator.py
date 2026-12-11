@@ -105,17 +105,17 @@ async def test_timer_fires_at_next_slot(
     entry = await setup_heizplan()
     coordinator = coordinator_of(entry)
     assert climate_calls.all() == []
-    assert coordinator.next_change is not None
-    assert coordinator.next_change.at == local("2026-12-10T06:00:00+01:00")
-    assert coordinator.next_change.entity_id == WOHNZIMMER
+    assert coordinator.scheduler.next_change is not None
+    assert coordinator.scheduler.next_change.at == local("2026-12-10T06:00:00+01:00")
+    assert coordinator.scheduler.next_change.entity_id == WOHNZIMMER
 
     await advance(hass, frozen, "2026-12-10T05:59:59+01:00")
     assert climate_calls.all() == []
 
     await advance(hass, frozen, "2026-12-10T06:00:00+01:00")
     assert climate_calls.all() == [(WOHNZIMMER, "preset", "none"), (WOHNZIMMER, "temp", 21.0)]
-    assert coordinator.next_change is not None
-    assert coordinator.next_change.at == local("2026-12-10T22:00:00+01:00")
+    assert coordinator.scheduler.next_change is not None
+    assert coordinator.scheduler.next_change.at == local("2026-12-10T22:00:00+01:00")
 
     climate_calls.clear()
     await advance(hass, frozen, "2026-12-10T22:00:00+01:00")
@@ -346,8 +346,8 @@ async def test_unexpected_climate_error_keeps_others_and_timer(
     )
     assert [c.data["temperature"] for c in temps] == [22.0]
     coordinator = coordinator_of(entry)
-    assert coordinator.next_change is not None
-    assert coordinator.next_change.at == local("2026-12-10T06:00:00+01:00")
+    assert coordinator.scheduler.next_change is not None
+    assert coordinator.scheduler.next_change.at == local("2026-12-10T06:00:00+01:00")
     assert any(r.exc_info and "boom" in str(r.exc_info[1]) for r in caplog.records)
     assert [h["event"] for h in coordinator.history if h["entity_id"] == WOHNZIMMER][-1] == (
         "error"
@@ -376,8 +376,8 @@ async def test_unexpected_evaluation_error_still_replans(
         )
     assert climate_calls.all() == [(BAD, "preset", "sleep")]
     coordinator = coordinator_of(entry)
-    assert coordinator.next_change is not None
-    assert coordinator.next_change.at == local("2026-12-10T06:00:00+01:00")
+    assert coordinator.scheduler.next_change is not None
+    assert coordinator.scheduler.next_change.at == local("2026-12-10T06:00:00+01:00")
     assert any("engine broke" in r.getMessage() or r.exc_info for r in caplog.records)
 
 
@@ -507,7 +507,7 @@ async def test_irrelevant_thermostat_updates_write_nothing(
     set_climate(hass, WOHNZIMMER, preset_mode="eco", window_open=True)
     await hass.async_block_till_done()
     assert len(notified) == 1
-    assert list(coordinator.deviations) == [WOHNZIMMER]
+    assert list(coordinator.deviation_tracker.deviations) == [WOHNZIMMER]
 
 
 async def test_observe_mode_manual_change_is_not_stored(
@@ -560,7 +560,7 @@ async def test_observe_mode_manual_change_is_not_stored(
     assert stored.get("overrides", {}) == {}
     assert coordinator.data.overrides == {}
     assert climate_calls.all() == []
-    assert coordinator.deviations == {}
+    assert coordinator.deviation_tracker.deviations == {}
 
     # the package's override expires with the next slot
     await advance(hass, frozen, "2026-12-10T06:00:00+01:00")
@@ -583,8 +583,8 @@ async def test_observe_mode_decides_from_package_data(
     coordinator = coordinator_of(entry)
     assert coordinator.decisions[WOHNZIMMER].target == Target(temperature=19.0)
     assert coordinator.decisions[BAD].target == Target(temperature=19.0)
-    assert coordinator.next_change is not None
-    assert coordinator.next_change.at == local("2026-12-11T04:00:00+01:00")
+    assert coordinator.scheduler.next_change is not None
+    assert coordinator.scheduler.next_change.at == local("2026-12-11T04:00:00+01:00")
 
     # holiday Friday: the package's holiday plan applies
     set_legacy(
@@ -606,7 +606,7 @@ async def test_observe_mode_decides_from_package_data(
     await hass.async_block_till_done()
     assert coordinator.decision_inputs().data.active is False
     assert coordinator.data.active is True
-    assert coordinator.deviations == {}
+    assert coordinator.deviation_tracker.deviations == {}
 
     assert climate_calls.all() == []
     stored = hass_storage["heizplan"]["data"]
@@ -1061,8 +1061,8 @@ async def test_next_change_without_plan_or_with_absence(
         Absence.from_dict({"id": "x", "start": "2026-12-10T05:30", "end": "2026-12-10T08:00"})
     ]
     await coordinator.async_evaluate()
-    assert coordinator.next_change is not None
-    assert coordinator.next_change.entity_id is None
+    assert coordinator.scheduler.next_change is not None
+    assert coordinator.scheduler.next_change.entity_id is None
 
 
 async def test_diagnostic_sensors(
