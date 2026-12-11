@@ -16,6 +16,7 @@ from custom_components.heizplan.const import DOMAIN
 from custom_components.heizplan.frontend import (
     CARD_PATH,
     ISSUE_CARD_RESOURCE,
+    ISSUE_LEGACY_RESOURCE,
     STABLE_URL,
     card_url,
     is_card_url,
@@ -139,3 +140,37 @@ async def test_resource_yaml_mode(
     await hass.async_block_till_done()
     assert issue_registry.async_get_issue(DOMAIN, ISSUE_CARD_RESOURCE) is None
     assert [r["url"] for r in resources(hass)] == ([listed] if listed else [])
+
+
+@pytest.mark.parametrize("mode", ["storage", "yaml"])
+async def test_legacy_resource_reported(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    climate_calls: ClimateCalls,
+    issue_registry: ir.IssueRegistry,
+    mode: str,
+) -> None:
+    """The YAML package's card resource is reported, never removed."""
+    legacy = "/local/heizplan/heizplan-loader.js?v=5"
+    if mode == "yaml":
+        config = {"resource_mode": "yaml", "resources": [{"url": legacy, "type": "module"}]}
+        assert await async_setup_component(hass, "lovelace", {"lovelace": config})
+    else:
+        assert await async_setup_component(hass, "lovelace", {})
+        await hass.data[LOVELACE_DATA].resources.async_create_item(
+            {"res_type": "module", "url": legacy}
+        )
+    entry = await setup_heizplan()
+    issue = issue_registry.async_get_issue(DOMAIN, ISSUE_LEGACY_RESOURCE)
+    assert issue is not None
+    assert issue.translation_placeholders == {"url": legacy}
+    assert legacy in [r["url"] for r in resources(hass)]
+
+    if mode == "storage":
+        # removed by the user: the issue disappears with the next setup
+        collection = hass.data[LOVELACE_DATA].resources
+        item = next(r for r in resources(hass) if r["url"] == legacy)
+        await collection.async_delete_item(item["id"])
+        assert await hass.config_entries.async_reload(entry.entry_id)
+        await hass.async_block_till_done()
+        assert issue_registry.async_get_issue(DOMAIN, ISSUE_LEGACY_RESOURCE) is None
