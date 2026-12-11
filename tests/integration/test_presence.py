@@ -7,6 +7,7 @@ from typing import Any
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.components.diagnostics import REDACTED
 from homeassistant.core import HomeAssistant
+import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.heizplan.const import LEGACY_AWAY_ENTITY, Mode
@@ -426,7 +427,7 @@ async def test_diagnostics_hide_presence_times(
     await hass.async_block_till_done()
     diag = await async_get_config_entry_diagnostics(hass, coordinator.entry)
     assert diag["runtime"]["away_due"] == REDACTED
-    assert diag["data"]["presence_empty_since"] == REDACTED
+    assert diag["data"]["presence_changed_at"] == REDACTED
 
     await advance(hass, frozen, "2026-12-10T05:20:00+01:00")
     diag = await async_get_config_entry_diagnostics(hass, coordinator.entry)
@@ -454,7 +455,8 @@ async def test_ha_restart_resumes_from_stored_time(
         hass,
         setup_heizplan,
         persons={JO: "not_home"},  # restored at the restart (05:15)
-        presence_empty_since="2026-12-10T04:00:00+00:00",  # left at 05:00 local
+        presence_home=False,
+        presence_changed_at="2026-12-10T04:00:00+00:00",  # left at 05:00 local
     )
     assert coordinator.presence.away_due is not None
     assert coordinator.presence.away_due.isoformat() == "2026-12-10T04:20:00+00:00"
@@ -462,32 +464,67 @@ async def test_ha_restart_resumes_from_stored_time(
     assert coordinator.data.away is True
 
 
-async def test_empty_since_is_stored_and_cleared(
+async def test_presence_change_is_stored(
     hass: HomeAssistant,
     hass_storage: dict[str, Any],
     setup_heizplan: SetupHeizplan,
     climate_calls: ClimateCalls,
     frozen: FrozenDateTimeFactory,
 ) -> None:
-    """Leaving stores the time, coming home clears it; it is written to storage."""
+    """Every change of "anyone at home" is stored with its time."""
     coordinator = await setup_home(
         hass,
         setup_heizplan,
         persons={JO: "home"},
-        presence_empty_since="2026-12-09T04:00:00+00:00",  # stale: someone is home
+        presence_home=False,  # stale: someone is home now
+        presence_changed_at="2026-12-09T04:00:00+00:00",
     )
-    assert coordinator.data.presence_empty_since is None
+    assert coordinator.data.presence_home is True
+    assert coordinator.data.presence_changed_at is not None
+    assert coordinator.data.presence_changed_at.isoformat() == "2026-12-10T04:00:00+00:00"
     await advance(hass, frozen, "2026-12-10T05:03:00+01:00")
     hass.states.async_set(JO, "not_home")
     await hass.async_block_till_done()
-    assert coordinator.data.presence_empty_since is not None
-    assert coordinator.data.presence_empty_since.isoformat() == "2026-12-10T04:03:00+00:00"
+    assert coordinator.data.presence_home is False
     await advance(hass, frozen, "2026-12-10T05:03:10+01:00")
-    stored = hass_storage["heizplan"]["data"]["presence_empty_since"]
-    assert stored == "2026-12-10T04:03:00+00:00"
+    stored = hass_storage["heizplan"]["data"]
+    assert (stored["presence_home"], stored["presence_changed_at"]) == (
+        False,
+        "2026-12-10T04:03:00+00:00",
+    )
     hass.states.async_set(JO, "home")
     await hass.async_block_till_done()
-    assert coordinator.data.presence_empty_since is None
+    assert coordinator.data.presence_home is True
+
+
+@pytest.mark.parametrize(
+    ("arrived", "away"),
+    [
+        ("2026-12-10T03:00:00+00:00", True),  # manual away after the arrival: kept
+        ("2026-12-10T03:45:00+00:00", False),  # arrived after the manual away: ends
+    ],
+)
+async def test_ha_restart_keeps_manual_away_set_after_arrival(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    climate_calls: ClimateCalls,
+    frozen: FrozenDateTimeFactory,
+    arrived: str,
+    away: bool,
+) -> None:
+    """After a restart the persons' last change is later than everything: the stored one counts."""
+    await advance(hass, frozen, "2026-12-10T05:15:00+01:00")
+    coordinator = await setup_home(
+        hass,
+        setup_heizplan,
+        persons={JO: "home"},  # restored at the restart (05:15), later than away_since
+        away=True,
+        away_source="manual",
+        away_since="2026-12-10T03:30:00+00:00",
+        presence_home=True,
+        presence_changed_at=arrived,
+    )
+    assert coordinator.data.away is away
 
 
 async def test_settings_change_drops_stored_time(
@@ -502,19 +539,20 @@ async def test_settings_change_drops_stored_time(
         hass,
         setup_heizplan,
         persons={JO: "not_home"},
-        presence_empty_since="2026-12-10T04:00:00+00:00",
+        presence_home=False,
+        presence_changed_at="2026-12-10T04:00:00+00:00",
     )
     await hass.services.async_call(
         "heizplan", "set_settings", {"values": {"away_delay_minutes": 10}}, blocking=True
     )
     await hass.async_block_till_done()
-    assert coordinator.data.presence_empty_since is not None
-    assert coordinator.data.presence_empty_since.isoformat() == "2026-12-10T04:15:00+00:00"
+    assert coordinator.data.presence_changed_at is not None
+    assert coordinator.data.presence_changed_at.isoformat() == "2026-12-10T04:15:00+00:00"
     assert coordinator.presence.away_due is not None
     assert coordinator.presence.away_due.isoformat() == "2026-12-10T04:25:00+00:00"
 
 
-async def test_observe_mode_does_not_store_empty_since(
+async def test_observe_mode_does_not_use_stored_change(
     hass: HomeAssistant,
     setup_heizplan: SetupHeizplan,
     climate_calls: ClimateCalls,
@@ -526,11 +564,10 @@ async def test_observe_mode_does_not_store_empty_since(
         setup_heizplan,
         persons={JO: "home"},
         mode=Mode.OBSERVE,
-        presence_empty_since="2026-12-09T04:00:00+00:00",
+        presence_home=False,
+        presence_changed_at="2026-12-09T04:00:00+00:00",
     )
     hass.states.async_set(JO, "not_home")
     await hass.async_block_till_done()
-    assert coordinator.data.presence_empty_since is not None
-    assert coordinator.data.presence_empty_since.isoformat() == "2026-12-09T04:00:00+00:00"
     assert coordinator.presence.away_due is not None
     assert coordinator.presence.away_due.isoformat() == "2026-12-10T04:20:00+00:00"

@@ -112,8 +112,8 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 - Speicherformat 1.3: Die Einstellung `backup_last` entfällt (Migration
   automatisch).
 - Speicherformat 1.5: Wer „Abwesend“ zuletzt geschaltet hat und wann
-  (`away_source`, `away_since`) und seit wann niemand zu Hause ist
-  (`presence_empty_since`); Migration automatisch, bisherige Abwesenheit gilt als
+  (`away_source`, `away_since`) und ob jemand zu Hause ist und seit wann
+  (`presence_home`, `presence_changed_at`); Migration automatisch, bisherige Abwesenheit gilt als
   manuell.
 - `set_settings` prüft einen neuen `preheat_sensor` (Entfernungssensor) und trägt
   den passenden Richtungssensor ein.

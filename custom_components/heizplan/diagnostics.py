@@ -21,7 +21,7 @@ TO_REDACT_SETTINGS = {
 # Absence names are free text ("Skiurlaub bei Oma").
 TO_REDACT_ABSENCE = {"name"}
 # When the home was empty or someone came home.
-TO_REDACT_PRESENCE = {"away_since", "away_due", "presence_empty_since"}
+TO_REDACT_PRESENCE = {"away_since", "away_due", "presence_changed_at"}
 # History entries of presence detection and preheating (and changes they
 # caused) keep only their event type: times and details tell when nobody is home.
 PRESENCE_EVENT_PREFIXES = ("presence_", "preheat_")

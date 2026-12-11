@@ -10,7 +10,7 @@ DOMAIN: Final = "heizplan"
 STORAGE_KEY: Final = DOMAIN
 STORAGE_VERSION: Final = 1
 # 1.2: active, away; 1.3: no backup_last; 1.4: boost temperature in overrides;
-# 1.5: away_source, away_since, presence_empty_since
+# 1.5: away_source, away_since, presence_home, presence_changed_at
 STORAGE_MINOR_VERSION: Final = 5
 SAVE_DELAY: Final = 2.0  # seconds
 

@@ -38,12 +38,13 @@ def migrate(major: int, minor: int, old_data: dict[str, Any]) -> dict[str, Any]:
             for e, o in overrides.items()
         }
     if major == 1 and minor < 5:
-        # 1.5: who set the away state last and when, and since when nobody is
-        # at home (presence detection). Before, only the switch
+        # 1.5: who set the away state last and when, and whether anyone is at
+        # home since when (presence detection). Before, only the switch
         # (or an import) could set it: manual, time unknown.
         data.setdefault("away_source", "manual" if data.get("away") else None)
         data.setdefault("away_since", None)
-        data.setdefault("presence_empty_since", None)  # nobody home since
+        data.setdefault("presence_home", None)  # anyone at home ...
+        data.setdefault("presence_changed_at", None)  # ... since
     return data
 
 

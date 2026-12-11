@@ -13,11 +13,13 @@ Same rules as the package's ``heizplan_anwesenheit``:
 Restart and settings changes
     Once Home Assistant runs (and whenever a relevant setting changes) the
     state is reconciled instead of waiting for the next transition: with
-    nobody at home the delay runs from the time stored when the last person
-    left (``presence_empty_since``; a restart of Home Assistant resets the
-    persons' last change, so it is persisted in control mode), else from the
-    persons' last change; with someone at home an automatic away state ends.
-    A settings change starts over from the persons' last change. A manual change of the away
+    nobody at home the delay runs from the moment the last person left, with
+    someone at home an automatic away state ends. A restart of Home Assistant
+    resets the persons' last change, so in control mode the last change of
+    "anyone at home" is persisted (``presence_home``,
+    ``presence_changed_at``) and used while the persons are still in the
+    same state; otherwise (changed while Home Assistant was down, first
+    start, settings changed) the persons' last change counts. A manual change of the away
     switch made after that moment is respected. Switching ``presence_auto``
     on applies the presence at once, like the package.
 
@@ -160,8 +162,8 @@ class PresenceWatch:
         self._unwatch()
         self._config = config
         if not first or not config.auto:
-            # the stored time belongs to the previous settings
-            self.coordinator.set_presence_empty_since(None)
+            # the stored change belongs to the previous settings
+            self.coordinator.set_presence(None, None)
         if not config.auto:
             return
         track = (
@@ -188,12 +190,8 @@ class PresenceWatch:
         if self._home is None:
             return
         data = self.coordinator.decision_inputs().data
-        latest = max(s.last_changed for s in states)
-        if self._home:
-            self.coordinator.set_presence_empty_since(None)
-        else:
-            latest = self._stored_empty_since() or latest
-            self.coordinator.set_presence_empty_since(latest)
+        latest = self._stored_change(self._home) or max(s.last_changed for s in states)
+        self.coordinator.set_presence(self._home, latest)
         if respect_manual and manual_since(data, latest):
             _LOGGER.debug("Heizplan: away was set manually after the last presence change")
             return
@@ -203,11 +201,12 @@ class PresenceWatch:
         elif not data.away:
             self._arm(latest)
 
-    def _stored_empty_since(self) -> datetime | None:
-        """The persisted time (own data: control mode only)."""
-        if not self.coordinator.writer.controls:
+    def _stored_change(self, home: bool) -> datetime | None:
+        """The persisted change, if it led to the current state (control mode only)."""
+        data = self.coordinator.data
+        if not self.coordinator.writer.controls or data.presence_home is not home:
             return None
-        return self.coordinator.data.presence_empty_since
+        return data.presence_changed_at
 
     # ------------------------------------------------------------------
     # transitions and the delay
@@ -222,7 +221,7 @@ class PresenceWatch:
             return
         self._cancel_timer()
         now = dt_util.utcnow()
-        self.coordinator.set_presence_empty_since(now if home is False else None)
+        self.coordinator.set_presence(home, now if home is not None else None)
         if home:
             self.coordinator.history.add(None, "presence_home")
             self.coordinator.entry.async_create_task(
