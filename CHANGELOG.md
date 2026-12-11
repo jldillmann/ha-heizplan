@@ -90,6 +90,23 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 - Sensoren „Fenster offen“ (`sensor.heizplan_fenster_offen`) und „Thermostate
   offline“ (`sensor.heizplan_thermostate_offline`; `sensor.heizplan_offline`
   belegt der Sensor des YAML-Pakets), je mit Anzahl, Räumen und seit wann.
+- Anwesenheit: „Abwesend“ schaltet sich ein, wenn die ausgewählten Personen (leer =
+  alle) die eingestellte Zeit lang nicht zu Hause sind, und sofort aus, sobald jemand
+  heimkommt; eine laufende geplante Abwesenheit endet dabei (abschaltbar). Nach einem
+  Neustart oder Neuladen läuft die restliche Wartezeit weiter. Der Schalter zeigt, wer ihn zuletzt
+  geschaltet hat (manuell, Anwesenheit, Vorheizen).
+- Vorheizen bei Heimkehr mit der Proximity-Integration wie im Paket (Radius mit 45 s
+  Haltezeit, 2 Minuten Richtung Zuhause, erneutes Absenken ab doppeltem Radius nach
+  3 Minuten). Der Richtungssensor wird sprachunabhängig erkannt; fehlt der
+  Entfernungssensor, erscheint ein Reparaturhinweis.
+- Aktionen `set_absence` (geplante Abwesenheit anlegen oder ändern; vergangene
+  Abwesenheiten werden dabei entfernt, eine ganz vergangene wird abgelehnt) und
+  `end_absence` (laufende Abwesenheit sofort beenden, mit ID eine geplante löschen;
+  Antwort `ended` und `deleted`).
+- Im Beobachtungsmodus protokollieren Anwesenheit und Vorheizen nur, was sie täten.
+- Die Diagnose schwärzt, wann niemand zu Hause war (Zeitpunkte von Abwesend und
+  Anwesenheit, Beginn und Ende geplanter Abwesenheiten, Einträge von Anwesenheit
+  und Vorheizen im Ereignisprotokoll).
 
 ### Geändert
 
@@ -97,6 +114,12 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
   (Migration von 1.1 automatisch).
 - Speicherformat 1.3: Die Einstellung `backup_last` entfällt (Migration
   automatisch).
+- Speicherformat 1.5: Wer „Abwesend“ zuletzt geschaltet hat und wann
+  (`away_source`, `away_since`) und ob jemand zu Hause ist und seit wann
+  (`presence_home`, `presence_changed_at`); Migration automatisch, bisherige Abwesenheit gilt als
+  manuell.
+- `set_settings` prüft einen neuen `preheat_sensor` (Entfernungssensor) und trägt
+  den passenden Richtungssensor ein.
 
 ### Behoben
 
