@@ -1,8 +1,9 @@
 """Serve the Heizplan card and register it as a dashboard resource.
 
 The bundled card (``www/heizplan-card.js``, built from ``frontend/``) is
-served at ``/heizplan_static/<version>/heizplan-card.js``. The version in the
-path busts browser caches on every update, so the file can be cached for
+served at ``/heizplan_static/<version>-<hash>/heizplan-card.js``: version and
+the first characters of the bundle's SHA-256 bust browser caches on every
+change (also a rebuild without a version bump), so the file can be cached for
 long (``cache_headers``).
 
 Dashboard resources in storage mode (the default) are registered
@@ -13,6 +14,7 @@ break open dashboards) and is removed when the integration is removed.
 
 from __future__ import annotations
 
+import hashlib
 from pathlib import Path
 from typing import Any, Final
 from urllib.parse import urlsplit
@@ -33,9 +35,12 @@ RESOURCE_TYPE: Final = "module"
 ISSUE_CARD_RESOURCE: Final = "card_resource"
 
 
-def card_url(version: str) -> str:
-    """URL of the card for an integration version."""
-    return f"{URL_BASE}/{version}/{CARD_FILE}"
+HASH_LENGTH: Final = 8
+
+
+def card_url(tag: str) -> str:
+    """URL of the card for a cache-busting tag (``<version>-<hash>``)."""
+    return f"{URL_BASE}/{tag}/{CARD_FILE}"
 
 
 def is_card_url(url: str) -> bool:
@@ -44,15 +49,21 @@ def is_card_url(url: str) -> bool:
     return path.startswith(f"{URL_BASE}/") and path.endswith(f"/{CARD_FILE}")
 
 
-async def async_version(hass: HomeAssistant) -> str:
-    """Installed version of the integration (manifest)."""
+def _bundle_hash() -> str:
+    """Start of the SHA-256 of the bundle (blocking: run in the executor)."""
+    return hashlib.sha256(CARD_PATH.read_bytes()).hexdigest()[:HASH_LENGTH]
+
+
+async def async_card_url(hass: HomeAssistant) -> str:
+    """Versioned URL of the installed card: ``<version>-<hash>``."""
     integration = await async_get_integration(hass, DOMAIN)
-    return str(integration.version or "0")
+    digest = await hass.async_add_executor_job(_bundle_hash)
+    return card_url(f"{integration.version or '0'}-{digest}")
 
 
 async def async_register_static_path(hass: HomeAssistant) -> None:
     """Serve the card (once per Home Assistant run, from ``async_setup``)."""
-    url = card_url(await async_version(hass))
+    url = await async_card_url(hass)
     await hass.http.async_register_static_paths(
         [StaticPathConfig(url, str(CARD_PATH), cache_headers=True)]
     )
@@ -63,7 +74,7 @@ async def async_register_resource(hass: HomeAssistant) -> None:
     lovelace = hass.data.get(LOVELACE_DATA)
     if lovelace is None:  # pragma: no cover - lovelace is a dependency
         return
-    url = card_url(await async_version(hass))
+    url = await async_card_url(hass)
     resources = lovelace.resources
     if not isinstance(resources, ResourceStorageCollection):
         _async_yaml_issue(hass, url, [item["url"] for item in resources.async_items()])
