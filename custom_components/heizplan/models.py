@@ -10,6 +10,7 @@ Storage format (``.storage/heizplan``, schema version 1.5)::
       "away": false,    # nobody at home (1.2)
       "away_source": "presence",   # who set away last: manual|presence|preheat|null (1.5)
       "away_since": "<iso>|null",  # when away was set last (1.5)
+      "presence_empty_since": "<iso>|null",  # nobody at home since (1.5)
       "rooms": {
         "climate.wohnzimmer": {
           "enabled": true,
@@ -265,16 +266,21 @@ class HeizplanData:
     away: bool = False  # nobody at home
     away_source: AwaySource | None = None  # who changed ``away`` last (None: never)
     away_since: datetime | None = None  # when ``away`` was changed last (aware)
+    # presence detection: nobody at home since (aware); survives a restart of
+    # Home Assistant, which resets the persons' last_changed
+    presence_empty_since: datetime | None = None
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> HeizplanData:
         source = data.get("away_source")
         since = data.get("away_since")
+        empty = data.get("presence_empty_since")
         return cls(
             active=bool(data.get("active", True)),
             away=bool(data.get("away", False)),
             away_source=AwaySource(source) if source else None,
             away_since=_aware(since) if since else None,
+            presence_empty_since=_aware(empty) if empty else None,
             rooms={k: RoomPlan.from_dict(v) for k, v in (data.get("rooms") or {}).items()},
             overrides={k: Override.from_dict(v) for k, v in (data.get("overrides") or {}).items()},
             absences=[Absence.from_dict(a) for a in data.get("absences") or []],
@@ -293,6 +299,9 @@ class HeizplanData:
             "away": self.away,
             "away_source": str(self.away_source) if self.away_source else None,
             "away_since": self.away_since.isoformat() if self.away_since else None,
+            "presence_empty_since": (
+                self.presence_empty_since.isoformat() if self.presence_empty_since else None
+            ),
         }
 
     def set_away(self, away: bool, source: AwaySource, now: datetime) -> None:

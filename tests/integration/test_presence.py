@@ -410,3 +410,97 @@ async def test_observe_mode_only_logs(
     assert coordinator.data.absences[0].end.isoformat() == "2026-12-20T18:00:00"
     assert events(coordinator, "would_end_absence")[0]["ids"] == ["a1"]
     assert climate_calls.all() == []
+
+
+async def test_ha_restart_resumes_from_stored_time(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    climate_calls: ClimateCalls,
+    frozen: FrozenDateTimeFactory,
+) -> None:
+    """After a restart the persons' last change is the restart: the stored time counts."""
+    await advance(hass, frozen, "2026-12-10T05:15:00+01:00")
+    coordinator = await setup_home(
+        hass,
+        setup_heizplan,
+        persons={JO: "not_home"},  # restored at the restart (05:15)
+        presence_empty_since="2026-12-10T04:00:00+00:00",  # left at 05:00 local
+    )
+    assert coordinator.presence.away_due is not None
+    assert coordinator.presence.away_due.isoformat() == "2026-12-10T04:20:00+00:00"
+    await advance(hass, frozen, "2026-12-10T05:20:00+01:00")
+    assert coordinator.data.away is True
+
+
+async def test_empty_since_is_stored_and_cleared(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    setup_heizplan: SetupHeizplan,
+    climate_calls: ClimateCalls,
+    frozen: FrozenDateTimeFactory,
+) -> None:
+    """Leaving stores the time, coming home clears it; it is written to storage."""
+    coordinator = await setup_home(
+        hass,
+        setup_heizplan,
+        persons={JO: "home"},
+        presence_empty_since="2026-12-09T04:00:00+00:00",  # stale: someone is home
+    )
+    assert coordinator.data.presence_empty_since is None
+    await advance(hass, frozen, "2026-12-10T05:03:00+01:00")
+    hass.states.async_set(JO, "not_home")
+    await hass.async_block_till_done()
+    assert coordinator.data.presence_empty_since is not None
+    assert coordinator.data.presence_empty_since.isoformat() == "2026-12-10T04:03:00+00:00"
+    await advance(hass, frozen, "2026-12-10T05:03:10+01:00")
+    stored = hass_storage["heizplan"]["data"]["presence_empty_since"]
+    assert stored == "2026-12-10T04:03:00+00:00"
+    hass.states.async_set(JO, "home")
+    await hass.async_block_till_done()
+    assert coordinator.data.presence_empty_since is None
+
+
+async def test_settings_change_drops_stored_time(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    climate_calls: ClimateCalls,
+    frozen: FrozenDateTimeFactory,
+) -> None:
+    """New settings start over from the persons' last change."""
+    await advance(hass, frozen, "2026-12-10T05:15:00+01:00")
+    coordinator = await setup_home(
+        hass,
+        setup_heizplan,
+        persons={JO: "not_home"},
+        presence_empty_since="2026-12-10T04:00:00+00:00",
+    )
+    await hass.services.async_call(
+        "heizplan", "set_settings", {"values": {"away_delay_minutes": 10}}, blocking=True
+    )
+    await hass.async_block_till_done()
+    assert coordinator.data.presence_empty_since is not None
+    assert coordinator.data.presence_empty_since.isoformat() == "2026-12-10T04:15:00+00:00"
+    assert coordinator.presence.away_due is not None
+    assert coordinator.presence.away_due.isoformat() == "2026-12-10T04:25:00+00:00"
+
+
+async def test_observe_mode_does_not_store_empty_since(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    climate_calls: ClimateCalls,
+) -> None:
+    """Observe mode keeps its own data untouched (also the stored time)."""
+    set_legacy(hass, {WOHNZIMMER: LEGACY_PLAN})
+    coordinator = await setup_home(
+        hass,
+        setup_heizplan,
+        persons={JO: "home"},
+        mode=Mode.OBSERVE,
+        presence_empty_since="2026-12-09T04:00:00+00:00",
+    )
+    hass.states.async_set(JO, "not_home")
+    await hass.async_block_till_done()
+    assert coordinator.data.presence_empty_since is not None
+    assert coordinator.data.presence_empty_since.isoformat() == "2026-12-09T04:00:00+00:00"
+    assert coordinator.presence.away_due is not None
+    assert coordinator.presence.away_due.isoformat() == "2026-12-10T04:20:00+00:00"

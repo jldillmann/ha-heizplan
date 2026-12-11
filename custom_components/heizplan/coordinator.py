@@ -338,6 +338,13 @@ class HeizplanCoordinator(ChangeNotifier):
         self.save()
         await self.async_evaluate(reason="away", kind=ChangeKind.STATE)
 
+    def set_presence_empty_since(self, since: datetime | None) -> None:
+        """Remember since when nobody is at home (control mode; survives restarts)."""
+        if not self.writer.controls or self.data.presence_empty_since == since:
+            return
+        self.data.presence_empty_since = since
+        self.save()
+
     async def async_set_absence(self, absence: Absence) -> None:
         """Create a planned absence or replace the one with the same id."""
         self.data.upsert_absence(absence)

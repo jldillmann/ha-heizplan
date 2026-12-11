@@ -22,6 +22,7 @@
       ]),
       'overrides': dict({
       }),
+      'presence_empty_since': None,
       'rooms': dict({
         'climate.wohnzimmer': dict({
           'days': list([

@@ -79,7 +79,12 @@ async def test_migration_to_1_5_away_source(
 ) -> None:
     """Before 1.5 only the switch set away: manual, time unknown."""
     migrated = await HeizplanStore(hass)._async_migrate_func(1, 4, {"away": away})
-    assert migrated == {"away": away, "away_source": source, "away_since": None}
+    assert migrated == {
+        "away": away,
+        "away_source": source,
+        "away_since": None,
+        "presence_empty_since": None,
+    }
     loaded = HeizplanData.from_dict(migrated)
     assert loaded.away_source == (AwaySource.MANUAL if away else None)
     assert loaded.away_since is None
@@ -90,7 +95,9 @@ async def test_away_source_round_trip(hass: HomeAssistant) -> None:
     since = datetime(2026, 12, 10, 8, 0, tzinfo=UTC)
     data = HeizplanData()
     data.set_away(True, AwaySource.PRESENCE, since)
+    data.presence_empty_since = since
     loaded = HeizplanData.from_dict(data.to_dict())
+    assert loaded.presence_empty_since == since
     assert (loaded.away, loaded.away_source, loaded.away_since) == (
         True,
         AwaySource.PRESENCE,
