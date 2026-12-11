@@ -66,8 +66,6 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
   (Migration von 1.1 automatisch).
 - Speicherformat 1.3: Die Einstellung `backup_last` entfällt (Migration
   automatisch).
-- Einstellungen über `set_settings` nehmen wie der Import aus dem Paket auch
-  `"on"`/`"off"` und Zahlen als Text an.
 
 ### Behoben
 

@@ -114,6 +114,20 @@ def _to_str_list(value: Any) -> list[str]:
     return list(value)
 
 
+def _check_strict_type(value: Any, default: Any) -> None:
+    """Actions: no text for numbers or booleans, no number for a boolean."""
+    if isinstance(default, bool):
+        if not isinstance(value, bool):
+            raise TypeError("Wahrheitswert erwartet")
+    elif isinstance(default, StrEnum | str):
+        if not isinstance(value, str):
+            raise TypeError("Text erwartet")
+    elif isinstance(default, int | float) and (
+        isinstance(value, bool) or not isinstance(value, int | float)
+    ):
+        raise TypeError("Zahl erwartet")
+
+
 def _convert(value: Any, default: Any) -> Any:
     """Convert ``value`` to the type of ``default``; raise TypeError/ValueError."""
     if isinstance(default, bool):
@@ -201,18 +215,23 @@ class Settings:
         return obj
 
     @classmethod
-    def coerce(cls, name: str, value: Any) -> Any:
+    def coerce(cls, name: str, value: Any, *, lenient: bool = False) -> Any:
         """Convert and check one setting; raise :class:`InvalidSettingError`.
 
-        The single converter for every source of settings (actions, the
-        package import, the observe-mode mirror). Lenient like the package:
-        booleans also accept ``"on"``/``"off"``/``"true"``/``"false"``/0/1,
-        numbers also numeric text, ``None`` becomes an empty text.
+        The single converter for every source of settings. Strict by default
+        (actions): booleans must be booleans, numbers numbers, texts texts.
+        ``lenient`` is for the package's data (import and observe mirror),
+        like the package itself: booleans also accept ``"on"``/``"off"``/
+        ``"true"``/``"false"``/0/1, numbers also numeric text, ``None``
+        becomes an empty text.
         """
         if name not in SETTING_NAMES:
             raise InvalidSettingError(name, "unbekannte Einstellung")
+        default = getattr(_DEFAULTS, name)
         try:
-            converted = _convert(value, getattr(_DEFAULTS, name))
+            if not lenient:
+                _check_strict_type(value, default)
+            converted = _convert(value, default)
         except (TypeError, ValueError) as err:
             raise InvalidSettingError(name, str(err)) from err
         validate_setting(name, converted)

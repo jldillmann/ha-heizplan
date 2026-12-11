@@ -225,8 +225,8 @@ def _parse_notify(value: Any) -> dict[str, Any]:
     if not isinstance(value, str):
         raise TypeError(f"not a string: {value!r}")
     if value.startswith(NOTIFY_ACTION_PREFIX):
-        return {"notify_action": Settings.coerce("notify_action", value)}
-    return {"notify_entities": Settings.coerce("notify_entities", [value])}
+        return {"notify_action": Settings.coerce("notify_action", value, lenient=True)}
+    return {"notify_entities": Settings.coerce("notify_entities", [value], lenient=True)}
 
 
 def _parse_settings(raw: Mapping[str, Any], warnings: list[str]) -> Settings:
@@ -242,7 +242,7 @@ def _parse_settings(raw: Mapping[str, Any], warnings: list[str]) -> Settings:
         name = _SETTINGS[key]
         try:
             mapped = _VALUE_MAPS[name](value) if name in _VALUE_MAPS else value
-            values[name] = Settings.coerce(name, mapped)
+            values[name] = Settings.coerce(name, mapped, lenient=True)
         except KeyError, ValueError:  # InvalidSettingError is a ValueError
             warnings.append(f"setting {key}={value!r} invalid, default used")
     return Settings(**values)

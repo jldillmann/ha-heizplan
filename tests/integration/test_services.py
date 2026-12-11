@@ -194,6 +194,10 @@ async def test_set_settings(
     [
         ({"unknown": 1}, "unknown_setting"),
         ({"preheat": "yes"}, "invalid_setting"),
+        ({"preheat": "on"}, "invalid_setting"),
+        ({"preheat": 1}, "invalid_setting"),
+        ({"away_delay_minutes": "25"}, "invalid_setting"),
+        ({"away_temperature": "17.5"}, "invalid_setting"),
         ({"away_delay_minutes": 1.5}, "invalid_setting"),
         ({"away_delay_minutes": True}, "invalid_setting"),
         ({"away_temperature": "warm"}, "invalid_setting"),
