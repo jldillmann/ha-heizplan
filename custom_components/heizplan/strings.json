@@ -155,6 +155,28 @@
             "name": "Räume"
           }
         }
+      },
+      "window_open": {
+        "name": "Fenster offen",
+        "state_attributes": {
+          "rooms": {
+            "name": "Räume"
+          },
+          "since": {
+            "name": "Seit"
+          }
+        }
+      },
+      "thermostats_offline": {
+        "name": "Thermostate offline",
+        "state_attributes": {
+          "rooms": {
+            "name": "Räume"
+          },
+          "since": {
+            "name": "Seit"
+          }
+        }
       }
     }
   },
@@ -173,6 +195,18 @@
     "legacy_active": {
       "title": "YAML-Paket des Heizplans ist noch aktiv",
       "description": "Heizplan läuft im Modus **Steuern**, aber die Automation `{entity_id}` des YAML-Pakets ist eingeschaltet. Damit sich beide nicht gegenseitig überschreiben, setzt Heizplan derzeit kein Thermostat.\n\nSchalte die Automationen des YAML-Pakets aus oder stelle Heizplan in den Optionen auf **Beobachten**. Sobald die Automation aus ist, verschwindet dieser Hinweis und Heizplan übernimmt."
+    },
+    "holiday_calendar_missing": {
+      "title": "Feiertagskalender fehlt: {entity_id}",
+      "description": "Der in den Heizplan-Einstellungen gewählte Feiertagskalender `{entity_id}` existiert nicht. Solange er fehlt, gelten die zuletzt geladenen Feiertage bzw. gar keine.\n\nRichte den Kalender (z. B. die Integration „Holiday“) wieder ein oder wähle in den Einstellungen einen anderen Kalender. Sobald der Kalender da ist, verschwindet dieser Hinweis."
+    },
+    "notify_action_missing": {
+      "title": "Benachrichtigungs-Aktion fehlt: {action}",
+      "description": "Die Aktion `{action}` für Fenster- und Ausfallhinweise gibt es nicht (mehr). Meist wurde das Gerät in der Companion App umbenannt oder entfernt.\n\nWähle in den Heizplan-Einstellungen die passende Aktion `notify.mobile_app_…`. Sobald sie existiert, verschwindet dieser Hinweis."
+    },
+    "notify_entity_missing": {
+      "title": "Benachrichtigungs-Entität fehlt",
+      "description": "Diese Benachrichtigungs-Entitäten aus den Heizplan-Einstellungen gibt es nicht (mehr): {entity_id}\n\nHinweise gehen nur noch an die übrigen Ziele. Passe die Liste in den Einstellungen an; danach verschwindet dieser Hinweis."
     },
     "preheat_sensor_missing": {
       "title": "Entfernungssensor für das Vorheizen fehlt: {entity_id}",

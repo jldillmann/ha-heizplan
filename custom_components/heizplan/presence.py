@@ -239,8 +239,9 @@ class PresenceWatch:
             await coordinator.async_set_away(False, AwaySource.PRESENCE)
 
     def _arm(self, nobody_since: datetime) -> None:
-        """Away once nobody has been at home for the delay."""
-        assert self._config is not None
+        """Away once nobody has been at home for the delay (only while watching)."""
+        if self._config is None:  # pragma: no cover - only called while watching
+            return
         self._cancel_timer()
         self.away_due = nobody_since + self._config.delay
         self.coordinator.history.add(None, "presence_nobody", due=self.away_due.isoformat())

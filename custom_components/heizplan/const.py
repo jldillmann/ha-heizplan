@@ -60,3 +60,6 @@ MANUAL_SETTLE_SECONDS: Final = 90
 ISSUE_ORPHANED_ROOM: Final = "orphaned_room"
 ISSUE_LEGACY_ACTIVE: Final = "legacy_active"
 ISSUE_PREHEAT_SENSOR_MISSING: Final = "preheat_sensor_missing"
+ISSUE_HOLIDAY_CALENDAR_MISSING: Final = "holiday_calendar_missing"
+ISSUE_NOTIFY_ACTION_MISSING: Final = "notify_action_missing"
+ISSUE_NOTIFY_ENTITY_MISSING: Final = "notify_entity_missing"

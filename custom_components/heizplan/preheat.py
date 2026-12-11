@@ -272,7 +272,7 @@ class PreheatWatch:
         self._unsub_states = async_track_state_change_event(
             self.hass, [config.sensor, config.direction], self._async_on_sensor
         )
-        self._update()  # initial values: nothing fires
+        self._update(config)  # initial values: nothing fires
 
     def _unwatch(self) -> None:
         if self._unsub_states is not None:
@@ -304,25 +304,27 @@ class PreheatWatch:
 
     @callback
     def _async_on_sensor(self, event: Event[EventStateChangedData]) -> None:
-        assert self._config is not None
-        if event.data["entity_id"] == self._config.sensor and (
+        config = self._config
+        if config is None:  # pragma: no cover - unsubscribed before the config is dropped
+            return
+        if event.data["entity_id"] == config.sensor and (
             event.data["new_state"] is None or event.data["old_state"] is None
         ):
-            self._check_sensor(self._config)  # removed or (re)added
-        self._update()
+            self._check_sensor(config)  # removed or (re)added
+        self._update(config)
 
-    def _update(self) -> None:
-        assert self._config is not None
-        km = distance_km(self.hass, self._config.sensor)
-        radius = self._config.radius_km
+    def _update(self, config: _Config) -> None:
+        km = distance_km(self.hass, config.sensor)
+        radius = config.radius_km
         near = km is not None and km <= radius
         self._near.update(near)
-        self._towards.update(near and self._direction() == TOWARDS)
+        self._towards.update(near and self._direction(config) == TOWARDS)
         self._far.update(km is not None and km > FAR_FACTOR * radius)
 
-    def _direction(self) -> str | None:
-        assert self._config is not None
-        state = self.hass.states.get(self._config.direction)
+    def _direction(self, config: _Config | None) -> str | None:
+        if config is None:
+            return None
+        state = self.hass.states.get(config.direction)
         return state.state if state is not None else None
 
     def _on_fired(self, name: str) -> None:
@@ -341,7 +343,7 @@ class PreheatWatch:
     async def _async_on_far(self) -> None:
         coordinator = self.coordinator
         data = coordinator.decision_inputs().data
-        if data.away or self._direction() == TOWARDS:
+        if data.away or self._direction(self._config) == TOWARDS:
             return
         if anyone_home(person_states(self.hass, data.settings)) is False:
             await coordinator.async_set_away(True, AwaySource.PREHEAT)
