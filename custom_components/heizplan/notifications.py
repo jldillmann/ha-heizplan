@@ -242,7 +242,13 @@ class Notifications(ChangeNotifier):
 
     @callback
     def _async_on_button(self, event: Event[Any]) -> None:
-        """``HEIZPLAN_SNOOZE|<entity>`` and ``HEIZPLAN_IGNORE|<entity>``."""
+        """``HEIZPLAN_SNOOZE|<entity>`` and ``HEIZPLAN_IGNORE|<entity>``.
+
+        Anyone who can fire events (any authenticated user, automations) can
+        fake ``mobile_app_notification_action``. Accepted risk: the worst
+        outcome is a reminder that comes later or not at all; nothing is
+        switched and no thermostat is touched.
+        """
         action, _, entity_id = str(event.data.get("action") or "").partition("|")
         watch = self.windows.get(entity_id)
         if watch is None or action not in (ACTION_SNOOZE, ACTION_IGNORE):
