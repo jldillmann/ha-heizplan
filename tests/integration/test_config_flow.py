@@ -8,10 +8,12 @@ from homeassistant import config_entries
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant_custom_component.common import MockConfigEntry, async_mock_service
 
+from custom_components.heizplan.config_flow import CONF_TURN_OFF
 from custom_components.heizplan.const import (
     CONF_IMPORT_LEGACY,
     CONF_MODE,
@@ -188,3 +190,93 @@ async def test_legacy_import_unchecked_or_empty_stores_nothing(
     await hass.config_entries.async_remove(hass.config_entries.async_entries(DOMAIN)[0].entry_id)
     await _legacy_flow(hass, import_legacy=True)
     assert STORAGE_KEY not in hass_storage
+
+
+def _add_automation(
+    hass: HomeAssistant, entity_id: str, unique_id: str | None, state: str = "on"
+) -> None:
+    if unique_id is not None:
+        er.async_get(hass).async_get_or_create(
+            "automation", "automation", unique_id, suggested_object_id=entity_id.split(".")[1]
+        )
+    hass.states.async_set(entity_id, state)
+
+
+async def _options_to_control(hass: HomeAssistant, entry: MockConfigEntry) -> Any:
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    return await hass.config_entries.options.async_configure(
+        result["flow_id"], {CONF_MODE: Mode.CONTROL.value}
+    )
+
+
+async def test_options_control_offers_to_turn_off_package_automations(
+    hass: HomeAssistant, mock_config_entry: MockConfigEntry
+) -> None:
+    """Choosing "Steuern" lists the package's running automations and turns them off on request."""
+    mock_config_entry.add_to_hass(hass)
+    # the entity id derives from the alias, the package is found by its id
+    _add_automation(
+        hass, "automation.heizplan_manuelle_anderung_erkennen", "heizplan_override_erkennung"
+    )
+    _add_automation(hass, "automation.heizplan_steuerung", "heizplan_steuerung")
+    _add_automation(hass, "automation.heizplan_anwesenheit", "heizplan_anwesenheit", "off")
+    _add_automation(hass, "automation.meine_heizung", "meine_heizung")  # the user's own
+    _add_automation(hass, "automation.ohne_registry", None)
+    turned_off = async_mock_service(hass, "automation", "turn_off")
+
+    result = await _options_to_control(hass, mock_config_entry)
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "legacy_off"
+    placeholders = result["description_placeholders"]
+    assert placeholders is not None
+    assert placeholders["automations"] == (
+        "- `automation.heizplan_manuelle_anderung_erkennen`\n- `automation.heizplan_steuerung`"
+    )
+
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {CONF_TURN_OFF: True}
+    )
+    await hass.async_block_till_done()
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert [c.data["entity_id"] for c in turned_off] == [
+        ["automation.heizplan_manuelle_anderung_erkennen", "automation.heizplan_steuerung"]
+    ]
+    assert mock_config_entry.options == {CONF_MODE: Mode.CONTROL.value}
+
+
+async def test_options_control_can_keep_package_automations(
+    hass: HomeAssistant, mock_config_entry: MockConfigEntry
+) -> None:
+    """Declining keeps the automations on; the mode is saved all the same."""
+    mock_config_entry.add_to_hass(hass)
+    _add_automation(hass, "automation.heizplan_steuerung", "heizplan_steuerung")
+    turned_off = async_mock_service(hass, "automation", "turn_off")
+
+    result = await _options_to_control(hass, mock_config_entry)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {CONF_TURN_OFF: False}
+    )
+    await hass.async_block_till_done()
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert turned_off == []
+    assert mock_config_entry.options == {CONF_MODE: Mode.CONTROL.value}
+
+
+async def test_options_control_without_package_automations_saves_directly(
+    hass: HomeAssistant, mock_config_entry: MockConfigEntry
+) -> None:
+    """No confirmation step when no package automation is on, or in observe mode."""
+    mock_config_entry.add_to_hass(hass)
+    _add_automation(hass, "automation.heizplan_steuerung", "heizplan_steuerung", "off")
+    result = await _options_to_control(hass, mock_config_entry)
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+
+    hass.states.async_set("automation.heizplan_steuerung", "on")
+    result = await hass.config_entries.options.async_init(mock_config_entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {CONF_MODE: Mode.OBSERVE.value}
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+    await hass.config_entries.async_unload(mock_config_entry.entry_id)

@@ -49,6 +49,22 @@ CLIMATE_CALL_TIMEOUT: Final = 30  # seconds per climate action
 # control mode does not touch the thermostats (both would fight each other).
 LEGACY_CONTROL_AUTOMATION: Final = "automation.heizplan_steuerung"
 
+# Ids (``id:`` in the YAML, the unique id in the entity registry) of all
+# automations of the package. Their entity ids derive from the alias and are
+# not stable, so the package's automations are found through these.
+LEGACY_AUTOMATION_IDS: Final = (
+    "heizplan_steuerung",
+    "heizplan_override_erkennung",
+    "heizplan_anwesenheit",
+    "heizplan_vorheizen",
+    "heizplan_fenster_hinweis",
+    "heizplan_stoerung_hinweis",
+    "heizplan_fenster_aktion",
+    "heizplan_feiertage",
+    "heizplan_sicherung",
+    "heizplan_ersteinrichtung",
+)
+
 # A room counts as deviating if its thermostat still differs from the decided
 # target this long after the target started to apply.
 DEVIATION_GRACE_SECONDS: Final = 180

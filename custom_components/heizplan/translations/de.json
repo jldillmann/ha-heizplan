@@ -39,6 +39,13 @@
         "data_description": {
           "mode": "Nach dem Ändern wird die Integration neu geladen."
         }
+      },
+      "legacy_off": {
+        "title": "Automationen des YAML-Pakets ausschalten?",
+        "description": "Im Modus **Steuern** setzt Heizplan die Thermostate selbst. Diese Automationen des YAML-Pakets sind noch eingeschaltet und würden gegeneinander arbeiten:\n\n{automations}\n\nDeine eigenen Automationen bleiben unberührt. Bleibt die Steuerung des Pakets an, setzt Heizplan kein Thermostat und zeigt einen Reparaturhinweis.",
+        "data": {
+          "turn_off": "Diese Automationen ausschalten"
+        }
       }
     }
   },
