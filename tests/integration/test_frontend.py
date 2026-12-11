@@ -16,6 +16,7 @@ from custom_components.heizplan.const import DOMAIN
 from custom_components.heizplan.frontend import (
     CARD_PATH,
     ISSUE_CARD_RESOURCE,
+    STABLE_URL,
     card_url,
     is_card_url,
 )
@@ -52,6 +53,11 @@ async def test_static_path(
     assert "max-age" in response.headers["Cache-Control"]
     assert await response.read() == CARD_PATH.read_bytes()
     assert (await client.get("/heizplan_static/0.0.1/heizplan-card.js")).status == 404
+    # stable URL for YAML resources: same file, revalidated by the browser
+    stable = await client.get(STABLE_URL)
+    assert stable.status == 200
+    assert "max-age" not in stable.headers.get("Cache-Control", "")
+    assert await stable.read() == CARD_PATH.read_bytes()
 
 
 async def test_resource_storage_mode(
@@ -107,16 +113,16 @@ async def test_resource_current_kept(
     assert resources(hass) == [item]
 
 
-@pytest.mark.parametrize("listed", [False, True])
+@pytest.mark.parametrize("listed", [None, STABLE_URL, f"{STABLE_URL}?v=2", URL])
 async def test_resource_yaml_mode(
     hass: HomeAssistant,
     setup_heizplan: SetupHeizplan,
     climate_calls: ClimateCalls,
     issue_registry: ir.IssueRegistry,
-    listed: bool,
+    listed: str | None,
 ) -> None:
-    """YAML mode: a repair issue names the URL until the resource is listed."""
-    yaml_resources = [{"url": URL, "type": "module"}] if listed else []
+    """YAML mode: a repair issue names the stable URL until a card URL is listed."""
+    yaml_resources = [{"url": listed, "type": "module"}] if listed else []
     assert await async_setup_component(
         hass, "lovelace", {"lovelace": {"resource_mode": "yaml", "resources": yaml_resources}}
     )
@@ -126,10 +132,10 @@ async def test_resource_yaml_mode(
         assert issue is None
     else:
         assert issue is not None
-        assert issue.translation_placeholders == {"url": URL}
+        assert issue.translation_placeholders == {"url": STABLE_URL}
         assert issue.severity is ir.IssueSeverity.WARNING
     # removing the integration removes the issue; YAML resources stay untouched
     await hass.config_entries.async_remove(entry.entry_id)
     await hass.async_block_till_done()
     assert issue_registry.async_get_issue(DOMAIN, ISSUE_CARD_RESOURCE) is None
-    assert [r["url"] for r in resources(hass)] == ([URL] if listed else [])
+    assert [r["url"] for r in resources(hass)] == ([listed] if listed else [])

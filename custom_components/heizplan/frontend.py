@@ -7,9 +7,13 @@ change (also a rebuild without a version bump), so the file can be cached for
 long (``cache_headers``).
 
 Dashboard resources in storage mode (the default) are registered
-automatically and follow the version; in YAML mode a repair issue names the
-URL to add. The resource stays when Heizplan is unloaded (a reload must not
-break open dashboards) and is removed when the integration is removed.
+automatically and follow the version. In YAML mode Heizplan cannot change
+the resources: a repair issue names the stable URL
+``/heizplan_static/heizplan-card.js`` (served without long cache headers, so
+browsers revalidate it) and disappears once any card URL is listed.
+
+The resource stays when Heizplan is unloaded (a reload must not break open
+dashboards) and is removed when the integration is removed.
 """
 
 from __future__ import annotations
@@ -36,6 +40,7 @@ ISSUE_CARD_RESOURCE: Final = "card_resource"
 
 
 HASH_LENGTH: Final = 8
+STABLE_URL: Final = f"{URL_BASE}/{CARD_FILE}"  # YAML mode: no update needed
 
 
 def card_url(tag: str) -> str:
@@ -65,7 +70,10 @@ async def async_register_static_path(hass: HomeAssistant) -> None:
     """Serve the card (once per Home Assistant run, from ``async_setup``)."""
     url = await async_card_url(hass)
     await hass.http.async_register_static_paths(
-        [StaticPathConfig(url, str(CARD_PATH), cache_headers=True)]
+        [
+            StaticPathConfig(url, str(CARD_PATH), cache_headers=True),
+            StaticPathConfig(STABLE_URL, str(CARD_PATH), cache_headers=False),
+        ]
     )
 
 
@@ -77,7 +85,7 @@ async def async_register_resource(hass: HomeAssistant) -> None:
     url = await async_card_url(hass)
     resources = lovelace.resources
     if not isinstance(resources, ResourceStorageCollection):
-        _async_yaml_issue(hass, url, [item["url"] for item in resources.async_items()])
+        _async_yaml_issue(hass, [item["url"] for item in resources.async_items()])
         return
     ir.async_delete_issue(hass, DOMAIN, ISSUE_CARD_RESOURCE)
     await resources.async_get_info()  # loads the collection
@@ -92,8 +100,8 @@ async def async_register_resource(hass: HomeAssistant) -> None:
         await resources.async_delete_item(item["id"])
 
 
-def _async_yaml_issue(hass: HomeAssistant, url: str, urls: list[str]) -> None:
-    if url in urls:
+def _async_yaml_issue(hass: HomeAssistant, urls: list[str]) -> None:
+    if any(is_card_url(u) for u in urls):
         ir.async_delete_issue(hass, DOMAIN, ISSUE_CARD_RESOURCE)
         return
     ir.async_create_issue(
@@ -104,7 +112,7 @@ def _async_yaml_issue(hass: HomeAssistant, url: str, urls: list[str]) -> None:
         is_persistent=False,
         severity=ir.IssueSeverity.WARNING,
         translation_key=ISSUE_CARD_RESOURCE,
-        translation_placeholders={"url": url},
+        translation_placeholders={"url": STABLE_URL},
     )
 
 

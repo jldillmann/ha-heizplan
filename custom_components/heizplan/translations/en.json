@@ -217,7 +217,7 @@
     },
     "card_resource": {
       "title": "Heizplan-Karte als Dashboard-Ressource eintragen",
-      "description": "Die Dashboard-Ressourcen werden im YAML-Modus verwaltet, deshalb kann Heizplan seine Karte nicht selbst eintragen.\n\nTrage in der Konfiguration unter `lovelace:` → `resources:` diese Ressource ein und lade die Ressourcen neu:\n\n```yaml\n- url: {url}\n  type: module\n```\n\nDie Adresse enthält die Version der Integration und ändert sich mit jedem Update. Steht der Eintrag, verschwindet dieser Hinweis beim nächsten Start."
+      "description": "Die Dashboard-Ressourcen werden im YAML-Modus verwaltet, deshalb kann Heizplan seine Karte nicht selbst eintragen.\n\nTrage in der Konfiguration unter `lovelace:` → `resources:` diese Ressource ein und lade die Ressourcen neu:\n\n```yaml\n- url: {url}\n  type: module\n```\n\nDiese Adresse bleibt bei Updates gleich; der Browser fragt bei jedem Laden nach, ob es eine neue Karte gibt. Steht der Eintrag, verschwindet dieser Hinweis beim nächsten Start."
     }
   },
   "services": {
