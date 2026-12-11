@@ -6,8 +6,7 @@ from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.entity import Entity
 
 from .const import DOMAIN
-from .coordinator import HeizplanCoordinator
-from .data import HeizplanConfigEntry
+from .coordinator import HeizplanConfigEntry, HeizplanCoordinator
 
 
 class HeizplanEntity(Entity):
@@ -17,7 +16,7 @@ class HeizplanEntity(Entity):
     _attr_should_poll = False
 
     def __init__(self, entry: HeizplanConfigEntry, key: str) -> None:
-        self.coordinator: HeizplanCoordinator = entry.runtime_data.coordinator
+        self.coordinator: HeizplanCoordinator = entry.runtime_data
         self._attr_translation_key = key
         self._attr_unique_id = f"{entry.entry_id}_{key}"
         self._attr_device_info = DeviceInfo(

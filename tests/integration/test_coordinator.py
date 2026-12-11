@@ -42,7 +42,7 @@ from .conftest import (
 
 
 def coordinator_of(entry: Any) -> HeizplanCoordinator:
-    coordinator: HeizplanCoordinator = entry.runtime_data.coordinator
+    coordinator: HeizplanCoordinator = entry.runtime_data
     return coordinator
 
 
@@ -683,7 +683,7 @@ async def test_manual_change_creates_override(
     assert override.until == (local(until) if until else None)
     assert coordinator.decisions[WOHNZIMMER].reason == "override"
 
-    await coordinator.store.async_flush()
+    await coordinator.async_save()
     assert WOHNZIMMER in hass_storage["heizplan"]["data"]["overrides"]
 
 

@@ -11,8 +11,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .const import Mode
-from .coordinator import target_value
-from .data import HeizplanConfigEntry
+from .coordinator import HeizplanConfigEntry, target_value
 from .entity import HeizplanEntity
 
 PARALLEL_UPDATES = 0

@@ -25,7 +25,7 @@ STUBE = "climate.stube"
 
 
 def coordinator_of(entry: Any) -> HeizplanCoordinator:
-    coordinator: HeizplanCoordinator = entry.runtime_data.coordinator
+    coordinator: HeizplanCoordinator = entry.runtime_data
     return coordinator
 
 
@@ -71,7 +71,7 @@ async def test_rename_moves_plan(
     assert data.absences[0].temperatures == {STUBE: 15.0}
     assert data.absences[1].temperatures == {}
     assert coordinator.history[-1]["event"] == "renamed"
-    await coordinator.store.async_flush()
+    await coordinator.async_save()
     assert list(hass_storage["heizplan"]["data"]["rooms"]) == [STUBE, BAD]
 
     # the new id is watched for manual changes, the old one no longer
@@ -233,7 +233,7 @@ async def test_rename_updates_entity_settings(
     assert settings.persons == ["person.jo_luca", "person.anna"]
     assert settings.notify_entities == ["notify.handy"]
     assert list(coordinator.data.rooms) == [WOHNZIMMER]
-    await coordinator.store.async_flush()
+    await coordinator.async_save()
     stored = hass_storage["heizplan"]["data"]["settings"]
     assert stored["persons"] == ["person.jo_luca", "person.anna"]
     assert stored["notify_entities"] == ["notify.handy"]

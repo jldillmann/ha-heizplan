@@ -11,8 +11,7 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.typing import ConfigType
 
 from .const import CONF_MODE, DEFAULT_MODE, DOMAIN, Mode
-from .coordinator import HeizplanCoordinator
-from .data import HeizplanConfigEntry, HeizplanRuntime
+from .coordinator import HeizplanConfigEntry, HeizplanCoordinator
 from .services import async_setup_services
 from .store import HeizplanStore
 
@@ -38,10 +37,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: HeizplanConfigEntry) -> 
     store = HeizplanStore(hass)
     try:
         data = await store.async_load_data()
-    except (UnsupportedStorageVersionError, NotImplementedError) as err:
-        # Written by a newer Heizplan: never downgrade, leave the file untouched.
-        # HA's Store rejects a newer major version itself; the NotImplementedError
-        # comes from HeizplanStore._async_migrate_func.
+    except UnsupportedStorageVersionError as err:
+        # Written by a newer Heizplan (newer major version): never downgrade,
+        # leave the file untouched.
         raise ConfigEntryError(
             translation_domain=DOMAIN,
             translation_key="newer_storage",
@@ -57,7 +55,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: HeizplanConfigEntry) -> 
     coordinator = HeizplanCoordinator(
         hass, entry, store, data, Mode(entry.options.get(CONF_MODE, DEFAULT_MODE))
     )
-    entry.runtime_data = HeizplanRuntime(coordinator=coordinator)
+    entry.runtime_data = coordinator
     _LOGGER.debug("Heizplan set up in mode %s with %d room(s)", coordinator.mode, len(data.rooms))
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
@@ -70,6 +68,6 @@ async def async_unload_entry(hass: HomeAssistant, entry: HeizplanConfigEntry) ->
     unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unload_ok:
         # Stop before writing: no timer may act while the flush awaits.
-        entry.runtime_data.coordinator.async_stop()
-        await entry.runtime_data.store.async_flush()
+        entry.runtime_data.async_stop()
+        await entry.runtime_data.async_save()
     return unload_ok

@@ -110,7 +110,7 @@ def _coordinator(hass: HomeAssistant) -> HeizplanCoordinator:
     entries = hass.config_entries.async_loaded_entries(DOMAIN)
     if not entries:
         raise _error("not_loaded")
-    coordinator: HeizplanCoordinator = entries[0].runtime_data.coordinator
+    coordinator: HeizplanCoordinator = entries[0].runtime_data
     return coordinator
 
 

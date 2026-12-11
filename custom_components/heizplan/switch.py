@@ -8,7 +8,7 @@ from homeassistant.components.switch import SwitchEntity
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .data import HeizplanConfigEntry
+from .coordinator import HeizplanConfigEntry
 from .entity import HeizplanEntity
 
 PARALLEL_UPDATES = 0

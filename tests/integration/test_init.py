@@ -12,7 +12,6 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.heizplan.const import CONF_MODE, STORAGE_KEY, STORAGE_VERSION, Mode
 from custom_components.heizplan.coordinator import HeizplanCoordinator
-from custom_components.heizplan.data import HeizplanRuntime
 from custom_components.heizplan.models import HeizplanData
 
 
@@ -26,7 +25,7 @@ async def test_setup_and_unload_empty_store(
 
     assert mock_config_entry.state is ConfigEntryState.LOADED
     runtime = mock_config_entry.runtime_data
-    assert isinstance(runtime, HeizplanRuntime)
+    assert isinstance(runtime, HeizplanCoordinator)
     assert runtime.data == HeizplanData()
     assert runtime.mode is Mode.OBSERVE
 
@@ -121,33 +120,17 @@ async def test_setup_newer_storage(
     assert hass_storage[STORAGE_KEY] == stored
 
 
-async def test_setup_migration_rejects_newer_storage(
-    hass: HomeAssistant, mock_config_entry: MockConfigEntry
-) -> None:
-    """The NotImplementedError of the store migration maps to newer_storage too."""
-    mock_config_entry.add_to_hass(hass)
-    with patch(
-        "custom_components.heizplan.HeizplanStore.async_load_data",
-        side_effect=NotImplementedError("storage version 2 is newer than supported 1"),
-    ):
-        assert not await hass.config_entries.async_setup(mock_config_entry.entry_id)
-    assert mock_config_entry.state is ConfigEntryState.SETUP_ERROR
-    assert mock_config_entry.error_reason_translation_key == "newer_storage"
-
-
 async def test_unload_flushes_pending_save(
     hass: HomeAssistant, hass_storage: dict[str, Any], mock_config_entry: MockConfigEntry
 ) -> None:
     """A delayed save is written when the entry is unloaded."""
     mock_config_entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
-    runtime = mock_config_entry.runtime_data
-    runtime.data.order.append("climate.bad")
-    runtime.store.async_schedule_save(runtime.data)
-    assert STORAGE_KEY not in hass_storage
+    await mock_config_entry.runtime_data.async_set_away(True)
+    assert STORAGE_KEY not in hass_storage  # delayed
 
     assert await hass.config_entries.async_unload(mock_config_entry.entry_id)
-    assert hass_storage[STORAGE_KEY]["data"]["order"] == ["climate.bad"]
+    assert hass_storage[STORAGE_KEY]["data"]["away"] is True
 
 
 async def test_unload_stops_coordinator_once(

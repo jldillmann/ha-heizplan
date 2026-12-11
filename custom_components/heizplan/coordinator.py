@@ -49,8 +49,9 @@ from collections.abc import Iterable
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta, tzinfo
 import logging
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
+from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import (
     ATTR_ENTITY_ID,
     ATTR_TEMPERATURE,
@@ -94,6 +95,7 @@ from .const import (
     ISSUE_ORPHANED_ROOM,
     LEGACY_CONTROL_AUTOMATION,
     MANUAL_SETTLE_SECONDS,
+    SAVE_DELAY,
     SERVICE_SET_PRESET_MODE,
     SERVICE_SET_TEMPERATURE,
     Mode,
@@ -101,9 +103,6 @@ from .const import (
 from .engine import Action, SetPreset, Target
 from .models import HeizplanData, Override, OverrideKind, RoomPlan, Settings, Slot
 from .store import HeizplanStore
-
-if TYPE_CHECKING:
-    from .data import HeizplanConfigEntry
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -835,7 +834,16 @@ class HeizplanCoordinator:
     # ------------------------------------------------------------------
 
     def _save(self) -> None:
-        self.store.async_schedule_save(self.data)
+        """Write the data after ``SAVE_DELAY`` seconds (coalescing changes)."""
+        # serialized when written: an import may replace self.data meanwhile
+        self.store.async_delay_save(self._serialize, SAVE_DELAY)
+
+    def _serialize(self) -> dict[str, Any]:
+        return self.data.to_dict()
+
+    async def async_save(self) -> None:
+        """Write the data now (on unload; replaces a pending delayed save)."""
+        await self.store.async_save(self.data.to_dict())
 
     def _log(self, entity_id: str | None, event: str, **details: Any) -> None:
         self.history.append(
@@ -1010,4 +1018,12 @@ class HeizplanCoordinator:
         }
 
 
-__all__ = ["HeizplanCoordinator", "NextChange", "RoomDecision", "orphaned_issue_id"]
+type HeizplanConfigEntry = ConfigEntry[HeizplanCoordinator]
+
+__all__ = [
+    "HeizplanConfigEntry",
+    "HeizplanCoordinator",
+    "NextChange",
+    "RoomDecision",
+    "orphaned_issue_id",
+]

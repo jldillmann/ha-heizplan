@@ -35,7 +35,7 @@ async def call(
 
 
 def coordinator_of(entry: Any) -> HeizplanCoordinator:
-    coordinator: HeizplanCoordinator = entry.runtime_data.coordinator
+    coordinator: HeizplanCoordinator = entry.runtime_data
     return coordinator
 
 
@@ -73,7 +73,7 @@ async def test_set_and_delete_plan(
     assert BAD not in coordinator.data.rooms
     assert BAD not in coordinator.data.overrides
     assert coordinator.data.order == []
-    await coordinator.store.async_flush()
+    await coordinator.async_save()
     assert BAD not in hass_storage["heizplan"]["data"]["rooms"]
 
 
@@ -279,7 +279,6 @@ async def test_boost_without_boost_preset_in_observe_mode(
     assert coordinator.data.overrides == {}
     assert coordinator.effective_data().overrides[WOHNZIMMER].kind is OverrideKind.BOOST
     assert coordinator.decisions[WOHNZIMMER].reason == "override"
-    assert not coordinator.store.save_pending
 
 
 async def test_boost_falls_back_to_boost_temperature(
@@ -501,7 +500,7 @@ async def test_reset_override_without_override_does_not_save(
     set_climate(hass, WOHNZIMMER, preset_mode="sleep")
     entry = await setup_heizplan()
     coordinator = coordinator_of(entry)
-    with patch.object(coordinator.store, "async_schedule_save") as save:
+    with patch.object(coordinator.store, "async_delay_save") as save:
         response = await call(hass, "reset_override", return_response=True)
         await call(hass, "reset_override", {"entity_id": WOHNZIMMER})
     assert response == {"entity_ids": []}

@@ -190,7 +190,6 @@
     }),
     'storage': dict({
       'minor_version': 3,
-      'save_pending': False,
       'version': 1,
     }),
   })
