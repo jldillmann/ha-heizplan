@@ -85,6 +85,7 @@ export class HeizplanCard extends LitElement {
   absenceError: string | null = null;
   groups: Record<string, boolean> = {};
   importPreview: ImportPreview | null = null;
+  importSettings = true;
   importing = false;
   pasteText = "";
   showPaste = false;

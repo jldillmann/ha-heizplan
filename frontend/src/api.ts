@@ -163,11 +163,11 @@ export class HeizplanApi {
     return this.callWithResponse("export", { format: "native" });
   }
 
-  importData(payload: { data: Record<string, unknown> } | { text: string }): Promise<{
-    rooms: number;
-    warnings: string[];
-  }> {
-    return this.callWithResponse("import", payload);
+  importData(
+    payload: { data: Record<string, unknown> } | { text: string },
+    includeSettings: boolean,
+  ): Promise<{ rooms: number; warnings: string[] }> {
+    return this.callWithResponse("import", { ...payload, include_settings: includeSettings });
   }
 
   toggle(entityId: string): Promise<unknown> {

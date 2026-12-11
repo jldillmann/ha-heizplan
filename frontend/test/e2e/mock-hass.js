@@ -214,7 +214,9 @@ export function createHass(onChange) {
     async callWS(message) {
       if (message.type === "call_service") {
         await hass.callService(message.domain, message.service, message.service_data);
-        return { context: {}, response: null };
+        const response =
+          message.service === "import" ? { rooms: 1, warnings: [], previous: {} } : null;
+        return { context: {}, response };
       }
       calls.push(message);
       if (message.type === "history/history_during_period") {

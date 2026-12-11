@@ -686,3 +686,21 @@ async def test_set_order(
     assert coordinator.data.order == []
     with pytest.raises(probatio.Invalid):
         await call(hass, "set_order", {"entity_id": ["light.x"]})
+
+
+async def test_import_without_settings(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    climate_calls: ClimateCalls,
+) -> None:
+    """include_settings=false restores plans but keeps the current settings."""
+    entry = await setup_heizplan(settings={"boost_minutes": 45})
+    other = HeizplanData.from_dict(
+        {"rooms": {BAD: room({"t": "06:00", "temp": 19.0})}, "settings": {"boost_minutes": 10}}
+    )
+    await call(hass, "import", {"data": other.to_dict(), "include_settings": False})
+    coordinator = coordinator_of(entry)
+    assert list(coordinator.data.rooms) == [BAD]
+    assert coordinator.data.settings.boost_minutes == 45
+    await call(hass, "import", {"data": other.to_dict()})
+    assert coordinator.data.settings.boost_minutes == 10

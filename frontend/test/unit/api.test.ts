@@ -9,6 +9,7 @@ describe("api", () => {
     const api = new HeizplanApi(() => ({ callWS, callService }) as unknown as HomeAssistant);
     await api.toggle("switch.heizplan_aktiv");
     await api.setOrder(["climate.bad"]);
+    expect(await api.importData({ text: "x" }, false)).toEqual({ rooms: 2, warnings: [] });
     expect(callService).not.toHaveBeenCalled();
     expect(callWS.mock.calls.map((c: unknown[]) => c[0])).toEqual([
       {
@@ -22,6 +23,13 @@ describe("api", () => {
         domain: "heizplan",
         service: "set_order",
         service_data: { entity_id: ["climate.bad"] },
+      },
+      {
+        type: "call_service",
+        domain: "heizplan",
+        service: "import",
+        service_data: { text: "x", include_settings: false },
+        return_response: true,
       },
     ]);
   });

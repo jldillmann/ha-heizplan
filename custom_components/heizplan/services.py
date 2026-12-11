@@ -57,6 +57,7 @@ ATTR_MINUTES = "minutes"
 ATTR_TEMPERATURE = "temperature"
 ATTR_DATA = "data"
 ATTR_ALLOW_EMPTY = "allow_empty"
+ATTR_INCLUDE_SETTINGS = "include_settings"
 ATTR_TEXT = "text"
 ATTR_FORMAT = "format"
 ATTR_ID = "id"
@@ -131,6 +132,7 @@ IMPORT_SCHEMA = probatio.All(
             probatio.Exclusive(ATTR_DATA, "source"): dict,
             probatio.Exclusive(ATTR_TEXT, "source"): cv.string,
             probatio.Optional(ATTR_ALLOW_EMPTY, default=False): cv.boolean,
+            probatio.Optional(ATTR_INCLUDE_SETTINGS, default=True): cv.boolean,
         }
     ),
     cv.has_at_least_one_key(ATTR_DATA, ATTR_TEXT),
@@ -379,6 +381,9 @@ async def _import_data(call: ServiceCall) -> ServiceResponse:
     if not data.rooms and not call.data[ATTR_ALLOW_EMPTY]:
         raise _error("import_empty")
     previous = export_payload(coordinator.data)
+    if not call.data[ATTR_INCLUDE_SETTINGS]:
+        # like the package's card: restore plans etc. but keep the current settings
+        data.settings = coordinator.data.settings
     data.presence_home, data.presence_changed_at = None, None
     await coordinator.async_import(data)
     reported: list[Any] = list(warnings)

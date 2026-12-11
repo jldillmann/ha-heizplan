@@ -25,6 +25,9 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
   enthalten auch Feiertage mit Namen, offene Fenster, nicht erreichbare
   Thermostate und wer „Abwesend“ zuletzt gesetzt hat.
 - Aktion `set_order` (Reihenfolge der Räume, auch aus der Karte).
+- `heizplan.import` mit `include_settings` (Standard an): ausgeschaltet werden Pläne,
+  Ausnahmen und Abwesenheiten übernommen, die aktuellen Einstellungen bleiben – wie
+  „Einstellungen ebenfalls übernehmen“ in der Karte des YAML-Pakets.
 - Beispiel-Dashboard `examples/dashboard.yaml` mit eingebauter Überschriftenkarte
   und Badges statt Mushroom.
 - Grundgerüst der Integration: Einrichtung über die Oberfläche (genau eine Instanz),

@@ -134,3 +134,29 @@ test("renders only when a shown entity changes", async ({ page }) => {
   await setState("climate.bad", "unavailable");
   expect(await renders()).toBe(1);
 });
+
+test("import keeps the settings when asked to", async ({ page }) => {
+  await open(page);
+  const card = page.locator("heizplan-card");
+  await card.getByRole("button", { name: "Einstellungen" }).click();
+  const backup = card.getByRole("button", { name: /^Sicherung/ });
+  if ((await backup.getAttribute("aria-expanded")) === "false") await backup.click();
+  await card.getByText("Text einfügen statt Datei").click();
+  const exported = { version: 1, minor_version: 5, data: { rooms: { "climate.bad": {} } } };
+  await card.locator("textarea.paste").fill(JSON.stringify(exported));
+  await card.getByRole("button", { name: "Prüfen" }).click();
+  await expect(card.getByText("1 Pläne")).toBeVisible();
+  const toggle = card.getByRole("switch", { name: "Einstellungen ebenfalls übernehmen" });
+  await expect(toggle).toHaveAttribute("aria-checked", "true");
+  await toggle.click();
+  await card.getByRole("button", { name: "Wiederherstellen" }).click();
+  await expect(card.getByText("1 Pläne wiederhergestellt.")).toBeVisible();
+  const calls = await page.evaluate(
+    () => (window as unknown as { hass: { calls: unknown[] } }).hass.calls,
+  );
+  expect(calls).toContainEqual({
+    domain: "heizplan",
+    service: "import",
+    data: { data: exported, include_settings: false },
+  });
+});

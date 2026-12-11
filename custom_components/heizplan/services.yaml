@@ -96,6 +96,10 @@ import:
       default: false
       selector:
         boolean:
+    include_settings:
+      default: true
+      selector:
+        boolean:
 
 set_absence:
   fields:

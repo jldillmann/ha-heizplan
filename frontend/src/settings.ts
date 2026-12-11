@@ -459,6 +459,7 @@ async function exportFile(card: HeizplanCard, copy: boolean): Promise<void> {
 
 function prepareImport(card: HeizplanCard, text: string): void {
   card.importPreview = parseImport(text);
+  card.importSettings = true;
   card.error = card.importPreview ? null : "Keine gültige Heizplan-Sicherung gefunden.";
   card.requestUpdate();
 }
@@ -469,7 +470,7 @@ async function doImport(card: HeizplanCard): Promise<void> {
   card.importing = true;
   card.requestUpdate();
   try {
-    const result = await card.api.importData(preview.payload);
+    const result = await card.api.importData(preview.payload, card.importSettings);
     card.info = `${result.rooms} Pläne wiederhergestellt${result.warnings.length ? ` (${result.warnings.join("; ")})` : ""}.`;
     card.importPreview = null;
     card.drafts = {};
@@ -554,8 +555,25 @@ function backup(card: HeizplanCard, s: Settings): TemplateResult {
               )}
             </div>
             <div class="sub">
-              Ersetzt alle Pläne, Ausnahmen, Abwesenheiten und Einstellungen durch die Sicherung.
+              Ersetzt alle Pläne, Ausnahmen und
+              Abwesenheiten${card.importSettings ? " und die Einstellungen" : ""} durch die
+              Sicherung.
             </div>
+            <label class="srow">
+              <span>Einstellungen ebenfalls übernehmen</span>
+              <button
+                class="switch ${card.importSettings ? "on" : ""}"
+                role="switch"
+                aria-checked=${card.importSettings ? "true" : "false"}
+                aria-label="Einstellungen ebenfalls übernehmen"
+                @click=${() => {
+                  card.importSettings = !card.importSettings;
+                  card.requestUpdate();
+                }}
+              >
+                <span></span>
+              </button>
+            </label>
             <div class="chips">
               <button
                 class="primary small"

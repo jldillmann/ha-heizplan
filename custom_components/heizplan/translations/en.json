@@ -330,6 +330,10 @@
         "allow_empty": {
           "name": "Leeren Import erlauben",
           "description": "Erlaubt Daten ohne einen einzigen Raum. Damit werden alle Pläne gelöscht."
+        },
+        "include_settings": {
+          "name": "Einstellungen übernehmen",
+          "description": "Aus: Pläne, Ausnahmen und Abwesenheiten werden übernommen, die aktuellen Einstellungen bleiben."
         }
       }
     },
