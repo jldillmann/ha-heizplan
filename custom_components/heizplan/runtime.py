@@ -21,7 +21,7 @@ from enum import Flag, auto
 from typing import Any, Protocol
 
 from homeassistant.const import ATTR_TEMPERATURE, STATE_UNAVAILABLE, STATE_UNKNOWN
-from homeassistant.core import State
+from homeassistant.core import CALLBACK_TYPE, State, callback
 from homeassistant.util import dt as dt_util
 
 from . import engine
@@ -49,6 +49,34 @@ class ChangeKind(Flag):
 
 
 type ChangeListener = Callable[[ChangeKind], None]
+
+
+class ChangeNotifier:
+    """Listeners told what changed (base of the coordinator)."""
+
+    def __init__(self) -> None:
+        self._listeners: list[tuple[ChangeListener, ChangeKind]] = []
+
+    @callback
+    def async_add_listener(
+        self, update_callback: ChangeListener, kinds: ChangeKind = ChangeKind.ALL
+    ) -> CALLBACK_TYPE:
+        """Call ``update_callback(kind)`` whenever something of ``kinds`` changes."""
+        listener = (update_callback, kinds)
+        self._listeners.append(listener)
+
+        @callback
+        def remove() -> None:
+            self._listeners.remove(listener)
+
+        return remove
+
+    @callback
+    def notify(self, kind: ChangeKind) -> None:
+        """Tell the listeners interested in ``kind``."""
+        for update_callback, kinds in list(self._listeners):
+            if kinds & kind:
+                update_callback(kind)
 
 
 class Component(Protocol):
@@ -116,6 +144,28 @@ class RoomDecision:
     executed: bool  # False in observe mode or when nothing was to be done
     timestamp: datetime  # when the decision was made
     since: datetime  # since when the current target applies
+
+    @classmethod
+    def follow(
+        cls,
+        previous: RoomDecision | None,
+        reason: str,
+        target: Target | None,
+        actions: tuple[str, ...],
+        *,
+        executed: bool,
+        now: datetime,
+    ) -> RoomDecision:
+        """Decision at ``now``; ``since`` is kept while the target stays the same."""
+        same = previous is not None and previous.target == target
+        return cls(
+            reason=reason,
+            target=target,
+            actions=actions,
+            executed=executed,
+            timestamp=now,
+            since=previous.since if previous is not None and same else now,
+        )
 
     def as_dict(self) -> dict[str, Any]:
         return {

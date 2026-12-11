@@ -4,26 +4,11 @@ The runtime (this coordinator and its components) is the only place that
 sets timers, listens to state changes and calls climate actions. All
 decisions come from :mod:`.engine`.
 
-The coordinator owns the data, evaluates rooms, keeps the timer and offers
+The coordinator owns the data and the decisions, evaluates rooms and offers
 the mutation API used by actions and entities. Everything with its own
-listeners lives in a component (:class:`.runtime.Component`):
-
-* :class:`.climate_writer.ClimateWriter` - climate actions, own contexts,
-  dry run in observe mode, waiting for the YAML package;
-* :class:`.override_watch.OverrideWatch` - manual changes, settle delay,
-  thermostats coming back;
-* :class:`.registry_watch.RegistryWatch` - renamed and removed thermostats;
-* :class:`.observe.LegacyMirror` (observe mode) - the package's data as input;
-* :class:`.observe.DeviationTracker` - thermostats not at their target.
-
-Listeners (entities, components) are told what changed
-(:class:`.runtime.ChangeKind`).
-
-Timer
-    One exact timer at the earliest of ``engine.due_times`` (re-planned after
-    every change) plus a daily refresh at local midnight. No minute polling:
-    every run of the old package's control automation pushed the
-    interesting trace out of the five stored traces.
+listeners or timers is a component (see :mod:`.runtime`): ``scheduler``,
+``climate_writer``, ``override_watch``, ``registry_watch`` and ``observe``.
+Listeners are told what changed (:class:`.runtime.ChangeKind`).
 """
 
 from __future__ import annotations
@@ -37,21 +22,19 @@ from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
-from homeassistant.helpers.event import async_track_point_in_utc_time, async_track_time_change
 from homeassistant.helpers.start import async_at_started
 from homeassistant.util import dt as dt_util
 
 from . import engine
 from .climate_writer import ClimateWriter
 from .const import SAVE_DELAY, Mode
-from .engine import Target
 from .models import HeizplanData, Override, OverrideKind, RoomPlan, Slot
 from .observe import DeviationTracker, LegacyMirror
 from .override_watch import OverrideWatch
 from .registry_watch import RegistryWatch
 from .runtime import (
     ChangeKind,
-    ChangeListener,
+    ChangeNotifier,
     ClimateState,
     Component,
     EventLog,
@@ -61,6 +44,7 @@ from .runtime import (
     describe,
     target_value,
 )
+from .scheduler import Scheduler
 from .settings import Settings
 from .store import HeizplanStore
 
@@ -69,8 +53,8 @@ _LOGGER = logging.getLogger(__name__)
 REASON_UNAVAILABLE = "unavailable"
 
 
-class HeizplanCoordinator:
-    """Owns the data, the decisions and the timer; starts the components."""
+class HeizplanCoordinator(ChangeNotifier):
+    """Owns the data and the decisions; starts the components."""
 
     def __init__(
         self,
@@ -80,6 +64,7 @@ class HeizplanCoordinator:
         data: HeizplanData,
         mode: Mode,
     ) -> None:
+        super().__init__()
         self.hass = hass
         self.entry = entry
         self.store = store
@@ -88,18 +73,15 @@ class HeizplanCoordinator:
         # Phase 2 loads holidays from a calendar (local dates, see engine).
         self.holidays: set[date] = set()
         self.decisions: dict[str, RoomDecision] = {}
-        self.next_change: NextChange | None = None
         self.history = EventLog()
         self.writer = ClimateWriter(hass, mode, self.history, self._on_blocking_changed)
         self.mirror = None if self.writer.controls else LegacyMirror(hass, self._on_mirror_change)
         self.registry = RegistryWatch(self)
         self.overrides = OverrideWatch(self)
         self.deviation_tracker = DeviationTracker(self)
-        self._listeners: list[tuple[ChangeListener, ChangeKind]] = []
+        self.scheduler = Scheduler(self)
         self._lock = asyncio.Lock()
-        self._due = engine.DueTimes(rooms={}, all_rooms=None)
-        self._unsub_timer: CALLBACK_TYPE | None = None
-        self._unsubs: list[CALLBACK_TYPE] = []
+        self._unsub_started: CALLBACK_TYPE | None = None
 
     @property
     def components(self) -> list[Component]:
@@ -107,7 +89,7 @@ class HeizplanCoordinator:
         components: list[Component] = [self.writer]
         if self.mirror is not None:
             components.append(self.mirror)
-        components += [self.registry, self.overrides, self.deviation_tracker]
+        components += [self.registry, self.overrides, self.deviation_tracker, self.scheduler]
         return components
 
     @property
@@ -119,6 +101,11 @@ class HeizplanCoordinator:
     def orphaned(self) -> set[str]:
         """Rooms whose thermostat was removed (see :mod:`.registry_watch`)."""
         return self.registry.orphaned
+
+    @property
+    def next_change(self) -> NextChange | None:
+        """Next planned switching point (see :mod:`.scheduler`)."""
+        return self.scheduler.next_change
 
     @property
     def deviations(self) -> dict[str, dict[str, Any]]:
@@ -133,44 +120,16 @@ class HeizplanCoordinator:
         """Start the components; evaluate once Home Assistant runs."""
         for component in self.components:
             await component.async_start()
-        self._unsubs.append(
-            async_track_time_change(self.hass, self._async_on_midnight, hour=0, minute=0, second=0)
-        )
-        self._replan(dt_util.utcnow())
-        self._unsubs.append(async_at_started(self.hass, self._async_on_started))
+        self._unsub_started = async_at_started(self.hass, self._async_on_started)
 
     @callback
     def async_stop(self) -> None:
-        """Cancel timers and listeners of the coordinator and all components."""
-        for unsub in self._unsubs:
-            unsub()
-        self._unsubs.clear()
-        if self._unsub_timer is not None:
-            self._unsub_timer()
-            self._unsub_timer = None
+        """Cancel the listeners and timers of all components."""
+        if self._unsub_started is not None:
+            self._unsub_started()
+            self._unsub_started = None
         for component in reversed(self.components):
             component.async_stop()
-
-    @callback
-    def async_add_listener(
-        self, update_callback: ChangeListener, kinds: ChangeKind = ChangeKind.ALL
-    ) -> CALLBACK_TYPE:
-        """Call ``update_callback(kind)`` whenever something of ``kinds`` changes."""
-        listener = (update_callback, kinds)
-        self._listeners.append(listener)
-
-        @callback
-        def remove() -> None:
-            self._listeners.remove(listener)
-
-        return remove
-
-    @callback
-    def notify(self, kind: ChangeKind) -> None:
-        """Tell the listeners interested in ``kind``."""
-        for update_callback, kinds in list(self._listeners):
-            if kinds & kind:
-                update_callback(kind)
 
     async def _async_on_started(self, _hass: HomeAssistant) -> None:
         await self.async_evaluate(reason="start", kind=ChangeKind.ALL)
@@ -202,7 +161,7 @@ class HeizplanCoordinator:
             return self.mirror.holidays
         return self.holidays
 
-    def _room_order(self, entity_ids: Iterable[str]) -> list[str]:
+    def room_order(self, entity_ids: Iterable[str]) -> list[str]:
         wanted = set(entity_ids)
         ordered = [e for e in self.decision_data().order if e in wanted]
         return ordered + sorted(wanted.difference(ordered))
@@ -234,7 +193,7 @@ class HeizplanCoordinator:
                 data = self.decision_data()
                 if data.active:
                     rooms = data.rooms if entity_ids is None else entity_ids
-                    for entity_id in self._room_order(e for e in rooms if e in data.rooms):
+                    for entity_id in self.room_order(e for e in rooms if e in data.rooms):
                         try:
                             await self._async_evaluate_room(entity_id, data, now, reason)
                         except Exception:
@@ -250,7 +209,9 @@ class HeizplanCoordinator:
     ) -> None:
         climate = ClimateState.from_state(self.hass.states.get(entity_id))
         if entity_id in self.orphaned or climate is None:
-            self._record(entity_id, REASON_UNAVAILABLE, None, (), executed=False, now=now)
+            self.decisions[entity_id] = RoomDecision.follow(
+                self.decisions.get(entity_id), REASON_UNAVAILABLE, None, (), executed=False, now=now
+            )
             return
         decision = engine.resolve(
             entity_id,
@@ -264,8 +225,13 @@ class HeizplanCoordinator:
         actions = climate.steps(decision.target) if decision.target is not None else []
         described = tuple(describe(a) for a in actions)
         execute = bool(actions) and self.writer.can_act
-        self._record(
-            entity_id, str(decision.reason), decision.target, described, executed=execute, now=now
+        self.decisions[entity_id] = RoomDecision.follow(
+            self.decisions.get(entity_id),
+            str(decision.reason),
+            decision.target,
+            described,
+            executed=execute,
+            now=now,
         )
         if actions:
             blocked = {"blocked": "legacy_active"} if self.writer.blocking else {}
@@ -280,37 +246,16 @@ class HeizplanCoordinator:
             )
         await self.writer.async_apply(entity_id, actions)
 
-    def _record(
-        self,
-        entity_id: str,
-        reason: str,
-        target: Target | None,
-        actions: tuple[str, ...],
-        *,
-        executed: bool,
-        now: datetime,
-    ) -> None:
-        previous = self.decisions.get(entity_id)
-        since = previous.since if previous is not None and previous.target == target else now
-        self.decisions[entity_id] = RoomDecision(
-            reason=reason,
-            target=target,
-            actions=actions,
-            executed=executed,
-            timestamp=now,
-            since=since,
-        )
-
     def _clear_expired(self, now: datetime) -> None:
         expired = self.data.expire_overrides(now)
         for entity_id in expired:
             self.history.add(entity_id, "override_expired")
         if expired:
-            self._save()
+            self.save()
 
     def _refresh(self, now: datetime, kind: ChangeKind) -> None:
         """Re-plan, recompute the deviations and tell the listeners."""
-        self._replan(now)
+        self.scheduler.replan(now)
         self.deviation_tracker.update(now)
         self.notify(kind | ChangeKind.DECISIONS)
 
@@ -319,59 +264,6 @@ class HeizplanCoordinator:
         """Recompute the deviations after a thermostat changed."""
         if self.deviation_tracker.update(dt_util.utcnow()) or force_notify:
             self.notify(ChangeKind.DECISIONS)
-
-    # ------------------------------------------------------------------
-    # timer
-    # ------------------------------------------------------------------
-
-    def _replan(self, now: datetime) -> None:
-        """Set the single timer to the next instant any decision may change."""
-        if self._unsub_timer is not None:
-            self._unsub_timer()
-            self._unsub_timer = None
-        data = self.decision_data()
-        self._due = engine.due_times(data, now, self.tz, self.decision_holidays())
-        wakeup = self._due.earliest
-        self.next_change = None if wakeup is None else self._next_change(data, wakeup)
-        if wakeup is not None:
-            self._unsub_timer = async_track_point_in_utc_time(
-                self.hass, self._async_on_timer, wakeup
-            )
-
-    def _next_change(self, data: HeizplanData, at: datetime) -> NextChange:
-        wakeup = at.astimezone(self.tz)
-        rooms = self._room_order(
-            e for e, due in self._due.rooms.items() if due == at and e in data.rooms
-        )
-        if not rooms:
-            return NextChange(at=wakeup, entity_id=None, target=None)
-        entity_id = rooms[0]
-        climate = ClimateState.from_state(self.hass.states.get(entity_id))
-        decision = engine.resolve(
-            entity_id,
-            data,
-            wakeup,
-            self.tz,
-            self.decision_holidays(),
-            away=data.away,
-            preset_modes=climate.preset_modes if climate is not None else [],
-        )
-        return NextChange(at=wakeup, entity_id=entity_id, target=decision.target)
-
-    async def _async_on_timer(self, _now: datetime) -> None:
-        self._unsub_timer = None
-        now = dt_util.utcnow()
-        if self._due.all_rooms is not None and self._due.all_rooms <= now:
-            due: list[str] | None = None
-        else:
-            due = [e for e, at in self._due.rooms.items() if at <= now]
-        await self.async_evaluate(due, reason="schedule")
-
-    @callback
-    def _async_on_midnight(self, _now: datetime) -> None:
-        # Phase 2 reloads the holidays here. Clear expired overrides and
-        # re-plan; nothing is set unless a room is due.
-        self.async_request_evaluate([], "midnight")
 
     # ------------------------------------------------------------------
     # changes reported by the components
@@ -385,30 +277,14 @@ class HeizplanCoordinator:
         self.data.overrides[entity_id] = Override(
             since=since, until=until, kind=OverrideKind.MANUAL
         )
-        self._save()
+        self.save()
         self.async_request_evaluate([entity_id], "manual", ChangeKind.STATE)
 
-    def rename_entity(self, old: str, new: str) -> None:
-        """Follow a renamed entity: plan, override, order, absences and settings."""
-        if self.data.settings.rename_entity(old, new):
-            self.history.add(new, "renamed_in_settings", old_entity_id=old)
-            _LOGGER.info("Heizplan: settings now use %s instead of %s", new, old)
-            self._save()
-        if new in self.data.rooms and self.data.references(old):
-            _LOGGER.warning(
-                "%s was renamed to %s, which already has a plan; the plan of %s is kept as is",
-                old,
-                new,
-                old,
-            )
-        if not self.data.rename_room(old, new):
-            return
+    def room_renamed(self, old: str, new: str) -> None:
+        """The data of a room was moved to a renamed entity (see :mod:`.registry_watch`)."""
         if old in self.decisions:
             self.decisions[new] = self.decisions.pop(old)
-        self.registry.clear(old)
-        self.history.add(new, "renamed", old_entity_id=old)
-        _LOGGER.info("Heizplan: moved the plan of %s to %s", old, new)
-        self._save()
+        self.save()
         self._refresh(dt_util.utcnow(), ChangeKind.ROOMS | ChangeKind.SETTINGS)
 
     def room_orphaned(self, entity_id: str) -> None:
@@ -420,7 +296,7 @@ class HeizplanCoordinator:
     # changes requested through actions and entities
     # ------------------------------------------------------------------
 
-    def _save(self) -> None:
+    def save(self) -> None:
         """Write the data after ``SAVE_DELAY`` seconds (coalescing changes)."""
         # serialized when written: an import may replace self.data meanwhile
         self.store.async_delay_save(self._serialize, SAVE_DELAY)
@@ -435,7 +311,7 @@ class HeizplanCoordinator:
     async def async_set_active(self, active: bool) -> None:
         """Master switch. Switching on brings all rooms to their target."""
         self.data.active = active
-        self._save()
+        self.save()
         if active:
             await self.async_evaluate(reason="active", kind=ChangeKind.STATE)
         else:
@@ -444,7 +320,7 @@ class HeizplanCoordinator:
     async def async_set_away(self, away: bool) -> None:
         """Away state; every change re-evaluates all rooms."""
         self.data.away = away
-        self._save()
+        self.save()
         await self.async_evaluate(reason="away", kind=ChangeKind.STATE)
 
     async def async_set_plan(self, entity_id: str, plan: RoomPlan) -> None:
@@ -452,7 +328,7 @@ class HeizplanCoordinator:
         self.data.rooms[entity_id] = plan
         if entity_id not in self.data.order:
             self.data.order.append(entity_id)
-        self._save()
+        self.save()
         self.registry.clear(entity_id)
         await self.async_evaluate([entity_id], reason="plan", kind=ChangeKind.ROOMS)
 
@@ -460,7 +336,7 @@ class HeizplanCoordinator:
         """Delete the plan, override and order entry of a room."""
         self.data.remove_room(entity_id)
         self.decisions.pop(entity_id, None)
-        self._save()
+        self.save()
         self.registry.clear(entity_id)
         await self.async_evaluate([], reason="plan", kind=ChangeKind.ROOMS)
 
@@ -475,13 +351,13 @@ class HeizplanCoordinator:
         else:
             exceptions[day] = slots
         self.data.rooms[entity_id] = replace(plan, exceptions=exceptions)
-        self._save()
+        self.save()
         await self.async_evaluate([entity_id], reason="exception", kind=ChangeKind.ROOMS)
 
     async def async_set_settings(self, settings: Settings) -> None:
         """Replace the settings; all rooms are re-evaluated (like the package)."""
         self.data.settings = settings
-        self._save()
+        self.save()
         await self.async_evaluate(reason="settings", kind=ChangeKind.SETTINGS)
 
     async def async_boost(
@@ -493,21 +369,14 @@ class HeizplanCoordinator:
         until = now + timedelta(minutes=duration)
         # Set the override first, so our own change is never taken as manual.
         self.data.overrides[entity_id] = Override(since=now, until=until, kind=OverrideKind.BOOST)
-        self._save()
+        self.save()
         self.history.add(entity_id, "boost", until=until.isoformat())
         climate = ClimateState.from_state(self.hass.states.get(entity_id))
         if self.data.active and climate is not None:
-            target = self._boost_target(climate, temperature)
+            target = engine.boost_target(self.data.settings, climate.preset_modes, temperature)
             await self.writer.async_apply(entity_id, climate.steps(target))
         await self.async_evaluate([entity_id], reason="boost", kind=ChangeKind.STATE)
         return until
-
-    def _boost_target(self, climate: ClimateState, temperature: float | None) -> Target:
-        if temperature is None and "boost" in climate.preset_modes:
-            return Target(preset="boost")
-        if temperature is None:
-            temperature = self.data.settings.boost_temperature
-        return Target(temperature=temperature)
 
     async def async_reset_override(self, entity_id: str | None) -> list[str]:
         """End manual changes/boosts (``None`` = all); returns the rooms reset."""
@@ -518,7 +387,7 @@ class HeizplanCoordinator:
                 self.history.add(room, "override_reset")
                 stored = True
         if stored:
-            self._save()
+            self.save()
         await self.async_evaluate(rooms, reason="reset", kind=ChangeKind.STATE)
         return rooms
 
@@ -526,7 +395,7 @@ class HeizplanCoordinator:
         """Replace all data."""
         self.data = data
         self.decisions.clear()
-        self._save()
+        self.save()
         self.registry.check_orphans()
         await self.async_evaluate(reason="import", kind=ChangeKind.ALL)
 

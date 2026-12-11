@@ -12,6 +12,7 @@
 
 from __future__ import annotations
 
+import logging
 from typing import TYPE_CHECKING
 
 from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant, callback
@@ -24,6 +25,8 @@ from .runtime import ChangeKind
 
 if TYPE_CHECKING:
     from .coordinator import HeizplanCoordinator
+
+_LOGGER = logging.getLogger(__name__)
 
 
 def orphaned_issue_id(entity_id: str) -> str:
@@ -66,13 +69,35 @@ class RegistryWatch:
         if data["action"] == "update":
             old_entity_id = data.get("old_entity_id")
             if old_entity_id is not None and old_entity_id != entity_id:
-                self.coordinator.rename_entity(old_entity_id, entity_id)
+                self._rename(old_entity_id, entity_id)
         elif data["action"] == "remove":
             if entity_id in self.coordinator.data.rooms:
                 self._mark(entity_id)
         elif entity_id in self.orphaned:  # create: thermostat added again
             self.clear(entity_id)
             self.coordinator.async_request_evaluate([entity_id], "restored", ChangeKind.ROOMS)
+
+    def _rename(self, old: str, new: str) -> None:
+        """Follow a renamed entity: plan, override, order, absences and settings."""
+        coordinator = self.coordinator
+        data = coordinator.data
+        if data.settings.rename_entity(old, new):
+            coordinator.history.add(new, "renamed_in_settings", old_entity_id=old)
+            _LOGGER.info("Heizplan: settings now use %s instead of %s", new, old)
+            coordinator.save()
+        if new in data.rooms and data.references(old):
+            _LOGGER.warning(
+                "%s was renamed to %s, which already has a plan; the plan of %s is kept as is",
+                old,
+                new,
+                old,
+            )
+        if not data.rename_room(old, new):
+            return
+        self.clear(old)
+        coordinator.history.add(new, "renamed", old_entity_id=old)
+        _LOGGER.info("Heizplan: moved the plan of %s to %s", old, new)
+        coordinator.room_renamed(old, new)
 
     def check_orphans(self) -> None:
         """Mark plans whose thermostat neither exists in the registry nor as a state."""

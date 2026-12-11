@@ -269,6 +269,17 @@ def resolve(
     return Decision(Reason.SCHEDULE, target)
 
 
+def boost_target(
+    settings: Settings, preset_modes: Sequence[str], temperature: float | None = None
+) -> Target:
+    """Target of a boost: the given temperature, else preset "boost", else the setting."""
+    if temperature is None and "boost" in preset_modes:
+        return Target(preset="boost")
+    return Target(
+        temperature=temperature if temperature is not None else settings.boost_temperature
+    )
+
+
 def override_until(
     plan: RoomPlan, now: datetime, tz: tzinfo, holidays: Holidays, settings: Settings
 ) -> datetime | None:
@@ -382,6 +393,7 @@ __all__ = [
     "SetTemperature",
     "Target",
     "apply_steps",
+    "boost_target",
     "day_slots",
     "due_times",
     "localize",

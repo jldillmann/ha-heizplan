@@ -13,6 +13,7 @@ from custom_components.heizplan.engine import (
     SetTemperature,
     Target,
     apply_steps,
+    boost_target,
     due_times,
     next_wakeup,
     override_until,
@@ -504,6 +505,19 @@ def test_due_times_per_room_and_for_all_rooms() -> None:
 def test_due_times_nothing_pending() -> None:
     due = due_times(HeizplanData(), NOW, BERLIN, set())
     assert (due.rooms, due.all_rooms, due.earliest) == ({}, None, None)
+
+
+@pytest.mark.parametrize(
+    ("preset_modes", "temperature", "expected"),
+    [
+        (["none", "boost"], None, Target(preset="boost")),
+        (["none"], None, Target(temperature=24.0)),
+        (["none", "boost"], 22.5, Target(temperature=22.5)),
+    ],
+)
+def test_boost_target(preset_modes: list[str], temperature: float | None, expected: Target) -> None:
+    """An explicit temperature wins, then the boost preset, then the setting."""
+    assert boost_target(Settings(), preset_modes, temperature) == expected
 
 
 # ---------------------------------------------------------------------------
