@@ -33,7 +33,7 @@ from .const import CLIMATE_DOMAIN, DOMAIN, STORAGE_MINOR_VERSION, STORAGE_VERSIO
 from .coordinator import HeizplanCoordinator
 from .legacy_backup import from_legacy_backup, parse_backup_log, to_legacy_backup
 from .models import DEFAULT_ABSENCE_TEMPERATURE, Absence, HeizplanData, RoomPlan, Slot
-from .preheat import detect_direction_sensor, is_distance_sensor
+from .preheat import detect_direction_sensor, is_distance_sensor, sensor_exists
 from .settings import MAX_TEMPERATURE, MIN_TEMPERATURE, SETTING_NAMES, InvalidSettingError, Settings
 from .store import migrate
 
@@ -211,8 +211,12 @@ def _check_preheat_sensor(
     """A new distance sensor must report a distance; its direction sensor is detected.
 
     Proximity distance sensors are recognised by their translation key
-    (language-independent), other sensors by a length unit.
+    (language-independent), other sensors by a length unit. A direction
+    sensor given explicitly must exist.
     """
+    direction = settings.preheat_direction_sensor
+    if "preheat_direction_sensor" in values and direction and not sensor_exists(hass, direction):
+        raise _error("invalid_preheat_direction_sensor", entity_id=direction)
     sensor = settings.preheat_sensor
     if "preheat_sensor" not in values or not sensor:
         return

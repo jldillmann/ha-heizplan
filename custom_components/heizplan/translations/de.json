@@ -105,6 +105,9 @@
     },
     "absence_in_past": {
       "message": "Die Abwesenheit liegt vollständig in der Vergangenheit."
+    },
+    "invalid_preheat_direction_sensor": {
+      "message": "Den Richtungssensor {entity_id} gibt es nicht."
     }
   },
   "entity": {

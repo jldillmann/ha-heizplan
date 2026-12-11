@@ -407,10 +407,30 @@ async def test_set_settings_detects_direction_sensor(
     await hass.services.async_call(
         DOMAIN,
         "set_settings",
-        {"values": {"preheat_sensor": DISTANCE, "preheat_direction_sensor": "sensor.mine"}},
+        {
+            "values": {
+                "preheat_sensor": DISTANCE,
+                "preheat_direction_sensor": "sensor.home_nearest_direction",
+            }
+        },
         blocking=True,
     )
-    assert coordinator_of(entry).data.settings.preheat_direction_sensor == "sensor.mine"
+    assert (
+        coordinator_of(entry).data.settings.preheat_direction_sensor
+        == "sensor.home_nearest_direction"
+    )
+    with pytest.raises(ServiceValidationError) as err:
+        await hass.services.async_call(
+            DOMAIN,
+            "set_settings",
+            {"values": {"preheat_direction_sensor": "sensor.nope"}},
+            blocking=True,
+        )
+    assert err.value.translation_key == "invalid_preheat_direction_sensor"
+    # empty: detect again at runtime
+    await hass.services.async_call(
+        DOMAIN, "set_settings", {"values": {"preheat_direction_sensor": ""}}, blocking=True
+    )
     with pytest.raises(ServiceValidationError) as err:
         await hass.services.async_call(
             DOMAIN, "set_settings", {"values": {"preheat_sensor": "sensor.nope"}}, blocking=True
