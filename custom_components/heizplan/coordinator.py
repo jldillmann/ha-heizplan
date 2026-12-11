@@ -26,12 +26,13 @@ from homeassistant.helpers.start import async_at_started
 from homeassistant.util import dt as dt_util
 
 from . import engine
+from .absences import Absences
 from .climate_writer import ClimateWriter
 from .const import SAVE_DELAY, Mode
 from .deviations import DeviationTracker
 from .engine import DecisionInputs
 from .holidays import HolidayCalendar
-from .models import Absence, AwaySource, HeizplanData, Override, OverrideKind, RoomPlan, Slot
+from .models import AwaySource, HeizplanData, Override, OverrideKind, RoomPlan, Slot
 from .notifications import Notifications
 from .observe import LegacyMirror
 from .override_watch import OverrideWatch
@@ -83,6 +84,7 @@ class HeizplanCoordinator(ChangeNotifier):
         self.overrides = OverrideWatch(self)
         self.deviation_tracker = DeviationTracker(self)
         self.scheduler = Scheduler(self)
+        self.absences = Absences(self)
         self.holiday_calendar = HolidayCalendar(self)
         self.notifications = Notifications(self)
         self.presence = PresenceWatch(self)
@@ -101,6 +103,11 @@ class HeizplanCoordinator(ChangeNotifier):
         components += [self.holiday_calendar, self.notifications]
         components += [self.presence, self.preheat]
         return components
+
+    @property
+    def stopped(self) -> bool:
+        """After :meth:`async_stop` nothing may change the data any more."""
+        return self._stopped
 
     @property
     def tz(self) -> tzinfo:
@@ -334,16 +341,20 @@ class HeizplanCoordinator(ChangeNotifier):
         In observe mode the package detects presence itself: automatic
         changes (presence, preheat) are only logged.
         """
-        if self._stopped:  # a task scheduled before the unload
-            return
-        if source is not AwaySource.MANUAL and not self.writer.controls:
-            self.history.add(None, "would_set_away", away=away, source=str(source))
-            _LOGGER.info("Heizplan (observe): %s would set away to %s", source, away)
+        if self._stopped or self.logs_only(source, "would_set_away", away=away):
             return
         self.data.set_away(away, source, dt_util.utcnow())
         self.history.add(None, "away", away=away, source=str(source))
         self.save()
         await self.async_evaluate(reason="away", kind=ChangeKind.STATE)
+
+    def logs_only(self, source: AwaySource, event: str, **details: Any) -> bool:
+        """Observe mode: an automatic change (presence, preheat) is only logged."""
+        if source is AwaySource.MANUAL or self.writer.controls:
+            return False
+        self.history.add(None, event, source=str(source), **details)
+        _LOGGER.info("Heizplan (observe): %s by %s: %s", event, source, details)
+        return True
 
     def set_presence(self, home: bool | None, since: datetime | None) -> None:
         """Remember whether anyone is at home since when (survives restarts).
@@ -358,48 +369,6 @@ class HeizplanCoordinator(ChangeNotifier):
             return
         data.presence_home, data.presence_changed_at = home, since
         self.save()
-
-    async def async_set_absence(self, absence: Absence) -> None:
-        """Create a planned absence or replace the one with the same id.
-
-        Absences that are over are dropped meanwhile.
-        """
-        over = set(engine.ended_absences(self.data.absences, dt_util.utcnow(), self.tz))
-        self.data.absences = [a for a in self.data.absences if a.id not in over]
-        self.data.upsert_absence(absence)
-        self.save()
-        await self.async_evaluate(reason="absence", kind=ChangeKind.SETTINGS)
-
-    async def async_end_absence(
-        self, absence_id: str | None = None, source: AwaySource = AwaySource.MANUAL
-    ) -> engine.AbsenceEnd:
-        """End the running absences, or only ``absence_id`` (deleted if not running).
-
-        Automatic sources (return home) are only logged in observe mode.
-        """
-        if self._stopped:  # a task scheduled before the unload
-            return engine.AbsenceEnd(self.data.absences, [], [])
-        now = dt_util.utcnow()
-        if source is not AwaySource.MANUAL and not self.writer.controls:
-            active = engine.active_absences(self.decision_inputs().data.absences, now, self.tz)
-            ids = [a.id for a in active if absence_id in (None, a.id)]
-            if ids:
-                self.history.add(None, "would_end_absence", ids=ids, source=str(source))
-                _LOGGER.info("Heizplan (observe): %s would end absence(s) %s", source, ids)
-            return engine.AbsenceEnd(self.data.absences, [], [])
-        result = engine.end_absences(self.data.absences, now, self.tz, absence_id)
-        if result.ended or result.deleted:
-            self.data.absences = result.absences
-            self.history.add(
-                None,
-                "absence_ended",
-                ended=result.ended,
-                deleted=result.deleted,
-                source=str(source),
-            )
-            self.save()
-            await self.async_evaluate(reason="absence", kind=ChangeKind.SETTINGS)
-        return result
 
     async def async_set_plan(self, entity_id: str, plan: RoomPlan) -> None:
         """Store (or replace) the plan of a room."""

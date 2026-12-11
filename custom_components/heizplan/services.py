@@ -259,7 +259,7 @@ async def _set_absence(call: ServiceCall) -> ServiceResponse:
         ),
         temperatures=dict(data.get(ATTR_TEMPERATURES, current.temperatures if current else {})),
     )
-    await coordinator.async_set_absence(absence)
+    await coordinator.absences.async_set(absence)
     return {"id": absence_id}
 
 
@@ -268,7 +268,7 @@ async def _end_absence(call: ServiceCall) -> ServiceResponse:
     absence_id = call.data.get(ATTR_ID)
     if absence_id is not None and all(a.id != absence_id for a in coordinator.data.absences):
         raise _error("absence_not_found", id=absence_id)
-    result = await coordinator.async_end_absence(absence_id)
+    result = await coordinator.absences.async_end(absence_id)
     ended: list[Any] = list(result.ended)
     deleted: list[Any] = list(result.deleted)
     return {"ended": ended, "deleted": deleted}

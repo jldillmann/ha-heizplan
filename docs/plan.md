@@ -70,6 +70,8 @@ Der **Coordinator** (`coordinator.py`) hält die Daten und die Entscheidungen, b
 | `PresenceWatch` | `presence.py` | Anwesenheit: Zustände der Personen, Verzögerung beim Gehen, sofortige Reaktion beim Kommen, Abgleich nach Start und Einstellungsänderung. |
 | `PreheatWatch` | `preheat.py` | Vorheizen: Entfernungs- und Richtungssensor der Proximity-Integration, drei Auslöser mit Haltezeit, Reparaturhinweis bei fehlendem Sensor. |
 
+Geplante Abwesenheiten anlegen, beenden und löschen übernimmt `absences.py` (`coordinator.absences`; keine Komponente, da ohne Listener und Timer). Automatische Änderungen durch Anwesenheit und Vorheizen werden im Beobachtungsmodus nur protokolliert (`coordinator.logs_only`).
+
 **Änderungsarten:** Wer sich beim Coordinator anmeldet (`async_add_listener`), erfährt, was sich geändert hat (`ChangeKind`), und kann nur bestimmte Arten abonnieren:
 
 | `ChangeKind` | Bedeutung |

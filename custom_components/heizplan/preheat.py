@@ -347,7 +347,7 @@ class PreheatWatch:
     async def _async_on_near(self) -> None:
         coordinator = self.coordinator
         if coordinator.decision_inputs().data.settings.absence_ends_on_return:
-            await coordinator.async_end_absence(source=AwaySource.PREHEAT)
+            await coordinator.absences.async_end(source=AwaySource.PREHEAT)
         if coordinator.decision_inputs().data.away:
             await coordinator.async_set_away(False, AwaySource.PREHEAT)
 

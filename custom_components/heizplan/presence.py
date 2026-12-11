@@ -243,7 +243,7 @@ class PresenceWatch:
     async def _async_on_return(self) -> None:
         coordinator = self.coordinator
         if coordinator.decision_inputs().data.settings.absence_ends_on_return:
-            await coordinator.async_end_absence(source=AwaySource.PRESENCE)
+            await coordinator.absences.async_end(source=AwaySource.PRESENCE)
         if coordinator.decision_inputs().data.away:
             await coordinator.async_set_away(False, AwaySource.PRESENCE)
 

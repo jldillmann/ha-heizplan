@@ -639,7 +639,7 @@ async def test_no_changes_after_stop(
     coordinator = await setup_home(hass, setup_heizplan, persons={}, absences=[ABSENCE])
     coordinator.async_stop()
     await coordinator.async_set_away(True, AwaySource.PRESENCE)
-    result = await coordinator.async_end_absence(source=AwaySource.PRESENCE)
+    result = await coordinator.absences.async_end(source=AwaySource.PRESENCE)
     assert coordinator.data.away is False
     assert (result.ended, result.deleted) == ([], [])
     assert coordinator.data.absences[0].end.isoformat() == "2026-12-20T18:00:00"
