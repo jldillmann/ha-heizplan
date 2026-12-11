@@ -144,6 +144,7 @@ class HolidayCalendar:
         self._unsubs: list[CALLBACK_TYPE] = []
         self._unsub_state: CALLBACK_TYPE | None = None
         self._started = False
+        self._stopped = False  # after async_stop nothing may subscribe again
 
     @property
     def _setting(self) -> str:
@@ -164,6 +165,7 @@ class HolidayCalendar:
     @callback
     def async_stop(self) -> None:
         """Cancel the listeners (the repair issue stays)."""
+        self._stopped = True
         for unsub in self._unsubs:
             unsub()
         self._unsubs.clear()
@@ -227,7 +229,7 @@ class HolidayCalendar:
         if self._unsub_state is not None:
             self._unsub_state()
             self._unsub_state = None
-        if calendar:
+        if calendar and not self._stopped:
             self._unsub_state = async_track_state_change_event(
                 self.hass, calendar, self._async_on_calendar_state
             )
@@ -243,6 +245,8 @@ class HolidayCalendar:
         longer configured is dropped (the change started a newer load).
         """
         async with self._lock:
+            if self._stopped:  # a load scheduled before the unload
+                return
             calendar = self._setting
             try:
                 if calendar != self.calendar:

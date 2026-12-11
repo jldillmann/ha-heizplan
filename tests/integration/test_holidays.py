@@ -413,6 +413,36 @@ async def test_unload_stops_loading(
 WINDOW = (date(2026, 12, 1), date(2027, 1, 31))
 
 
+async def test_no_load_or_tracking_after_stop(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    climate_calls: ClimateCalls,
+    calendar: FakeCalendar,
+) -> None:
+    """A load that was in flight when the entry unloaded does not subscribe again."""
+    set_climate(hass, WOHNZIMMER, temperature=18.0)
+    entry = await setup_heizplan({WOHNZIMMER: PLAN}, settings=SETTINGS)
+    await settle(hass)
+    holidays = coordinator_of(entry).holiday_calendar
+    calendar.gate = asyncio.Event()
+    holidays.calendar = "calendar.vorher"  # the in-flight load re-subscribes
+    holidays._request_load("midnight")
+    await hass.async_block_till_done()
+    assert len(calendar.calls) == 2
+
+    holidays.async_stop()
+    holidays._track(CALENDAR)
+    assert holidays._unsub_state is None
+    calendar.gate.set()
+    await settle(hass)
+    await holidays.async_load("late")
+    assert len(calendar.calls) == 2
+    hass.states.async_set(CALENDAR, STATE_UNAVAILABLE)
+    hass.states.async_set(CALENDAR, "off")
+    await settle(hass)
+    assert len(calendar.calls) == 2
+
+
 @pytest.mark.parametrize(
     ("start", "end", "expected"),
     [
