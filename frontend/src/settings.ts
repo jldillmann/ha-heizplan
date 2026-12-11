@@ -472,7 +472,6 @@ async function doImport(card: HeizplanCard): Promise<void> {
 function backup(card: HeizplanCard, s: Settings): TemplateResult {
   const preview = card.importPreview;
   const known = new Set(card.entities);
-  const canBackupNow = !!card.hass?.services.heizplan?.backup;
   const targets = card.hass ? fileTargets(card.hass) : [];
   let time = "";
   if (preview?.time) {
@@ -572,16 +571,6 @@ function backup(card: HeizplanCard, s: Settings): TemplateResult {
       <span>Sicherungsdatei (File-Benachrichtigung)</span>
       ${renderSelect(card, "backup_target", targets, "– bitte wählen –")}
     </div>
-    ${
-      canBackupNow
-        ? html`<div class="srow ${s.backup ? "" : "dim"}">
-            <span></span
-            ><button class="ghost" @click=${() => void card.run(() => card.api.backup())}>
-              Jetzt sichern
-            </button>
-          </div>`
-        : nothing
-    }
     <div class="sub">
       Wiederherstellen: Datei importieren – bei einer Sicherungsdatei gilt die neueste Zeile.
     </div>

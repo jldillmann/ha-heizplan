@@ -181,7 +181,7 @@ export function createHass(onChange) {
       bad: { area_id: "bad", name: "Badezimmer" },
       arbeitszimmer: { area_id: "arbeitszimmer", name: "Arbeitszimmer" },
     },
-    services: { heizplan: { set_plan: {}, backup: {} }, notify: { mobile_app_pixel: {} } },
+    services: { heizplan: { set_plan: {} }, notify: { mobile_app_pixel: {} } },
     config: { time_zone: "Europe/Berlin" },
     user: { is_admin: true },
     calls,

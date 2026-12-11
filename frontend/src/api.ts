@@ -151,10 +151,6 @@ export class HeizplanApi {
     return this.call("end_absence", id === undefined ? {} : { id });
   }
 
-  backup(): Promise<unknown> {
-    return this.call("backup");
-  }
-
   exportData(): Promise<Record<string, unknown>> {
     return this.callWithResponse("export", { format: "native" });
   }

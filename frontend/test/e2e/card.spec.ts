@@ -79,7 +79,7 @@ test("absences and settings", async ({ page }, info) => {
   // groups start closed on narrow cards
   const backup = card.getByRole("button", { name: /^Sicherung/ });
   if ((await backup.getAttribute("aria-expanded")) === "false") await backup.click();
-  await expect(card.getByText("Jetzt sichern")).toBeVisible();
+  await expect(card.getByText("Automatisch in Datei sichern")).toBeVisible();
   expect(await noHorizontalScroll(page)).toBe(true);
   await page.screenshot({ path: info.outputPath("absences-settings.png"), fullPage: true });
 });
