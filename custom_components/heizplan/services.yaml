@@ -1,0 +1,86 @@
+set_plan:
+  fields:
+    entity_id:
+      required: true
+      selector:
+        entity:
+          domain: climate
+    plan:
+      required: true
+      example: '{"enabled": true, "days": [[{"t": "06:00", "temp": 21}], [], [], [], [], [], []], "exceptions": {}}'
+      selector:
+        object:
+
+delete_plan:
+  fields:
+    entity_id:
+      required: true
+      selector:
+        entity:
+          domain: climate
+
+set_exception:
+  fields:
+    entity_id:
+      required: true
+      selector:
+        entity:
+          domain: climate
+    date:
+      required: true
+      selector:
+        date:
+    slots:
+      example: '[{"t": "07:00", "temp": 22}]'
+      selector:
+        object:
+
+set_settings:
+  fields:
+    values:
+      required: true
+      example: '{"override_mode": "duration", "override_hours": 2}'
+      selector:
+        object:
+
+boost:
+  fields:
+    entity_id:
+      required: true
+      selector:
+        entity:
+          domain: climate
+    minutes:
+      selector:
+        number:
+          min: 1
+          max: 1440
+          unit_of_measurement: min
+          mode: box
+    temperature:
+      selector:
+        number:
+          min: 5
+          max: 30
+          step: 0.5
+          unit_of_measurement: °C
+
+reset_override:
+  fields:
+    entity_id:
+      selector:
+        entity:
+          domain: climate
+
+export:
+
+import:
+  fields:
+    data:
+      required: true
+      selector:
+        object:
+    allow_empty:
+      default: false
+      selector:
+        boolean:

@@ -11,6 +11,7 @@ import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.heizplan.const import CONF_MODE, STORAGE_KEY, STORAGE_VERSION, Mode
+from custom_components.heizplan.coordinator import HeizplanCoordinator
 from custom_components.heizplan.data import HeizplanRuntime
 from custom_components.heizplan.models import HeizplanData
 
@@ -43,7 +44,7 @@ async def test_setup_loads_stored_data(
     """Existing data is loaded into the runtime."""
     hass_storage[STORAGE_KEY] = {
         "version": STORAGE_VERSION,
-        "minor_version": 1,
+        "minor_version": 2,
         "key": STORAGE_KEY,
         "data": stored_data,
     }
@@ -76,8 +77,10 @@ async def test_setup_mode_from_options(hass: HomeAssistant) -> None:
         {"rooms": {"climate.x": {"days": [[{"temp": 20}]] * 7}}},
         # absence start of the wrong type (TypeError)
         {"absences": [{"id": "a1", "start": 1, "end": 2}]},
+        # plan with 6 days (ValueError, no silent empty week)
+        {"rooms": {"climate.x": {"days": [[]] * 6}}},
     ],
-    ids=["value", "attribute", "key", "type"],
+    ids=["value", "attribute", "key", "type", "six_days"],
 )
 async def test_setup_invalid_storage(
     hass: HomeAssistant,
@@ -88,7 +91,7 @@ async def test_setup_invalid_storage(
     """Invalid storage content fails setup with an error instead of losing data."""
     hass_storage[STORAGE_KEY] = {
         "version": STORAGE_VERSION,
-        "minor_version": 1,
+        "minor_version": 2,
         "key": STORAGE_KEY,
         "data": data,
     }
@@ -106,7 +109,7 @@ async def test_setup_newer_storage(
     """Storage written by a newer version fails setup and is not downgraded."""
     stored = {
         "version": STORAGE_VERSION + 1,
-        "minor_version": 1,
+        "minor_version": 2,
         "key": STORAGE_KEY,
         "data": {"rooms": {}, "future": True},
     }
@@ -145,3 +148,20 @@ async def test_unload_flushes_pending_save(
 
     assert await hass.config_entries.async_unload(mock_config_entry.entry_id)
     assert hass_storage[STORAGE_KEY]["data"]["order"] == ["climate.bad"]
+
+
+async def test_unload_stops_coordinator_once(
+    hass: HomeAssistant, mock_config_entry: MockConfigEntry
+) -> None:
+    """Timers and listeners are cancelled exactly once, before pending data is written."""
+    mock_config_entry.add_to_hass(hass)
+    with patch.object(
+        HeizplanCoordinator,
+        "async_stop",
+        autospec=True,
+        side_effect=HeizplanCoordinator.async_stop,
+    ) as stop:
+        assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
+        assert stop.call_count == 0
+        assert await hass.config_entries.async_unload(mock_config_entry.entry_id)
+    assert stop.call_count == 1

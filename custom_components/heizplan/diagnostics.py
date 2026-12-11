@@ -11,7 +11,8 @@ from .data import HeizplanConfigEntry
 
 # Settings that identify people, their devices or their whereabouts.
 TO_REDACT_SETTINGS = {
-    "notify_target",
+    "notify_action",
+    "notify_entities",
     "persons",
     "backup_target",
     "preheat_sensor",
@@ -42,4 +43,7 @@ async def async_get_config_entry_diagnostics(
             "save_pending": runtime.store.save_pending,
         },
         "data": data,
+        # decisions, deviations and the event log hold entity ids, targets
+        # and timestamps only; nothing personal to redact
+        "runtime": runtime.coordinator.as_diagnostics(),
     }

@@ -3,9 +3,11 @@
 Pure Python, no Home Assistant imports. Shared contract between the
 calculation layer (engine), the storage layer (store) and the runtime.
 
-Storage format (``.storage/heizplan``, schema version 1)::
+Storage format (``.storage/heizplan``, schema version 1.2)::
 
     {
+      "active": true,   # master switch (1.2)
+      "away": false,    # nobody at home (1.2)
       "rooms": {
         "climate.wohnzimmer": {
           "enabled": true,
@@ -37,6 +39,8 @@ from enum import StrEnum
 from typing import Any
 
 WEEKDAYS = 7
+MIN_TEMPERATURE = 5.0  # °C, lowest target a slot or setting may ask for
+MAX_TEMPERATURE = 30.0  # °C, highest target a slot or setting may ask for
 
 
 class OverrideKind(StrEnum):
@@ -76,6 +80,13 @@ class Slot:
     def __post_init__(self) -> None:
         if (self.temperature is None) == (self.preset is None):
             raise ValueError("slot needs exactly one of temperature or preset")
+        if self.temperature is not None and not (
+            MIN_TEMPERATURE <= self.temperature <= MAX_TEMPERATURE
+        ):
+            raise ValueError(
+                f"temperature {self.temperature} outside {MIN_TEMPERATURE:g} to "
+                f"{MAX_TEMPERATURE:g} °C"
+            )
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> Slot:
@@ -114,9 +125,10 @@ class RoomPlan:
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> RoomPlan:
-        days = data.get("days") or []
-        if len(days) != WEEKDAYS:
-            days = [[] for _ in range(WEEKDAYS)]
+        """Read a plan; raise ValueError unless ``days`` holds exactly 7 lists."""
+        days = data.get("days")
+        if not isinstance(days, list) or len(days) != WEEKDAYS:
+            raise ValueError("a room plan needs exactly 7 days")
         return cls(
             enabled=bool(data.get("enabled", True)),
             days=tuple(_slots(d) for d in days),
@@ -219,6 +231,59 @@ class Absence:
         return self.temperatures.get(entity_id, self.temperature)
 
 
+class InvalidSettingError(ValueError):
+    """A setting outside its allowed range; ``setting`` names it."""
+
+    def __init__(self, setting: str, message: str) -> None:
+        super().__init__(f"{setting}: {message}")
+        self.setting = setting
+        self.message = message
+
+
+_MINUTE_SETTINGS = (
+    "away_delay_minutes",
+    "window_minutes",
+    "window_snooze_minutes",
+    "outage_minutes",
+    "boost_minutes",
+)
+_POSITIVE_SETTINGS = ("override_hours", "preheat_km")
+_TEMPERATURE_SETTINGS = ("away_temperature", "boost_temperature")
+NOTIFY_ACTION_PREFIX = "notify.mobile_app_"
+
+# Settings holding entity ids (a string or a list of strings). Renaming one of
+# these entities updates the settings; a new setting with entity ids only
+# needs to be added here.
+ENTITY_SETTINGS: tuple[str, ...] = (
+    "persons",
+    "preheat_sensor",
+    "preheat_direction_sensor",
+    "outdoor_sensor",
+    "holiday_calendar",
+    "notify_entities",
+)
+
+
+def validate_setting(name: str, value: Any) -> None:
+    """Check the range of one setting; raise :class:`InvalidSettingError`.
+
+    The type is not checked here (see ``Settings.from_dict`` and the
+    converters of the services and the package import).
+    """
+    if name in _MINUTE_SETTINGS and value < 0:
+        raise InvalidSettingError(name, "Wert ab 0 erwartet")
+    if name in _POSITIVE_SETTINGS and value <= 0:
+        raise InvalidSettingError(name, "Wert größer als 0 erwartet")
+    if name == "holiday_weekday" and not 0 <= value < WEEKDAYS:
+        raise InvalidSettingError(name, "0 bis 6 erwartet")
+    if name in _TEMPERATURE_SETTINGS and not MIN_TEMPERATURE <= value <= MAX_TEMPERATURE:
+        raise InvalidSettingError(name, f"{MIN_TEMPERATURE:g} bis {MAX_TEMPERATURE:g} °C erwartet")
+    if name == "notify_action" and value and not value.startswith(NOTIFY_ACTION_PREFIX):
+        raise InvalidSettingError(name, f"Aktion {NOTIFY_ACTION_PREFIX}… erwartet")
+    if name == "notify_entities" and not all(e.startswith("notify.") for e in value):
+        raise InvalidSettingError(name, "Entitäten notify.… erwartet")
+
+
 @dataclass(slots=True)
 class Settings:
     """User settings. Defaults match YAML package 5.5."""
@@ -239,7 +304,11 @@ class Settings:
     preheat_direction_sensor: str = ""
     preheat_km: float = 5.0
     # notifications
-    notify_target: str = ""  # notify.mobile_app_x (action) or notify.x entity
+    # notify.mobile_app_<device>: per-device action of the Mobile App, called
+    # directly as an action
+    notify_action: str = ""
+    # notify.* entities, used through the action notify.send_message
+    notify_entities: list[str] = field(default_factory=list)
     window_notice: bool = False
     window_minutes: int = 10
     window_snooze_minutes: int = 10
@@ -265,7 +334,27 @@ class Settings:
         obj = cls(**{k: v for k, v in data.items() if k in known})
         obj.away_mode = AwayMode(obj.away_mode)
         obj.override_mode = OverrideMode(obj.override_mode)
+        obj.validate()
         return obj
+
+    def validate(self) -> None:
+        """Check all value ranges; raise :class:`InvalidSettingError`."""
+        for f in fields(self):
+            validate_setting(f.name, getattr(self, f.name))
+
+    def rename_entity(self, old: str, new: str) -> bool:
+        """Replace ``old`` by ``new`` in all :data:`ENTITY_SETTINGS`; True if changed."""
+        changed = False
+        for name in ENTITY_SETTINGS:
+            value = getattr(self, name)
+            if isinstance(value, list):
+                if old in value:
+                    setattr(self, name, [new if v == old else v for v in value])
+                    changed = True
+            elif value == old:
+                setattr(self, name, new)
+                changed = True
+        return changed
 
     def to_dict(self) -> dict[str, Any]:
         out = asdict(self)
@@ -283,10 +372,14 @@ class HeizplanData:
     absences: list[Absence] = field(default_factory=list)
     settings: Settings = field(default_factory=Settings)
     order: list[str] = field(default_factory=list)
+    active: bool = True  # master switch
+    away: bool = False  # nobody at home
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> HeizplanData:
         return cls(
+            active=bool(data.get("active", True)),
+            away=bool(data.get("away", False)),
             rooms={k: RoomPlan.from_dict(v) for k, v in (data.get("rooms") or {}).items()},
             overrides={k: Override.from_dict(v) for k, v in (data.get("overrides") or {}).items()},
             absences=[Absence.from_dict(a) for a in data.get("absences") or []],
@@ -301,4 +394,6 @@ class HeizplanData:
             "absences": [a.to_dict() for a in self.absences],
             "settings": self.settings.to_dict(),
             "order": list(self.order),
+            "active": self.active,
+            "away": self.away,
         }
