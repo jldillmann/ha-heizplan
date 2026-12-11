@@ -49,6 +49,15 @@ behavioural reference). Planning document: `docs/plan.md`.
 - Every PR: tests for new behaviour, `ruff`, `mypy`, `pytest` pass locally.
 - Every PR gets a code review (correctness, HA best practices, tests) before merge.
 - Conventional commit messages (`feat:`, `fix:`, `test:`, `ci:`, `docs:`, `chore:`).
+- Security (`.github/workflows/security.yml`, on every PR, weekly and as a
+  release gate): ruff `S` (bandit) rules, `pip-audit` on `manifest.json`
+  requirements, `npm audit --omit=dev --audit-level=high` on the frontend,
+  gitleaks secret scan. Test tooling is audited informationally only (it is
+  never installed on users' systems). A release is only created when the
+  security job is green.
+  Bypass for a new advisory that blocks a release but does not affect us:
+  `pip-audit --ignore-vuln <ID>` (with a comment why) or, for an already
+  rotated old leak, an entry in `.gitleaksignore` – never disable the job.
 
 ### Recurring structural reviews
 
