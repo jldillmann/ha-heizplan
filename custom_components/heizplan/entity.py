@@ -2,16 +2,20 @@
 
 from __future__ import annotations
 
+from homeassistant.core import callback
 from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.entity import Entity
 
 from .const import DOMAIN
 from .coordinator import HeizplanConfigEntry, HeizplanCoordinator
+from .runtime import ChangeKind
 
 
 class HeizplanEntity(Entity):
     """Entity of the Heizplan service device, updated by the coordinator."""
 
+    # what the state depends on (see ChangeKind)
+    _change_kinds: ChangeKind = ChangeKind.ALL
     _attr_has_entity_name = True
     _attr_should_poll = False
 
@@ -27,4 +31,10 @@ class HeizplanEntity(Entity):
 
     async def async_added_to_hass(self) -> None:
         """Write the state whenever the coordinator changes."""
-        self.async_on_remove(self.coordinator.async_add_listener(self.async_write_ha_state))
+        self.async_on_remove(
+            self.coordinator.async_add_listener(self._async_on_change, self._change_kinds)
+        )
+
+    @callback
+    def _async_on_change(self, _kind: ChangeKind) -> None:
+        self.async_write_ha_state()

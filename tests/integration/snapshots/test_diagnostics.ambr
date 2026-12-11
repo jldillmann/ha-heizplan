@@ -177,6 +177,7 @@
       ]),
       'holidays': list([
       ]),
+      'legacy_blocking': False,
       'mode': 'observe',
       'next_change': dict({
         'at': '2026-12-10T22:00:00+01:00',

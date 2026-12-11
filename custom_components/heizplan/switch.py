@@ -10,6 +10,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .coordinator import HeizplanConfigEntry
 from .entity import HeizplanEntity
+from .runtime import ChangeKind
 
 PARALLEL_UPDATES = 0
 
@@ -26,6 +27,8 @@ async def async_setup_entry(
 class ActiveSwitch(HeizplanEntity, SwitchEntity):
     """Master switch: off = Heizplan leaves all thermostats alone."""
 
+    _change_kinds = ChangeKind.STATE
+
     @property
     def is_on(self) -> bool:
         return self.coordinator.data.active
@@ -39,6 +42,8 @@ class ActiveSwitch(HeizplanEntity, SwitchEntity):
 
 class AwaySwitch(HeizplanEntity, SwitchEntity):
     """Nobody at home (set manually until presence detection follows)."""
+
+    _change_kinds = ChangeKind.STATE
 
     @property
     def is_on(self) -> bool:

@@ -9,7 +9,8 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
 
 from custom_components.heizplan.const import DOMAIN
-from custom_components.heizplan.coordinator import HeizplanCoordinator, orphaned_issue_id
+from custom_components.heizplan.coordinator import HeizplanCoordinator
+from custom_components.heizplan.registry_watch import orphaned_issue_id
 from custom_components.heizplan.repairs import OrphanedRoomRepairFlow, async_create_fix_flow
 
 from .conftest import (

@@ -38,7 +38,7 @@ def no_settle_delay(request: pytest.FixtureRequest) -> Generator[None]:
     if request.node.get_closest_marker("settle_delay") is not None:
         yield
         return
-    with patch("custom_components.heizplan.coordinator.MANUAL_SETTLE_SECONDS", 0):
+    with patch("custom_components.heizplan.override_watch.MANUAL_SETTLE_SECONDS", 0):
         yield
 
 

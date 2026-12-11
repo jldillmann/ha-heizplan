@@ -44,5 +44,5 @@ async def async_get_config_entry_diagnostics(
         "data": data,
         # decisions, deviations and the event log hold entity ids, targets
         # and timestamps only; nothing personal to redact
-        "runtime": coordinator.as_diagnostics(),
+        "runtime": coordinator.snapshot().as_dict(),
     }

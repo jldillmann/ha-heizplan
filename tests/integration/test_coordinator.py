@@ -31,7 +31,8 @@ from custom_components.heizplan.const import (
 )
 from custom_components.heizplan.coordinator import HeizplanCoordinator
 from custom_components.heizplan.engine import Target
-from custom_components.heizplan.models import Absence, Override, OverrideKind
+from custom_components.heizplan.models import Absence, Override, OverrideKind, RoomPlan
+from custom_components.heizplan.runtime import ChangeKind
 
 from .conftest import (
     BAD,
@@ -73,7 +74,7 @@ async def test_start_sets_current_target(
     decision = coordinator_of(entry).decisions[WOHNZIMMER]
     assert decision.reason == "schedule"
     assert decision.executed
-    assert decision.would_act
+    assert decision.actions
 
 
 async def test_start_waits_for_home_assistant_started(
@@ -401,8 +402,8 @@ async def test_climate_call_timeout(
         await hang.wait()
 
     hass.services.async_register("climate", "set_preset_mode", stuck)
-    set_climate(hass, WOHNZIMMER, preset_mode="eco", context=coordinator._new_context())
-    set_climate(hass, BAD, temperature=18.0, context=coordinator._new_context())
+    set_climate(hass, WOHNZIMMER, preset_mode="eco", context=coordinator.writer.new_context())
+    set_climate(hass, BAD, temperature=18.0, context=coordinator.writer.new_context())
     task = hass.async_create_task(coordinator.async_evaluate())
     await asyncio.sleep(0)
     await asyncio.sleep(0)
@@ -437,7 +438,7 @@ async def test_observe_mode_records_without_acting(
 
     assert climate_calls.all() == []
     decision = coordinator.decisions[WOHNZIMMER]
-    assert decision.would_act
+    assert decision.actions
     assert not decision.executed
     assert decision.actions == ("set_preset_mode:sleep",)
     assert coordinator.history[-1]["event"] == "would_set"
@@ -488,8 +489,8 @@ async def test_irrelevant_thermostat_updates_write_nothing(
     entry = await setup_heizplan(mode=Mode.OBSERVE)
     coordinator = coordinator_of(entry)
     await advance(hass, frozen, "2026-12-10T05:03:01+01:00")
-    notified: list[None] = []
-    coordinator.async_add_listener(lambda: notified.append(None))
+    notified: list[ChangeKind] = []
+    coordinator.async_add_listener(notified.append)
 
     for value in (19.1, 19.2, 19.3):
         set_climate(hass, WOHNZIMMER, preset_mode="sleep", current_temperature=value)
@@ -621,13 +622,13 @@ async def test_observe_mode_without_package_uses_own_data(
     entry = await setup_heizplan(mode=Mode.OBSERVE)
     coordinator = coordinator_of(entry)
     assert coordinator.decisions[WOHNZIMMER].target == Target(preset="sleep")
-    assert coordinator.as_diagnostics()["observe"] == {"source": "own_data", "warnings": []}
+    assert coordinator.snapshot().observe == {"source": "own_data", "warnings": []}
 
     # the package appears (or comes back): its data is used from now on
     set_legacy(hass, {WOHNZIMMER: legacy_plan({"t": "04:00", "temp": 19.0}), "light.x": {}})
     await hass.async_block_till_done()
     assert coordinator.decisions[WOHNZIMMER].target == Target(temperature=19.0)
-    observe = coordinator.as_diagnostics()["observe"]
+    observe = coordinator.snapshot().observe
     assert observe["source"] == "legacy"
     assert observe["warnings"] == ["light.x: not a climate entity, skipped"]
 
@@ -656,7 +657,7 @@ async def test_control_mode_waits_while_package_automation_is_on(
 
     assert climate_calls.all() == []
     decision = coordinator.decisions[WOHNZIMMER]
-    assert decision.would_act
+    assert decision.actions
     assert not decision.executed
     issue = issue_registry.async_get_issue(DOMAIN, ISSUE_LEGACY_ACTIVE)
     assert issue is not None
@@ -730,7 +731,7 @@ async def test_own_changes_are_not_manual(
     coordinator = coordinator_of(entry)
     assert climate_calls.all() == [(WOHNZIMMER, "preset", "sleep")]
     own = climate_calls.calls[0].context
-    assert coordinator.is_own_context(own)
+    assert coordinator.writer.is_own_context(own)
 
     # Better Thermostat writes again later with the same context
     set_climate(hass, WOHNZIMMER, preset_mode="sleep", temperature=17.0, context=own)
@@ -1036,3 +1037,27 @@ async def test_diagnostic_sensors(
         "sensor.heizplan_abweichungen": EntityCategory.DIAGNOSTIC,
         "sensor.heizplan_nachster_wechsel": None,
     }
+
+
+async def test_listeners_get_the_kind_of_change(
+    hass: HomeAssistant, setup_heizplan: SetupHeizplan, climate_calls: ClimateCalls
+) -> None:
+    """Listeners are only called for the kinds they asked for, with what changed."""
+    set_climate(hass, WOHNZIMMER, preset_mode="sleep")
+    entry = await setup_heizplan()
+    coordinator = coordinator_of(entry)
+    rooms: list[ChangeKind] = []
+    everything: list[ChangeKind] = []
+    coordinator.async_add_listener(rooms.append, ChangeKind.ROOMS)
+    remove = coordinator.async_add_listener(everything.append)
+
+    await coordinator.async_set_away(True)
+    assert rooms == []
+    assert everything == [ChangeKind.STATE | ChangeKind.DECISIONS]
+
+    await coordinator.async_set_plan(BAD, RoomPlan.from_dict(DEFAULT_PLAN))
+    assert rooms == [ChangeKind.ROOMS | ChangeKind.DECISIONS]
+
+    remove()
+    await coordinator.async_set_away(False)
+    assert len(everything) == 2
