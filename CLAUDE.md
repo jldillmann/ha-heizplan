@@ -31,6 +31,10 @@ behavioural reference). Planning document: `docs/plan.md`.
 - Local wall-clock times use the HA time zone (`dt_util`); engine functions
   take aware datetimes and a `tzinfo` – handle DST explicitly.
 - Typing: full type hints, `mypy --strict` clean for `custom_components/`.
+- Frontend (`frontend/`, from phase 2): TypeScript `strict` + Lit, bundled with
+  esbuild into `custom_components/heizplan/www/heizplan-card.js`; ESLint + Prettier
+  clean, Vitest for logic, Playwright for desktop/mobile rendering. Card types
+  must mirror `models.py`.
 - Style: `ruff check` and `ruff format` clean.
 
 ## Workflow
