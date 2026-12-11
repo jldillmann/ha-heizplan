@@ -10,7 +10,7 @@ import { LitElement, html, nothing, type PropertyValues, type TemplateResult } f
 import { HeizplanApi, errorText, isCompatible, subscribeState } from "./api";
 import type { ImportPreview } from "./backup";
 import { schemeOf, type Scheme } from "./colors";
-import { presetTemperatures, roomName, thermostats } from "./entities";
+import { persons, presetTemperatures, roomName, thermostats } from "./entities";
 import type { HomeAssistant, LovelaceCardEditor } from "./hass";
 import {
   baseSlots,
@@ -163,12 +163,11 @@ export class HeizplanCard extends LitElement {
   protected override shouldUpdate(changed: PropertyValues): boolean {
     if (changed.size !== 1 || !changed.has("hass") || !this.hass) return true;
     // only hass changed: update if anything the card shows changed
-    const signature = this.watchedEntities().map((e) => this.hass?.states[e]);
-    const same =
+    const signature = this.currentSignature();
+    return !(
       signature.length === this.signature.length &&
-      signature.every((s, i) => s === this.signature[i]);
-    this.signature = signature;
-    return !same || this.showSettings;
+      signature.every((s, i) => s === this.signature[i])
+    );
   }
 
   protected override willUpdate(changed: PropertyValues): void {
@@ -178,16 +177,30 @@ export class HeizplanCard extends LitElement {
     }
   }
 
+  private currentSignature(): unknown[] {
+    return this.watchedEntities().map((e) => this.hass?.states[e]);
+  }
+
   protected override updated(): void {
+    // what the last render showed (compared in shouldUpdate)
+    this.signature = this.currentSignature();
     // statistics of opened rooms are loaded after rendering, not during it
     for (const entityId of this.entities) {
       if (this.expanded[entityId]) ensureStats(this, entityId);
     }
   }
 
-  private watchedEntities(): string[] {
+  /** Entities whose state the card shows (a change of another one does not render). */
+  watchedEntities(): string[] {
     const switches = Object.values(this.data?.entities ?? {}).filter((e): e is string => !!e);
-    return [...this.entities, ...switches];
+    const watched = [...this.entities, ...switches];
+    const s = this.data?.settings;
+    if (this.showSettings && this.hass && s) {
+      // persons (home dot), preheat distance/direction, outdoor temperature
+      watched.push(...persons(this.hass), s.preheat_sensor, s.preheat_direction_sensor);
+      watched.push(s.outdoor_sensor);
+    }
+    return watched.filter(Boolean);
   }
 
   /* ---------- derived data ---------- */

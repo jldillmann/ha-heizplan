@@ -91,3 +91,46 @@ test("absences and settings", async ({ page }, info) => {
   expect(await noHorizontalScroll(page)).toBe(true);
   await page.screenshot({ path: info.outputPath("absences-settings.png"), fullPage: true });
 });
+
+test("renders only when a shown entity changes", async ({ page }) => {
+  await open(page);
+  const renders = (): Promise<number> =>
+    page.evaluate(() => {
+      const w = window as unknown as {
+        hass: { states: Record<string, unknown> };
+        card: HTMLElement & { hass: unknown; updateComplete: Promise<boolean> };
+        renders?: number;
+      };
+      return w.renders ?? 0;
+    });
+  await page.evaluate(() => {
+    const w = window as unknown as {
+      card: { updated: () => void };
+      renders: number;
+    };
+    w.renders = 0;
+    const original = w.card.updated.bind(w.card);
+    w.card.updated = () => {
+      w.renders += 1;
+      original();
+    };
+  });
+  const setState = (entityId: string, state: string): Promise<void> =>
+    page.evaluate(
+      async ([id, value]) => {
+        const w = window as unknown as {
+          hass: { states: Record<string, { state: string } | undefined> };
+          card: HTMLElement & { hass: unknown; updateComplete: Promise<boolean> };
+        };
+        const old = w.hass.states[id] ?? { entity_id: id, attributes: {} };
+        w.hass = { ...w.hass, states: { ...w.hass.states, [id]: { ...old, state: value } } };
+        w.card.hass = w.hass;
+        await w.card.updateComplete;
+      },
+      [entityId, state] as const,
+    );
+  await setState("light.flur", "on");
+  expect(await renders()).toBe(0);
+  await setState("climate.bad", "unavailable");
+  expect(await renders()).toBe(1);
+});
