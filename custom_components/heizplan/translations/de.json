@@ -90,6 +90,9 @@
     },
     "import_newer_version": {
       "message": "Der Export stammt aus einer neueren Version der Integration (Schema {version}). Bitte zuerst die Integration aktualisieren. Es wurde nichts geändert."
+    },
+    "boost_observe_mode": {
+      "message": "Im Beobachtungsmodus steuert das YAML-Paket – Boost über das Skript des Pakets auslösen."
     }
   },
   "entity": {

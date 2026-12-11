@@ -274,17 +274,42 @@ async def test_boost_preset_and_default_duration(
     assert until.isoformat() == "2026-12-10T04:30:00+00:00"
 
 
-async def test_boost_without_boost_preset_in_observe_mode(
-    hass: HomeAssistant, setup_heizplan: SetupHeizplan, climate_calls: ClimateCalls
+async def test_boost_rejected_in_observe_mode(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    hass_storage: dict[str, Any],
+    climate_calls: ClimateCalls,
 ) -> None:
-    """Observe mode stores the boost but does not touch the thermostat."""
+    """Observe mode refuses a boost: nothing is set, nothing is stored."""
     set_climate(hass, WOHNZIMMER, preset_modes=["none"])
     entry = await setup_heizplan(mode=Mode.OBSERVE)
     coordinator = coordinator_of(entry)
-    await call(hass, "boost", {"entity_id": WOHNZIMMER})
+    stored = dict(hass_storage["heizplan"]["data"])
+    with pytest.raises(ServiceValidationError) as err:
+        await call(hass, "boost", {"entity_id": WOHNZIMMER})
+    assert err.value.translation_key == "boost_observe_mode"
     assert climate_calls.all() == []
-    assert coordinator.data.overrides[WOHNZIMMER].kind is OverrideKind.BOOST
-    assert coordinator.decisions[WOHNZIMMER].reason == "override"  # no package: own data
+    assert coordinator.data.overrides == {}
+    await coordinator.async_save()
+    assert hass_storage["heizplan"]["data"]["overrides"] == stored.get("overrides", {})
+
+
+async def test_switch_from_observe_to_control_leaves_no_stale_override(
+    hass: HomeAssistant, setup_heizplan: SetupHeizplan, climate_calls: ClimateCalls
+) -> None:
+    """After a refused boost in observe mode, control mode sets the plan's target."""
+    set_climate(hass, WOHNZIMMER, preset_mode="none")
+    entry = await setup_heizplan(mode=Mode.OBSERVE)
+    with pytest.raises(ServiceValidationError):
+        await call(hass, "boost", {"entity_id": WOHNZIMMER})
+
+    hass.config_entries.async_update_entry(entry, options={"mode": Mode.CONTROL.value})
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    coordinator = coordinator_of(entry)
+    assert coordinator.data.overrides == {}
+    assert coordinator.decisions[WOHNZIMMER].reason == "schedule"
+    assert climate_calls.all() == [(WOHNZIMMER, "preset", "sleep")]
 
 
 async def test_boost_falls_back_to_boost_temperature(

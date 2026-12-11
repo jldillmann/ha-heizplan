@@ -46,6 +46,9 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
   `import` bringt ältere Exporte auf den aktuellen Stand und lehnt neuere ab.
   `export` mit `format: legacy` liefert das Sicherungsformat des YAML-Pakets,
   `import` nimmt mit `text` auch den Inhalt seiner Sicherungsdatei an.
+- `boost` wird im Beobachtungsmodus abgelehnt (das YAML-Paket steuert; Boost
+  über das Skript des Pakets auslösen), damit beim Umschalten auf „Steuern“
+  keine verwaiste Überschreibung zurückbleibt.
 - Ein Boost, der angefordert wird, solange die Automation des YAML-Pakets die
   Steuerung sperrt, wird gesetzt, sobald sie ausgeschaltet wird.
 - Wertebereiche: Solltemperaturen 5 bis 30 °C, Minuten ab 0, Feiertag-Wochentag

@@ -191,6 +191,10 @@ async def _boost(call: ServiceCall) -> ServiceResponse:
     coordinator = _coordinator(call.hass)
     entity_id = call.data[ATTR_ENTITY_ID]
     _require_plan(coordinator, entity_id)
+    if not coordinator.writer.controls:
+        # The package controls the thermostats; a stored boost would be left
+        # behind as an override when switching to control mode.
+        raise _error("boost_observe_mode")
     until = await coordinator.async_boost(
         entity_id, call.data.get(ATTR_MINUTES), call.data.get(ATTR_TEMPERATURE)
     )
