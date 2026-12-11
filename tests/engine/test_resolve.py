@@ -13,6 +13,7 @@ from custom_components.heizplan.engine import (
     SetTemperature,
     Target,
     apply_steps,
+    due_times,
     next_wakeup,
     override_until,
     resolve,
@@ -492,6 +493,24 @@ def test_next_wakeup_skips_disabled_rooms() -> None:
 
 def test_next_wakeup_nothing_pending() -> None:
     assert _wakeup(HeizplanData()) is None
+
+
+def test_due_times_per_room_and_for_all_rooms() -> None:
+    """Each room is due at its own next change; absences concern all rooms."""
+    heizplan = data(overrides={OTHER: manual(NOW + timedelta(minutes=30))}, absences=[HOLIDAY])
+    heizplan.rooms[OTHER] = plan(every_day=[slot("06:00", 20.0), slot("13:15", 19.0)])
+    due = due_times(heizplan, NOW, BERLIN, set())
+    assert due.rooms == {
+        ROOM: local(THU, "22:00").astimezone(UTC),
+        OTHER: local(THU, "12:30").astimezone(UTC),  # override ends before 13:15
+    }
+    assert due.all_rooms == local(THU, "18:00").astimezone(UTC)
+    assert due.earliest == local(THU, "12:30").astimezone(UTC)
+
+
+def test_due_times_nothing_pending() -> None:
+    due = due_times(HeizplanData(), NOW, BERLIN, set())
+    assert (due.rooms, due.all_rooms, due.earliest) == ({}, None, None)
 
 
 # ---------------------------------------------------------------------------

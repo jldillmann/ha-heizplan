@@ -289,29 +289,60 @@ def override_until(
     return next_slot_change(plan, now, tz, holidays, settings) or fallback
 
 
+@dataclass(frozen=True, slots=True)
+class DueTimes:
+    """Future instants (UTC) at which decisions may change. See :func:`due_times`."""
+
+    rooms: dict[str, datetime]  # per entity: next slot change or override expiry
+    all_rooms: datetime | None  # next absence start or end (affects every room)
+
+    @property
+    def earliest(self) -> datetime | None:
+        """The next of all these instants, or None if nothing is pending."""
+        candidates = list(self.rooms.values())
+        if self.all_rooms is not None:
+            candidates.append(self.all_rooms)
+        return min(candidates) if candidates else None
+
+
+def due_times(data: HeizplanData, now: datetime, tz: tzinfo, holidays: Holidays) -> DueTimes:
+    """When each room has to be evaluated next, and when all rooms have to.
+
+    A room is due at its next slot change (enabled plans only) or at the
+    expiry of its override, whichever comes first. Absence starts and ends
+    concern all rooms. Only instants strictly after ``now`` count.
+    """
+    now_utc = now.astimezone(UTC)
+    candidates: dict[str, list[datetime]] = {}
+    for entity_id, plan in data.rooms.items():
+        if plan.enabled:
+            change = next_slot_change(plan, now, tz, holidays, data.settings)
+            if change is not None:
+                candidates.setdefault(entity_id, []).append(change.astimezone(UTC))
+    for entity_id, override in data.overrides.items():
+        if override.until is not None and override.until.astimezone(UTC) > now_utc:
+            candidates.setdefault(entity_id, []).append(override.until.astimezone(UTC))
+    bounds = [
+        instant
+        for absence in data.absences
+        for instant in _absence_bounds(absence, tz)
+        if instant > now_utc
+    ]
+    return DueTimes(
+        rooms={entity_id: min(times) for entity_id, times in candidates.items()},
+        all_rooms=min(bounds) if bounds else None,
+    )
+
+
 def next_wakeup(
     data: HeizplanData, now: datetime, tz: tzinfo, holidays: Holidays
 ) -> datetime | None:
-    """Earliest future instant at which any decision may change.
+    """Earliest future instant at which any decision may change (in ``tz``).
 
-    Considers slot changes of all enabled rooms, override expiries and
-    absence starts and ends. Returns None if nothing is pending.
+    The earliest of :func:`due_times`; None if nothing is pending.
     """
-    now_utc = now.astimezone(UTC)
-    candidates: list[datetime] = []
-    for plan in data.rooms.values():
-        if not plan.enabled:
-            continue
-        change = next_slot_change(plan, now, tz, holidays, data.settings)
-        if change is not None:
-            candidates.append(change.astimezone(UTC))
-    candidates.extend(
-        o.until.astimezone(UTC) for o in data.overrides.values() if o.until is not None
-    )
-    for absence in data.absences:
-        candidates.extend(_absence_bounds(absence, tz))
-    future = [c for c in candidates if c > now_utc]
-    return min(future).astimezone(tz) if future else None
+    earliest = due_times(data, now, tz, holidays).earliest
+    return earliest.astimezone(tz) if earliest is not None else None
 
 
 # ---------------------------------------------------------------------------
@@ -352,6 +383,7 @@ def apply_steps(
 __all__ = [
     "Action",
     "Decision",
+    "DueTimes",
     "Holidays",
     "Reason",
     "SetPreset",
@@ -359,6 +391,7 @@ __all__ = [
     "Target",
     "apply_steps",
     "day_slots",
+    "due_times",
     "localize",
     "next_slot_change",
     "next_wakeup",

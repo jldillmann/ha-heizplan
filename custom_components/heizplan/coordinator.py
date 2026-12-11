@@ -99,7 +99,7 @@ from .const import (
     Mode,
 )
 from .engine import Action, SetPreset, Target
-from .models import Absence, HeizplanData, Override, OverrideKind, RoomPlan, Settings, Slot
+from .models import HeizplanData, Override, OverrideKind, RoomPlan, Settings, Slot
 from .store import HeizplanStore
 
 if TYPE_CHECKING:
@@ -521,30 +521,10 @@ class HeizplanCoordinator:
             self._unsub_timer()
             self._unsub_timer = None
         effective = self.effective_data()
-        tz = self.tz
-        self._due = {}
-        for entity_id, plan in effective.rooms.items():
-            candidates: list[datetime] = []
-            if plan.enabled:
-                change = engine.next_slot_change(plan, now, tz, self.holidays, effective.settings)
-                if change is not None:
-                    candidates.append(change.astimezone(UTC))
-            override = effective.overrides.get(entity_id)
-            if override is not None and override.until is not None:
-                until = override.until.astimezone(UTC)
-                if until > now:
-                    candidates.append(until)
-            if candidates:
-                self._due[entity_id] = min(candidates)
-        bounds = [
-            instant
-            for absence in effective.absences
-            for instant in _absence_bounds(absence, tz)
-            if instant > now
-        ]
-        self._due_all = min(bounds) if bounds else None
-
-        wakeup = engine.next_wakeup(effective, now, tz, self.holidays)
+        due = engine.due_times(effective, now, self.tz, self.holidays)
+        self._due = due.rooms
+        self._due_all = due.all_rooms
+        wakeup = None if due.earliest is None else due.earliest.astimezone(self.tz)
         self.next_change = self._next_change(effective, wakeup)
         if wakeup is not None:
             self._unsub_timer = async_track_point_in_utc_time(
@@ -555,7 +535,9 @@ class HeizplanCoordinator:
         if wakeup is None:
             return None
         at = wakeup.astimezone(UTC)
-        rooms = self._room_order(e for e, due in self._due.items() if due == at)
+        rooms = self._room_order(
+            e for e, due in self._due.items() if due == at and e in effective.rooms
+        )
         if not rooms:
             return NextChange(at=wakeup, entity_id=None, target=None)
         entity_id = rooms[0]
@@ -1026,13 +1008,6 @@ class HeizplanCoordinator:
             "orphaned": sorted(self.orphaned),
             "history": list(self.history),
         }
-
-
-def _absence_bounds(absence: Absence, tz: tzinfo) -> tuple[datetime, datetime]:
-    return (
-        engine.localize(absence.start, tz).astimezone(UTC),
-        engine.localize(absence.end, tz).astimezone(UTC),
-    )
 
 
 __all__ = ["HeizplanCoordinator", "NextChange", "RoomDecision", "orphaned_issue_id"]
