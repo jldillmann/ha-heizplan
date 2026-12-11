@@ -7,8 +7,8 @@ decisions come from :mod:`.engine`.
 The coordinator owns the data and the decisions, evaluates rooms and offers
 the mutation API used by actions and entities. Everything with its own
 listeners or timers is a component (see :mod:`.runtime`): ``scheduler``,
-``climate_writer``, ``override_watch``, ``registry_watch``, ``observe`` and
-``deviations``.
+``climate_writer``, ``override_watch``, ``registry_watch``, ``observe``,
+``deviations``, ``holidays`` and ``notifications``.
 Listeners are told what changed (:class:`.runtime.ChangeKind`).
 """
 
@@ -30,7 +30,9 @@ from .climate_writer import ClimateWriter
 from .const import SAVE_DELAY, Mode
 from .deviations import DeviationTracker
 from .engine import DecisionInputs
+from .holidays import HolidayCalendar
 from .models import HeizplanData, Override, OverrideKind, RoomPlan, Slot
+from .notifications import Notifications
 from .observe import LegacyMirror
 from .override_watch import OverrideWatch
 from .registry_watch import RegistryWatch
@@ -71,8 +73,6 @@ class HeizplanCoordinator(ChangeNotifier):
         self.store = store
         self.data = data
         self.mode = mode
-        # Phase 2 loads holidays from a calendar (local dates, see engine).
-        self.holidays: set[date] = set()
         self.decisions: dict[str, RoomDecision] = {}
         self.history = EventLog()
         self.writer = ClimateWriter(hass, mode, self.history, self._on_blocking_changed)
@@ -81,6 +81,8 @@ class HeizplanCoordinator(ChangeNotifier):
         self.overrides = OverrideWatch(self)
         self.deviation_tracker = DeviationTracker(self)
         self.scheduler = Scheduler(self)
+        self.holiday_calendar = HolidayCalendar(self)
+        self.notifications = Notifications(self)
         self._lock = asyncio.Lock()
         self._unsub_started: CALLBACK_TYPE | None = None
         self._stopped = False  # after async_stop nothing may re-arm timers
@@ -92,6 +94,7 @@ class HeizplanCoordinator(ChangeNotifier):
         if self.mirror is not None:
             components.append(self.mirror)
         components += [self.registry, self.overrides, self.deviation_tracker, self.scheduler]
+        components += [self.holiday_calendar, self.notifications]
         return components
 
     @property
@@ -157,7 +160,7 @@ class HeizplanCoordinator(ChangeNotifier):
         """Data and holidays all decisions are made from (observe mode: the package's)."""
         if self.mirror is not None and self.mirror.data is not None:
             return DecisionInputs(self.mirror.data, self.mirror.holidays)
-        return DecisionInputs(self.data, self.holidays)
+        return DecisionInputs(self.data, self.holiday_calendar.holidays)
 
     @callback
     def async_request_evaluate(
@@ -178,6 +181,8 @@ class HeizplanCoordinator(ChangeNotifier):
         kind: ChangeKind = ChangeKind.DECISIONS,
     ) -> None:
         """Bring the given rooms (default: all) to their current target."""
+        # never decide with a weekday plan on a holiday still loading (bounded)
+        await self.holiday_calendar.async_wait_loaded()
         async with self._lock:
             if self._stopped:  # a task scheduled before the unload
                 return

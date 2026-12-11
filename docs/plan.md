@@ -65,6 +65,8 @@ Der **Coordinator** (`coordinator.py`) hält die Daten und die Entscheidungen, b
 | `OverrideWatch` | `override_watch.py` | Zustandsänderungen der Thermostate: manuelle Änderungen (mit Beruhigungszeit nach dem Start), Nachholen, wenn ein Thermostat wieder erreichbar ist. |
 | `DeviationTracker` | `deviations.py` | Räume, deren Thermostat nach der Karenzzeit nicht auf der Vorgabe steht. |
 | `Scheduler` | `scheduler.py` | Ein Timer auf den nächsten fälligen Zeitpunkt (`engine.due_times`) und die tägliche Auffrischung um Mitternacht. |
+| `HolidayCalendar` | `holidays.py` | Feiertage über `calendar.get_events` (heute −8 bis heute +61, Ende exklusiv am Beginn von heute +62): beim Start, um Mitternacht, bei geänderter Einstellung und wenn der Kalender erreichbar wird. Jede Bewertung beim Start wartet begrenzt darauf; die zuletzt geladenen Feiertage liegen in `.storage/heizplan.holidays_cache` und gelten nach einem Neustart bis zum ersten erfolgreichen Laden. Reparaturhinweis, wenn der Kalender fehlt. |
+| `Notifications` | `notifications.py`, `notifier.py` | Fenster-Hinweis und Ausfall-Warnung mit einem Timer je Raum, Tasten „Erinnern“/„Ignorieren“ (`mobile_app_notification_action`), Sensoren „Fenster offen“ und „Thermostate offline“. Versand über `notify.mobile_app_*` bzw. `notify.send_message`; im Beobachtungsmodus nur Protokoll. Reparaturhinweis, wenn Aktion oder Entität fehlt. |
 
 **Änderungsarten:** Wer sich beim Coordinator anmeldet (`async_add_listener`), erfährt, was sich geändert hat (`ChangeKind`), und kann nur bestimmte Arten abonnieren:
 
@@ -113,7 +115,7 @@ Die Integration stellt echte Entitäten bereit, die du in Dashboards und eigenen
 | `binary_sensor.heizplan_heizbedarf` | an, sobald ein Raum Wärme braucht |
 | `sensor.heizplan_naechster_anstieg` | Zeitpunkt des nächsten Temperaturanstiegs; Raum und Höhe als Attribute |
 | `sensor.heizplan_fenster_offen` | Anzahl offener Fenster |
-| `sensor.heizplan_offline` | Anzahl nicht erreichbarer Thermostate mit Plan |
+| `sensor.heizplan_thermostate_offline` | Anzahl nicht erreichbarer Thermostate mit Plan (nicht `sensor.heizplan_offline`: diese Entitäts-ID belegt der Sensor des YAML-Pakets) |
 
 **Je Raum:** Diese Entitäten hängen direkt am Gerät des jeweiligen Thermostats und erscheinen dort auf der Geräteseite.
 
@@ -147,8 +149,8 @@ Das Herzstück ist eine reine Rechenschicht ohne Home-Assistant-Abhängigkeit (`
 - **Erkennung manueller Änderungen:** Die Integration hört nur auf die Thermostate mit Plan. Eigene Änderungen erkennt sie an ihrem Kontext. Wechsel, die Better Thermostat selbst auslöst (Fenster, `call_for_heat`, Heizmodus), zählen nie als manuell.
 - **Anwesenheit:** Sie wertet die Zustände der ausgewählten Personen direkt aus, mit Verzögerung beim Gehen und sofortiger Reaktion beim Kommen. Nach einem Neustart rechnet sie die verbliebene Wartezeit aus dem letzten Zustandswechsel nach, statt von vorn zu zählen.
 - **Vorheizen:** dieselben Regeln wie im Paket, die sich im Test bewährt haben: Einfahrt in den Radius mit 45 s Haltezeit, 2 Minuten Fahrt Richtung Zuhause innerhalb des Radius, erneutes Absenken erst ab doppelter Entfernung nach 3 Minuten. Den Proximity-Sensor erkennt sie sprachunabhängig über die Registry.
-- **Fenster-Hinweis und Ausfall-Warnung:** ein Timer je Raum statt eines Sensors im Minutentakt. Aktionstasten in der Companion App über die Aktion `notify.mobile_app_*`; für einfache Notify-Entitäten über `notify.send_message`.
-- **Feiertage:** Kalender täglich und bei Änderung der Einstellung über `calendar.get_events` laden.
+- **Fenster-Hinweis und Ausfall-Warnung:** ein Timer je Raum statt eines Sensors im Minutentakt. Aktionstasten in der Companion App über die Aktion `notify.mobile_app_*`; für einfache Notify-Entitäten über `notify.send_message`. Nach einem Neustart zählen offene Fenster und nicht erreichbare Thermostate ab dem Neustart neu (die Zeiten werden nicht gespeichert). Eine Meldung wird beim Schließen bzw. bei Rückkehr nur entfernt, wenn sie seit dem Neustart gesendet wurde; ältere Meldungen bleiben in der App stehen. Ist ein Thermostat wieder erreichbar, erhalten `notify`-Entitäten (die keine Meldung entfernen können) „wieder erreichbar“ – neu gegenüber dem Paket.
+- **Feiertage:** Kalender täglich und bei Änderung der Einstellung über `calendar.get_events` laden. Bewusste Abweichung vom Paket: Ein mehrtägiger Termin zählt an jedem Tag, den er abdeckt (ganztägige Termine von Beginn bis vor das Ende, Termine mit Uhrzeit an jedem berührten lokalen Datum), begrenzt auf den geladenen Zeitraum heute −8 bis heute +61. Das Paket wertet nur den ersten Tag; das betrifft z. B. Kalender mit Schulferien.
 - **Reparaturhinweise** statt stiller Fehler, zum Beispiel: Thermostat fehlt, Benachrichtigungsdienst existiert nicht mehr, Proximity-Sensor entfernt, YAML-Paket noch aktiv.
 
 ## Wärmeerzeuger-Modul (Gastherme über eBUS)
@@ -253,7 +255,8 @@ ha-heizplan/
 │  ├─ scheduler.py  climate_writer.py  override_watch.py
 │  ├─ registry_watch.py  observe.py  deviations.py   Komponenten der Laufzeit
 │  ├─ presence.py          Anwesenheit und Vorheizen
-│  ├─ notify.py            Fenster- und Ausfallhinweise
+│  ├─ holidays.py          Feiertage aus dem Kalender
+│  ├─ notifications.py  notifier.py   Fenster- und Ausfallhinweise
 │  ├─ heat_source/         später: Thermen-Adapter
 │  ├─ switch.py  sensor.py  binary_sensor.py
 │  ├─ services.py  services.yaml

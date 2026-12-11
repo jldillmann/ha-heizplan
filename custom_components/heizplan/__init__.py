@@ -8,6 +8,7 @@ from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryError, UnsupportedStorageVersionError
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.typing import ConfigType
 
 from .const import CONF_MODE, DEFAULT_MODE, DOMAIN, Mode
@@ -28,8 +29,16 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     return True
 
 
-# No async_remove_entry on purpose: ``.storage/heizplan`` survives removing the
-# integration, so adding it again restores all plans, absences and settings.
+async def async_remove_entry(hass: HomeAssistant, entry: HeizplanConfigEntry) -> None:
+    """Delete our repair issues; they make no sense without the integration.
+
+    The storage is left alone on purpose: ``.storage/heizplan`` survives
+    removing the integration, so adding it again restores all plans,
+    absences and settings.
+    """
+    issue_ids = [i for d, i in ir.async_get(hass).issues if d == DOMAIN]
+    for issue_id in issue_ids:
+        ir.async_delete_issue(hass, DOMAIN, issue_id)
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: HeizplanConfigEntry) -> bool:
