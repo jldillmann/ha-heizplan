@@ -52,11 +52,12 @@ class FakeCalendar:
 
     async def handle(self, call: ServiceCall) -> ServiceResponse:
         self.calls.append(dict(call.data))
+        events = self.events  # as when the call started
         if self.gate is not None:
             await self.gate.wait()
         if self.error is not None:
             raise self.error
-        return {call.data["entity_id"]: {"events": self.events}}
+        return {call.data["entity_id"]: {"events": events}}
 
 
 @pytest.fixture(autouse=True)
@@ -193,6 +194,40 @@ async def test_reload_when_the_setting_changes(
     await settle(hass)
     assert coordinator.holiday_calendar.holidays == {}
     assert climate_calls.all()[-1] == (WOHNZIMMER, "temp", 20.5)
+
+
+async def test_overlapping_loads_keep_the_newest_calendar(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    climate_calls: ClimateCalls,
+    calendar: FakeCalendar,
+) -> None:
+    """A slow load of the old calendar never overwrites the new calendar's holidays."""
+    set_climate(hass, WOHNZIMMER, temperature=18.0)
+    entry = await setup_heizplan({WOHNZIMMER: PLAN}, settings=SETTINGS)
+    await settle(hass)
+    coordinator = coordinator_of(entry)
+    holidays = coordinator.holiday_calendar
+
+    calendar.gate = asyncio.Event()
+    calendar.events = [{"start": "2026-12-11", "summary": "Alt"}]
+    holidays._request_load("midnight")  # slow load of the old calendar
+    await hass.async_block_till_done()
+    assert len(calendar.calls) == 2
+
+    hass.states.async_set("calendar.neu", "off")
+    calendar.events = [{"start": "2026-12-12", "summary": "Neu"}]
+    await coordinator.async_set_settings(
+        replace(coordinator.data.settings, holiday_calendar="calendar.neu")
+    )
+    await hass.async_block_till_done()
+    assert len(calendar.calls) == 2  # the new load waits for the old one
+
+    calendar.gate.set()
+    await settle(hass)
+    assert [c["entity_id"] for c in calendar.calls] == [CALENDAR, CALENDAR, "calendar.neu"]
+    assert holidays.holidays == {date(2026, 12, 12): "Neu"}
+    assert holidays.calendar == "calendar.neu"
 
 
 async def test_missing_calendar_is_a_repair_issue(

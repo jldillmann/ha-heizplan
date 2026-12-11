@@ -131,6 +131,7 @@ class HolidayCalendar:
         self.holidays: dict[date, str] = {}  # local date -> name
         self.calendar = ""  # calendar the holidays were loaded from
         self._loaded = asyncio.Event()  # first load done (or nothing to load)
+        self._lock = asyncio.Lock()  # one load at a time
         self._issue: str | None = None
         self._unsubs: list[CALLBACK_TYPE] = []
         self._unsub_state: CALLBACK_TYPE | None = None
@@ -217,16 +218,25 @@ class HolidayCalendar:
     # ------------------------------------------------------------------
 
     async def async_load(self, reason: str = "update") -> None:
-        """(Re)load the holidays; evaluate all rooms if they changed."""
-        calendar = self._setting
-        try:
-            if calendar != self.calendar:
-                self._track(calendar or None)
-            holidays = await self._async_fetch(calendar)
-        finally:
-            self._loaded.set()
-        if holidays is None:
-            return  # keep the last holidays
+        """(Re)load the holidays; evaluate all rooms if they changed.
+
+        Loads run one after the other; a result for a calendar that is no
+        longer configured is dropped (the change started a newer load).
+        """
+        async with self._lock:
+            calendar = self._setting
+            try:
+                if calendar != self.calendar:
+                    self._track(calendar or None)
+                holidays = await self._async_fetch(calendar)
+            finally:
+                self._loaded.set()
+            if holidays is None or calendar != self._setting:
+                return  # keep the last holidays
+            self._apply(calendar, holidays, reason)
+
+    def _apply(self, calendar: str, holidays: dict[date, str], reason: str) -> None:
+        """Use freshly loaded holidays; evaluate all rooms if they changed."""
         self.calendar = calendar
         if holidays == self.holidays:
             return
