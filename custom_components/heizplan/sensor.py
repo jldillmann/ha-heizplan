@@ -2,18 +2,15 @@
 
 from __future__ import annotations
 
-from datetime import datetime
-from typing import Any
-
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, SensorStateClass
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .const import Mode
-from .coordinator import target_value
-from .data import HeizplanConfigEntry
+from .coordinator import HeizplanConfigEntry
 from .entity import HeizplanEntity
+from .runtime import ChangeKind, target_value
 
 PARALLEL_UPDATES = 0
 
@@ -37,18 +34,15 @@ class NextChangeSensor(HeizplanEntity, SensorEntity):
     """Instant of the next planned switching point."""
 
     _attr_device_class = SensorDeviceClass.TIMESTAMP
+    _change_kinds = ChangeKind.DECISIONS
 
-    @property
-    def native_value(self) -> datetime | None:
-        change = self.coordinator.next_change
-        return change.at if change is not None else None
-
-    @property
-    def extra_state_attributes(self) -> dict[str, Any]:
-        change = self.coordinator.next_change
-        if change is None:
-            return {"thermostat": None, "target": None}
-        return {"thermostat": change.entity_id, "target": target_value(change.target)}
+    def _update_from_coordinator(self) -> None:
+        change = self.coordinator.scheduler.next_change
+        self._attr_native_value = change.at if change is not None else None
+        self._attr_extra_state_attributes = {
+            "thermostat": change.entity_id if change is not None else None,
+            "target": target_value(change.target) if change is not None else None,
+        }
 
 
 class ModeSensor(HeizplanEntity, SensorEntity):
@@ -57,10 +51,10 @@ class ModeSensor(HeizplanEntity, SensorEntity):
     _attr_device_class = SensorDeviceClass.ENUM
     _attr_entity_category = EntityCategory.DIAGNOSTIC
     _attr_options: list[str] | None = [mode.value for mode in Mode]  # noqa: RUF012
+    _change_kinds = ChangeKind(0)  # changes only with a reload
 
-    @property
-    def native_value(self) -> str:
-        return self.coordinator.mode.value
+    def _update_from_coordinator(self) -> None:
+        self._attr_native_value = self.coordinator.mode.value
 
 
 class DeviationsSensor(HeizplanEntity, SensorEntity):
@@ -74,11 +68,9 @@ class DeviationsSensor(HeizplanEntity, SensorEntity):
     _attr_entity_category = EntityCategory.DIAGNOSTIC
     _attr_state_class = SensorStateClass.MEASUREMENT
     _unrecorded_attributes = frozenset({"rooms"})
+    _change_kinds = ChangeKind.DECISIONS
 
-    @property
-    def native_value(self) -> int:
-        return len(self.coordinator.deviations)
-
-    @property
-    def extra_state_attributes(self) -> dict[str, Any]:
-        return {"rooms": list(self.coordinator.deviations.values())}
+    def _update_from_coordinator(self) -> None:
+        deviations = self.coordinator.deviation_tracker.deviations
+        self._attr_native_value = len(deviations)
+        self._attr_extra_state_attributes = {"rooms": [dict(d) for d in deviations.values()]}

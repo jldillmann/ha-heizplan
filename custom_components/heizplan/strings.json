@@ -46,6 +46,12 @@
         "observe": "Beobachten",
         "control": "Steuern"
       }
+    },
+    "export_format": {
+      "options": {
+        "native": "Integration (mit Schemaversion)",
+        "legacy": "Sicherung des YAML-Pakets"
+      }
     }
   },
   "exceptions": {
@@ -81,6 +87,12 @@
     },
     "import_empty": {
       "message": "Die Daten enthalten keinen einzigen Raum. Ein Import würde alle Pläne löschen; dafür „Leeren Import erlauben“ einschalten."
+    },
+    "import_newer_version": {
+      "message": "Der Export stammt aus einer neueren Version der Integration (Schema {version}). Bitte zuerst die Integration aktualisieren. Es wurde nichts geändert."
+    },
+    "boost_observe_mode": {
+      "message": "Im Beobachtungsmodus steuert das YAML-Paket – Boost über das Skript des Pakets auslösen."
     }
   },
   "entity": {
@@ -221,15 +233,25 @@
     },
     "export": {
       "name": "Exportieren",
-      "description": "Gibt alle Pläne, Ausnahmen, Abwesenheiten und Einstellungen als Antwort zurück."
+      "description": "Gibt alle Pläne, Ausnahmen, Abwesenheiten und Einstellungen als Antwort zurück, mit Schemaversion („version“, „minor_version“, „data“). Wahlweise im Sicherungsformat des YAML-Pakets, das die Karte des Pakets wieder einlesen kann.",
+      "fields": {
+        "format": {
+          "name": "Format",
+          "description": "„native“ (Standard): Format dieser Integration. „legacy“: Sicherungsformat des YAML-Pakets (ohne Überschreibungen und Schalter)."
+        }
+      }
     },
     "import": {
       "name": "Importieren",
-      "description": "Ersetzt alle Daten durch einen Export dieser Integration oder eine Sicherung des YAML-Pakets. Die Antwort enthält den vorherigen Stand („previous“). Nur für Administratoren.",
+      "description": "Ersetzt alle Daten durch einen Export dieser Integration oder eine Sicherung des YAML-Pakets. Ältere Exporte werden auf die aktuelle Schemaversion gebracht. Die Antwort enthält den vorherigen Stand („previous“) als Export. Nur für Administratoren.",
       "fields": {
         "data": {
           "name": "Daten",
-          "description": "Antwort der Aktion „Exportieren“ oder Inhalt einer Sicherungsdatei des YAML-Pakets (mit „heizplan_backup“)."
+          "description": "Antwort der Aktion „Exportieren“ oder Inhalt einer Sicherung des YAML-Pakets (mit „heizplan_backup“). Entweder „Daten“ oder „Text“ angeben."
+        },
+        "text": {
+          "name": "Text",
+          "description": "Inhalt der Sicherungsdatei des YAML-Pakets, wie er in der Datei steht. Die neueste gültige Sicherung darin wird übernommen."
         },
         "allow_empty": {
           "name": "Leeren Import erlauben",

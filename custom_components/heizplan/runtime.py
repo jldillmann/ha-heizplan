@@ -1,0 +1,247 @@
+"""Shared types of the runtime: the coordinator and its components.
+
+* :class:`ChangeKind` - what changed when the coordinator notifies listeners
+  (entities, components, later the websocket API).
+* :class:`Component` - a part of the runtime with its own listeners and
+  timers (``climate_writer``, ``override_watch``, ``registry_watch``,
+  ``observe``). The coordinator starts and stops them.
+* :class:`ClimateState` - the attributes of a Better Thermostat climate
+  entity that matter for a decision.
+* :class:`Snapshot` - the public, typed view of the runtime state used by
+  sensors and diagnostics.
+"""
+
+from __future__ import annotations
+
+from collections import deque
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from datetime import date, datetime
+from enum import Flag, auto
+from typing import Any, Protocol
+
+from homeassistant.const import ATTR_TEMPERATURE, STATE_UNAVAILABLE, STATE_UNKNOWN
+from homeassistant.core import CALLBACK_TYPE, State, callback
+from homeassistant.util import dt as dt_util
+
+from . import engine
+from .const import (
+    ATTR_PRESET_MODE,
+    ATTR_PRESET_MODES,
+    SERVICE_SET_PRESET_MODE,
+    SERVICE_SET_TEMPERATURE,
+    Mode,
+)
+from .engine import Action, SetPreset, Target
+
+UNAVAILABLE_STATES = frozenset({STATE_UNAVAILABLE, STATE_UNKNOWN})
+HISTORY = 50  # entries of the event log kept for diagnostics
+
+
+class ChangeKind(Flag):
+    """What changed. Each notification carries the kinds of that one change
+    (always with ``DECISIONS`` after an evaluation); a listener is only called
+    if they overlap the kinds it registered for."""
+
+    ROOMS = auto()  # plans added, removed or renamed; rooms orphaned or restored
+    SETTINGS = auto()  # settings, absences
+    STATE = auto()  # master switch, away, overrides, package lock
+    DECISIONS = auto()  # decisions, next change, deviations
+    ALL = ROOMS | SETTINGS | STATE | DECISIONS
+
+
+type ChangeListener = Callable[[ChangeKind], None]
+
+
+class ChangeNotifier:
+    """Listeners told what changed (base of the coordinator)."""
+
+    def __init__(self) -> None:
+        self._listeners: list[tuple[ChangeListener, ChangeKind]] = []
+
+    @callback
+    def async_add_listener(
+        self, update_callback: ChangeListener, kinds: ChangeKind = ChangeKind.ALL
+    ) -> CALLBACK_TYPE:
+        """Call ``update_callback(kind)`` whenever something of ``kinds`` changes."""
+        listener = (update_callback, kinds)
+        self._listeners.append(listener)
+
+        @callback
+        def remove() -> None:
+            self._listeners.remove(listener)
+
+        return remove
+
+    @callback
+    def notify(self, kind: ChangeKind) -> None:
+        """Tell the listeners interested in ``kind``."""
+        for update_callback, kinds in list(self._listeners):
+            if kinds & kind:
+                update_callback(kind)
+
+
+class Component(Protocol):
+    """A part of the runtime that owns listeners or timers."""
+
+    async def async_start(self) -> None:
+        """Subscribe to whatever the component needs."""
+
+    def async_stop(self) -> None:
+        """Cancel all listeners and timers (a callback)."""
+
+
+def target_value(target: Target | None) -> float | str | None:
+    """Temperature or preset of a target (for attributes and diagnostics)."""
+    if target is None:
+        return None
+    return target.temperature if target.temperature is not None else target.preset
+
+
+def describe(action: Action) -> str:
+    """Action as ``<service>:<value>`` (event log, decisions)."""
+    if isinstance(action, SetPreset):
+        return f"{SERVICE_SET_PRESET_MODE}:{action.preset}"
+    return f"{SERVICE_SET_TEMPERATURE}:{action.temperature}"
+
+
+def _as_float(value: Any) -> float | None:
+    try:
+        return float(value)
+    except TypeError, ValueError:
+        return None
+
+
+@dataclass(frozen=True, slots=True)
+class ClimateState:
+    """What a decision needs to know about a climate entity."""
+
+    preset: str | None
+    temperature: float | None
+    preset_modes: list[str]
+
+    @classmethod
+    def from_state(cls, state: State | None) -> ClimateState | None:
+        """Read a state; None while the entity is missing or unavailable."""
+        if state is None or state.state in UNAVAILABLE_STATES:
+            return None
+        return cls(
+            preset=state.attributes.get(ATTR_PRESET_MODE),
+            temperature=_as_float(state.attributes.get(ATTR_TEMPERATURE)),
+            preset_modes=list(state.attributes.get(ATTR_PRESET_MODES) or []),
+        )
+
+    def steps(self, target: Target) -> list[Action]:
+        """Climate actions needed to reach ``target`` from this state."""
+        return engine.apply_steps(target, self.preset, self.temperature, self.preset_modes)
+
+
+@dataclass(frozen=True, slots=True)
+class RoomDecision:
+    """Last decision for one room."""
+
+    reason: str  # engine.Reason value or "unavailable"
+    target: Target | None
+    actions: tuple[str, ...]  # climate actions needed to reach the target
+    executed: bool  # False in observe mode or when nothing was to be done
+    timestamp: datetime  # when the decision was made
+    since: datetime  # since when the current target applies
+
+    @classmethod
+    def follow(
+        cls,
+        previous: RoomDecision | None,
+        reason: str,
+        target: Target | None,
+        actions: tuple[str, ...],
+        *,
+        executed: bool,
+        now: datetime,
+    ) -> RoomDecision:
+        """Decision at ``now``; ``since`` is kept while the target stays the same."""
+        same = previous is not None and previous.target == target
+        return cls(
+            reason=reason,
+            target=target,
+            actions=actions,
+            executed=executed,
+            timestamp=now,
+            since=previous.since if previous is not None and same else now,
+        )
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "reason": self.reason,
+            "target": target_value(self.target),
+            "actions": list(self.actions),
+            "would_act": bool(self.actions),
+            "executed": self.executed,
+            "timestamp": self.timestamp.isoformat(),
+            "since": self.since.isoformat(),
+        }
+
+
+@dataclass(frozen=True, slots=True)
+class NextChange:
+    """Next planned switching point."""
+
+    at: datetime
+    entity_id: str | None  # None: absence start/end (affects all rooms)
+    target: Target | None
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "at": self.at.isoformat(),
+            "entity_id": self.entity_id,
+            "target": target_value(self.target),
+        }
+
+
+class EventLog(deque[dict[str, Any]]):
+    """The last :data:`HISTORY` runtime events (diagnostics)."""
+
+    def __init__(self) -> None:
+        super().__init__(maxlen=HISTORY)
+
+    def add(self, entity_id: str | None, event: str, **details: Any) -> None:
+        self.append(
+            {
+                "time": dt_util.utcnow().isoformat(),
+                "entity_id": entity_id,
+                "event": event,
+                **details,
+            }
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class Snapshot:
+    """Typed, read-only view of the runtime state."""
+
+    mode: Mode
+    active: bool  # own master switch
+    away: bool  # own away state
+    holidays: frozenset[date]  # holidays the decisions use
+    next_change: NextChange | None
+    decisions: Mapping[str, RoomDecision]
+    deviations: Mapping[str, Mapping[str, Any]]
+    orphaned: frozenset[str]
+    legacy_blocking: bool  # control mode waits for the YAML package
+    observe: Mapping[str, Any] | None  # observe mode: source of the decisions
+    history: tuple[Mapping[str, Any], ...]
+
+    def as_dict(self) -> dict[str, Any]:
+        """JSON-friendly form (diagnostics; nothing personal in it)."""
+        return {
+            "mode": str(self.mode),
+            "active": self.active,
+            "away": self.away,
+            "holidays": sorted(d.isoformat() for d in self.holidays),
+            "next_change": self.next_change.as_dict() if self.next_change else None,
+            "decisions": {e: d.as_dict() for e, d in sorted(self.decisions.items())},
+            "deviations": dict(sorted(self.deviations.items())),
+            "orphaned": sorted(self.orphaned),
+            "legacy_blocking": self.legacy_blocking,
+            "observe": dict(self.observe) if self.observe is not None else None,
+            "history": [dict(h) for h in self.history],
+        }

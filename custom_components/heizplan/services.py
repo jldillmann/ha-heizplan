@@ -11,9 +11,7 @@ that cannot be restored from the thermostats, so they need an administrator
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import fields
 from datetime import date
-from enum import StrEnum
 from typing import Any
 
 from homeassistant.const import ATTR_ENTITY_ID
@@ -29,18 +27,12 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.service import async_register_admin_service
 import probatio
 
-from .const import CLIMATE_DOMAIN, DOMAIN
+from .const import CLIMATE_DOMAIN, DOMAIN, STORAGE_MINOR_VERSION, STORAGE_VERSION
 from .coordinator import HeizplanCoordinator
-from .legacy import from_legacy_backup
-from .models import (
-    MAX_TEMPERATURE,
-    MIN_TEMPERATURE,
-    HeizplanData,
-    InvalidSettingError,
-    RoomPlan,
-    Settings,
-    Slot,
-)
+from .legacy_backup import from_legacy_backup, parse_backup_log, to_legacy_backup
+from .models import HeizplanData, RoomPlan, Slot
+from .settings import MAX_TEMPERATURE, MIN_TEMPERATURE, SETTING_NAMES, InvalidSettingError, Settings
+from .store import migrate
 
 SERVICE_SET_PLAN = "set_plan"
 SERVICE_DELETE_PLAN = "delete_plan"
@@ -59,6 +51,13 @@ ATTR_MINUTES = "minutes"
 ATTR_TEMPERATURE = "temperature"
 ATTR_DATA = "data"
 ATTR_ALLOW_EMPTY = "allow_empty"
+ATTR_TEXT = "text"
+ATTR_FORMAT = "format"
+
+FORMAT_NATIVE = "native"
+FORMAT_LEGACY = "legacy"  # backup format of the YAML package
+VERSION_KEY = "version"
+MINOR_VERSION_KEY = "minor_version"
 
 LEGACY_BACKUP_KEY = "heizplan_backup"
 LEGACY_PLANS_KEY = "plans"
@@ -90,12 +89,22 @@ BOOST_SCHEMA = probatio.Schema(
     }
 )
 RESET_SCHEMA = probatio.Schema({probatio.Optional(ATTR_ENTITY_ID): _CLIMATE})
-EXPORT_SCHEMA = probatio.Schema({})
-IMPORT_SCHEMA = probatio.Schema(
+EXPORT_SCHEMA = probatio.Schema(
     {
-        probatio.Required(ATTR_DATA): dict,
-        probatio.Optional(ATTR_ALLOW_EMPTY, default=False): cv.boolean,
+        probatio.Optional(ATTR_FORMAT, default=FORMAT_NATIVE): probatio.In(
+            [FORMAT_NATIVE, FORMAT_LEGACY]
+        )
     }
+)
+IMPORT_SCHEMA = probatio.All(
+    probatio.Schema(
+        {
+            probatio.Exclusive(ATTR_DATA, "source"): dict,
+            probatio.Exclusive(ATTR_TEXT, "source"): cv.string,
+            probatio.Optional(ATTR_ALLOW_EMPTY, default=False): cv.boolean,
+        }
+    ),
+    cv.has_at_least_one_key(ATTR_DATA, ATTR_TEXT),
 )
 
 
@@ -111,7 +120,7 @@ def _coordinator(hass: HomeAssistant) -> HeizplanCoordinator:
     entries = hass.config_entries.async_loaded_entries(DOMAIN)
     if not entries:
         raise _error("not_loaded")
-    coordinator: HeizplanCoordinator = entries[0].runtime_data.coordinator
+    coordinator: HeizplanCoordinator = entries[0].runtime_data
     return coordinator
 
 
@@ -131,55 +140,22 @@ def parse_plan(raw: Mapping[str, Any]) -> RoomPlan:
 def parse_slots(raw: list[dict[str, Any]]) -> tuple[Slot, ...]:
     """Validate a list of slots; raise ServiceValidationError when invalid."""
     try:
-        return tuple(sorted((Slot.from_dict(s) for s in raw), key=lambda s: s.start))
+        return tuple(Slot.from_dict(s) for s in raw)
     except (AttributeError, KeyError, TypeError, ValueError) as err:
         raise _error("invalid_slots", error=str(err)) from err
 
 
-def _convert_setting(value: Any, default: Any) -> Any:
-    """Convert one setting to the type of its default; raise TypeError/ValueError."""
-    if isinstance(default, bool):
-        if not isinstance(value, bool):
-            raise TypeError("Wahrheitswert erwartet")
-        return value
-    if isinstance(default, StrEnum):
-        return type(default)(value)
-    if isinstance(default, int):
-        if isinstance(value, bool) or not isinstance(value, (int, float)):
-            raise TypeError("ganze Zahl erwartet")
-        if float(value) != int(value):
-            raise ValueError("ganze Zahl erwartet")
-        return int(value)
-    if isinstance(default, float):
-        if isinstance(value, bool) or not isinstance(value, (int, float)):
-            raise TypeError("Zahl erwartet")
-        return float(value)
-    if isinstance(default, str):
-        if not isinstance(value, str):
-            raise TypeError("Text erwartet")
-        return value
-    # list of entity ids (persons)
-    if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
-        raise TypeError("Liste von Texten erwartet")
-    return list(value)
-
-
 def merge_settings(current: Settings, values: Mapping[str, Any]) -> Settings:
     """Merge a partial settings dict into ``current``; raise when invalid."""
-    defaults = Settings()
-    known = {f.name for f in fields(Settings)}
     converted: dict[str, Any] = {}
     for name, value in values.items():
-        if name not in known:
+        if name not in SETTING_NAMES:
             raise _error("unknown_setting", setting=str(name))
         try:
-            converted[name] = _convert_setting(value, getattr(defaults, name))
-        except (TypeError, ValueError) as err:
-            raise _error("invalid_setting", setting=name, error=str(err)) from err
-    try:
-        return Settings.from_dict({**current.to_dict(), **converted})
-    except InvalidSettingError as err:
-        raise _error("invalid_setting", setting=err.setting, error=err.message) from err
+            converted[name] = Settings.coerce(name, value)
+        except InvalidSettingError as err:
+            raise _error("invalid_setting", setting=err.setting, error=err.message) from err
+    return Settings.from_dict({**current.to_dict(), **converted})
 
 
 async def _set_plan(call: ServiceCall) -> None:
@@ -215,6 +191,10 @@ async def _boost(call: ServiceCall) -> ServiceResponse:
     coordinator = _coordinator(call.hass)
     entity_id = call.data[ATTR_ENTITY_ID]
     _require_plan(coordinator, entity_id)
+    if not coordinator.writer.controls:
+        # The package controls the thermostats; a stored boost would be left
+        # behind as an override when switching to control mode.
+        raise _error("boost_observe_mode")
     until = await coordinator.async_boost(
         entity_id, call.data.get(ATTR_MINUTES), call.data.get(ATTR_TEMPERATURE)
     )
@@ -231,32 +211,71 @@ async def _reset_override(call: ServiceCall) -> ServiceResponse:
     return {"entity_ids": entity_ids}
 
 
+def export_payload(data: HeizplanData) -> dict[str, Any]:
+    """Export with its schema version; ``import`` migrates older versions."""
+    return {
+        "version": STORAGE_VERSION,
+        "minor_version": STORAGE_MINOR_VERSION,
+        "data": data.to_dict(),
+    }
+
+
 async def _export(call: ServiceCall) -> ServiceResponse:
-    return _coordinator(call.hass).data.to_dict()
+    data = _coordinator(call.hass).data
+    if call.data[ATTR_FORMAT] == FORMAT_LEGACY:
+        return to_legacy_backup(data)
+    return export_payload(data)
+
+
+def _from_export(raw: Mapping[str, Any]) -> HeizplanData:
+    """An export of this integration; without version it is treated as 1.1."""
+    major, minor, content = 1, 1, raw
+    if VERSION_KEY in raw:
+        major, minor = int(raw[VERSION_KEY]), int(raw.get(MINOR_VERSION_KEY, 1))
+        if major > STORAGE_VERSION:
+            raise _error("import_newer_version", version=f"{major}.{minor}")
+        inner = raw.get(ATTR_DATA)
+        if not isinstance(inner, Mapping):
+            raise _error("import_no_rooms")
+        content = inner
+    # A typo or an empty object must never wipe all plans.
+    if ROOMS_KEY not in content:
+        raise _error("import_no_rooms")
+    return HeizplanData.from_dict(migrate(major, minor, dict(content)))
+
+
+def _from_backup(raw: Mapping[str, Any], current: HeizplanData) -> tuple[HeizplanData, list[str]]:
+    """A backup of the YAML package; it has neither switches nor overrides: keep ours."""
+    if LEGACY_PLANS_KEY not in raw:
+        raise _error("import_no_rooms")
+    data, warnings = from_legacy_backup(raw)
+    data.active, data.away = current.active, current.away
+    data.overrides = {e: o for e, o in current.overrides.items() if e in data.rooms}
+    return data, warnings
+
+
+def _parse_import(call: ServiceCall, current: HeizplanData) -> tuple[HeizplanData, list[str]]:
+    try:
+        raw: Mapping[str, Any] = (
+            call.data[ATTR_DATA]
+            if ATTR_DATA in call.data
+            else parse_backup_log(call.data[ATTR_TEXT])
+        )
+        if LEGACY_BACKUP_KEY in raw:
+            return _from_backup(raw, current)
+        return _from_export(raw), []
+    except ServiceValidationError:
+        raise
+    except (AttributeError, KeyError, TypeError, ValueError) as err:
+        raise _error("invalid_import", error=str(err)) from err
 
 
 async def _import_data(call: ServiceCall) -> ServiceResponse:
     coordinator = _coordinator(call.hass)
-    raw: dict[str, Any] = call.data[ATTR_DATA]
-    legacy = LEGACY_BACKUP_KEY in raw
-    # A typo or an empty object must never wipe all plans.
-    if (LEGACY_PLANS_KEY if legacy else ROOMS_KEY) not in raw:
-        raise _error("import_no_rooms")
-    warnings: list[str] = []
-    try:
-        if legacy:
-            data, warnings = from_legacy_backup(raw)
-            # A package backup has neither switches nor overrides: keep ours.
-            current = coordinator.data
-            data.active, data.away = current.active, current.away
-            data.overrides = {e: o for e, o in current.overrides.items() if e in data.rooms}
-        else:
-            data = HeizplanData.from_dict(raw)
-    except (AttributeError, KeyError, TypeError, ValueError) as err:
-        raise _error("invalid_import", error=str(err)) from err
+    data, warnings = _parse_import(call, coordinator.data)
     if not data.rooms and not call.data[ATTR_ALLOW_EMPTY]:
         raise _error("import_empty")
-    previous = coordinator.data.to_dict()
+    previous = export_payload(coordinator.data)
     await coordinator.async_import(data)
     reported: list[Any] = list(warnings)
     return {"rooms": len(data.rooms), "warnings": reported, "previous": previous}

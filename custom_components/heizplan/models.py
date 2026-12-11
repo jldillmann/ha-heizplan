@@ -3,7 +3,7 @@
 Pure Python, no Home Assistant imports. Shared contract between the
 calculation layer (engine), the storage layer (store) and the runtime.
 
-Storage format (``.storage/heizplan``, schema version 1.2)::
+Storage format (``.storage/heizplan``, schema version 1.4)::
 
     {
       "active": true,   # master switch (1.2)
@@ -17,7 +17,8 @@ Storage format (``.storage/heizplan``, schema version 1.2)::
         }
       },
       "overrides": {
-        "climate.wohnzimmer": {"since": "<iso>", "until": "<iso>|null", "kind": "manual"}
+        "climate.wohnzimmer": {"since": "<iso>", "until": "<iso>|null", "kind": "manual",
+                               "temperature": null}  # boost temperature asked for (1.4)
       },
       "absences": [
         {"id": "...", "name": "", "start": "YYYY-MM-DDTHH:MM", "end": "...",
@@ -33,14 +34,13 @@ Home Assistant time zone. Override timestamps are timezone-aware ISO strings.
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass, field, fields
+from collections.abc import Iterable
+from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, time
 from enum import StrEnum
 from typing import Any
 
-WEEKDAYS = 7
-MIN_TEMPERATURE = 5.0  # °C, lowest target a slot or setting may ask for
-MAX_TEMPERATURE = 30.0  # °C, highest target a slot or setting may ask for
+from .settings import MAX_TEMPERATURE, MIN_TEMPERATURE, WEEKDAYS, Settings
 
 
 class OverrideKind(StrEnum):
@@ -48,22 +48,6 @@ class OverrideKind(StrEnum):
 
     MANUAL = "manual"
     BOOST = "boost"
-
-
-class OverrideMode(StrEnum):
-    """How long a manual change is kept."""
-
-    NEXT_SLOT = "next_slot"  # until the next slot of the plan
-    DURATION = "duration"  # a fixed number of hours
-    UNLIMITED = "unlimited"  # until reset by the user
-
-
-class AwayMode(StrEnum):
-    """What to set while nobody is at home."""
-
-    AWAY = "away"  # Better Thermostat preset "away"
-    ECO = "eco"  # Better Thermostat preset "eco"
-    TEMPERATURE = "temperature"  # fixed temperature
 
 
 @dataclass(frozen=True, slots=True)
@@ -108,12 +92,21 @@ class Slot:
 
 
 def _slots(raw: list[dict[str, Any]] | None) -> tuple[Slot, ...]:
-    return tuple(sorted((Slot.from_dict(s) for s in raw or []), key=lambda s: s.start))
+    return tuple(Slot.from_dict(s) for s in raw or [])
+
+
+def sort_slots(slots: Iterable[Slot]) -> tuple[Slot, ...]:
+    """Slots ordered by start time (the invariant of :class:`RoomPlan`)."""
+    return tuple(sorted(slots, key=lambda s: s.start))
 
 
 @dataclass(frozen=True, slots=True)
 class RoomPlan:
-    """Weekly plan of one Better Thermostat climate entity."""
+    """Weekly plan of one Better Thermostat climate entity.
+
+    Slots of every day and exception are kept sorted by start time; nothing
+    else needs to sort them.
+    """
 
     enabled: bool = True
     days: tuple[tuple[Slot, ...], ...] = field(default_factory=lambda: ((),) * WEEKDAYS)
@@ -122,6 +115,11 @@ class RoomPlan:
     def __post_init__(self) -> None:
         if len(self.days) != WEEKDAYS:
             raise ValueError("a room plan needs exactly 7 days")
+        # frozen: assign through object.__setattr__ (only here, during init)
+        object.__setattr__(self, "days", tuple(sort_slots(d) for d in self.days))
+        object.__setattr__(
+            self, "exceptions", {k: sort_slots(v) for k, v in self.exceptions.items()}
+        )
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> RoomPlan:
@@ -136,6 +134,13 @@ class RoomPlan:
                 date.fromisoformat(k): _slots(v) for k, v in (data.get("exceptions") or {}).items()
             },
         )
+
+    def with_exception(self, day: date, slots: tuple[Slot, ...] | None) -> RoomPlan:
+        """This plan with the exception of ``day`` set (``None``: removed)."""
+        exceptions = {k: v for k, v in self.exceptions.items() if k != day}
+        if slots is not None:
+            exceptions[day] = slots
+        return replace(self, exceptions=exceptions)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -161,15 +166,18 @@ class Override:
     since: datetime
     until: datetime | None  # None = until reset
     kind: OverrideKind = OverrideKind.MANUAL
+    temperature: float | None = None  # boost: temperature asked for (None = default)
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> Override:
         """Read an override; ``since`` and ``until`` must be timezone-aware."""
         until = data.get("until")
+        temperature = data.get("temperature")
         return cls(
             since=_aware(data["since"]),
             until=_aware(until) if until else None,
             kind=OverrideKind(data.get("kind", OverrideKind.MANUAL)),
+            temperature=float(temperature) if temperature is not None else None,
         )
 
     def to_dict(self) -> dict[str, Any]:
@@ -177,6 +185,7 @@ class Override:
             "since": self.since.isoformat(),
             "until": self.until.isoformat() if self.until else None,
             "kind": str(self.kind),
+            "temperature": self.temperature,
         }
 
     def active(self, now: datetime) -> bool:
@@ -231,138 +240,6 @@ class Absence:
         return self.temperatures.get(entity_id, self.temperature)
 
 
-class InvalidSettingError(ValueError):
-    """A setting outside its allowed range; ``setting`` names it."""
-
-    def __init__(self, setting: str, message: str) -> None:
-        super().__init__(f"{setting}: {message}")
-        self.setting = setting
-        self.message = message
-
-
-_MINUTE_SETTINGS = (
-    "away_delay_minutes",
-    "window_minutes",
-    "window_snooze_minutes",
-    "outage_minutes",
-    "boost_minutes",
-)
-_POSITIVE_SETTINGS = ("override_hours", "preheat_km")
-_TEMPERATURE_SETTINGS = ("away_temperature", "boost_temperature")
-NOTIFY_ACTION_PREFIX = "notify.mobile_app_"
-
-# Settings holding entity ids (a string or a list of strings). Renaming one of
-# these entities updates the settings; a new setting with entity ids only
-# needs to be added here.
-ENTITY_SETTINGS: tuple[str, ...] = (
-    "persons",
-    "preheat_sensor",
-    "preheat_direction_sensor",
-    "outdoor_sensor",
-    "holiday_calendar",
-    "notify_entities",
-)
-
-
-def validate_setting(name: str, value: Any) -> None:
-    """Check the range of one setting; raise :class:`InvalidSettingError`.
-
-    The type is not checked here (see ``Settings.from_dict`` and the
-    converters of the services and the package import).
-    """
-    if name in _MINUTE_SETTINGS and value < 0:
-        raise InvalidSettingError(name, "Wert ab 0 erwartet")
-    if name in _POSITIVE_SETTINGS and value <= 0:
-        raise InvalidSettingError(name, "Wert größer als 0 erwartet")
-    if name == "holiday_weekday" and not 0 <= value < WEEKDAYS:
-        raise InvalidSettingError(name, "0 bis 6 erwartet")
-    if name in _TEMPERATURE_SETTINGS and not MIN_TEMPERATURE <= value <= MAX_TEMPERATURE:
-        raise InvalidSettingError(name, f"{MIN_TEMPERATURE:g} bis {MAX_TEMPERATURE:g} °C erwartet")
-    if name == "notify_action" and value and not value.startswith(NOTIFY_ACTION_PREFIX):
-        raise InvalidSettingError(name, f"Aktion {NOTIFY_ACTION_PREFIX}… erwartet")
-    if name == "notify_entities" and not all(e.startswith("notify.") for e in value):
-        raise InvalidSettingError(name, "Entitäten notify.… erwartet")
-
-
-@dataclass(slots=True)
-class Settings:
-    """User settings. Defaults match YAML package 5.5."""
-
-    # presence
-    presence_auto: bool = True
-    persons: list[str] = field(default_factory=list)  # empty = all person entities
-    away_delay_minutes: int = 20
-    away_mode: AwayMode = AwayMode.AWAY
-    away_temperature: float = 17.0
-    absence_ends_on_return: bool = True
-    # manual changes
-    override_mode: OverrideMode = OverrideMode.NEXT_SLOT
-    override_hours: float = 3.0
-    # preheating on the way home
-    preheat: bool = False
-    preheat_sensor: str = ""  # proximity distance sensor
-    preheat_direction_sensor: str = ""
-    preheat_km: float = 5.0
-    # notifications
-    # notify.mobile_app_<device>: per-device action of the Mobile App, called
-    # directly as an action
-    notify_action: str = ""
-    # notify.* entities, used through the action notify.send_message
-    notify_entities: list[str] = field(default_factory=list)
-    window_notice: bool = False
-    window_minutes: int = 10
-    window_snooze_minutes: int = 10
-    outdoor_sensor: str = ""
-    window_outdoor_max: float = 12.0
-    outage_notice: bool = False
-    outage_minutes: int = 60
-    # holidays
-    holidays: bool = False
-    holiday_calendar: str = ""
-    holiday_weekday: int = 6  # holidays use this weekday's plan (0 = Monday)
-    # boost
-    boost_minutes: int = 30
-    boost_temperature: float = 24.0
-    # backup file
-    backup: bool = False
-    backup_target: str = ""
-    backup_last: str = ""
-
-    @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> Settings:
-        known = {f.name for f in fields(cls)}
-        obj = cls(**{k: v for k, v in data.items() if k in known})
-        obj.away_mode = AwayMode(obj.away_mode)
-        obj.override_mode = OverrideMode(obj.override_mode)
-        obj.validate()
-        return obj
-
-    def validate(self) -> None:
-        """Check all value ranges; raise :class:`InvalidSettingError`."""
-        for f in fields(self):
-            validate_setting(f.name, getattr(self, f.name))
-
-    def rename_entity(self, old: str, new: str) -> bool:
-        """Replace ``old`` by ``new`` in all :data:`ENTITY_SETTINGS`; True if changed."""
-        changed = False
-        for name in ENTITY_SETTINGS:
-            value = getattr(self, name)
-            if isinstance(value, list):
-                if old in value:
-                    setattr(self, name, [new if v == old else v for v in value])
-                    changed = True
-            elif value == old:
-                setattr(self, name, new)
-                changed = True
-        return changed
-
-    def to_dict(self) -> dict[str, Any]:
-        out = asdict(self)
-        out["away_mode"] = str(self.away_mode)
-        out["override_mode"] = str(self.override_mode)
-        return out
-
-
 @dataclass(slots=True)
 class HeizplanData:
     """Everything persisted by the integration."""
@@ -397,3 +274,53 @@ class HeizplanData:
             "active": self.active,
             "away": self.away,
         }
+
+    def ordered(self, entity_ids: Iterable[str]) -> list[str]:
+        """``entity_ids`` in the room order; rooms without position last, sorted."""
+        wanted = set(entity_ids)
+        ordered = [e for e in self.order if e in wanted]
+        return ordered + sorted(wanted.difference(ordered))
+
+    def references(self, entity_id: str) -> bool:
+        """Whether a plan, override, order entry or absence mentions ``entity_id``."""
+        return (
+            entity_id in self.rooms
+            or entity_id in self.overrides
+            or entity_id in self.order
+            or any(entity_id in a.temperatures for a in self.absences)
+        )
+
+    def rename_room(self, old: str, new: str) -> bool:
+        """Move plan, override, order entry and absence temperatures to ``new``.
+
+        Returns False (and changes nothing) if ``old`` is not referenced or
+        ``new`` already has a plan. Settings are renamed separately
+        (:meth:`Settings.rename_entity`).
+        """
+        if not self.references(old) or new in self.rooms:
+            return False
+
+        def rename[V](mapping: dict[str, V]) -> dict[str, V]:
+            return {(new if key == old else key): value for key, value in mapping.items()}
+
+        self.rooms = rename(self.rooms)
+        self.overrides = rename(self.overrides)
+        self.order = [new if e == old else e for e in self.order]
+        self.absences = [
+            replace(a, temperatures=rename(a.temperatures)) if old in a.temperatures else a
+            for a in self.absences
+        ]
+        return True
+
+    def remove_room(self, entity_id: str) -> None:
+        """Delete the plan, override and order entry of a room."""
+        self.rooms.pop(entity_id, None)
+        self.overrides.pop(entity_id, None)
+        self.order = [e for e in self.order if e != entity_id]
+
+    def expire_overrides(self, now: datetime) -> list[str]:
+        """Remove overrides that ended at ``now``; return their rooms."""
+        expired = [e for e, o in self.overrides.items() if not o.active(now)]
+        for entity_id in expired:
+            del self.overrides[entity_id]
+        return expired

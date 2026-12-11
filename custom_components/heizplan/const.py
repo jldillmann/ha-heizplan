@@ -9,13 +9,17 @@ DOMAIN: Final = "heizplan"
 
 STORAGE_KEY: Final = DOMAIN
 STORAGE_VERSION: Final = 1
-STORAGE_MINOR_VERSION: Final = 2  # 1.2: active, away
+# 1.2: active, away; 1.3: no backup_last; 1.4: boost temperature in overrides
+STORAGE_MINOR_VERSION: Final = 4
 SAVE_DELAY: Final = 2.0  # seconds
 
 CONF_MODE: Final = "mode"
 
 # Storage sensor of the frozen YAML package (``legacy/packages/heizplan.yaml``).
 LEGACY_STORAGE_ENTITY: Final = "sensor.heizplan_speicher"
+# Master switch and away state of the package (mirrored in observe mode).
+LEGACY_ACTIVE_ENTITY: Final = "input_boolean.heizplan_aktiv"
+LEGACY_AWAY_ENTITY: Final = "input_boolean.heizplan_abwesend"
 
 
 class Mode(StrEnum):

@@ -19,6 +19,7 @@ from syrupy.assertion import SnapshotAssertion
 from custom_components.heizplan.const import (
     CONF_MODE,
     DOMAIN,
+    LEGACY_STORAGE_ENTITY,
     STORAGE_KEY,
     STORAGE_MINOR_VERSION,
     STORAGE_VERSION,
@@ -37,7 +38,7 @@ def no_settle_delay(request: pytest.FixtureRequest) -> Generator[None]:
     if request.node.get_closest_marker("settle_delay") is not None:
         yield
         return
-    with patch("custom_components.heizplan.coordinator.MANUAL_SETTLE_SECONDS", 0):
+    with patch("custom_components.heizplan.override_watch.MANUAL_SETTLE_SECONDS", 0):
         yield
 
 
@@ -137,6 +138,35 @@ def room(*slots: dict[str, Any], enabled: bool = True) -> dict[str, Any]:
 
 
 DEFAULT_PLAN = room({"t": "06:00", "temp": 21.0}, {"t": "22:00", "preset": "sleep"})
+
+
+def legacy_plan(*slots: dict[str, Any]) -> dict[str, Any]:
+    """A plan in the YAML package's format."""
+    return {"enabled": True, "days": every_day(*slots), "ausnahmen": {}}
+
+
+LEGACY_PLAN = legacy_plan({"t": "06:00", "temp": 21.0}, {"t": "22:00", "preset": "sleep"})
+
+
+def set_legacy(
+    hass: HomeAssistant,
+    plans: dict[str, Any],
+    *,
+    einstellungen: dict[str, Any] | None = None,
+    overrides: dict[str, Any] | None = None,
+    feiertage: dict[str, str] | None = None,
+) -> None:
+    """Write the storage sensor of the YAML package (``sensor.heizplan_speicher``)."""
+    hass.states.async_set(
+        LEGACY_STORAGE_ENTITY,
+        "2026-12-10T04:00:00+00:00",
+        {
+            "plans": plans,
+            "overrides": overrides or {},
+            "einstellungen": einstellungen or {},
+            "feiertage": feiertage or {},
+        },
+    )
 
 
 def set_climate(

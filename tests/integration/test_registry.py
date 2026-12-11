@@ -9,7 +9,8 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
 
 from custom_components.heizplan.const import DOMAIN
-from custom_components.heizplan.coordinator import HeizplanCoordinator, orphaned_issue_id
+from custom_components.heizplan.coordinator import HeizplanCoordinator
+from custom_components.heizplan.registry_watch import orphaned_issue_id
 from custom_components.heizplan.repairs import OrphanedRoomRepairFlow, async_create_fix_flow
 
 from .conftest import (
@@ -25,7 +26,7 @@ STUBE = "climate.stube"
 
 
 def coordinator_of(entry: Any) -> HeizplanCoordinator:
-    coordinator: HeizplanCoordinator = entry.runtime_data.coordinator
+    coordinator: HeizplanCoordinator = entry.runtime_data
     return coordinator
 
 
@@ -71,7 +72,7 @@ async def test_rename_moves_plan(
     assert data.absences[0].temperatures == {STUBE: 15.0}
     assert data.absences[1].temperatures == {}
     assert coordinator.history[-1]["event"] == "renamed"
-    await coordinator.store.async_flush()
+    await coordinator.async_save()
     assert list(hass_storage["heizplan"]["data"]["rooms"]) == [STUBE, BAD]
 
     # the new id is watched for manual changes, the old one no longer
@@ -121,7 +122,7 @@ async def test_removed_thermostat_raises_repair(
     await hass.async_block_till_done()
 
     assert WOHNZIMMER in coordinator.data.rooms
-    assert coordinator.orphaned == {WOHNZIMMER}
+    assert coordinator.registry.orphaned == {WOHNZIMMER}
     issue = issue_registry.async_get_issue(DOMAIN, orphaned_issue_id(WOHNZIMMER))
     assert issue is not None
     assert issue.translation_key == "orphaned_room"
@@ -136,7 +137,7 @@ async def test_removed_thermostat_raises_repair(
     register(entity_registry, "wohnzimmer")
     set_climate(hass, WOHNZIMMER, preset_mode="eco")
     await hass.async_block_till_done()
-    assert coordinator.orphaned == set()
+    assert coordinator.registry.orphaned == set()
     assert issue_registry.async_get_issue(DOMAIN, orphaned_issue_id(WOHNZIMMER)) is None
     assert climate_calls.all()[-1] == (WOHNZIMMER, "preset", "sleep")
 
@@ -150,7 +151,7 @@ async def test_missing_thermostat_at_start(
     """A plan whose thermostat is neither registered nor has a state is orphaned at start."""
     set_climate(hass, BAD)
     entry = await setup_heizplan({WOHNZIMMER: DEFAULT_PLAN, BAD: DEFAULT_PLAN})
-    assert coordinator_of(entry).orphaned == {WOHNZIMMER}
+    assert coordinator_of(entry).registry.orphaned == {WOHNZIMMER}
     assert issue_registry.async_get_issue(DOMAIN, orphaned_issue_id(WOHNZIMMER)) is not None
     assert issue_registry.async_get_issue(DOMAIN, orphaned_issue_id(BAD)) is None
 
@@ -164,12 +165,12 @@ async def test_set_plan_clears_orphan(
     """Saving the plan again (thermostat back) removes the issue."""
     entry = await setup_heizplan()
     coordinator = coordinator_of(entry)
-    assert coordinator.orphaned == {WOHNZIMMER}
+    assert coordinator.registry.orphaned == {WOHNZIMMER}
     set_climate(hass, WOHNZIMMER)
     await hass.services.async_call(
         DOMAIN, "set_plan", {"entity_id": WOHNZIMMER, "plan": DEFAULT_PLAN}, blocking=True
     )
-    assert coordinator.orphaned == set()
+    assert coordinator.registry.orphaned == set()
     assert issue_registry.async_get_issue(DOMAIN, orphaned_issue_id(WOHNZIMMER)) is None
 
 
@@ -233,7 +234,7 @@ async def test_rename_updates_entity_settings(
     assert settings.persons == ["person.jo_luca", "person.anna"]
     assert settings.notify_entities == ["notify.handy"]
     assert list(coordinator.data.rooms) == [WOHNZIMMER]
-    await coordinator.store.async_flush()
+    await coordinator.async_save()
     stored = hass_storage["heizplan"]["data"]["settings"]
     assert stored["persons"] == ["person.jo_luca", "person.anna"]
     assert stored["notify_entities"] == ["notify.handy"]

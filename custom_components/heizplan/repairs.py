@@ -20,7 +20,7 @@ class OrphanedRoomRepairFlow(ConfirmRepairFlow):
         """Ask for confirmation, then delete the plan."""
         if user_input is not None:
             for entry in self.hass.config_entries.async_loaded_entries(DOMAIN):
-                await entry.runtime_data.coordinator.async_delete_plan(self._entity_id)
+                await entry.runtime_data.async_delete_plan(self._entity_id)
         return await super().async_step_confirm(user_input)  # type: ignore[return-value]
 
 

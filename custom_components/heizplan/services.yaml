@@ -73,13 +73,25 @@ reset_override:
           domain: climate
 
 export:
+  fields:
+    format:
+      default: native
+      selector:
+        select:
+          options:
+            - native
+            - legacy
+          translation_key: export_format
 
 import:
   fields:
     data:
-      required: true
       selector:
         object:
+    text:
+      selector:
+        text:
+          multiline: true
     allow_empty:
       default: false
       selector:

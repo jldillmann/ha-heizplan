@@ -31,16 +31,8 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta, tzinfo
 from enum import StrEnum
 
-from .models import (
-    WEEKDAYS,
-    Absence,
-    AwayMode,
-    HeizplanData,
-    OverrideMode,
-    RoomPlan,
-    Settings,
-    Slot,
-)
+from .models import Absence, HeizplanData, RoomPlan, Slot
+from .settings import WEEKDAYS, AwayMode, OverrideMode, Settings
 
 type Holidays = Mapping[date, str] | Set[date]  # local dates, today -7 ... today +8
 
@@ -76,6 +68,17 @@ class Target:
     @classmethod
     def from_slot(cls, slot: Slot) -> Target:
         return cls(temperature=slot.temperature, preset=slot.preset)
+
+
+@dataclass(frozen=True, slots=True)
+class DecisionInputs:
+    """What all decisions are made from: the data and the holidays.
+
+    Chosen in one place by the runtime (observe mode: the package's data).
+    """
+
+    data: HeizplanData
+    holidays: Holidays
 
 
 @dataclass(frozen=True, slots=True)
@@ -148,7 +151,7 @@ def _absence_bounds(absence: Absence, tz: tzinfo) -> tuple[datetime, datetime]:
 def _absence_active(absence: Absence, now_utc: datetime, tz: tzinfo) -> bool:
     """Whether ``absence`` covers the instant ``now_utc`` (start incl., end excl.).
 
-    Uses the same localized instants as :func:`next_wakeup`, so an absence
+    Uses the same localized instants as :func:`due_times`, so an absence
     ending in the repeated hour of a DST fall-back ends at its first
     occurrence and does not become active again in the second one.
     """
@@ -172,6 +175,7 @@ def day_slots(
     """Slots valid on local date ``day``: exception > holiday > weekday.
 
     An exception with an empty slot list means "no switching on this day".
+    Slots are sorted by start time (invariant of :class:`RoomPlan`).
     """
     exception = plan.exceptions.get(day)
     if exception is not None:
@@ -180,7 +184,7 @@ def day_slots(
         slots = plan.days[settings.holiday_weekday % WEEKDAYS]
     else:
         slots = plan.days[day.weekday()]
-    return tuple(sorted(slots, key=lambda s: s.start))
+    return slots
 
 
 def scheduled_target(
@@ -276,6 +280,17 @@ def resolve(
     return Decision(Reason.SCHEDULE, target)
 
 
+def boost_target(
+    settings: Settings, preset_modes: Sequence[str], temperature: float | None = None
+) -> Target:
+    """Target of a boost: the given temperature, else preset "boost", else the setting."""
+    if temperature is None and "boost" in preset_modes:
+        return Target(preset="boost")
+    return Target(
+        temperature=temperature if temperature is not None else settings.boost_temperature
+    )
+
+
 def override_until(
     plan: RoomPlan, now: datetime, tz: tzinfo, holidays: Holidays, settings: Settings
 ) -> datetime | None:
@@ -288,29 +303,49 @@ def override_until(
     return next_slot_change(plan, now, tz, holidays, settings) or fallback
 
 
-def next_wakeup(
-    data: HeizplanData, now: datetime, tz: tzinfo, holidays: Holidays
-) -> datetime | None:
-    """Earliest future instant at which any decision may change.
+@dataclass(frozen=True, slots=True)
+class DueTimes:
+    """Future instants (UTC) at which decisions may change. See :func:`due_times`."""
 
-    Considers slot changes of all enabled rooms, override expiries and
-    absence starts and ends. Returns None if nothing is pending.
+    rooms: dict[str, datetime]  # per entity: next slot change or override expiry
+    all_rooms: datetime | None  # next absence start or end (affects every room)
+
+    @property
+    def earliest(self) -> datetime | None:
+        """The next of all these instants, or None if nothing is pending."""
+        candidates = list(self.rooms.values())
+        if self.all_rooms is not None:
+            candidates.append(self.all_rooms)
+        return min(candidates) if candidates else None
+
+
+def due_times(data: HeizplanData, now: datetime, tz: tzinfo, holidays: Holidays) -> DueTimes:
+    """When each room has to be evaluated next, and when all rooms have to.
+
+    A room is due at its next slot change (enabled plans only) or at the
+    expiry of its override, whichever comes first. Absence starts and ends
+    concern all rooms. Only instants strictly after ``now`` count.
     """
     now_utc = now.astimezone(UTC)
-    candidates: list[datetime] = []
-    for plan in data.rooms.values():
-        if not plan.enabled:
-            continue
-        change = next_slot_change(plan, now, tz, holidays, data.settings)
-        if change is not None:
-            candidates.append(change.astimezone(UTC))
-    candidates.extend(
-        o.until.astimezone(UTC) for o in data.overrides.values() if o.until is not None
+    candidates: dict[str, list[datetime]] = {}
+    for entity_id, plan in data.rooms.items():
+        if plan.enabled:
+            change = next_slot_change(plan, now, tz, holidays, data.settings)
+            if change is not None:
+                candidates.setdefault(entity_id, []).append(change.astimezone(UTC))
+    for entity_id, override in data.overrides.items():
+        if override.until is not None and override.until.astimezone(UTC) > now_utc:
+            candidates.setdefault(entity_id, []).append(override.until.astimezone(UTC))
+    bounds = [
+        instant
+        for absence in data.absences
+        for instant in _absence_bounds(absence, tz)
+        if instant > now_utc
+    ]
+    return DueTimes(
+        rooms={entity_id: min(times) for entity_id, times in candidates.items()},
+        all_rooms=min(bounds) if bounds else None,
     )
-    for absence in data.absences:
-        candidates.extend(_absence_bounds(absence, tz))
-    future = [c for c in candidates if c > now_utc]
-    return min(future).astimezone(tz) if future else None
 
 
 # ---------------------------------------------------------------------------
@@ -351,16 +386,19 @@ def apply_steps(
 __all__ = [
     "Action",
     "Decision",
+    "DecisionInputs",
+    "DueTimes",
     "Holidays",
     "Reason",
     "SetPreset",
     "SetTemperature",
     "Target",
     "apply_steps",
+    "boost_target",
     "day_slots",
+    "due_times",
     "localize",
     "next_slot_change",
-    "next_wakeup",
     "override_until",
     "resolve",
     "scheduled_target",
