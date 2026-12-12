@@ -146,6 +146,8 @@ Das Herzstück ist eine reine Rechenschicht ohne Home-Assistant-Abhängigkeit (`
 5. Feiertag: Plan von Samstag oder Sonntag
 6. Wochentag
 
+**Ausnahme beim Vorrang:** Schaltet eine automatische Quelle (Anwesenheitserkennung oder Vorheizen) „Abwesend“ im Modus „Steuern“ von aus auf ein, beendet sie zuerst alle manuellen Änderungen und Boosts aller Räume (gespeichert, ein Eintrag „overrides_cleared“ im Ereignisprotokoll) und bewertet dann alle Räume. Automatisch erkannte Abwesenheit schlägt damit die Handeinstellung; kommt jemand zurück, folgen die Räume wieder ihrem Plan. Von Hand gesetztes „Abwesend“ beendet nie Überschreibungen, und ein bereits eingeschaltetes „Abwesend“ löscht nichts. Geplante Abwesenheiten behalten ihren Vorrang wie bisher. Im Beobachtungsmodus wird nur protokolliert.
+
 **Baugruppen**
 
 - **Zeitplaner:** Er berechnet für alle Räume den nächsten Wechsel aus Zeitfenstern, Ausnahmen, Feiertagen, Abwesenheiten und Ablauf von Überschreibungen. Dann setzt er genau einen Timer. Die Sommerzeit wird über die lokale Zeitzone korrekt behandelt; der Minutentakt entfällt.
@@ -231,7 +233,7 @@ Gut gelöst und unverändert übernommen: Kontext-Erkennung für manuelle Änder
 Der Umstieg ist in wenigen Minuten erledigt, und deine Pläne und Einstellungen bleiben erhalten.
 
 1. Integration über den Marketplace installieren („Add from link“ mit der Repo-Adresse) und Home Assistant neu starten.
-2. Integration hinzufügen. Der Einrichtungsdialog findet `sensor.heizplan_speicher` und bietet an, Pläne, Ausnahmen, Urlaube und Einstellungen zu übernehmen. Alternativ geht der Import aus einer Sicherungsdatei.
+2. Integration hinzufügen. Der Einrichtungsdialog findet `sensor.heizplan_speicher` und bietet an, Pläne, Ausnahmen, Urlaube und Einstellungen zu übernehmen (auf Wunsch; bei schon vorhandenen Heizplan-Daten ist das Häkchen aus). Beim späteren Wechsel auf „Steuern“ lässt sich der Import wiederholen, und noch laufende Automationen des Pakets werden auf Wunsch ausgeschaltet. Alternativ geht der Import aus einer Sicherungsdatei.
 3. Die Integration startet im Beobachtungsmodus und meldet Abweichungen zum Paket.
 4. Wenn alles passt: im Optionen-Dialog auf „Steuern“ umschalten. Die Integration schaltet die Automationen des Pakets automatisch ab.
 5. Paketdatei und `heizplan-card` aus `/config/www` entfernen, Ressource löschen. Solange das Paket noch geladen ist, zeigt ein Reparaturhinweis das an.
@@ -293,7 +295,7 @@ ha-heizplan/
 - **Release:** Ein Tag `vX.Y.Z` baut die Karte, setzt die Version in `manifest.json` und erzeugt ein GitHub-Release mit Changelog. Vorabversionen (`-beta`) für eigene Tests vor dem Ausrollen.
 - **Mindestversion:** Home Assistant 2026.12 (Entscheidung vom 10.12.2026). Die Version prüft die Integration beim Start.
 - **Sicherheitsprüfung** bei jedem Pull Request, wöchentlich und als Voraussetzung für jedes Release: Sicherheitsregeln im Linter (bandit), Schwachstellen-Scan der ausgelieferten Abhängigkeiten (Python laut `manifest.json`, npm-Pakete der Karte), Suche nach versehentlich eingecheckten Geheimnissen. Werkzeuge, die nur für Tests gebraucht werden, werden geprüft und gemeldet, blockieren aber nicht.
-- **Struktur-Reviews:** Am Ende jeder Phase, vor Version 1.0 und vor dem Thermen-Modul prüft ein unabhängiger Agent den gesamten Code auf zwei Fragen: Lassen sich die nächsten geplanten Funktionen ohne Umbau des Kerns ergänzen (Erweiterbarkeit)? Und gibt es unnötigen Overhead, der sich vereinfachen oder zusammenfassen lässt (doppelte Logik, toter Code, überflüssige Abstraktionen, zu lange Module)? Die Befunde landen in einem eigenen Refactoring-Pull-Request, bevor die nächste Phase beginnt.
+- **Struktur-Reviews:** Am Ende jeder Phase, vor Version 1.0 und vor dem Thermen-Modul prüft ein unabhängiger Agent den gesamten Code auf zwei Fragen: Lassen sich die nächsten geplanten Funktionen ohne Umbau des Kerns ergänzen (Erweiterbarkeit)? Und gibt es unnötigen Overhead, der sich vereinfachen oder zusammenfassen lässt (doppelte Logik, toter Code, überflüssige Abstraktionen, unnötig komplexe Funktionen)? Der Code soll so kompakt wie sinnvoll sein; ein Modul wird nur geteilt, wenn es mehrere Aufgaben vermischt oder schwer lesbar wird, nie allein wegen einer Zeilenzahl. Die Komplexitätsprüfung je Funktion (C90) bleibt; eine begründete Ausnahme darf ein gezieltes `# noqa: C901` mit Begründung tragen. Die Befunde landen in einem eigenen Refactoring-Pull-Request, bevor die nächste Phase beginnt.
 
 ## Entscheidungen
 

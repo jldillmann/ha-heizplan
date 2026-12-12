@@ -9,6 +9,7 @@
     "away_source",
     "away_since",
     "away_due",
+    "backup_last",
     "legacy_blocking",
     "entities",
     "rooms",

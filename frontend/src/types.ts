@@ -134,6 +134,8 @@ export interface CardState {
   away_since: string | null;
   /** presence detection: away from then on unless someone returns */
   away_due: string | null;
+  /** last successful write of the backup file (null: none since the start) */
+  backup_last: string | null;
   legacy_blocking: boolean;
   /** switches of the service device ("active", "away") -> entity_id */
   entities: Record<string, string | null>;
@@ -178,6 +180,7 @@ export const CARD_STATE_KEYS = [
   "away_source",
   "away_since",
   "away_due",
+  "backup_last",
   "legacy_blocking",
   "entities",
   "rooms",

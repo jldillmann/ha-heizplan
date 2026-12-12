@@ -29,7 +29,11 @@ async def async_create_fix_flow(
     issue_id: str,
     data: dict[str, str | int | float | None] | None,
 ) -> RepairsFlow:
-    """Create the fix flow of an issue."""
+    """Create the fix flow of an issue.
+
+    Besides the orphaned room, ``legacy_import_warnings`` is fixable: the plain
+    confirmation ("Gelesen") removes it.
+    """
     entity_id = str((data or {}).get("entity_id", ""))
     if issue_id.startswith(ISSUE_ORPHANED_ROOM) and entity_id:
         return OrphanedRoomRepairFlow(entity_id)

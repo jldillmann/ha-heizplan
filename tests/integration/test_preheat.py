@@ -493,3 +493,32 @@ async def test_renamed_sensor_is_followed(
     await hass.async_block_till_done()
     await wait(hass, frozen, "05:00:45")
     assert coordinator.data.away is False
+
+
+async def test_far_away_clears_overrides(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    climate_calls: ClimateCalls,
+    frozen: FrozenDateTimeFactory,
+) -> None:
+    """Preheat switching away on is automatic too: manual changes and boosts end."""
+    coordinator = await setup_preheat(
+        hass,
+        setup_heizplan,
+        meters=3000,
+        settings={"presence_auto": True},
+        overrides={
+            WOHNZIMMER: {
+                "since": "2026-12-10T03:00:00+00:00",
+                "until": None,
+                "kind": "manual",
+                "temperature": None,
+            }
+        },
+    )
+    set_distance(hass, 10100)
+    await hass.async_block_till_done()
+    await wait(hass, frozen, "05:03:00")
+    assert coordinator.data.away_source is AwaySource.PREHEAT
+    assert coordinator.data.overrides == {}
+    assert [h for h in coordinator.history if h["event"] == "overrides_cleared"]

@@ -8,7 +8,8 @@ The coordinator owns the data and the decisions, evaluates rooms and offers
 the mutation API used by actions and entities. Everything with its own
 listeners or timers is a component (see :mod:`.runtime`): ``scheduler``,
 ``climate_writer``, ``override_watch``, ``registry_watch``, ``observe``,
-``deviations``, ``holidays``, ``notifications``, ``presence`` and ``preheat``.
+``deviations``, ``holidays``, ``notifications``, ``presence``, ``preheat`` and
+``backup``.
 Listeners are told what changed (:class:`.runtime.ChangeKind`).
 """
 
@@ -27,6 +28,7 @@ from homeassistant.util import dt as dt_util
 
 from . import engine
 from .absences import Absences
+from .backup import BackupWriter
 from .climate_writer import ClimateWriter
 from .const import SAVE_DELAY, Mode
 from .deviations import DeviationTracker
@@ -89,6 +91,7 @@ class HeizplanCoordinator(ChangeNotifier):
         self.notifications = Notifications(self)
         self.presence = PresenceWatch(self)
         self.preheat = PreheatWatch(self)
+        self.backup = BackupWriter(self)
         self._lock = asyncio.Lock()
         self._unsub_started: CALLBACK_TYPE | None = None
         self._stopped = False  # after async_stop nothing may re-arm timers
@@ -101,7 +104,7 @@ class HeizplanCoordinator(ChangeNotifier):
             components.append(self.mirror)
         components += [self.registry, self.overrides, self.deviation_tracker, self.scheduler]
         components += [self.holiday_calendar, self.notifications]
-        components += [self.presence, self.preheat]
+        components += [self.presence, self.preheat, self.backup]
         return components
 
     @property
@@ -344,13 +347,29 @@ class HeizplanCoordinator(ChangeNotifier):
 
         In observe mode the package detects presence itself: automatic
         changes (presence, preheat) are only logged.
+
+        An automatic away state (presence, preheat) that actually switches
+        away from off to on overrides what people set by hand: all manual
+        changes and boosts of all rooms end (one log entry), then the rooms
+        follow the away state. A manually set away state leaves them alone.
         """
         if self._stopped or self.logs_only(source, "would_set_away", away=away):
             return
+        was_away = self.data.away
         self.data.set_away(away, source, dt_util.utcnow())
         self.history.add(None, "away", away=away, source=str(source))
+        if away and not was_away and source is not AwaySource.MANUAL:
+            self._clear_all_overrides(f"{source}_away")
         self.save()
         await self.async_evaluate(reason="away", kind=ChangeKind.STATE)
+
+    def _clear_all_overrides(self, reason: str) -> None:
+        """End every manual change and boost (persisted by the caller)."""
+        rooms = sorted(self.data.overrides)
+        if not rooms:
+            return
+        self.data.overrides.clear()
+        self.history.add(None, "overrides_cleared", reason=reason, rooms=rooms)
 
     def logs_only(self, source: AwaySource, event: str, **details: Any) -> bool:
         """Observe mode: an automatic change (presence, preheat) is only logged."""
@@ -477,6 +496,7 @@ class HeizplanCoordinator(ChangeNotifier):
             away_source=str(self.data.away_source) if self.data.away_source else None,
             away_since=self.data.away_since,
             away_due=self.presence.away_due,
+            backup_last=self.backup.last,
         )
 
 

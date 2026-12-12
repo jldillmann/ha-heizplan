@@ -154,6 +154,7 @@
       'away_due': None,
       'away_since': None,
       'away_source': None,
+      'backup_last': None,
       'decisions': dict({
         'climate.wohnzimmer': dict({
           'actions': list([

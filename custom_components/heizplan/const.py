@@ -15,6 +15,7 @@ STORAGE_MINOR_VERSION: Final = 5
 SAVE_DELAY: Final = 2.0  # seconds
 
 CONF_MODE: Final = "mode"
+CONF_IMPORT_LEGACY: Final = "import_legacy"  # config flow only, not stored
 
 # Storage sensor of the frozen YAML package (``legacy/packages/heizplan.yaml``).
 LEGACY_STORAGE_ENTITY: Final = "sensor.heizplan_speicher"
@@ -48,6 +49,22 @@ CLIMATE_CALL_TIMEOUT: Final = 30  # seconds per climate action
 # control mode does not touch the thermostats (both would fight each other).
 LEGACY_CONTROL_AUTOMATION: Final = "automation.heizplan_steuerung"
 
+# Ids (``id:`` in the YAML, the unique id in the entity registry) of all
+# automations of the package. Their entity ids derive from the alias and are
+# not stable, so the package's automations are found through these.
+LEGACY_AUTOMATION_IDS: Final = (
+    "heizplan_steuerung",
+    "heizplan_override_erkennung",
+    "heizplan_anwesenheit",
+    "heizplan_vorheizen",
+    "heizplan_fenster_hinweis",
+    "heizplan_stoerung_hinweis",
+    "heizplan_fenster_aktion",
+    "heizplan_feiertage",
+    "heizplan_sicherung",
+    "heizplan_ersteinrichtung",
+)
+
 # A room counts as deviating if its thermostat still differs from the decided
 # target this long after the target started to apply.
 DEVIATION_GRACE_SECONDS: Final = 180
@@ -63,3 +80,7 @@ ISSUE_PREHEAT_SENSOR_MISSING: Final = "preheat_sensor_missing"
 ISSUE_HOLIDAY_CALENDAR_MISSING: Final = "holiday_calendar_missing"
 ISSUE_NOTIFY_ACTION_MISSING: Final = "notify_action_missing"
 ISSUE_NOTIFY_ENTITY_MISSING: Final = "notify_entity_missing"
+ISSUE_LEGACY_IMPORT_WARNINGS: Final = "legacy_import_warnings"
+ISSUE_BACKUP_TARGET_MISSING: Final = "backup_target_missing"
+ISSUE_LEGACY_BACKUP_ACTIVE: Final = "legacy_backup_active"
+LEGACY_BACKUP_AUTOMATION_ID: Final = "heizplan_sicherung"
