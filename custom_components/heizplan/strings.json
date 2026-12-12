@@ -133,6 +133,9 @@
     },
     "backup_failed": {
       "message": "Die Sicherung konnte nicht in die Datei geschrieben werden (Zeitüberschreitung)."
+    },
+    "backup_observe_mode": {
+      "message": "Im Beobachtungsmodus sichert das YAML-Paket; Heizplan schreibt dann keine Sicherung. Zum Sichern auf „Steuern“ umstellen oder das Skript des Pakets verwenden."
     }
   },
   "entity": {
@@ -263,6 +266,10 @@
     "backup_target_missing": {
       "title": "Sicherungsdatei von Heizplan fehlt",
       "description": "Die automatische Sicherung ist eingeschaltet, aber die gewählte Sicherungsdatei (Benachrichtigungs-Entität der File-Integration) gibt es nicht (mehr). Es wird nichts gesichert.\n\nRichte die Datei in der File-Integration ein (Dateipfad `/config/heizplan_sicherung.log`, Zeitstempel aus) und wähle sie in den Heizplan-Einstellungen unter „Sicherung“ aus, oder schalte die automatische Sicherung aus. Danach verschwindet dieser Hinweis."
+    },
+    "legacy_backup_active": {
+      "title": "Automatische Sicherung des YAML-Pakets ist noch aktiv",
+      "description": "Heizplan sichert automatisch, aber die Automation `heizplan_sicherung` des YAML-Pakets ist noch eingeschaltet. Beide schreiben in die Sicherungsdatei.\n\nSchalte die Automation „Heizplan – Automatische Sicherung“ des Pakets aus. Danach verschwindet dieser Hinweis."
     }
   },
   "services": {

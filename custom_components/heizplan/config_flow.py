@@ -11,9 +11,7 @@ from homeassistant.config_entries import (
     ConfigFlowResult,
     OptionsFlowWithReload,
 )
-from homeassistant.const import STATE_ON
-from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers import entity_registry as er
+from homeassistant.core import callback
 from homeassistant.helpers.selector import (
     BooleanSelector,
     SelectSelector,
@@ -27,11 +25,11 @@ from .const import (
     CONF_MODE,
     DEFAULT_MODE,
     DOMAIN,
-    LEGACY_AUTOMATION_IDS,
     LEGACY_CONTROL_AUTOMATION,
     LEGACY_STORAGE_ENTITY,
     Mode,
 )
+from .legacy_automations import active_legacy_automations
 from .legacy_import import async_replace_loaded, async_store_initial, read_legacy
 from .store import HeizplanStore
 
@@ -55,19 +53,6 @@ def _mode_schema(
 
 CONF_TURN_OFF = "turn_off"  # options flow only, not stored
 CONF_REIMPORT = "reimport"  # options flow only, not stored
-
-
-@callback
-def active_legacy_automations(hass: HomeAssistant) -> list[str]:
-    """Entity ids of the package's automations that are on (the user's own are never listed)."""
-    registry = er.async_get(hass)
-    found: list[str] = []
-    for unique_id in LEGACY_AUTOMATION_IDS:
-        entity_id = registry.async_get_entity_id("automation", "automation", unique_id)
-        state = hass.states.get(entity_id) if entity_id else None
-        if entity_id and state is not None and state.state == STATE_ON:
-            found.append(entity_id)
-    return sorted(found)
 
 
 class HeizplanConfigFlow(ConfigFlow, domain=DOMAIN):

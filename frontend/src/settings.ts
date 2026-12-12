@@ -679,15 +679,22 @@ function backup(card: HeizplanCard, data: CardState, s: Settings): TemplateResul
       <span class="sub">Letzte: ${lastBackup(data.backup_last)}</span>
       <button
         class="ghost"
-        ?disabled=${!card.isAdmin || !s.backup_target}
+        ?disabled=${!card.isAdmin || !s.backup_target || data.mode !== "control"}
+        title=${data.mode === "control" ? "" : "Im Beobachtungsmodus sichert das YAML-Paket."}
         @click=${() => void backupNow(card)}
       >
         Jetzt sichern
       </button>
     </div>
     <div class="sub">
-      Sichert täglich um 03:17 Uhr (inkl. Einstellungen). Wiederherstellen: Datei importieren – bei
-      einer Sicherungsdatei gilt die neueste Zeile.
+      ${
+        data.mode !== "control"
+          ? "Im Beobachtungsmodus sichert das YAML-Paket. "
+          : s.backup
+            ? "Sichert 2 Minuten nach jeder Änderung und täglich um 03:17 Uhr (inkl. Einstellungen). "
+            : ""
+      }Wiederherstellen:
+      Datei importieren – bei einer Sicherungsdatei gilt die neueste Zeile.
     </div>
   `;
 }
