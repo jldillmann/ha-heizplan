@@ -253,7 +253,6 @@
     },
     "legacy_import_warnings": {
       "title": "Beim Übernehmen aus dem YAML-Paket wurden Einträge ausgelassen",
-      "description": "Beim Übernehmen der Daten des YAML-Pakets konnten {count} Einträge nicht oder nur mit Standardwert übernommen werden. Details stehen im Protokoll (Einstellungen → System → Protokolle, Suche „Heizplan“).\n\nPrüfe die Pläne in der Heizplan-Karte und lege fehlende bei Bedarf neu an.",
       "fix_flow": {
         "step": {
           "confirm": {
