@@ -4,12 +4,12 @@ import type { HomeAssistant } from "../../src/hass";
 
 describe("api", () => {
   it("calls actions over the websocket (no extra error toast)", async () => {
-    const callWS = vi.fn().mockResolvedValue({ response: { rooms: 2, warnings: [] } });
+    const callWS = vi.fn().mockResolvedValue({ response: { rooms: 2 } });
     const callService = vi.fn();
     const api = new HeizplanApi(() => ({ callWS, callService }) as unknown as HomeAssistant);
     await api.toggle("switch.heizplan_aktiv");
     await api.setOrder(["climate.bad"]);
-    expect(await api.importData({ text: "x" }, false)).toEqual({ rooms: 2, warnings: [] });
+    expect(await api.importData({ rooms: {} }, false)).toEqual({ rooms: 2 });
     expect(callService).not.toHaveBeenCalled();
     expect(callWS.mock.calls.map((c: unknown[]) => c[0])).toEqual([
       {
@@ -28,7 +28,7 @@ describe("api", () => {
         type: "call_service",
         domain: "heizplan",
         service: "import",
-        service_data: { text: "x", include_settings: false },
+        service_data: { data: { rooms: {} }, include_settings: false },
         return_response: true,
       },
     ]);

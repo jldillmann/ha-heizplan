@@ -30,8 +30,6 @@ function decision(reason, target, status, extra = {}) {
     reason,
     target,
     actions: [],
-    would_act: false,
-    executed: false,
     timestamp: "2026-12-10T08:00:00+00:00",
     since: "2026-12-10T07:30:00+00:00",
     status,
@@ -48,14 +46,12 @@ const week = (workday, weekend) => [workday, workday, workday, workday, workday,
 export const STATE = {
   api_version: 1,
   version: "0.1.0",
-  mode: "control",
   active: true,
   away: false,
   away_source: "presence",
   away_since: "2026-12-10T06:45:00+00:00",
   away_due: null,
   backup_last: null,
-  legacy_blocking: false,
   entities: { active: "switch.heizplan_aktiv", away: "switch.heizplan_abwesend" },
   rooms: {
     "climate.wohnzimmer": {

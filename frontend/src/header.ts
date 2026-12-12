@@ -103,22 +103,6 @@ export function renderAlerts(card: HeizplanCard, data: CardState): TemplateResul
   return html`
     ${card.connectionError ? html`<div class="alert">${card.connectionError}</div>` : nothing}
     ${
-      data.mode === "observe"
-        ? html`<div class="alert info">
-            Beobachtungsmodus: Heizplan berechnet die Vorgaben nur, das YAML-Paket steuert die
-            Thermostate. Umschalten in den Optionen der Integration.
-          </div>`
-        : nothing
-    }
-    ${
-      data.legacy_blocking
-        ? html`<div class="alert">
-            ⚠ Die Automation des YAML-Pakets ist noch eingeschaltet – Heizplan setzt keine
-            Thermostate, bis sie aus ist.
-          </div>`
-        : nothing
-    }
-    ${
       card.info
         ? closable(
             card.info,

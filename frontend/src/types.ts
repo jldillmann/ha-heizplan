@@ -94,7 +94,6 @@ export interface Settings {
 
 /* ---------- runtime.py / websocket.py ---------- */
 
-export type Mode = "observe" | "control";
 export type AwaySource = "manual" | "presence" | "preheat";
 export type Reason =
   "no_plan" | "disabled" | "override" | "absence" | "away" | "schedule" | "no_slot" | "unavailable";
@@ -107,8 +106,6 @@ export interface Decision {
   reason: Reason;
   target: number | string | null;
   actions: string[];
-  would_act: boolean;
-  executed: boolean;
   timestamp: string;
   since: string;
   status: RoomStatus;
@@ -117,7 +114,7 @@ export interface Decision {
   /** next slot change (status "plan" only) and what applies from then on */
   next_at: string | null;
   next_target: number | string | null;
-  /** a boost can be started (control mode, plan running, no boost yet) */
+  /** a boost can be started (plan running, no boost yet) */
   can_boost: boolean;
 }
 
@@ -138,7 +135,6 @@ export interface Deviation {
 export interface CardState {
   api_version: number;
   version: string;
-  mode: Mode;
   active: boolean;
   away: boolean;
   /** who set away last (null: never) */
@@ -148,7 +144,6 @@ export interface CardState {
   away_due: string | null;
   /** last successful write of the backup file (null: none since the start) */
   backup_last: string | null;
-  legacy_blocking: boolean;
   /** switches of the service device ("active", "away") -> entity_id */
   entities: Record<string, string | null>;
   rooms: Record<string, RoomPlan>;
@@ -191,14 +186,12 @@ export const UNAVAILABLE_STATES: readonly string[] = ["unavailable", "unknown"];
 export const CARD_STATE_KEYS = [
   "api_version",
   "version",
-  "mode",
   "active",
   "away",
   "away_source",
   "away_since",
   "away_due",
   "backup_last",
-  "legacy_blocking",
   "entities",
   "rooms",
   "overrides",
@@ -280,8 +273,6 @@ export const DECISION_KEYS = [
   "reason",
   "target",
   "actions",
-  "would_act",
-  "executed",
   "timestamp",
   "since",
   "status",
@@ -307,7 +298,6 @@ export const NEXT_CHANGE_KEYS = [
 ] as const satisfies readonly (keyof NextChange)[];
 
 export const ENUMS = {
-  mode: ["observe", "control"],
   away_source: ["manual", "presence", "preheat"],
   away_mode: ["away", "eco", "temperature"],
   override_mode: ["next_slot", "duration", "unlimited"],
@@ -325,7 +315,6 @@ export const ENUMS = {
   room_status: ["plan", "manual", "boost", "absence", "away", "offline", "paused", "no_plan"],
   change_kind: ["rooms", "settings", "state", "decisions"],
 } as const satisfies {
-  mode: readonly Mode[];
   away_source: readonly AwaySource[];
   away_mode: readonly AwayMode[];
   override_mode: readonly OverrideMode[];
