@@ -380,6 +380,7 @@ class HeizplanCoordinator(ChangeNotifier):
     async def async_save(self) -> None:
         """Write the data now (on unload; replaces a pending delayed save)."""
         await self.store.async_save(self.data.to_dict())
+        await self.presence.async_save()
 
     async def async_set_active(self, active: bool) -> None:
         """Master switch. Switching on brings all rooms to their target."""
@@ -426,20 +427,6 @@ class HeizplanCoordinator(ChangeNotifier):
         self.history.add(None, event, source=str(source), **details)
         _LOGGER.info("Heizplan (observe): %s by %s: %s", event, source, details)
         return True
-
-    def set_presence(self, home: bool | None, since: datetime | None) -> None:
-        """Remember whether anyone is at home since when (survives restarts).
-
-        Only in control mode; in observe mode a stored value would go stale,
-        so it is cleared.
-        """
-        data = self.data
-        if not self.writer.controls:
-            home, since = None, None
-        if (data.presence_home, data.presence_changed_at) == (home, since):
-            return
-        data.presence_home, data.presence_changed_at = home, since
-        self.save()
 
     async def async_set_plan(self, entity_id: str, plan: RoomPlan) -> None:
         """Store (or replace) the plan of a room."""

@@ -34,18 +34,13 @@ LEGACY_BACKUP_KEY = "heizplan_backup"
 LEGACY_PLANS_KEY = "plans"
 ROOMS_KEY = "rooms"
 
-# Runtime state of presence detection: only valid for this installation's
-# persons right now, so neither exported nor imported.
-PRESENCE_STATE_KEYS = ("presence_home", "presence_changed_at")
-
 
 def export_payload(data: HeizplanData) -> dict[str, Any]:
     """Export with its schema version; ``import`` migrates older versions."""
-    content = {k: v for k, v in data.to_dict().items() if k not in PRESENCE_STATE_KEYS}
     return {
         "version": STORAGE_VERSION,
         "minor_version": STORAGE_MINOR_VERSION,
-        "data": content,
+        "data": data.to_dict(),
     }
 
 

@@ -283,7 +283,6 @@ async def _import_data(call: ServiceCall) -> ServiceResponse:
     if not call.data[ATTR_INCLUDE_SETTINGS]:
         # like the package's card: restore plans etc. but keep the current settings
         data.settings = coordinator.data.settings
-    data.presence_home, data.presence_changed_at = None, None
     await coordinator.async_import(data)
     reported: list[Any] = list(warnings)
     return {"rooms": len(data.rooms), "warnings": reported, "previous": previous}

@@ -16,8 +16,8 @@ Restart and settings changes
     nobody at home the delay runs from the moment the last person left, with
     someone at home an automatic away state ends. A restart of Home Assistant
     resets the persons' last change, so in control mode the last change of
-    "anyone at home" is persisted (cleared in observe mode, not exported) (``presence_home``,
-    ``presence_changed_at``) and used while the persons are still in the
+    "anyone at home" is persisted (its own store, :class:`.store.PresenceState`;
+    cleared in observe mode, never exported) and used while the persons are still in the
     same state; otherwise (changed while Home Assistant was down, first
     start, settings changed) the persons' last change counts. A manual change of the away
     switch made after that moment is respected. Switching ``presence_auto``
@@ -52,9 +52,11 @@ from homeassistant.helpers.event import (
 )
 from homeassistant.util import dt as dt_util
 
+from .const import SAVE_DELAY
 from .models import AwaySource, HeizplanData
 from .runtime import ChangeKind, ComponentBase
 from .settings import Settings
+from .store import PresenceState, PresenceStore
 
 if TYPE_CHECKING:
     from .coordinator import HeizplanCoordinator
@@ -110,10 +112,18 @@ class PresenceWatch(ComponentBase):
     def __init__(self, coordinator: HeizplanCoordinator) -> None:
         super().__init__(coordinator)
         self.away_due: datetime | None = None  # away from then on (delay running)
+        self.state = PresenceState()  # anyone at home, since when (stored)
+        self._store = PresenceStore(self.hass)
+        self._dirty = False
         self._config: _Config | None = None
         self._home: bool | None = None
         self._unsub_states: CALLBACK_TYPE | None = None
         self._delay = self.timer(self._async_on_due)
+
+    async def async_start(self) -> None:
+        """Load the stored state; follow the settings once Home Assistant runs."""
+        self.state = await self._store.async_load_state()
+        await super().async_start()
 
     def on_stop(self) -> None:
         """Release the person listener and the delay."""
@@ -151,7 +161,7 @@ class PresenceWatch(ComponentBase):
         self._config = config
         if not first or not config.auto:
             # the stored change belongs to the previous settings
-            self.coordinator.set_presence(None, None)
+            self._remember(None, None)
         if not config.auto:
             return
         track = (
@@ -184,7 +194,7 @@ class PresenceWatch(ComponentBase):
             return
         data = self.coordinator.decision_inputs().data
         latest = self._stored_change(self._home) or max(s.last_changed for s in states)
-        self.coordinator.set_presence(self._home, latest)
+        self._remember(self._home, latest)
         if just_enabled:
             nobody_home = not self._home
             if data.away != nobody_home:
@@ -201,10 +211,30 @@ class PresenceWatch(ComponentBase):
 
     def _stored_change(self, home: bool) -> datetime | None:
         """The persisted change, if it led to the current state (control mode only)."""
-        data = self.coordinator.data
-        if not self.coordinator.writer.controls or data.presence_home is not home:
+        if not self.coordinator.writer.controls or self.state.home is not home:
             return None
-        return data.presence_changed_at
+        return self.state.changed_at
+
+    def _remember(self, home: bool | None, since: datetime | None) -> None:
+        """Remember whether anyone is at home since when (survives restarts).
+
+        Only in control mode; in observe mode a stored value would go stale,
+        so it is cleared.
+        """
+        if not self.coordinator.writer.controls:
+            home, since = None, None
+        state = PresenceState(home, since)
+        if state == self.state:
+            return
+        self.state = state
+        self._dirty = True
+        self._store.async_delay_save(state.to_dict, SAVE_DELAY)
+
+    async def async_save(self) -> None:
+        """Write a pending change now (on unload)."""
+        if self._dirty:
+            self._dirty = False
+            await self._store.async_save(self.state.to_dict())
 
     # ------------------------------------------------------------------
     # transitions and the delay
@@ -219,7 +249,7 @@ class PresenceWatch(ComponentBase):
             return
         self._cancel_timer()
         now = dt_util.utcnow()
-        self.coordinator.set_presence(home, now if home is not None else None)
+        self._remember(home, now if home is not None else None)
         if home:
             self.coordinator.history.add(None, "presence_home")
             self.coordinator.entry.async_create_task(

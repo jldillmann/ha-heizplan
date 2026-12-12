@@ -22,8 +22,6 @@
       ]),
       'overrides': dict({
       }),
-      'presence_changed_at': None,
-      'presence_home': None,
       'rooms': dict({
         'climate.wohnzimmer': dict({
           'days': list([
@@ -148,6 +146,10 @@
       'version': 1,
     }),
     'mode': 'observe',
+    'presence': dict({
+      'changed_at': None,
+      'home': None,
+    }),
     'runtime': dict({
       'active': True,
       'away': False,
@@ -212,7 +214,7 @@
       }),
     }),
     'storage': dict({
-      'minor_version': 5,
+      'minor_version': 6,
       'version': 1,
     }),
   })
