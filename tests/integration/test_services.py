@@ -23,7 +23,7 @@ from custom_components.heizplan.const import (
 from custom_components.heizplan.coordinator import HeizplanCoordinator
 from custom_components.heizplan.legacy_backup import to_legacy_backup
 from custom_components.heizplan.models import HeizplanData, OverrideKind
-from custom_components.heizplan.services import export_payload
+from custom_components.heizplan.transfer import export_payload
 
 from .conftest import (
     BAD,

@@ -59,6 +59,22 @@ async def test_state(
     assert state["orphaned"] == []
     assert state["deviations"] == {}
     assert state["next_change"] is None or "at" in state["next_change"]
+    assert state["preheat_direction_sensor"] == ""  # no preheat sensor chosen
+
+
+async def test_state_carries_the_effective_direction_sensor(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    hass_ws_client: WebSocketGenerator,
+) -> None:
+    """The card shows the direction sensor that is used: configured, or the fallback name."""
+    set_climate(hass, WOHNZIMMER)
+    await setup_heizplan(settings={"preheat_sensor": "sensor.jo_distance"})
+    client = await hass_ws_client(hass)
+    await client.send_json_auto_id({"type": "heizplan/state"})
+    state = (await client.receive_json())["result"]
+    assert state["settings"]["preheat_direction_sensor"] == ""
+    assert state["preheat_direction_sensor"] == "sensor.jo_direction_of_travel"
 
 
 async def test_not_loaded(hass: HomeAssistant, hass_ws_client: WebSocketGenerator) -> None:

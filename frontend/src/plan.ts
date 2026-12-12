@@ -8,7 +8,7 @@
  * configured weekday) > weekday; the last slot of an earlier day carries over.
  */
 
-import { addDays, isoDate, localStamp, minutesOf, toMin } from "./time";
+import { addDays, isoDate, localStamp, toMin } from "./time";
 import { weekday } from "./time";
 import type { Absence, RoomPlan, Slot } from "./types";
 
@@ -119,28 +119,6 @@ export function segments(plan: RoomPlan, date: Date, holidays: HolidayRule): Seg
   }
   out.push({ from: start, to: 1440, slot: current });
   return out.filter((s) => s.to > s.from);
-}
-
-export interface NowAndNext {
-  current: Slot | null;
-  next: Slot | null;
-  /** days until `next` (0 = today) */
-  nextDay: number;
-}
-
-export function nowAndNext(plan: RoomPlan, now: Date, holidays: HolidayRule): NowAndNext {
-  const m = minutesOf(now);
-  const segment = segments(plan, now, holidays).find((s) => m >= s.from && m < s.to);
-  let next = slotsOn(plan, now, holidays).find((s) => toMin(s.t) > m) ?? null;
-  let nextDay = 0;
-  for (let i = 1; i <= 7 && !next; i++) {
-    const slots = slotsOn(plan, addDays(now, i), holidays);
-    if (slots[0]) {
-      next = slots[0];
-      nextDay = i;
-    }
-  }
-  return { current: segment?.slot ?? null, next, nextDay };
 }
 
 /* ---------- planned absences ---------- */

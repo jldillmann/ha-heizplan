@@ -403,6 +403,14 @@ async def test_set_settings_detects_direction_sensor(
         DOMAIN, "set_settings", {"values": {"preheat_sensor": DISTANCE}}, blocking=True
     )
     assert coordinator_of(entry).data.settings.preheat_direction_sensor == DIRECTION
+    # clearing the distance sensor drops the direction sensor with it
+    await hass.services.async_call(
+        DOMAIN, "set_settings", {"values": {"preheat_sensor": ""}}, blocking=True
+    )
+    assert coordinator_of(entry).data.settings.preheat_direction_sensor == ""
+    await hass.services.async_call(
+        DOMAIN, "set_settings", {"values": {"preheat_sensor": DISTANCE}}, blocking=True
+    )
     # an explicit direction sensor wins
     await hass.services.async_call(
         DOMAIN,

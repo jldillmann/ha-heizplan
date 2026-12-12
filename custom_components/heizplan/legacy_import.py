@@ -17,10 +17,10 @@ import json
 import logging
 
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers import issue_registry as ir
 
-from .const import DOMAIN, ISSUE_LEGACY_IMPORT_WARNINGS, LEGACY_STORAGE_ENTITY
+from .const import ISSUE_LEGACY_IMPORT_WARNINGS, LEGACY_STORAGE_ENTITY
 from .coordinator import HeizplanCoordinator
+from .issues import set_issue
 from .legacy import from_legacy
 from .models import HeizplanData
 from .store import HeizplanStore
@@ -44,19 +44,15 @@ def read_legacy(hass: HomeAssistant) -> tuple[HeizplanData, list[str]] | None:
 
 def report_warnings(hass: HomeAssistant, warnings: list[str]) -> None:
     """Log the skipped entries; a repair issue shows how many (none: remove it)."""
-    if not warnings:
-        ir.async_delete_issue(hass, DOMAIN, ISSUE_LEGACY_IMPORT_WARNINGS)
-        return
-    _LOGGER.warning("Heizplan: import from the YAML package skipped entries: %s", warnings)
-    ir.async_create_issue(
+    if warnings:
+        _LOGGER.warning("Heizplan: import from the YAML package skipped entries: %s", warnings)
+    set_issue(
         hass,
-        DOMAIN,
         ISSUE_LEGACY_IMPORT_WARNINGS,
-        is_fixable=True,
-        is_persistent=True,
-        severity=ir.IssueSeverity.WARNING,
-        translation_key=ISSUE_LEGACY_IMPORT_WARNINGS,
-        translation_placeholders={"count": str(len(warnings))},
+        bool(warnings),
+        placeholders={"count": str(len(warnings))},
+        fixable=True,
+        persistent=True,
     )
 
 

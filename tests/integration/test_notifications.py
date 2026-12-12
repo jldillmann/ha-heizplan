@@ -28,7 +28,8 @@ from custom_components.heizplan.const import (
     Mode,
 )
 from custom_components.heizplan.coordinator import HeizplanCoordinator
-from custom_components.heizplan.notifications import room_name
+from custom_components.heizplan.room_watch import WatchKind
+from custom_components.heizplan.runtime import ChangeKind, room_name
 
 from .conftest import (
     BAD,
@@ -736,3 +737,36 @@ async def test_unload_cancels_timers(
     button(hass, f"HEIZPLAN_SNOOZE|{WOHNZIMMER}")
     await settle(hass)
     assert notify.action == []
+
+
+async def test_room_watch_publishes_changes_with_their_room(
+    hass: HomeAssistant, setup_heizplan: SetupHeizplan
+) -> None:
+    """Windows and outages reach the coordinator's listeners as STATE changes of that room."""
+    entry = await setup(hass, setup_heizplan)
+    coordinator = coordinator_of(entry)
+    seen: list[tuple[ChangeKind, frozenset[str] | None]] = []
+    coordinator.async_add_room_listener(lambda k, ids: seen.append((k, ids)), ChangeKind.STATE)
+
+    open_window(hass)
+    await settle(hass)
+    assert seen == [(ChangeKind.STATE, frozenset({WOHNZIMMER}))]
+    assert set(coordinator.snapshot().windows) == {WOHNZIMMER}
+
+    hass.states.async_set(WOHNZIMMER, STATE_UNAVAILABLE)
+    await settle(hass)
+    assert seen[-1] == (ChangeKind.STATE, frozenset({WOHNZIMMER}))
+    assert set(coordinator.snapshot().offline) == {WOHNZIMMER}
+    assert set(coordinator.snapshot().windows) == set()  # unavailable: no window
+
+    # a listener that was removed hears nothing more
+    kinds: list[WatchKind] = []
+    remove = coordinator.room_watch.add_listener(lambda kind, *_: kinds.append(kind))
+    set_climate(hass, WOHNZIMMER, temperature=20.5)
+    await settle(hass)
+    assert kinds == [WatchKind.OFFLINE]
+    remove()
+    remove()  # twice is harmless
+    hass.states.async_set(WOHNZIMMER, STATE_UNAVAILABLE)
+    await settle(hass)
+    assert kinds == [WatchKind.OFFLINE]

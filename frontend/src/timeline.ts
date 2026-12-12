@@ -5,12 +5,11 @@
 
 import { html, nothing, type TemplateResult } from "lit";
 import { styleMap } from "lit/directives/style-map.js";
-import type { HeizplanCard } from "./card";
-import { activeColor, slotColor, textOn } from "./colors";
+import { activeColor, slotColor, textOn, type Scheme } from "./colors";
 import { fits, fmt, isPreset, labelVariants, slotLabel } from "./format";
-import { absenceOnDay, absenceTemp, segments, upcomingAbsences } from "./plan";
+import { absenceOnDay, absenceTemp, segments, upcomingAbsences, type HolidayRule } from "./plan";
 import { fromMin, localStamp, minutesOf, pad } from "./time";
-import type { RoomPlan } from "./types";
+import type { Absence, RoomPlan } from "./types";
 
 const pct = (minutes: number): string => `${(minutes / 1440) * 100}%`;
 const GRID_HOURS = [3, 6, 9, 12, 15, 18, 21];
@@ -26,24 +25,39 @@ export interface BarOptions {
   grid: boolean;
 }
 
+/**
+ * What a bar needs to be drawn: the card provides it, tests and other
+ * consumers can pass a plain object.
+ */
+export interface TimelineContext {
+  now: Date;
+  scheme: Scheme;
+  /** width of the card in px */
+  width: number;
+  holidays: HolidayRule;
+  /** preset name -> temperature of a room */
+  presetTemps(entityId: string): Record<string, number>;
+  /** planned absences, null for a room without a stored plan */
+  absences(entityId: string): Absence[] | null;
+}
+
 export function renderBar(
-  card: HeizplanCard,
+  ctx: TimelineContext,
   entityId: string,
   plan: RoomPlan,
   date: Date,
   { live, grid }: BarOptions,
 ): TemplateResult {
-  const now = card.now;
+  const now = ctx.now;
   const nowMin = minutesOf(now);
-  const scheme = card.scheme;
-  const temps = card.presetTemps(entityId);
-  const px = barWidth(card.width);
-  const stored = !!card.data?.rooms[entityId];
-  const absences = stored ? upcomingAbsences(card.data?.absences ?? [], now) : [];
+  const scheme = ctx.scheme;
+  const temps = ctx.presetTemps(entityId);
+  const px = barWidth(ctx.width);
+  const absences = upcomingAbsences(ctx.absences(entityId) ?? [], now);
   const stamp = localStamp(now);
   const absenceNow = live && absences.some((a) => a.start <= stamp && stamp < a.end);
 
-  const segs = segments(plan, date, card.holidays).map((seg) => {
+  const segs = segments(plan, date, ctx.holidays).map((seg) => {
     const widthPct = ((seg.to - seg.from) / 1440) * 100;
     const segPx = (widthPct / 100) * px;
     const label = slotLabel(seg.slot, temps);

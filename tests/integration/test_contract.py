@@ -20,7 +20,7 @@ from homeassistant.core import HomeAssistant
 from pytest_homeassistant_custom_component.typing import WebSocketGenerator
 
 from custom_components.heizplan.const import Mode
-from custom_components.heizplan.engine import Reason, Target
+from custom_components.heizplan.engine import Outlook, Reason, RoomStatus, Target
 from custom_components.heizplan.models import (
     Absence,
     AwaySource,
@@ -29,9 +29,22 @@ from custom_components.heizplan.models import (
     RoomPlan,
     Slot,
 )
-from custom_components.heizplan.runtime import ChangeKind, NextChange, RoomDecision
+from custom_components.heizplan.runtime import (
+    UNAVAILABLE_STATES,
+    ChangeKind,
+    Deviation,
+    NextChange,
+    RoomDecision,
+)
 from custom_components.heizplan.settings import AwayMode, OverrideMode, Settings
-from custom_components.heizplan.websocket import API_VERSION, CardState, CardUpdate, kind_names
+from custom_components.heizplan.websocket import (
+    API_VERSION,
+    SWITCH_KEYS,
+    CardState,
+    CardStopped,
+    CardUpdate,
+    kind_names,
+)
 
 from .conftest import WOHNZIMMER, ClimateCalls, SetupHeizplan, set_climate
 
@@ -46,12 +59,26 @@ def _keys(value: dict[str, Any]) -> list[str]:
 def contract() -> dict[str, Any]:
     """Keys and enum values the card relies on."""
     target = Target(temperature=21.0)
-    decision = RoomDecision.follow(None, "schedule", target, (), executed=True, now=NOW)
+    decision = RoomDecision.follow(
+        None,
+        Reason.SCHEDULE,
+        target,
+        (),
+        executed=True,
+        now=NOW,
+        outlook=Outlook(RoomStatus.PLAN, next_at=NOW, next_target=target),
+    )
+    deviation = Deviation(
+        entity_id=WOHNZIMMER, target=target, preset_mode=None, temperature=None, since=NOW
+    )
 
     return {
         "api_version": API_VERSION,
         "card_state": list(get_type_hints(CardState)),
         "card_update": list(get_type_hints(CardUpdate)),
+        "card_stopped": list(get_type_hints(CardStopped)),
+        "entities": list(SWITCH_KEYS),
+        "unavailable_states": sorted(UNAVAILABLE_STATES),
         "settings": _keys(Settings().to_dict()),
         "room_plan": _keys(RoomPlan().to_dict()),
         "slot_temperature": _keys(Slot(time(6), temperature=21.0).to_dict()),
@@ -59,6 +86,7 @@ def contract() -> dict[str, Any]:
         "override": _keys(Override(since=NOW, until=None).to_dict()),
         "absence": _keys(Absence(id="a", start=NOW, end=NOW).to_dict()),
         "decision": _keys(decision.as_dict()),
+        "deviation": _keys(deviation.as_dict()),
         "next_change": _keys(NextChange(at=NOW, entity_id=None, target=target).as_dict()),
         "enums": {
             "mode": [m.value for m in Mode],
@@ -66,7 +94,8 @@ def contract() -> dict[str, Any]:
             "away_mode": [m.value for m in AwayMode],
             "override_mode": [m.value for m in OverrideMode],
             "override_kind": [k.value for k in OverrideKind],
-            "reason": [*(r.value for r in Reason), "unavailable"],
+            "reason": [r.value for r in Reason],
+            "room_status": [s.value for s in RoomStatus],
             "change_kind": kind_names(ChangeKind.ALL),
         },
     }

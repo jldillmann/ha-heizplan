@@ -9,8 +9,11 @@ import {
   ABSENCE_KEYS,
   API_VERSION,
   CARD_STATE_KEYS,
+  CARD_STOPPED_KEYS,
   CARD_UPDATE_KEYS,
   DECISION_KEYS,
+  DEVIATION_KEYS,
+  ENTITY_KEYS,
   ENUMS,
   KEY_CHECKS,
   NEXT_CHANGE_KEYS,
@@ -19,12 +22,15 @@ import {
   SETTINGS_KEYS,
   SLOT_PRESET_KEYS,
   SLOT_TEMPERATURE_KEYS,
+  UNAVAILABLE_STATES,
 } from "../../src/types";
 
 describe("types.ts mirrors models.py, settings.py and websocket.py", () => {
   it.each([
     ["card_state", CARD_STATE_KEYS],
     ["card_update", CARD_UPDATE_KEYS],
+    ["card_stopped", CARD_STOPPED_KEYS],
+    ["entities", ENTITY_KEYS],
     ["settings", SETTINGS_KEYS],
     ["room_plan", ROOM_PLAN_KEYS],
     ["slot_temperature", SLOT_TEMPERATURE_KEYS],
@@ -32,10 +38,15 @@ describe("types.ts mirrors models.py, settings.py and websocket.py", () => {
     ["override", OVERRIDE_KEYS],
     ["absence", ABSENCE_KEYS],
     ["decision", DECISION_KEYS],
+    ["deviation", DEVIATION_KEYS],
     ["next_change", NEXT_CHANGE_KEYS],
   ] as const)("%s", (name, keys) => {
     expect([...keys].sort()).toEqual([...contract[name]].sort());
-    expect(KEY_CHECKS[name]).toBe(true);
+    if (name !== "entities") expect(KEY_CHECKS[name]).toBe(true);
+  });
+
+  it("knows the states of an unreachable thermostat", () => {
+    expect([...UNAVAILABLE_STATES].sort()).toEqual([...contract.unavailable_states].sort());
   });
 
   it("has the same enums and API version", () => {

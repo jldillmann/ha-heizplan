@@ -22,7 +22,7 @@ TO_REDACT_SETTINGS = {
 # nobody is at home.
 TO_REDACT_ABSENCE = {"name", "start", "end"}
 # When the home was empty or someone came home.
-TO_REDACT_PRESENCE = {"away_since", "away_due", "presence_changed_at"}
+TO_REDACT_PRESENCE = {"away_since", "away_due", "changed_at"}
 # History entries of presence detection and preheating (and changes they
 # caused) keep only their event type: times and details tell when nobody is home.
 PRESENCE_EVENT_PREFIXES = ("presence_", "preheat_")
@@ -59,6 +59,7 @@ async def async_get_config_entry_diagnostics(
             "minor_version": coordinator.store.minor_version,
         },
         "data": data,
+        "presence": async_redact_data(coordinator.presence.state.to_dict(), TO_REDACT_PRESENCE),
         # decisions, deviations and the event log hold entity ids, targets
         # and timestamps; only presence times are personal
         "runtime": runtime,

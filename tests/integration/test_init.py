@@ -189,7 +189,7 @@ async def test_pending_evaluation_after_unload_does_nothing(
     coordinator._lock.release()
     assert await unload
     await hass.async_block_till_done()
-    assert coordinator.scheduler._unsub_timer is None
+    assert not coordinator.scheduler._timer.armed
     assert climate_calls.all() == []
 
 

@@ -22,7 +22,7 @@ Availability catch-up
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta
 import logging
 from typing import TYPE_CHECKING
 
@@ -32,18 +32,16 @@ from homeassistant.core import (
     Context,
     Event,
     EventStateChangedData,
-    HomeAssistant,
     State,
     callback,
 )
-from homeassistant.helpers.event import async_call_later, async_track_state_change_event
-from homeassistant.helpers.start import async_at_started
+from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.util import dt as dt_util
 
 from . import engine
 from .const import ATTR_CALL_FOR_HEAT, ATTR_PRESET_MODE, ATTR_WINDOW_OPEN, MANUAL_SETTLE_SECONDS
 from .models import OverrideKind
-from .runtime import UNAVAILABLE_STATES, ChangeKind
+from .runtime import UNAVAILABLE_STATES, ChangeKind, ComponentBase
 
 if TYPE_CHECKING:
     from .coordinator import HeizplanCoordinator
@@ -78,31 +76,25 @@ def _changed_target(old: State, new: State) -> bool:
     return any(old_attrs.get(a) != new_attrs.get(a) for a in (ATTR_TEMPERATURE, ATTR_PRESET_MODE))
 
 
-class OverrideWatch:
+class OverrideWatch(ComponentBase):
     """Listens to the thermostats of all rooms."""
 
     def __init__(self, coordinator: HeizplanCoordinator) -> None:
-        self.coordinator = coordinator
-        self.hass: HomeAssistant = coordinator.hass
+        super().__init__(coordinator)
         self._settled = False  # manual changes are detected (see "Settle delay")
         self._tracked: frozenset[str] = frozenset()
         self._unsub_states: CALLBACK_TYPE | None = None
-        self._unsubs: list[CALLBACK_TYPE] = []
+        self._settle = self.timer(self._on_settled)
 
-    async def async_start(self) -> None:
-        """Track the rooms and start the settle delay once Home Assistant runs."""
-        self._unsubs.append(
+    def on_start(self) -> None:
+        """Track the rooms; the settle delay starts once Home Assistant runs."""
+        self.track(
             self.coordinator.async_add_listener(self._async_on_rooms_changed, ChangeKind.ROOMS)
         )
-        self._unsubs.append(async_at_started(self.hass, self._async_on_started))
         self._subscribe()
 
-    @callback
-    def async_stop(self) -> None:
-        """Cancel all listeners and the settle timer."""
-        for unsub in self._unsubs:
-            unsub()
-        self._unsubs.clear()
+    def on_stop(self) -> None:
+        """Release the state subscription."""
         if self._unsub_states is not None:
             self._unsub_states()
             self._unsub_states = None
@@ -112,12 +104,12 @@ class OverrideWatch:
     # settle delay and subscriptions
     # ------------------------------------------------------------------
 
-    @callback
-    def _async_on_started(self, _hass: HomeAssistant) -> None:
+    def on_started(self) -> None:
+        """Start the settle delay."""
         if MANUAL_SETTLE_SECONDS <= 0:
             self._settled = True
             return
-        self._unsubs.append(async_call_later(self.hass, MANUAL_SETTLE_SECONDS, self._on_settled))
+        self._settle.after(timedelta(seconds=MANUAL_SETTLE_SECONDS))
 
     @callback
     def _on_settled(self, _now: datetime) -> None:
@@ -160,6 +152,14 @@ class OverrideWatch:
             # (Back) online: catch up on switching points missed meanwhile.
             self.coordinator.async_request_evaluate([entity_id], "available")
             return
+        if (
+            old is not None
+            and old.state not in UNAVAILABLE_STATES
+            and (new is None or new.state in UNAVAILABLE_STATES)
+        ):
+            # Gone: the room's status is "offline" (nothing is set).
+            self.coordinator.async_request_evaluate([entity_id], "unavailable")
+            return
         if old is not None and new is not None:
             if not _relevant_change(old, new):
                 return
@@ -190,7 +190,7 @@ class OverrideWatch:
         coordinator = self.coordinator
         if coordinator.writer.is_legacy_change(context):
             coordinator.history.add(entity_id, "legacy_change")
-            coordinator.async_update_deviations(force_notify=True)
+            coordinator.async_update_deviations(entity_id, force_notify=True)
             return
         now = dt_util.utcnow()
         inputs = coordinator.decision_inputs()

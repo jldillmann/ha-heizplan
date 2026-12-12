@@ -6,29 +6,41 @@
     "mode",
     "active",
     "away",
-    "away_source",
-    "away_since",
-    "away_due",
-    "backup_last",
-    "legacy_blocking",
-    "entities",
-    "rooms",
-    "overrides",
-    "absences",
-    "settings",
-    "order",
     "holidays",
     "next_change",
     "decisions",
     "deviations",
     "orphaned",
     "windows_open",
-    "thermostats_offline"
+    "thermostats_offline",
+    "legacy_blocking",
+    "away_source",
+    "away_since",
+    "away_due",
+    "backup_last",
+    "entities",
+    "rooms",
+    "overrides",
+    "absences",
+    "settings",
+    "order",
+    "preheat_direction_sensor"
   ],
   "card_update": [
     "kinds",
     "entity_ids",
     "state"
+  ],
+  "card_stopped": [
+    "stopped"
+  ],
+  "entities": [
+    "active",
+    "away"
+  ],
+  "unavailable_states": [
+    "unavailable",
+    "unknown"
   ],
   "settings": [
     "presence_auto",
@@ -94,6 +106,18 @@
     "would_act",
     "executed",
     "timestamp",
+    "since",
+    "status",
+    "until",
+    "next_at",
+    "next_target",
+    "can_boost"
+  ],
+  "deviation": [
+    "entity_id",
+    "target",
+    "preset_mode",
+    "temperature",
     "since"
   ],
   "next_change": [
@@ -134,6 +158,16 @@
       "schedule",
       "no_slot",
       "unavailable"
+    ],
+    "room_status": [
+      "plan",
+      "manual",
+      "boost",
+      "absence",
+      "away",
+      "offline",
+      "paused",
+      "no_plan"
     ],
     "change_kind": [
       "rooms",

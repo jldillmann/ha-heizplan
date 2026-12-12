@@ -22,20 +22,20 @@ from homeassistant.core import (
     SupportsResponse,
     callback,
 )
-from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.service import async_register_admin_service
 from homeassistant.util import dt as dt_util
 from homeassistant.util.ulid import ulid_now
 import probatio
 
-from .const import CLIMATE_DOMAIN, DOMAIN, STORAGE_MINOR_VERSION, STORAGE_VERSION
-from .coordinator import HeizplanCoordinator
-from .legacy_backup import from_legacy_backup, parse_backup_log, to_legacy_backup
-from .models import DEFAULT_ABSENCE_TEMPERATURE, Absence, HeizplanData, RoomPlan, Slot
-from .preheat import detect_direction_sensor, is_distance_sensor, sensor_exists
+from .const import CLIMATE_DOMAIN, DOMAIN
+from .coordinator import HeizplanCoordinator, loaded_coordinator
+from .legacy_backup import to_legacy_backup
+from .models import DEFAULT_ABSENCE_TEMPERATURE, Absence, RoomPlan, Slot
+from .preheat import check_preheat_settings
+from .runtime import service_error
 from .settings import MAX_TEMPERATURE, MIN_TEMPERATURE, SETTING_NAMES, InvalidSettingError, Settings
-from .store import migrate
+from .transfer import FORMAT_LEGACY, FORMAT_NATIVE, export_payload, parse_import
 
 SERVICE_SET_PLAN = "set_plan"
 SERVICE_DELETE_PLAN = "delete_plan"
@@ -67,14 +67,6 @@ ATTR_START = "start"
 ATTR_END = "end"
 ATTR_TEMPERATURES = "temperatures"
 
-FORMAT_NATIVE = "native"
-FORMAT_LEGACY = "legacy"  # backup format of the YAML package
-VERSION_KEY = "version"
-MINOR_VERSION_KEY = "minor_version"
-
-LEGACY_BACKUP_KEY = "heizplan_backup"
-LEGACY_PLANS_KEY = "plans"
-ROOMS_KEY = "rooms"
 
 _CLIMATE = cv.entity_domain(CLIMATE_DOMAIN)
 
@@ -140,25 +132,9 @@ IMPORT_SCHEMA = probatio.All(
 )
 
 
-def _error(key: str, **placeholders: str) -> ServiceValidationError:
-    return ServiceValidationError(
-        translation_domain=DOMAIN,
-        translation_key=key,
-        translation_placeholders=placeholders or None,
-    )
-
-
-def _coordinator(hass: HomeAssistant) -> HeizplanCoordinator:
-    entries = hass.config_entries.async_loaded_entries(DOMAIN)
-    if not entries:
-        raise _error("not_loaded")
-    coordinator: HeizplanCoordinator = entries[0].runtime_data
-    return coordinator
-
-
 def _require_plan(coordinator: HeizplanCoordinator, entity_id: str) -> None:
     if entity_id not in coordinator.data.rooms:
-        raise _error("no_plan", entity_id=entity_id)
+        raise service_error("no_plan", entity_id=entity_id)
 
 
 def parse_plan(raw: Mapping[str, Any]) -> RoomPlan:
@@ -166,7 +142,7 @@ def parse_plan(raw: Mapping[str, Any]) -> RoomPlan:
     try:
         return RoomPlan.from_dict(dict(raw))
     except (AttributeError, KeyError, TypeError, ValueError) as err:
-        raise _error("invalid_plan", error=str(err)) from err
+        raise service_error("invalid_plan", error=str(err)) from err
 
 
 def parse_slots(raw: list[dict[str, Any]]) -> tuple[Slot, ...]:
@@ -174,7 +150,7 @@ def parse_slots(raw: list[dict[str, Any]]) -> tuple[Slot, ...]:
     try:
         return tuple(Slot.from_dict(s) for s in raw)
     except (AttributeError, KeyError, TypeError, ValueError) as err:
-        raise _error("invalid_slots", error=str(err)) from err
+        raise service_error("invalid_slots", error=str(err)) from err
 
 
 def merge_settings(current: Settings, values: Mapping[str, Any]) -> Settings:
@@ -182,29 +158,29 @@ def merge_settings(current: Settings, values: Mapping[str, Any]) -> Settings:
     converted: dict[str, Any] = {}
     for name, value in values.items():
         if name not in SETTING_NAMES:
-            raise _error("unknown_setting", setting=str(name))
+            raise service_error("unknown_setting", setting=str(name))
         try:
             converted[name] = Settings.coerce(name, value)
         except InvalidSettingError as err:
-            raise _error("invalid_setting", setting=err.setting, error=err.message) from err
+            raise service_error("invalid_setting", setting=err.setting, error=err.message) from err
     return Settings.from_dict({**current.to_dict(), **converted})
 
 
 async def _set_plan(call: ServiceCall) -> None:
-    coordinator = _coordinator(call.hass)
+    coordinator = loaded_coordinator(call.hass)
     plan = parse_plan(call.data[ATTR_PLAN])
     await coordinator.async_set_plan(call.data[ATTR_ENTITY_ID], plan)
 
 
 async def _delete_plan(call: ServiceCall) -> None:
-    coordinator = _coordinator(call.hass)
+    coordinator = loaded_coordinator(call.hass)
     entity_id = call.data[ATTR_ENTITY_ID]
     _require_plan(coordinator, entity_id)
     await coordinator.async_delete_plan(entity_id)
 
 
 async def _set_exception(call: ServiceCall) -> None:
-    coordinator = _coordinator(call.hass)
+    coordinator = loaded_coordinator(call.hass)
     entity_id = call.data[ATTR_ENTITY_ID]
     _require_plan(coordinator, entity_id)
     raw = call.data.get(ATTR_SLOTS)
@@ -213,32 +189,11 @@ async def _set_exception(call: ServiceCall) -> None:
     await coordinator.async_set_exception(entity_id, day, slots)
 
 
-def _check_preheat_sensor(
-    hass: HomeAssistant, values: Mapping[str, Any], settings: Settings
-) -> None:
-    """A new distance sensor must report a distance; its direction sensor is detected.
-
-    Proximity distance sensors are recognised by their translation key
-    (language-independent), other sensors by a length unit. A direction
-    sensor given explicitly must exist.
-    """
-    direction = settings.preheat_direction_sensor
-    if "preheat_direction_sensor" in values and direction and not sensor_exists(hass, direction):
-        raise _error("invalid_preheat_direction_sensor", entity_id=direction)
-    sensor = settings.preheat_sensor
-    if "preheat_sensor" not in values or not sensor:
-        return
-    if not is_distance_sensor(hass, sensor):
-        raise _error("invalid_preheat_sensor", entity_id=sensor)
-    if "preheat_direction_sensor" not in values:
-        settings.preheat_direction_sensor = detect_direction_sensor(hass, sensor) or ""
-
-
 async def _set_settings(call: ServiceCall) -> None:
-    coordinator = _coordinator(call.hass)
+    coordinator = loaded_coordinator(call.hass)
     values = call.data[ATTR_VALUES]
     settings = merge_settings(coordinator.data.settings, values)
-    _check_preheat_sensor(call.hass, values, settings)
+    check_preheat_settings(call.hass, values, settings)
     await coordinator.async_set_settings(settings)
 
 
@@ -250,17 +205,17 @@ def _local(value: datetime) -> datetime:
 
 
 async def _set_absence(call: ServiceCall) -> ServiceResponse:
-    coordinator = _coordinator(call.hass)
+    coordinator = loaded_coordinator(call.hass)
     data = call.data
     absence_id = data.get(ATTR_ID) or ulid_now()
     current = next((a for a in coordinator.data.absences if a.id == absence_id), None)
     if ATTR_ID in data and current is None:
-        raise _error("absence_not_found", id=absence_id)
+        raise service_error("absence_not_found", id=absence_id)
     start, end = _local(data[ATTR_START]), _local(data[ATTR_END])
     if end <= start:
-        raise _error("invalid_absence_period")
+        raise service_error("invalid_absence_period")
     if end <= _local(dt_util.now()):
-        raise _error("absence_in_past")
+        raise service_error("absence_in_past")
     absence = Absence(
         id=absence_id,
         name=data.get(ATTR_NAME, current.name if current else ""),
@@ -276,10 +231,10 @@ async def _set_absence(call: ServiceCall) -> ServiceResponse:
 
 
 async def _end_absence(call: ServiceCall) -> ServiceResponse:
-    coordinator = _coordinator(call.hass)
+    coordinator = loaded_coordinator(call.hass)
     absence_id = call.data.get(ATTR_ID)
     if absence_id is not None and all(a.id != absence_id for a in coordinator.data.absences):
-        raise _error("absence_not_found", id=absence_id)
+        raise service_error("absence_not_found", id=absence_id)
     result = await coordinator.absences.async_end(absence_id)
     ended: list[Any] = list(result.ended)
     deleted: list[Any] = list(result.deleted)
@@ -287,13 +242,13 @@ async def _end_absence(call: ServiceCall) -> ServiceResponse:
 
 
 async def _boost(call: ServiceCall) -> ServiceResponse:
-    coordinator = _coordinator(call.hass)
+    coordinator = loaded_coordinator(call.hass)
     entity_id = call.data[ATTR_ENTITY_ID]
     _require_plan(coordinator, entity_id)
     if not coordinator.writer.controls:
         # The package controls the thermostats; a stored boost would be left
         # behind as an override when switching to control mode.
-        raise _error("boost_observe_mode")
+        raise service_error("boost_observe_mode")
     until = await coordinator.async_boost(
         entity_id, call.data.get(ATTR_MINUTES), call.data.get(ATTR_TEMPERATURE)
     )
@@ -301,7 +256,7 @@ async def _boost(call: ServiceCall) -> ServiceResponse:
 
 
 async def _reset_override(call: ServiceCall) -> ServiceResponse:
-    coordinator = _coordinator(call.hass)
+    coordinator = loaded_coordinator(call.hass)
     entity_id = call.data.get(ATTR_ENTITY_ID)
     if entity_id is not None:
         _require_plan(coordinator, entity_id)
@@ -310,80 +265,24 @@ async def _reset_override(call: ServiceCall) -> ServiceResponse:
     return {"entity_ids": entity_ids}
 
 
-# Runtime state of presence detection: only valid for this installation's
-# persons right now, so neither exported nor imported.
-PRESENCE_STATE_KEYS = ("presence_home", "presence_changed_at")
-
-
-def export_payload(data: HeizplanData) -> dict[str, Any]:
-    """Export with its schema version; ``import`` migrates older versions."""
-    content = {k: v for k, v in data.to_dict().items() if k not in PRESENCE_STATE_KEYS}
-    return {
-        "version": STORAGE_VERSION,
-        "minor_version": STORAGE_MINOR_VERSION,
-        "data": content,
-    }
-
-
 async def _export(call: ServiceCall) -> ServiceResponse:
-    data = _coordinator(call.hass).data
+    data = loaded_coordinator(call.hass).data
     if call.data[ATTR_FORMAT] == FORMAT_LEGACY:
         return to_legacy_backup(data)
     return export_payload(data)
 
 
-def _from_export(raw: Mapping[str, Any]) -> HeizplanData:
-    """An export of this integration; without version it is treated as 1.1."""
-    major, minor, content = 1, 1, raw
-    if VERSION_KEY in raw:
-        major, minor = int(raw[VERSION_KEY]), int(raw.get(MINOR_VERSION_KEY, 1))
-        if major > STORAGE_VERSION:
-            raise _error("import_newer_version", version=f"{major}.{minor}")
-        inner = raw.get(ATTR_DATA)
-        if not isinstance(inner, Mapping):
-            raise _error("import_no_rooms")
-        content = inner
-    # A typo or an empty object must never wipe all plans.
-    if ROOMS_KEY not in content:
-        raise _error("import_no_rooms")
-    return HeizplanData.from_dict(migrate(major, minor, dict(content)))
-
-
-def _from_backup(raw: Mapping[str, Any], current: HeizplanData) -> tuple[HeizplanData, list[str]]:
-    """A backup of the YAML package; it has neither switches nor overrides: keep ours."""
-    if LEGACY_PLANS_KEY not in raw:
-        raise _error("import_no_rooms")
-    data, warnings = from_legacy_backup(raw)
-    data.carry_over_state(current)
-    return data, warnings
-
-
-def _parse_import(call: ServiceCall, current: HeizplanData) -> tuple[HeizplanData, list[str]]:
-    try:
-        raw: Mapping[str, Any] = (
-            call.data[ATTR_DATA]
-            if ATTR_DATA in call.data
-            else parse_backup_log(call.data[ATTR_TEXT])
-        )
-        if LEGACY_BACKUP_KEY in raw:
-            return _from_backup(raw, current)
-        return _from_export(raw), []
-    except ServiceValidationError:
-        raise
-    except (AttributeError, KeyError, TypeError, ValueError) as err:
-        raise _error("invalid_import", error=str(err)) from err
-
-
 async def _import_data(call: ServiceCall) -> ServiceResponse:
-    coordinator = _coordinator(call.hass)
-    data, warnings = _parse_import(call, coordinator.data)
+    coordinator = loaded_coordinator(call.hass)
+    data, warnings = parse_import(
+        call.data.get(ATTR_DATA), call.data.get(ATTR_TEXT), coordinator.data
+    )
     if not data.rooms and not call.data[ATTR_ALLOW_EMPTY]:
-        raise _error("import_empty")
+        raise service_error("import_empty")
     previous = export_payload(coordinator.data)
     if not call.data[ATTR_INCLUDE_SETTINGS]:
         # like the package's card: restore plans etc. but keep the current settings
         data.settings = coordinator.data.settings
-    data.presence_home, data.presence_changed_at = None, None
     await coordinator.async_import(data)
     reported: list[Any] = list(warnings)
     return {"rooms": len(data.rooms), "warnings": reported, "previous": previous}
@@ -391,13 +290,13 @@ async def _import_data(call: ServiceCall) -> ServiceResponse:
 
 async def _backup(call: ServiceCall) -> ServiceResponse:
     """Append a backup line to the configured backup file (File notify entity)."""
-    rooms = await _coordinator(call.hass).backup.async_backup()
+    rooms = await loaded_coordinator(call.hass).backup.async_backup()
     return {"rooms": rooms}
 
 
 async def _set_order(call: ServiceCall) -> None:
     """Store the room order; unknown thermostats (no plan, no state) are dropped."""
-    coordinator = _coordinator(call.hass)
+    coordinator = loaded_coordinator(call.hass)
     known = [
         e
         for e in call.data[ATTR_ENTITY_ID]

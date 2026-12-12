@@ -136,6 +136,12 @@ export function stampLabel(s: string): string {
   return `${DAYS[weekday(d)]} ${dShort(d)} ${s.slice(11, 16)}`;
 }
 
+/** "Mo 01.02. 08:00" of an aware ISO timestamp in the Home Assistant time zone. */
+export function instantLabel(iso: string): string {
+  const d = toHA(new Date(iso));
+  return Number.isNaN(d.getTime()) ? "" : `${DAYS[weekday(d)]} ${dShort(d)} ${hhmmOf(iso)}`;
+}
+
 /** "HH:MM" of an aware ISO timestamp in the Home Assistant time zone. */
 export function hhmmOf(iso: string): string {
   const d = toHA(new Date(iso));

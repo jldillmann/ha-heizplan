@@ -14,7 +14,7 @@ from custom_components.heizplan.const import (
     STORAGE_VERSION,
 )
 from custom_components.heizplan.models import AwaySource, HeizplanData
-from custom_components.heizplan.store import HeizplanStore
+from custom_components.heizplan.store import HeizplanStore, PresenceState, PresenceStore
 
 
 async def test_load_without_file(hass: HomeAssistant) -> None:
@@ -83,8 +83,6 @@ async def test_migration_to_1_5_away_source(
         "away": away,
         "away_source": source,
         "away_since": None,
-        "presence_home": None,
-        "presence_changed_at": None,
     }
     loaded = HeizplanData.from_dict(migrated)
     assert loaded.away_source == (AwaySource.MANUAL if away else None)
@@ -96,9 +94,7 @@ async def test_away_source_round_trip(hass: HomeAssistant) -> None:
     since = datetime(2026, 12, 10, 8, 0, tzinfo=UTC)
     data = HeizplanData()
     data.set_away(True, AwaySource.PRESENCE, since)
-    data.presence_home, data.presence_changed_at = False, since
     loaded = HeizplanData.from_dict(data.to_dict())
-    assert (loaded.presence_home, loaded.presence_changed_at) == (False, since)
     assert (loaded.away, loaded.away_source, loaded.away_since) == (
         True,
         AwaySource.PRESENCE,
@@ -147,3 +143,43 @@ async def test_switches_round_trip(hass: HomeAssistant, hass_storage: dict[str, 
     await HeizplanStore(hass).async_save(HeizplanData(active=False, away=True).to_dict())
     loaded = await HeizplanStore(hass).async_load_data()
     assert (loaded.active, loaded.away) == (False, True)
+
+
+async def test_migration_to_1_6_drops_presence_from_the_data(hass: HomeAssistant) -> None:
+    """Whether anyone is at home has its own store now (and is never exported).
+
+    The old values are dropped, not carried over: presence is re-derived at start.
+    """
+    migrated = await HeizplanStore(hass)._async_migrate_func(
+        1,
+        5,
+        {"rooms": {}, "presence_home": True, "presence_changed_at": "2026-12-10T04:00:00+00:00"},
+    )
+    assert migrated == {"rooms": {}}
+    assert "presence_home" not in HeizplanData().to_dict()
+
+
+async def test_presence_state_round_trip(hass: HomeAssistant, hass_storage: dict[str, Any]) -> None:
+    store = PresenceStore(hass)
+    assert await store.async_load_state() == PresenceState()
+    state = PresenceState(home=False, changed_at=datetime(2026, 12, 10, 8, 0, tzinfo=UTC))
+    await store.async_save(state.to_dict())
+    assert hass_storage["heizplan.presence"]["data"] == {
+        "home": False,
+        "changed_at": "2026-12-10T08:00:00+00:00",
+    }
+    assert await PresenceStore(hass).async_load_state() == state
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        {"home": "yes", "changed_at": "2026-12-10T08:00:00+00:00"},
+        {"home": True, "changed_at": "2026-12-10T08:00:00"},  # not aware
+        {"home": True, "changed_at": "garbage"},
+        {"home": True, "changed_at": None},
+        {},
+    ],
+)
+def test_unreadable_presence_state_is_unknown(raw: dict[str, Any]) -> None:
+    assert PresenceState.from_dict(raw) == PresenceState()

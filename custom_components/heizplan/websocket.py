@@ -17,8 +17,7 @@ The card's types (``frontend/src/types.ts``) mirror this module, checked by
 
 from __future__ import annotations
 
-from collections.abc import Mapping
-from typing import Any, Final, TypedDict
+from typing import Any, Final, TypedDict, cast
 
 from homeassistant.components.websocket_api import async_register_command
 from homeassistant.components.websocket_api.connection import ActiveConnection
@@ -30,8 +29,9 @@ from homeassistant.loader import async_get_loaded_integration
 import probatio
 
 from .const import DOMAIN
-from .coordinator import HeizplanCoordinator
-from .notifications import Watch
+from .coordinator import HeizplanCoordinator, loaded_coordinator
+from .entity import entity_unique_id
+from .preheat import direction_sensor
 from .runtime import ChangeKind
 
 # Bump for changes that break the card (removed or renamed keys). New keys
@@ -56,31 +56,38 @@ _KIND_NAMES: Final = {
 
 
 class CardState(TypedDict):
-    """Everything the card shows; mirrored by ``CardState`` in ``types.ts``."""
+    """Everything the card shows; mirrored by ``CardState`` in ``types.ts``.
+
+    Built from :meth:`.runtime.Snapshot.as_dict` (without ``observe`` and
+    ``history``) plus the data the snapshot does not hold.
+    """
 
     api_version: int
     version: str  # integration version (the card warns if it was built for another)
     mode: str  # const.Mode
     active: bool
     away: bool
+    holidays: dict[str, str]  # ISO date -> name, the holidays the decisions use
+    next_change: dict[str, Any] | None  # NextChange.as_dict()
+    decisions: dict[str, Any]  # entity_id -> RoomDecision.as_dict()
+    deviations: dict[str, Any]  # entity_id -> Deviation.as_dict()
+    orphaned: list[str]  # rooms whose thermostat is missing
+    windows_open: dict[str, str]  # entity_id -> open since (ISO)
+    thermostats_offline: dict[str, str]  # entity_id -> unreachable since (ISO)
+    legacy_blocking: bool
     away_source: str | None  # models.AwaySource: who set away last
     away_since: str | None  # ISO timestamp of the last away change
     away_due: str | None  # presence: away from then on unless someone returns
     backup_last: str | None  # ISO timestamp of the last backup file write
-    legacy_blocking: bool
     entities: dict[str, str | None]  # SWITCH_KEYS -> entity_id
     rooms: dict[str, Any]  # entity_id -> RoomPlan.to_dict()
     overrides: dict[str, Any]  # entity_id -> Override.to_dict()
     absences: list[Any]  # Absence.to_dict()
     settings: dict[str, Any]  # Settings.to_dict()
     order: list[str]
-    holidays: dict[str, str]  # ISO date -> name, the holidays the decisions use
-    next_change: dict[str, Any] | None  # NextChange.as_dict()
-    decisions: dict[str, Any]  # entity_id -> RoomDecision.as_dict()
-    deviations: dict[str, Any]  # entity_id -> deviation
-    orphaned: list[str]  # rooms whose thermostat is missing
-    windows_open: dict[str, str]  # entity_id -> open since (ISO)
-    thermostats_offline: dict[str, str]  # entity_id -> unreachable since (ISO)
+    preheat_direction_sensor: (
+        str  # effective one (configured, detected or fallback); "" without preheat sensor
+    )
 
 
 class CardUpdate(TypedDict):
@@ -97,59 +104,40 @@ class CardStopped(TypedDict):
     stopped: bool
 
 
-def _coordinator(hass: HomeAssistant) -> HeizplanCoordinator | None:
-    entries = hass.config_entries.async_loaded_entries(DOMAIN)
-    if not entries:
-        return None
-    coordinator: HeizplanCoordinator = entries[0].runtime_data
-    return coordinator
-
-
 def _switches(hass: HomeAssistant, coordinator: HeizplanCoordinator) -> dict[str, str | None]:
     registry = er.async_get(hass)
     entry_id = coordinator.entry.entry_id
     return {
-        key: registry.async_get_entity_id("switch", DOMAIN, f"{entry_id}_{key}")
+        key: registry.async_get_entity_id("switch", DOMAIN, entity_unique_id(entry_id, key))
         for key in SWITCH_KEYS
     }
 
 
 @callback
 def card_state(hass: HomeAssistant, coordinator: HeizplanCoordinator) -> CardState:
-    """The state of the card, from the coordinator's data and snapshot."""
+    """The state of the card: the runtime snapshot plus the stored data."""
     snapshot = coordinator.snapshot()
+    state = snapshot.as_dict(detail=False)
     data = coordinator.data.to_dict()
     names = coordinator.holiday_calendar.holidays
-    notifications = coordinator.notifications
-    return {
-        "api_version": API_VERSION,
-        "version": str(async_get_loaded_integration(hass, DOMAIN).version or ""),
-        "mode": str(snapshot.mode),
-        "active": snapshot.active,
-        "away": snapshot.away,
-        "away_source": snapshot.away_source,
-        "away_since": snapshot.away_since.isoformat() if snapshot.away_since else None,
-        "away_due": snapshot.away_due.isoformat() if snapshot.away_due else None,
-        "backup_last": snapshot.backup_last.isoformat() if snapshot.backup_last else None,
-        "legacy_blocking": snapshot.legacy_blocking,
-        "entities": _switches(hass, coordinator),
-        "rooms": data["rooms"],
-        "overrides": data["overrides"],
-        "absences": data["absences"],
-        "settings": data["settings"],
-        "order": data["order"],
-        "holidays": {d.isoformat(): names.get(d) or HOLIDAY for d in sorted(snapshot.holidays)},
-        "next_change": snapshot.next_change.as_dict() if snapshot.next_change else None,
-        "decisions": {e: d.as_dict() for e, d in sorted(snapshot.decisions.items())},
-        "deviations": {e: dict(d) for e, d in sorted(snapshot.deviations.items())},
-        "orphaned": sorted(snapshot.orphaned),
-        "windows_open": _since(notifications.windows),
-        "thermostats_offline": _since(notifications.offline),
-    }
-
-
-def _since(watches: Mapping[str, Watch]) -> dict[str, str]:
-    return {e: watches[e].since.isoformat() for e in sorted(watches)}
+    return cast(
+        CardState,
+        {
+            "api_version": API_VERSION,
+            "version": str(async_get_loaded_integration(hass, DOMAIN).version or ""),
+            **state,
+            "holidays": {d.isoformat(): names.get(d) or HOLIDAY for d in sorted(snapshot.holidays)},
+            "entities": _switches(hass, coordinator),
+            "rooms": data["rooms"],
+            "overrides": data["overrides"],
+            "absences": data["absences"],
+            "settings": data["settings"],
+            "order": data["order"],
+            "preheat_direction_sensor": direction_sensor(hass, coordinator.data.settings)
+            if coordinator.data.settings.preheat_sensor
+            else "",
+        },
+    )
 
 
 def kind_names(kind: ChangeKind) -> list[str]:
@@ -167,7 +155,7 @@ def _not_loaded(connection: ActiveConnection, msg_id: int) -> None:
 @callback
 def ws_state(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
     """Send the state once."""
-    coordinator = _coordinator(hass)
+    coordinator = loaded_coordinator(hass, required=False)
     if coordinator is None:
         _not_loaded(connection, msg["id"])
         return
@@ -195,8 +183,6 @@ class _Subscription:
             coordinator.async_add_room_listener(
                 self._on_change, ChangeKind.ALL | ChangeKind.STOPPED
             ),
-            # open windows and unreachable thermostats
-            coordinator.notifications.async_add_room_listener(self._on_change, ChangeKind.STATE),
         ]
 
     @callback
@@ -244,7 +230,7 @@ class _Subscription:
 @callback
 def ws_subscribe(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
     """Send the state now and after every change."""
-    coordinator = _coordinator(hass)
+    coordinator = loaded_coordinator(hass, required=False)
     if coordinator is None:
         _not_loaded(connection, msg["id"])
         return

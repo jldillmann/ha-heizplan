@@ -10,8 +10,10 @@ DOMAIN: Final = "heizplan"
 STORAGE_KEY: Final = DOMAIN
 STORAGE_VERSION: Final = 1
 # 1.2: active, away; 1.3: no backup_last; 1.4: boost temperature in overrides;
-# 1.5: away_source, away_since, presence_home, presence_changed_at
-STORAGE_MINOR_VERSION: Final = 5
+# 1.5: away_source, away_since, presence_home, presence_changed_at;
+# 1.6: presence_home and presence_changed_at moved to their own store
+STORAGE_MINOR_VERSION: Final = 6
+PRESENCE_STORAGE_KEY: Final = f"{DOMAIN}.presence"
 SAVE_DELAY: Final = 2.0  # seconds
 
 CONF_MODE: Final = "mode"
@@ -82,5 +84,7 @@ ISSUE_NOTIFY_ACTION_MISSING: Final = "notify_action_missing"
 ISSUE_NOTIFY_ENTITY_MISSING: Final = "notify_entity_missing"
 ISSUE_LEGACY_IMPORT_WARNINGS: Final = "legacy_import_warnings"
 ISSUE_BACKUP_TARGET_MISSING: Final = "backup_target_missing"
+ISSUE_CARD_RESOURCE: Final = "card_resource"
+ISSUE_LEGACY_RESOURCE: Final = "legacy_card_resource"
 ISSUE_LEGACY_BACKUP_ACTIVE: Final = "legacy_backup_active"
 LEGACY_BACKUP_AUTOMATION_ID: Final = "heizplan_sicherung"

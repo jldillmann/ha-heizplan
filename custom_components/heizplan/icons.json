@@ -1,0 +1,53 @@
+{
+  "entity": {
+    "switch": {
+      "active": {
+        "default": "mdi:calendar-clock",
+        "state": {
+          "off": "mdi:calendar-remove"
+        }
+      },
+      "away": {
+        "default": "mdi:home-outline",
+        "state": {
+          "on": "mdi:home-export-outline"
+        }
+      }
+    },
+    "sensor": {
+      "next_change": {
+        "default": "mdi:clock-start"
+      },
+      "mode": {
+        "default": "mdi:thermostat-cog",
+        "state": {
+          "observe": "mdi:eye-outline",
+          "control": "mdi:thermostat-auto"
+        }
+      },
+      "deviations": {
+        "default": "mdi:thermometer-alert"
+      },
+      "window_open": {
+        "default": "mdi:window-open-variant"
+      },
+      "thermostats_offline": {
+        "default": "mdi:thermostat-off"
+      }
+    }
+  },
+  "services": {
+    "set_plan": { "service": "mdi:calendar-edit" },
+    "delete_plan": { "service": "mdi:calendar-remove" },
+    "set_exception": { "service": "mdi:calendar-star" },
+    "set_settings": { "service": "mdi:cog" },
+    "boost": { "service": "mdi:fire" },
+    "reset_override": { "service": "mdi:undo-variant" },
+    "export": { "service": "mdi:export" },
+    "import": { "service": "mdi:import" },
+    "set_absence": { "service": "mdi:airplane-takeoff" },
+    "end_absence": { "service": "mdi:airplane-landing" },
+    "set_order": { "service": "mdi:sort" },
+    "backup": { "service": "mdi:backup-restore" }
+  }
+}

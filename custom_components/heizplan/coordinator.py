@@ -8,8 +8,8 @@ The coordinator owns the data and the decisions, evaluates rooms and offers
 the mutation API used by actions and entities. Everything with its own
 listeners or timers is a component (see :mod:`.runtime`): ``scheduler``,
 ``climate_writer``, ``override_watch``, ``registry_watch``, ``observe``,
-``deviations``, ``holidays``, ``notifications``, ``presence``, ``preheat`` and
-``backup``.
+``deviations``, ``holidays``, ``notifications``, ``room_watch``, ``presence``,
+``preheat`` and ``backup``.
 Listeners are told what changed (:class:`.runtime.ChangeKind`).
 """
 
@@ -17,9 +17,10 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Iterable
+from dataclasses import replace
 from datetime import date, datetime, timedelta, tzinfo
 import logging
-from typing import Any
+from typing import Any, Literal, overload
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
@@ -30,9 +31,9 @@ from . import engine
 from .absences import Absences
 from .backup import BackupWriter
 from .climate_writer import ClimateWriter
-from .const import SAVE_DELAY, Mode
+from .const import DOMAIN, SAVE_DELAY, Mode
 from .deviations import DeviationTracker
-from .engine import DecisionInputs
+from .engine import DecisionInputs, Reason, RoomStatus
 from .holidays import HolidayCalendar
 from .models import AwaySource, HeizplanData, Override, OverrideKind, RoomPlan, Slot
 from .notifications import Notifications
@@ -41,6 +42,7 @@ from .override_watch import OverrideWatch
 from .preheat import PreheatWatch
 from .presence import PresenceWatch
 from .registry_watch import RegistryWatch
+from .room_watch import RoomWatch
 from .runtime import (
     ChangeKind,
     ChangeNotifier,
@@ -48,8 +50,10 @@ from .runtime import (
     Component,
     EventLog,
     RoomDecision,
+    RoomSnapshot,
     Snapshot,
     describe,
+    service_error,
     target_value,
 )
 from .scheduler import Scheduler
@@ -58,7 +62,8 @@ from .store import HeizplanStore
 
 _LOGGER = logging.getLogger(__name__)
 
-REASON_UNAVAILABLE = "unavailable"
+# statuses of a room that a boost can be started in (control mode only)
+BOOSTABLE = frozenset({RoomStatus.PLAN, RoomStatus.MANUAL, RoomStatus.ABSENCE, RoomStatus.AWAY})
 
 
 class HeizplanCoordinator(ChangeNotifier):
@@ -88,6 +93,7 @@ class HeizplanCoordinator(ChangeNotifier):
         self.scheduler = Scheduler(self)
         self.absences = Absences(self)
         self.holiday_calendar = HolidayCalendar(self)
+        self.room_watch = RoomWatch(self)
         self.notifications = Notifications(self)
         self.presence = PresenceWatch(self)
         self.preheat = PreheatWatch(self)
@@ -103,7 +109,7 @@ class HeizplanCoordinator(ChangeNotifier):
         if self.mirror is not None:
             components.append(self.mirror)
         components += [self.registry, self.overrides, self.deviation_tracker, self.scheduler]
-        components += [self.holiday_calendar, self.notifications]
+        components += [self.holiday_calendar, self.notifications, self.room_watch]
         components += [self.presence, self.preheat, self.backup]
         return components
 
@@ -184,10 +190,14 @@ class HeizplanCoordinator(ChangeNotifier):
         entity_ids: list[str] | None,
         reason: str,
         kind: ChangeKind = ChangeKind.DECISIONS,
+        *,
+        notify_all: bool = False,
     ) -> None:
         """Evaluate in a task (from callbacks); ``None`` = all rooms."""
         self.entry.async_create_task(
-            self.hass, self.async_evaluate(entity_ids, reason, kind), f"heizplan_{reason}"
+            self.hass,
+            self.async_evaluate(entity_ids, reason, kind, notify_all=notify_all),
+            f"heizplan_{reason}",
         )
 
     async def async_evaluate(
@@ -195,9 +205,16 @@ class HeizplanCoordinator(ChangeNotifier):
         entity_ids: Iterable[str] | None = None,
         reason: str = "update",
         kind: ChangeKind = ChangeKind.DECISIONS,
+        *,
+        notify_all: bool = False,
     ) -> None:
-        """Bring the given rooms (default: all) to their current target."""
+        """Bring the given rooms (default: all) to their current target.
+
+        The listeners are told about the rooms evaluated, those whose override
+        expired and those whose deviation changed; ``notify_all``: about all.
+        """
         rooms_changed = None if entity_ids is None else list(entity_ids)
+        expired: list[str] = []
         # never decide with a weekday plan on a holiday still loading (bounded)
         await self.holiday_calendar.async_wait_loaded()
         async with self._lock:
@@ -209,29 +226,42 @@ class HeizplanCoordinator(ChangeNotifier):
                 # change was missed, an unblock must still apply pending boosts.
                 if self.writer.refresh_blocking():
                     self._on_blocking_changed(self.writer.blocking)
-                self._clear_expired(now)
+                expired = self._clear_expired(now)
                 inputs = self.decision_inputs()
                 data = inputs.data
-                if data.active:
-                    rooms = data.rooms if rooms_changed is None else rooms_changed
-                    for entity_id in data.ordered(e for e in rooms if e in data.rooms):
-                        try:
-                            await self._async_evaluate_room(entity_id, inputs, now, reason)
-                        except Exception:
-                            # Never let one room stop the others (or the timer).
-                            _LOGGER.exception("Heizplan: could not evaluate %s", entity_id)
-                            self.history.add(entity_id, "error", trigger=reason)
+                rooms = data.rooms if rooms_changed is None else rooms_changed
+                for entity_id in data.ordered(e for e in rooms if e in data.rooms):
+                    try:
+                        # master switch off: decisions (the card shows them), no actions
+                        await self._async_evaluate_room(
+                            entity_id, inputs, now, reason, act=data.active
+                        )
+                    except Exception:
+                        # Never let one room stop the others (or the timer).
+                        _LOGGER.exception("Heizplan: could not evaluate %s", entity_id)
+                        self.history.add(entity_id, "error", trigger=reason)
             finally:
                 # Without a re-plan there would be no timer until midnight.
-                self._refresh(now, kind, rooms_changed)
+                self._refresh(
+                    now,
+                    kind,
+                    None if notify_all or rooms_changed is None else [*rooms_changed, *expired],
+                )
 
     async def _async_evaluate_room(
-        self, entity_id: str, inputs: DecisionInputs, now: datetime, reason: str
+        self, entity_id: str, inputs: DecisionInputs, now: datetime, reason: str, *, act: bool
     ) -> None:
         climate = ClimateState.from_state(self.hass.states.get(entity_id))
         if entity_id in self.registry.orphaned or climate is None:
+            outlook = engine.outlook(entity_id, Reason.UNAVAILABLE, inputs, now, self.tz)
             self.decisions[entity_id] = RoomDecision.follow(
-                self.decisions.get(entity_id), REASON_UNAVAILABLE, None, (), executed=False, now=now
+                self.decisions.get(entity_id),
+                Reason.UNAVAILABLE,
+                None,
+                (),
+                executed=False,
+                now=now,
+                outlook=outlook,
             )
             return
         decision = engine.resolve(
@@ -243,16 +273,19 @@ class HeizplanCoordinator(ChangeNotifier):
             away=inputs.data.away,
             preset_modes=climate.preset_modes,
         )
-        actions = climate.steps(decision.target) if decision.target is not None else []
+        outlook = engine.outlook(entity_id, decision.reason, inputs, now, self.tz)
+        actions = climate.steps(decision.target) if act and decision.target is not None else []
         described = tuple(describe(a) for a in actions)
         execute = bool(actions) and self.writer.can_act
         self.decisions[entity_id] = RoomDecision.follow(
             self.decisions.get(entity_id),
-            str(decision.reason),
+            decision.reason,
             decision.target,
             described,
             executed=execute,
             now=now,
+            outlook=outlook,
+            can_boost=self.writer.controls and outlook.status in BOOSTABLE,
         )
         if actions:
             blocked = {"blocked": "legacy_active"} if self.writer.blocking else {}
@@ -267,28 +300,43 @@ class HeizplanCoordinator(ChangeNotifier):
             )
         await self.writer.async_apply(entity_id, actions)
 
-    def _clear_expired(self, now: datetime) -> None:
+    def _clear_expired(self, now: datetime) -> list[str]:
+        """End the overrides that ran out; return their rooms."""
         expired = self.data.expire_overrides(now)
         for entity_id in expired:
             self.history.add(entity_id, "override_expired")
         if expired:
             self.save()
+        return expired
 
     def _refresh(
         self, now: datetime, kind: ChangeKind, entity_ids: Iterable[str] | None = None
     ) -> None:
-        """Re-plan, recompute the deviations and tell the listeners (``None``: all rooms)."""
+        """Re-plan, recompute the deviations and tell the listeners.
+
+        ``entity_ids``: the rooms the change is about (``None``: all rooms); the
+        rooms whose deviation changed are added.
+        """
         if self._stopped:
             return
         self.scheduler.replan(now)
-        self.deviation_tracker.update(now)
-        self.notify(kind | ChangeKind.DECISIONS, entity_ids)
+        deviating = self.deviation_tracker.update(now)
+        rooms = None if entity_ids is None else {*entity_ids, *deviating}
+        self.notify(kind | ChangeKind.DECISIONS, rooms)
 
     @callback
-    def async_update_deviations(self, *, force_notify: bool = False) -> None:
-        """Recompute the deviations after a thermostat changed."""
-        if self.deviation_tracker.update(dt_util.utcnow()) or force_notify:
-            self.notify(ChangeKind.DECISIONS)
+    def async_update_deviations(
+        self, entity_id: str | None = None, *, force_notify: bool = False
+    ) -> None:
+        """Recompute the deviations after a thermostat changed.
+
+        Listeners are told about the rooms whose deviation changed (and
+        ``entity_id`` with ``force_notify``).
+        """
+        changed = self.deviation_tracker.update(dt_util.utcnow())
+        if changed or force_notify:
+            rooms = {*changed, *([entity_id] if entity_id and force_notify else [])}
+            self.notify(ChangeKind.DECISIONS, rooms)
 
     # ------------------------------------------------------------------
     # changes reported by the components
@@ -332,6 +380,7 @@ class HeizplanCoordinator(ChangeNotifier):
     async def async_save(self) -> None:
         """Write the data now (on unload; replaces a pending delayed save)."""
         await self.store.async_save(self.data.to_dict())
+        await self.presence.async_save()
 
     async def async_set_active(self, active: bool) -> None:
         """Master switch. Switching on brings all rooms to their target."""
@@ -379,20 +428,6 @@ class HeizplanCoordinator(ChangeNotifier):
         _LOGGER.info("Heizplan (observe): %s by %s: %s", event, source, details)
         return True
 
-    def set_presence(self, home: bool | None, since: datetime | None) -> None:
-        """Remember whether anyone is at home since when (survives restarts).
-
-        Only in control mode; in observe mode a stored value would go stale,
-        so it is cleared.
-        """
-        data = self.data
-        if not self.writer.controls:
-            home, since = None, None
-        if (data.presence_home, data.presence_changed_at) == (home, since):
-            return
-        data.presence_home, data.presence_changed_at = home, since
-        self.save()
-
     async def async_set_plan(self, entity_id: str, plan: RoomPlan) -> None:
         """Store (or replace) the plan of a room."""
         self.data.rooms[entity_id] = plan
@@ -410,6 +445,20 @@ class HeizplanCoordinator(ChangeNotifier):
         self.registry.clear(entity_id)
         # the room has no plan any more: evaluating it only tells the listeners
         await self.async_evaluate([entity_id], reason="plan", kind=ChangeKind.ROOMS)
+
+    async def async_set_room_enabled(self, entity_id: str, enabled: bool) -> None:
+        """Pause (``False``) or resume the plan of a room (it needs a plan, else an error).
+
+        A paused room is left alone; resuming brings it to its target.
+        """
+        plan = self.data.rooms.get(entity_id)
+        if plan is None:
+            raise service_error("no_plan", entity_id=entity_id)
+        if plan.enabled == enabled:
+            return
+        self.data.rooms[entity_id] = replace(plan, enabled=enabled)
+        self.save()
+        await self.async_evaluate([entity_id], reason="enabled", kind=ChangeKind.ROOMS)
 
     async def async_set_exception(
         self, entity_id: str, day: date, slots: tuple[Slot, ...] | None
@@ -476,11 +525,22 @@ class HeizplanCoordinator(ChangeNotifier):
         await self.async_evaluate(reason="import", kind=ChangeKind.ALL)
 
     # ------------------------------------------------------------------
-    # state for sensors, diagnostics and the websocket API
+    # state for entities, diagnostics and the websocket API
     # ------------------------------------------------------------------
 
+    def room_snapshot(self, entity_id: str) -> RoomSnapshot:
+        """Typed, read-only view of one room (cheap; for room entities)."""
+        return RoomSnapshot(
+            entity_id=entity_id,
+            decision=self.decisions.get(entity_id),
+            deviation=self.deviation_tracker.deviations.get(entity_id),
+            orphaned=entity_id in self.registry.orphaned,
+            window_open_since=self.room_watch.windows.get(entity_id),
+            offline_since=self.room_watch.offline.get(entity_id),
+        )
+
     def snapshot(self) -> Snapshot:
-        """Typed, read-only view of the runtime state."""
+        """Typed, read-only view of the whole runtime state (card, diagnostics)."""
         return Snapshot(
             mode=self.mode,
             active=self.data.active,
@@ -490,6 +550,8 @@ class HeizplanCoordinator(ChangeNotifier):
             decisions=dict(self.decisions),
             deviations=dict(self.deviation_tracker.deviations),
             orphaned=frozenset(self.registry.orphaned),
+            windows=dict(self.room_watch.windows),
+            offline=dict(self.room_watch.offline),
             legacy_blocking=self.writer.blocking,
             observe=self.mirror.as_diagnostics() if self.mirror is not None else None,
             history=tuple(self.history),
@@ -502,4 +564,28 @@ class HeizplanCoordinator(ChangeNotifier):
 
 type HeizplanConfigEntry = ConfigEntry[HeizplanCoordinator]
 
-__all__ = ["HeizplanConfigEntry", "HeizplanCoordinator"]
+
+@overload
+def loaded_coordinator(hass: HomeAssistant) -> HeizplanCoordinator: ...
+@overload
+def loaded_coordinator(hass: HomeAssistant, *, required: Literal[True]) -> HeizplanCoordinator: ...
+@overload
+def loaded_coordinator(
+    hass: HomeAssistant, *, required: Literal[False]
+) -> HeizplanCoordinator | None: ...
+def loaded_coordinator(hass: HomeAssistant, *, required: bool = True) -> HeizplanCoordinator | None:
+    """The coordinator of the single loaded config entry.
+
+    ``required``: raise a translated error while there is none (actions);
+    otherwise return None (websocket, repairs).
+    """
+    entries = hass.config_entries.async_loaded_entries(DOMAIN)
+    if not entries:
+        if required:
+            raise service_error("not_loaded")
+        return None
+    coordinator: HeizplanCoordinator = entries[0].runtime_data
+    return coordinator
+
+
+__all__ = ["HeizplanConfigEntry", "HeizplanCoordinator", "loaded_coordinator"]

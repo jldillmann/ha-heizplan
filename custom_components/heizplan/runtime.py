@@ -5,11 +5,13 @@
 * :class:`Component` - a part of the runtime with its own listeners and
   timers (``climate_writer``, ``override_watch``, ``registry_watch``,
   ``observe``, ``presence``, ``preheat``). The coordinator starts and stops
-  them.
+  them. :class:`ComponentBase` does the bookkeeping (tracked unsubscribe
+  callbacks, owned :class:`Timer` objects, the "Home Assistant started" hook).
 * :class:`ClimateState` - the attributes of a Better Thermostat climate
   entity that matter for a decision.
 * :class:`Snapshot` - the public, typed view of the runtime state used by
-  sensors and diagnostics.
+  the card's websocket API and diagnostics; :class:`RoomSnapshot` the view of
+  one room used by room entities.
 """
 
 from __future__ import annotations
@@ -17,23 +19,33 @@ from __future__ import annotations
 from collections import deque
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from enum import Flag, auto
-from typing import Any, Protocol
+from typing import TYPE_CHECKING, Any, Protocol
 
 from homeassistant.const import ATTR_TEMPERATURE, STATE_UNAVAILABLE, STATE_UNKNOWN
-from homeassistant.core import CALLBACK_TYPE, State, callback
+from homeassistant.core import CALLBACK_TYPE, HomeAssistant, State, callback
+from homeassistant.exceptions import ServiceValidationError
+from homeassistant.helpers import area_registry as ar
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.event import async_track_point_in_utc_time
+from homeassistant.helpers.start import async_at_started
 from homeassistant.util import dt as dt_util
 
 from . import engine
 from .const import (
     ATTR_PRESET_MODE,
     ATTR_PRESET_MODES,
+    DOMAIN,
     SERVICE_SET_PRESET_MODE,
     SERVICE_SET_TEMPERATURE,
     Mode,
 )
-from .engine import Action, SetPreset, Target
+from .engine import Action, Outlook, Reason, RoomStatus, SetPreset, Target
+
+if TYPE_CHECKING:
+    from .coordinator import HeizplanCoordinator
 
 UNAVAILABLE_STATES = frozenset({STATE_UNAVAILABLE, STATE_UNKNOWN})
 HISTORY = 50  # entries of the event log kept for diagnostics
@@ -106,6 +118,126 @@ class Component(Protocol):
         """Cancel all listeners and timers (a callback)."""
 
 
+class Timer:
+    """A re-armable one-shot timer (fires a callback, then is idle again)."""
+
+    def __init__(
+        self, hass: HomeAssistant, action: Callable[[datetime], None] | None = None
+    ) -> None:
+        self.hass = hass
+        self.action = action
+        self._unsub: CALLBACK_TYPE | None = None
+
+    @property
+    def armed(self) -> bool:
+        """Whether a firing is pending."""
+        return self._unsub is not None
+
+    def at(self, when: datetime, action: Callable[[datetime], None] | None = None) -> None:
+        """Fire at ``when`` (at once if it is past); replaces a pending firing.
+
+        ``action`` replaces the callback given at construction.
+        """
+        self.cancel()
+        if action is not None:
+            self.action = action
+        self._unsub = async_track_point_in_utc_time(self.hass, self._fire, when)
+
+    def after(self, delay: timedelta, action: Callable[[datetime], None] | None = None) -> None:
+        """Fire after ``delay``; replaces a pending firing."""
+        self.at(dt_util.utcnow() + delay, action)
+
+    def cancel(self) -> None:
+        """Drop a pending firing."""
+        if self._unsub is not None:
+            self._unsub()
+            self._unsub = None
+
+    @callback
+    def _fire(self, now: datetime) -> None:
+        self._unsub = None
+        if self.action is not None:
+            self.action(now)
+
+
+class ComponentBase:
+    """Bookkeeping shared by the components of the runtime.
+
+    * :meth:`track` remembers unsubscribe callbacks; :meth:`timer` creates
+      timers; :meth:`async_stop` cancels both (and calls :meth:`on_stop`).
+    * :meth:`async_start` calls :meth:`on_start` (subscribe to what is
+      needed right away) and :meth:`on_started` once Home Assistant runs
+      (a callback; before the coordinator's first evaluation).
+    """
+
+    def __init__(self, coordinator: HeizplanCoordinator) -> None:
+        self.coordinator = coordinator
+        self.hass: HomeAssistant = coordinator.hass
+        self._unsubs: list[CALLBACK_TYPE] = []
+        self._timers: list[Timer] = []
+
+    async def async_start(self) -> None:
+        """Subscribe (:meth:`on_start`); :meth:`on_started` once Home Assistant runs."""
+        self.on_start()
+        self.track(async_at_started(self.hass, self._async_on_ha_started))
+
+    @callback
+    def async_stop(self) -> None:
+        """Cancel all tracked listeners and timers."""
+        for unsub in self._unsubs:
+            unsub()
+        self._unsubs.clear()
+        for timer in self._timers:
+            timer.cancel()
+        self.on_stop()
+
+    def on_start(self) -> None:
+        """Hook: subscribe to what is needed from the start."""
+
+    def on_started(self) -> None:
+        """Hook: Home Assistant is running."""
+
+    def on_stop(self) -> None:
+        """Hook: release what is not tracked (state subscriptions, flags)."""
+
+    def track(self, unsub: CALLBACK_TYPE) -> None:
+        """Call ``unsub`` on stop."""
+        self._unsubs.append(unsub)
+
+    def timer(self, action: Callable[[datetime], None] | None = None) -> Timer:
+        """A timer cancelled on stop."""
+        timer = Timer(self.hass, action)
+        self._timers.append(timer)
+        return timer
+
+    @callback
+    def _async_on_ha_started(self, _hass: HomeAssistant) -> None:
+        self.on_started()
+
+
+def service_error(key: str, **placeholders: str) -> ServiceValidationError:
+    """A translated validation error (``exceptions`` of ``strings.json``)."""
+    return ServiceValidationError(
+        translation_domain=DOMAIN,
+        translation_key=key,
+        translation_placeholders=placeholders or None,
+    )
+
+
+def room_name(hass: HomeAssistant, entity_id: str) -> str:
+    """Area of the thermostat (entity or device), else its name (like the package)."""
+    entry = er.async_get(hass).async_get(entity_id)
+    area_id = entry.area_id if entry is not None else None
+    if entry is not None and area_id is None and entry.device_id is not None:
+        device = dr.async_get(hass).async_get(entry.device_id)
+        area_id = device.area_id if device is not None else None
+    area = ar.async_get(hass).async_get_area(area_id) if area_id else None
+    if area is not None:
+        return area.name
+    state = hass.states.get(entity_id)
+    return str(state.attributes.get("friendly_name") or entity_id) if state else entity_id
+
+
 def target_value(target: Target | None) -> float | str | None:
     """Temperature or preset of a target (for attributes and diagnostics)."""
     if target is None:
@@ -155,23 +287,30 @@ class ClimateState:
 class RoomDecision:
     """Last decision for one room."""
 
-    reason: str  # engine.Reason value or "unavailable"
+    reason: Reason  # why the room gets (or does not get) the target
     target: Target | None
     actions: tuple[str, ...]  # climate actions needed to reach the target
     executed: bool  # False in observe mode or when nothing was to be done
     timestamp: datetime  # when the decision was made
     since: datetime  # since when the current target applies
+    status: RoomStatus  # what the room is doing, for people (see engine.outlook)
+    until: datetime | None  # end of a manual change, boost or planned absence
+    next_at: datetime | None  # next slot change (status ``plan`` only)
+    next_target: Target | None  # what applies from ``next_at``
+    can_boost: bool  # a boost can be started (control mode, plan running, no boost yet)
 
     @classmethod
     def follow(
         cls,
         previous: RoomDecision | None,
-        reason: str,
+        reason: Reason,
         target: Target | None,
         actions: tuple[str, ...],
         *,
         executed: bool,
         now: datetime,
+        outlook: Outlook,
+        can_boost: bool = False,
     ) -> RoomDecision:
         """Decision at ``now``; ``since`` is kept while the target stays the same."""
         same = previous is not None and previous.target == target
@@ -182,16 +321,46 @@ class RoomDecision:
             executed=executed,
             timestamp=now,
             since=previous.since if previous is not None and same else now,
+            status=outlook.status,
+            until=outlook.until,
+            next_at=outlook.next_at,
+            next_target=outlook.next_target,
+            can_boost=can_boost,
         )
 
     def as_dict(self) -> dict[str, Any]:
         return {
-            "reason": self.reason,
+            "reason": str(self.reason),
             "target": target_value(self.target),
             "actions": list(self.actions),
             "would_act": bool(self.actions),
             "executed": self.executed,
             "timestamp": self.timestamp.isoformat(),
+            "since": self.since.isoformat(),
+            "status": str(self.status),
+            "until": self.until.isoformat() if self.until else None,
+            "next_at": self.next_at.isoformat() if self.next_at else None,
+            "next_target": target_value(self.next_target),
+            "can_boost": self.can_boost,
+        }
+
+
+@dataclass(frozen=True, slots=True)
+class Deviation:
+    """A thermostat that still differs from the decided target."""
+
+    entity_id: str
+    target: Target
+    preset_mode: str | None  # what the thermostat is set to
+    temperature: float | None
+    since: datetime  # since when the target applies
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "entity_id": self.entity_id,
+            "target": target_value(self.target),
+            "preset_mode": self.preset_mode,
+            "temperature": self.temperature,
             "since": self.since.isoformat(),
         }
 
@@ -230,6 +399,18 @@ class EventLog(deque[dict[str, Any]]):
 
 
 @dataclass(frozen=True, slots=True)
+class RoomSnapshot:
+    """Typed, read-only view of one room (what room entities read)."""
+
+    entity_id: str
+    decision: RoomDecision | None  # None until the room was evaluated
+    deviation: Deviation | None
+    orphaned: bool
+    window_open_since: datetime | None
+    offline_since: datetime | None
+
+
+@dataclass(frozen=True, slots=True)
 class Snapshot:
     """Typed, read-only view of the runtime state."""
 
@@ -239,8 +420,10 @@ class Snapshot:
     holidays: frozenset[date]  # holidays the decisions use
     next_change: NextChange | None
     decisions: Mapping[str, RoomDecision]
-    deviations: Mapping[str, Mapping[str, Any]]
+    deviations: Mapping[str, Deviation]
     orphaned: frozenset[str]
+    windows: Mapping[str, datetime]  # rooms with an open window, since when
+    offline: Mapping[str, datetime]  # unreachable thermostats with a plan, since when
     legacy_blocking: bool  # control mode waits for the YAML package
     observe: Mapping[str, Any] | None  # observe mode: source of the decisions
     history: tuple[Mapping[str, Any], ...]
@@ -249,20 +432,30 @@ class Snapshot:
     away_due: datetime | None = None  # presence: away from then on unless someone returns
     backup_last: datetime | None = None  # last successful backup file write
 
-    def as_dict(self) -> dict[str, Any]:
-        """JSON-friendly form (diagnostics; nothing personal in it)."""
-        return {
+    def as_dict(self, *, detail: bool = True) -> dict[str, Any]:
+        """JSON-friendly form (nothing personal in it).
+
+        ``detail=False`` leaves out ``observe`` and ``history`` (the card
+        shows neither); diagnostics have both.
+        """
+        state: dict[str, Any] = {
             "mode": str(self.mode),
             "active": self.active,
             "away": self.away,
             "holidays": sorted(d.isoformat() for d in self.holidays),
             "next_change": self.next_change.as_dict() if self.next_change else None,
             "decisions": {e: d.as_dict() for e, d in sorted(self.decisions.items())},
-            "deviations": dict(sorted(self.deviations.items())),
+            "deviations": {e: d.as_dict() for e, d in sorted(self.deviations.items())},
             "orphaned": sorted(self.orphaned),
+            "windows_open": {e: t.isoformat() for e, t in sorted(self.windows.items())},
+            "thermostats_offline": {e: t.isoformat() for e, t in sorted(self.offline.items())},
             "legacy_blocking": self.legacy_blocking,
-            "observe": dict(self.observe) if self.observe is not None else None,
-            "history": [dict(h) for h in self.history],
+        }
+        if detail:
+            state["observe"] = dict(self.observe) if self.observe is not None else None
+            state["history"] = [dict(h) for h in self.history]
+        return {
+            **state,
             "away_source": self.away_source,
             "away_since": self.away_since.isoformat() if self.away_since else None,
             "away_due": self.away_due.isoformat() if self.away_due else None,

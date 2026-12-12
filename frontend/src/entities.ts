@@ -115,31 +115,6 @@ export function proximitySensors(hass: HomeAssistant): string[] {
   return list.sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
 }
 
-/** Direction-of-travel sensor of the same Proximity device. */
-export function directionSensorFor(hass: HomeAssistant, distance: string): string {
-  const reg = hass.entities;
-  const device = reg[distance]?.device_id;
-  const isDirection = (e: string): boolean =>
-    (hass.states[e]?.attributes.options ?? []).includes("towards") ||
-    ["nearest_dir_of_travel", "dir_of_travel"].includes(reg[e]?.translation_key ?? "");
-  const nearest = reg[distance]?.translation_key === "nearest_dist_to_zone" || NEAREST(distance);
-  const candidates = Object.keys(hass.states).filter(
-    (e) =>
-      e.startsWith("sensor.") &&
-      e !== distance &&
-      isDirection(e) &&
-      (!device || reg[e]?.device_id === device),
-  );
-  return (
-    candidates.find(
-      (e) => reg[e]?.translation_key === (nearest ? "nearest_dir_of_travel" : "dir_of_travel"),
-    ) ??
-    candidates.find((e) => (nearest ? NEAREST(e) : !NEAREST(e))) ??
-    candidates[0] ??
-    distance.replace("_distance", "_direction_of_travel")
-  );
-}
-
 export function persons(hass: HomeAssistant): string[] {
   return Object.keys(hass.states).filter((e) => e.startsWith("person."));
 }

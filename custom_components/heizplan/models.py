@@ -3,15 +3,13 @@
 Pure Python, no Home Assistant imports. Shared contract between the
 calculation layer (engine), the storage layer (store) and the runtime.
 
-Storage format (``.storage/heizplan``, schema version 1.5)::
+Storage format (``.storage/heizplan``, schema version 1.6)::
 
     {
       "active": true,   # master switch (1.2)
       "away": false,    # nobody at home (1.2)
       "away_source": "presence",   # who set away last: manual|presence|preheat|null (1.5)
       "away_since": "<iso>|null",  # when away was set last (1.5)
-      "presence_home": true,  # presence detection: anyone at home (1.5)
-      "presence_changed_at": "<iso>|null",  # ... since then (1.5)
       "rooms": {
         "climate.wohnzimmer": {
           "enabled": true,
@@ -267,24 +265,16 @@ class HeizplanData:
     away: bool = False  # nobody at home
     away_source: AwaySource | None = None  # who changed ``away`` last (None: never)
     away_since: datetime | None = None  # when ``away`` was changed last (aware)
-    # presence detection: whether anyone is at home and since when (aware);
-    # survives a restart of Home Assistant, which resets the persons' last_changed
-    presence_home: bool | None = None
-    presence_changed_at: datetime | None = None
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> HeizplanData:
         source = data.get("away_source")
         since = data.get("away_since")
-        changed = data.get("presence_changed_at")
-        home = data.get("presence_home")
         return cls(
             active=bool(data.get("active", True)),
             away=bool(data.get("away", False)),
             away_source=AwaySource(source) if source else None,
             away_since=_aware(since) if since else None,
-            presence_home=bool(home) if home is not None else None,
-            presence_changed_at=_aware(changed) if changed else None,
             rooms={k: RoomPlan.from_dict(v) for k, v in (data.get("rooms") or {}).items()},
             overrides={k: Override.from_dict(v) for k, v in (data.get("overrides") or {}).items()},
             absences=[Absence.from_dict(a) for a in data.get("absences") or []],
@@ -303,22 +293,16 @@ class HeizplanData:
             "away": self.away,
             "away_source": str(self.away_source) if self.away_source else None,
             "away_since": self.away_since.isoformat() if self.away_since else None,
-            "presence_home": self.presence_home,
-            "presence_changed_at": (
-                self.presence_changed_at.isoformat() if self.presence_changed_at else None
-            ),
         }
 
     def carry_over_state(self, current: HeizplanData) -> None:
         """Keep the runtime state of ``current`` (switches, away, overrides of kept rooms).
 
-        For data converted from the package, which has none of it; presence
-        detection state is reset (it belongs to this installation's persons).
+        For data converted from the package, which has none of it.
         """
         self.active, self.away = current.active, current.away
         self.away_source, self.away_since = current.away_source, current.away_since
         self.overrides = {e: o for e, o in current.overrides.items() if e in self.rooms}
-        self.presence_home, self.presence_changed_at = None, None
 
     def set_away(self, away: bool, source: AwaySource, now: datetime) -> None:
         """Set the away state and remember who changed it when."""

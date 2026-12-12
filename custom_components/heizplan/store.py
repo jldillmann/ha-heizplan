@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+from datetime import datetime
 from typing import Any
 
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
+from homeassistant.util import dt as dt_util
 
-from .const import STORAGE_KEY, STORAGE_MINOR_VERSION, STORAGE_VERSION
+from .const import PRESENCE_STORAGE_KEY, STORAGE_KEY, STORAGE_MINOR_VERSION, STORAGE_VERSION
 from .models import HeizplanData
 
 
@@ -43,8 +46,11 @@ def migrate(major: int, minor: int, old_data: dict[str, Any]) -> dict[str, Any]:
         # (or an import) could set it: manual, time unknown.
         data.setdefault("away_source", "manual" if data.get("away") else None)
         data.setdefault("away_since", None)
-        data.setdefault("presence_home", None)  # anyone at home ...
-        data.setdefault("presence_changed_at", None)  # ... since
+    if major == 1 and minor < 6:
+        # 1.6: whether anyone is at home (presence detection) is runtime state
+        # of this installation's persons: its own store, never exported.
+        data.pop("presence_home", None)
+        data.pop("presence_changed_at", None)
     return data
 
 
@@ -80,3 +86,43 @@ class HeizplanStore(Store[dict[str, Any]]):
         if raw is None:
             return HeizplanData()
         return HeizplanData.from_dict(raw)
+
+
+@dataclass(frozen=True, slots=True)
+class PresenceState:
+    """Whether anyone is at home (presence detection) and since when (aware).
+
+    Survives a restart of Home Assistant, which resets the persons'
+    ``last_changed``. It belongs to this installation's persons right now, so
+    it is stored apart from the data and never exported or imported.
+    """
+
+    home: bool | None = None
+    changed_at: datetime | None = None
+
+    @classmethod
+    def from_dict(cls, raw: dict[str, Any]) -> PresenceState:
+        """Read the stored state; anything unreadable is "unknown"."""
+        home, changed = raw.get("home"), raw.get("changed_at")
+        parsed = dt_util.parse_datetime(changed) if isinstance(changed, str) else None
+        if not isinstance(home, bool) or parsed is None or parsed.tzinfo is None:
+            return cls()
+        return cls(home=home, changed_at=parsed)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "home": self.home,
+            "changed_at": self.changed_at.isoformat() if self.changed_at else None,
+        }
+
+
+class PresenceStore(Store[dict[str, Any]]):
+    """``.storage/heizplan.presence``: the :class:`PresenceState`."""
+
+    def __init__(self, hass: HomeAssistant) -> None:
+        super().__init__(hass, 1, PRESENCE_STORAGE_KEY, atomic_writes=True)
+
+    async def async_load_state(self) -> PresenceState:
+        """The stored state (unknown on first start)."""
+        raw = await self.async_load()
+        return PresenceState.from_dict(raw) if isinstance(raw, dict) else PresenceState()
