@@ -18,7 +18,7 @@ from __future__ import annotations
 
 from collections import deque
 from collections.abc import Callable, Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from enum import Flag, auto
 from typing import TYPE_CHECKING, Any, Protocol
@@ -35,13 +35,18 @@ from homeassistant.util import dt as dt_util
 
 from . import engine
 from .const import (
+    ATTR_BT_PRESET_TEMPERATURES,
+    ATTR_CALL_FOR_HEAT,
+    ATTR_CURRENT_TEMPERATURE,
     ATTR_PRESET_MODE,
     ATTR_PRESET_MODES,
+    ATTR_WINDOW_OPEN,
     DOMAIN,
+    HVAC_OFF,
     SERVICE_SET_PRESET_MODE,
     SERVICE_SET_TEMPERATURE,
 )
-from .engine import Action, Outlook, Reason, RoomStatus, SetPreset, Target
+from .engine import Action, HeatDemand, Outlook, Reason, RoomStatus, SetPreset, Target
 
 if TYPE_CHECKING:
     from .coordinator import HeizplanCoordinator
@@ -258,6 +263,13 @@ def _as_float(value: Any) -> float | None:
         return None
 
 
+def _preset_temperatures(value: Any) -> dict[str, float]:
+    """``bt_preset_temperatures`` of Better Thermostat (preset -> °C), without unusable entries."""
+    if not isinstance(value, Mapping):
+        return {}
+    return {str(k): t for k, v in value.items() if (t := _as_float(v)) is not None}
+
+
 @dataclass(frozen=True, slots=True)
 class ClimateState:
     """What a decision needs to know about a climate entity."""
@@ -265,21 +277,45 @@ class ClimateState:
     preset: str | None
     temperature: float | None
     preset_modes: list[str]
+    current_temperature: float | None = None  # measured by the thermostat
+    call_for_heat: bool | None = None  # Better Thermostat calls for heat
+    window_open: bool = False  # Better Thermostat window detection
+    hvac_on: bool = True  # the thermostat is not switched off
+    preset_temperatures: Mapping[str, float] = field(default_factory=dict)  # BT: preset -> °C
 
     @classmethod
     def from_state(cls, state: State | None) -> ClimateState | None:
         """Read a state; None while the entity is missing or unavailable."""
         if state is None or state.state in UNAVAILABLE_STATES:
             return None
+        attributes = state.attributes
+        call_for_heat = attributes.get(ATTR_CALL_FOR_HEAT)
         return cls(
-            preset=state.attributes.get(ATTR_PRESET_MODE),
-            temperature=_as_float(state.attributes.get(ATTR_TEMPERATURE)),
-            preset_modes=list(state.attributes.get(ATTR_PRESET_MODES) or []),
+            preset=attributes.get(ATTR_PRESET_MODE),
+            temperature=_as_float(attributes.get(ATTR_TEMPERATURE)),
+            preset_modes=list(attributes.get(ATTR_PRESET_MODES) or []),
+            current_temperature=_as_float(attributes.get(ATTR_CURRENT_TEMPERATURE)),
+            call_for_heat=None if call_for_heat is None else bool(call_for_heat),
+            window_open=bool(attributes.get(ATTR_WINDOW_OPEN)),
+            hvac_on=state.state != HVAC_OFF,
+            preset_temperatures=_preset_temperatures(attributes.get(ATTR_BT_PRESET_TEMPERATURES)),
         )
 
     def steps(self, target: Target) -> list[Action]:
         """Climate actions needed to reach ``target`` from this state."""
         return engine.apply_steps(target, self.preset, self.temperature, self.preset_modes)
+
+    def heat(self, target: Target | None) -> HeatDemand:
+        """Heat demand of the room when ``target`` applies."""
+        return engine.heat_demand(
+            target,
+            current=self.current_temperature,
+            setpoint=self.temperature,
+            preset_temperatures=self.preset_temperatures,
+            hvac_on=self.hvac_on,
+            window_open=self.window_open,
+            call_for_heat=self.call_for_heat,
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -402,6 +438,8 @@ class RoomSnapshot:
     orphaned: bool
     window_open_since: datetime | None
     offline_since: datetime | None
+    enabled: bool  # plan of the room runs (False: paused or no plan)
+    heat: HeatDemand  # planned and current temperature, demand, call for heat
 
 
 @dataclass(frozen=True, slots=True)
@@ -422,6 +460,7 @@ class Snapshot:
     away_since: datetime | None = None  # when the away state changed last
     away_due: datetime | None = None  # presence: away from then on unless someone returns
     backup_last: datetime | None = None  # last successful backup file write
+    heat: Mapping[str, HeatDemand] = field(default_factory=dict)  # per room with a plan
 
     def as_dict(self, *, detail: bool = True) -> dict[str, Any]:
         """JSON-friendly form (nothing personal in it).
@@ -439,6 +478,7 @@ class Snapshot:
             "orphaned": sorted(self.orphaned),
             "windows_open": {e: t.isoformat() for e, t in sorted(self.windows.items())},
             "thermostats_offline": {e: t.isoformat() for e, t in sorted(self.offline.items())},
+            "heat": {e: h.as_dict() for e, h in sorted(self.heat.items())},
         }
         if detail:
             state["history"] = [dict(h) for h in self.history]

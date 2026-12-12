@@ -171,6 +171,14 @@
       }),
       'deviations': dict({
       }),
+      'heat': dict({
+        'climate.wohnzimmer': dict({
+          'call_for_heat': False,
+          'current_temperature': None,
+          'demand': 0.0,
+          'target_temperature': 21.0,
+        }),
+      }),
       'history': list([
         dict({
           'actions': list([

@@ -92,6 +92,9 @@
             "name": "Seit"
           }
         }
+      },
+      "plan_enabled": {
+        "name": "Plan aktiv"
       }
     },
     "sensor": {
@@ -133,6 +136,72 @@
           },
           "since": {
             "name": "Seit"
+          }
+        }
+      },
+      "heat_demand": {
+        "name": "Wärmebedarf",
+        "state_attributes": {
+          "rooms": {
+            "name": "Räume"
+          }
+        }
+      },
+      "rooms_heating": {
+        "name": "Räume heizen",
+        "state_attributes": {
+          "rooms": {
+            "name": "Räume"
+          }
+        }
+      },
+      "target": {
+        "name": "Soll",
+        "state_attributes": {
+          "preset": {
+            "name": "Preset"
+          }
+        }
+      },
+      "status": {
+        "name": "Status",
+        "state": {
+          "plan": "Plan",
+          "manual": "Manuell",
+          "boost": "Boost",
+          "absence": "Urlaub",
+          "away": "Abwesend",
+          "offline": "Offline",
+          "paused": "Pausiert",
+          "no_plan": "Kein Plan"
+        },
+        "state_attributes": {
+          "until": {
+            "name": "Bis"
+          },
+          "next_at": {
+            "name": "Nächster Wechsel"
+          },
+          "next_target": {
+            "name": "Nächste Vorgabe"
+          }
+        }
+      },
+      "room_heat_demand": {
+        "name": "Wärmebedarf",
+        "state_attributes": {
+          "call_for_heat": {
+            "name": "Heizanforderung"
+          }
+        }
+      }
+    },
+    "binary_sensor": {
+      "heat_needed": {
+        "name": "Heizbedarf",
+        "state_attributes": {
+          "rooms": {
+            "name": "Räume"
           }
         }
       }

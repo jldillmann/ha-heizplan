@@ -114,18 +114,21 @@ Die Integration stellt echte Entitäten bereit, die du in Dashboards und eigenen
 | --- | --- |
 | `switch.heizplan_aktiv` | Hauptschalter |
 | `switch.heizplan_abwesend` | Abwesend (automatisch gesetzt oder manuell, z. B. per Sprachassistent) |
-| `sensor.heizplan_raeume_heizen` | Anzahl Räume, die gerade heizen |
-| `sensor.heizplan_waermebedarf` | größte Differenz Soll minus Ist in K, mit Langzeitstatistik |
-| `binary_sensor.heizplan_heizbedarf` | an, sobald ein Raum Wärme braucht |
+| `sensor.heizplan_raume_heizen` | Anzahl Räume mit Heizanforderung von Better Thermostat (Attribut `rooms`) |
+| `sensor.heizplan_warmebedarf` | größte Differenz Soll minus Ist in K (Attribut `rooms`), `state_class: measurement` für die Langzeitstatistik |
+| `binary_sensor.heizplan_heizbedarf` | an, sobald ein Raum Wärme braucht (mindestens 0,5 K zu kalt oder Heizanforderung); Attribut `rooms` |
 | `sensor.heizplan_naechster_anstieg` | Zeitpunkt des nächsten Temperaturanstiegs; Raum und Höhe als Attribute |
 | `sensor.heizplan_fenster_offen` | Anzahl offener Fenster |
 | `sensor.heizplan_thermostate_offline` | Anzahl nicht erreichbarer Thermostate mit Plan |
 
 **Je Raum:** Diese Entitäten hängen direkt am Gerät des jeweiligen Thermostats und erscheinen dort auf der Geräteseite.
 
-- `sensor.<raum>_heizplan_soll`: aktuell gültige Vorgabe laut Plan.
-- `sensor.<raum>_heizplan_status`: Plan, manuell, Boost, abwesend, Urlaub, offline oder pausiert.
-- `switch.<raum>_heizplan`: Plan für diesen Raum aktiv oder pausiert.
+- `sensor.<raum>_soll`: aktuell gültige Solltemperatur laut Plan. Bei einem Preset gilt dessen Temperatur, sofern der Thermostat sie über `bt_preset_temperatures` nennt, sonst ist der Wert unbekannt (Attribut `preset`).
+- `sensor.<raum>_status`: Plan, manuell, Boost, Abwesend, Urlaub, offline, pausiert oder kein Plan (Attribute `until`, `next_at`, `next_target`).
+- `sensor.<raum>_warmebedarf`: Soll minus Ist in K, 0 bei offenem Fenster, ausgeschaltetem oder nicht erreichbarem Thermostat.
+- `switch.<raum>_plan_aktiv`: Plan für diesen Raum aktiv oder pausiert.
+
+Die Entitäts-IDs entstehen aus den deutschen Namen; Home Assistant macht aus „ä“, „ö“ und „ü“ ein „a“, „o“ und „u“ (`warmebedarf`, `raume_heizen`).
 
 **Aktionen** (Domain `heizplan`): `set_plan`, `delete_plan`, `set_exception`, `set_settings`, `boost`, `reset_override`, `set_absence`, `end_absence`, `export`, `import`, `backup`. Jede Aktion prüft ihre Eingaben beim Aufruf, `export` gibt die Daten mit Schemaversion als Antwort zurück, `import` liest nur dieses Format (ältere Schemaversionen über `store.migrate`).
 

@@ -40,6 +40,10 @@ LOOKBACK_DAYS = 7  # how far back to look for the last slot
 LOOKAHEAD_DAYS = 8  # how many days (today included) to search for the next slot
 TEMPERATURE_TOLERANCE = 0.05
 PRESET_NONE = "none"
+# A room needs heat from this difference (K) between target and current temperature on
+# (or as soon as Better Thermostat calls for heat): below it the thermostat's own
+# hysteresis decides and the house-wide "needs heat" would flicker.
+HEAT_DEMAND_THRESHOLD = 0.5
 
 
 class Reason(StrEnum):
@@ -492,12 +496,83 @@ def apply_steps(
     return actions
 
 
+# ---------------------------------------------------------------------------
+# heat demand
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class HeatDemand:
+    """How much a room needs heat. See :func:`heat_demand`."""
+
+    current_temperature: float | None  # measured by the thermostat
+    target_temperature: float | None  # planned target in °C (None: unknown, e.g. unknown preset)
+    kelvin: float  # target - current, 0 if it is not heating, a window is open or it is offline
+    call_for_heat: bool  # Better Thermostat calls for heat (and may heat at all)
+
+    @property
+    def needs_heat(self) -> bool:
+        """The room is colder than planned by at least ``HEAT_DEMAND_THRESHOLD``, or is heating."""
+        return self.call_for_heat or self.kelvin >= HEAT_DEMAND_THRESHOLD
+
+    def as_dict(self) -> dict[str, float | bool | None]:
+        return {
+            "current_temperature": self.current_temperature,
+            "target_temperature": self.target_temperature,
+            "demand": self.kelvin,
+            "call_for_heat": self.call_for_heat,
+        }
+
+
+def target_temperature(
+    target: Target | None, preset_temperatures: Mapping[str, float]
+) -> float | None:
+    """Temperature of a target: its own, or that of its preset if the thermostat tells it."""
+    if target is None:
+        return None
+    if target.temperature is not None:
+        return target.temperature
+    assert target.preset is not None  # noqa: S101 - type narrowing, guaranteed by Target
+    return preset_temperatures.get(target.preset)
+
+
+def heat_demand(
+    target: Target | None,
+    *,
+    current: float | None = None,
+    setpoint: float | None = None,
+    preset_temperatures: Mapping[str, float] | None = None,
+    hvac_on: bool = True,
+    window_open: bool = False,
+    online: bool = True,
+    call_for_heat: bool | None = None,
+) -> HeatDemand:
+    """Heat demand of a room: planned target minus current temperature, in K (never negative).
+
+    The demand is 0 while the thermostat is off, a window is open, the thermostat
+    is offline or a temperature is unknown. ``target`` without a known temperature
+    (a preset the thermostat does not tell) falls back to the ``setpoint`` the
+    thermostat regulates to. ``call_for_heat`` is Better Thermostat's own request,
+    false in the same cases.
+    """
+    planned = target_temperature(target, preset_temperatures or {})
+    if not online:
+        return HeatDemand(None, planned, 0.0, False)
+    heating = hvac_on and not window_open
+    goal = planned if planned is not None else setpoint
+    kelvin = 0.0
+    if heating and goal is not None and current is not None:
+        kelvin = round(max(0.0, goal - current), 1)
+    return HeatDemand(current, planned, kelvin, heating and bool(call_for_heat))
+
+
 __all__ = [
     "AbsenceEnd",
     "Action",
     "Decision",
     "DecisionInputs",
     "DueTimes",
+    "HeatDemand",
     "Holidays",
     "Outlook",
     "Reason",
@@ -512,10 +587,12 @@ __all__ = [
     "due_times",
     "end_absences",
     "ended_absences",
+    "heat_demand",
     "localize",
     "next_slot_change",
     "outlook",
     "override_until",
     "resolve",
     "scheduled_target",
+    "target_temperature",
 ]

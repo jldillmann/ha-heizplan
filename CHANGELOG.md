@@ -9,6 +9,23 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 
 ### Hinzugefügt
 
+- Entitäten je Raum am Gerät des Better-Thermostats (nur für Räume mit Plan, sie
+  erscheinen und verschwinden mit dem Plan, Umbenennen des Thermostats ändert nichts):
+  `sensor.<raum>_soll` (aktuell gültige Solltemperatur, Preset über
+  `bt_preset_temperatures` aufgelöst, sonst unbekannt mit Attribut `preset`),
+  `sensor.<raum>_status` (Aufzählung Plan, Manuell, Boost, Urlaub, Abwesend, Offline,
+  Pausiert, Kein Plan; Attribute `until`, `next_at`, `next_target`),
+  `sensor.<raum>_waermebedarf` (Soll minus Ist in K) und `switch.<raum>_plan_aktiv`
+  (Plan des Raums pausieren oder fortsetzen).
+- Wärmebedarf hausweit: `sensor.heizplan_warmebedarf` (größter Bedarf in K, Attribut
+  `rooms`), `sensor.heizplan_raume_heizen` (Anzahl Räume mit Heizanforderung von Better
+  Thermostat) und `binary_sensor.heizplan_heizbedarf` (an, sobald ein Raum mindestens
+  0,5 K zu kalt ist oder heizen soll). Der Bedarf ist 0 bei offenem Fenster, ausgeschaltetem
+  oder nicht erreichbarem Thermostat. Die Messwerte haben `state_class: measurement`
+  und gehen damit in die Langzeitstatistik.
+- Kartenzustand: neues Feld `heat` (Ist-Temperatur, Soll-Temperatur, Bedarf und Heizanforderung
+  je Raum; Schnittstellenversion bleibt 1).
+
 - Aktion `heizplan.backup` (nur Administratoren): hängt Pläne, Ausnahmen, Abwesenheiten,
   Einstellungen und Reihenfolge als eine JSON-Zeile im Format des Exports (mit
   Schemaversion, ohne Schalter und Überschreibungen) an die Sicherungsdatei an

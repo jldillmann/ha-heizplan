@@ -6,12 +6,14 @@ from collections.abc import Mapping
 from datetime import datetime
 
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, SensorStateClass
-from homeassistant.const import EntityCategory
+from homeassistant.const import EntityCategory, UnitOfTemperature
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .coordinator import HeizplanConfigEntry
-from .entity import HeizplanEntity
+from .engine import RoomStatus
+from .entity import HeizplanEntity, HeizplanRoomEntity, async_setup_room_entities
 from .room_watch import as_attributes
 from .runtime import ChangeKind, target_value
 
@@ -30,8 +32,21 @@ async def async_setup_entry(
             DeviationsSensor(entry, "deviations"),
             WindowOpenSensor(entry, "window_open"),
             OfflineSensor(entry, "thermostats_offline"),
+            HeatDemandSensor(entry, "heat_demand"),
+            RoomsHeatingSensor(entry, "rooms_heating"),
         ]
     )
+    async_setup_room_entities(entry, async_add_entities, "sensor", _room_sensors)
+
+
+def _room_sensors(
+    entry: HeizplanConfigEntry, climate: er.RegistryEntry
+) -> list[HeizplanRoomEntity]:
+    return [
+        TargetSensor(entry, climate, "target"),
+        StatusSensor(entry, climate, "status"),
+        RoomHeatDemandSensor(entry, climate, "room_heat_demand"),
+    ]
 
 
 class NextChangeSensor(HeizplanEntity, SensorEntity):
@@ -97,3 +112,97 @@ class OfflineSensor(_RoomWatchSensor):
 
     def _since(self) -> Mapping[str, datetime]:
         return self.coordinator.room_watch.offline
+
+
+# ---------------------------------------------------------------------------
+# heat demand (house-wide)
+# ---------------------------------------------------------------------------
+
+
+class HeatDemandSensor(HeizplanEntity, SensorEntity):
+    """Largest heat demand of all rooms in K (target minus current temperature)."""
+
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_native_unit_of_measurement = UnitOfTemperature.KELVIN  # a difference: no device class
+    _attr_suggested_display_precision = 1
+    _unrecorded_attributes = frozenset({"rooms"})
+    _change_kinds = ChangeKind.DECISIONS | ChangeKind.STATE
+
+    def _update_from_coordinator(self) -> None:
+        demands = self.coordinator.heat_watch.demands()
+        self._attr_native_value = max((d.kelvin for d in demands.values()), default=0.0)
+        self._attr_extra_state_attributes = {
+            "rooms": {e: d.kelvin for e, d in demands.items() if d.kelvin > 0}
+        }
+
+
+class RoomsHeatingSensor(HeizplanEntity, SensorEntity):
+    """Number of rooms whose thermostat calls for heat."""
+
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _unrecorded_attributes = frozenset({"rooms"})
+    _change_kinds = ChangeKind.DECISIONS | ChangeKind.STATE
+
+    def _update_from_coordinator(self) -> None:
+        demands = self.coordinator.heat_watch.demands()
+        heating = [e for e, d in demands.items() if d.call_for_heat]
+        self._attr_native_value = len(heating)
+        self._attr_extra_state_attributes = {"rooms": heating}
+
+
+# ---------------------------------------------------------------------------
+# per room (on the device of the room's Better Thermostat)
+# ---------------------------------------------------------------------------
+
+
+class _RoomSensor(HeizplanRoomEntity, SensorEntity):
+    _change_kinds = ChangeKind.DECISIONS | ChangeKind.STATE
+
+
+class TargetSensor(_RoomSensor):
+    """Target temperature that applies to the room now (planned or of the preset)."""
+
+    _attr_device_class = SensorDeviceClass.TEMPERATURE
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_native_unit_of_measurement = UnitOfTemperature.CELSIUS
+    _attr_suggested_display_precision = 1
+
+    def _update_from_coordinator(self) -> None:
+        room = self.room
+        target = room.decision.target if room.decision is not None else None
+        # a preset target has the temperature the thermostat tells for it, else none
+        self._attr_native_value = room.heat.target_temperature
+        self._attr_extra_state_attributes = {"preset": target.preset if target else None}
+
+
+class StatusSensor(_RoomSensor):
+    """What the room is doing: plan, manual, boost, absent, offline, paused ..."""
+
+    _attr_device_class = SensorDeviceClass.ENUM
+    _unrecorded_attributes = frozenset({"until", "next_at", "next_target"})
+
+    def __init__(self, entry: HeizplanConfigEntry, climate: er.RegistryEntry, key: str) -> None:
+        super().__init__(entry, climate, key)
+        self._attr_options = [str(status) for status in RoomStatus]
+
+    def _update_from_coordinator(self) -> None:
+        decision = self.room.decision
+        self._attr_native_value = str(decision.status) if decision is not None else None
+        self._attr_extra_state_attributes = {
+            "until": decision.until.isoformat() if decision and decision.until else None,
+            "next_at": decision.next_at.isoformat() if decision and decision.next_at else None,
+            "next_target": target_value(decision.next_target) if decision else None,
+        }
+
+
+class RoomHeatDemandSensor(_RoomSensor):
+    """Heat demand of the room in K: target minus current temperature."""
+
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_native_unit_of_measurement = UnitOfTemperature.KELVIN
+    _attr_suggested_display_precision = 1
+
+    def _update_from_coordinator(self) -> None:
+        heat = self.room.heat
+        self._attr_native_value = heat.kelvin
+        self._attr_extra_state_attributes = {"call_for_heat": heat.call_for_heat}

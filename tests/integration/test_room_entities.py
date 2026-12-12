@@ -1,0 +1,383 @@
+"""Per-room entities (target, status, heat demand, plan switch) and the heat sensors."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any
+
+from freezegun.api import FrozenDateTimeFactory
+from homeassistant.components.sensor import SensorDeviceClass, SensorStateClass
+from homeassistant.const import (
+    ATTR_UNIT_OF_MEASUREMENT,
+    SERVICE_TURN_OFF,
+    SERVICE_TURN_ON,
+    STATE_OFF,
+    STATE_ON,
+    STATE_UNAVAILABLE,
+    STATE_UNKNOWN,
+)
+from homeassistant.core import HomeAssistant, State
+from homeassistant.helpers import entity_registry as er
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+from custom_components.heizplan.const import DOMAIN
+from custom_components.heizplan.coordinator import HeizplanCoordinator
+from custom_components.heizplan.engine import RoomStatus
+from custom_components.heizplan.entity import entity_unique_id
+
+from .conftest import (
+    BAD,
+    DEFAULT_PLAN,
+    WOHNZIMMER,
+    ClimateCalls,
+    SetupHeizplan,
+    advance,
+    set_climate,
+)
+from .test_room_entity import register_thermostat
+
+PRESET_TEMPERATURES = {"sleep": 17.0, "eco": 18.0}
+
+
+@dataclass
+class Fixture:
+    """Heizplan with thermostats for living room and bathroom; a plan for the living room."""
+
+    hass: HomeAssistant
+    entry: MockConfigEntry
+    wohnzimmer: er.RegistryEntry
+    bad: er.RegistryEntry
+
+    @property
+    def coordinator(self) -> HeizplanCoordinator:
+        coordinator: HeizplanCoordinator = self.entry.runtime_data
+        return coordinator
+
+    def entity_id(self, platform: str, thermostat: er.RegistryEntry, key: str) -> str | None:
+        unique_id = entity_unique_id(self.entry.entry_id, key, thermostat)
+        return er.async_get(self.hass).async_get_entity_id(platform, DOMAIN, unique_id)
+
+    def state(self, platform: str, key: str, thermostat: er.RegistryEntry | None = None) -> State:
+        """State of a room entity (default: living room)."""
+        entity_id = self.entity_id(platform, thermostat or self.wohnzimmer, key)
+        assert entity_id is not None, key
+        state = self.hass.states.get(entity_id)
+        assert state is not None
+        return state
+
+
+async def fixture(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    rooms: dict[str, Any] | None = None,
+    **living_room: Any,
+) -> Fixture:
+    bt = MockConfigEntry(domain="better_thermostat")
+    bt.add_to_hass(hass)
+    wohnzimmer = register_thermostat(hass, bt, "wohnzimmer", "Wohnzimmer BT")
+    bad = register_thermostat(hass, bt, "bad", "Bad BT")
+    attributes: dict[str, Any] = {
+        "preset_mode": "sleep",
+        "current_temperature": 19.0,
+        "bt_preset_temperatures": PRESET_TEMPERATURES,
+        **living_room,
+    }
+    set_climate(hass, WOHNZIMMER, **attributes)
+    set_climate(hass, BAD, preset_mode="sleep", current_temperature=22.0)
+    entry = await setup_heizplan(rooms)
+    return Fixture(hass, entry, wohnzimmer, bad)
+
+
+# ---------------------------------------------------------------------------
+# entities follow the plans
+# ---------------------------------------------------------------------------
+
+
+async def test_entities_appear_and_disappear_with_plans(
+    hass: HomeAssistant, setup_heizplan: SetupHeizplan, climate_calls: ClimateCalls
+) -> None:
+    f = await fixture(hass, setup_heizplan)
+    keys = {
+        "sensor": ["target", "status", "room_heat_demand"],
+        "switch": ["plan_enabled"],
+    }
+    for platform, platform_keys in keys.items():
+        for key in platform_keys:
+            assert f.entity_id(platform, f.wohnzimmer, key) is not None
+            assert f.entity_id(platform, f.bad, key) is None  # no plan, no entity
+
+    # they hang on the device of the thermostat
+    registry = er.async_get(hass)
+    entity = registry.async_get(f.entity_id("sensor", f.wohnzimmer, "target") or "")
+    assert entity is not None
+    assert entity.device_id == f.wohnzimmer.device_id
+    assert entity.entity_id == "sensor.wohnzimmer_bt_soll"
+
+    await f.coordinator.async_set_plan(BAD, f.coordinator.data.rooms[WOHNZIMMER])
+    await hass.async_block_till_done()
+    assert f.state("sensor", "status", f.bad).state == str(RoomStatus.PLAN)
+    assert f.state("switch", "plan_enabled", f.bad).state == STATE_ON
+
+    removed = f.entity_id("sensor", f.bad, "status")
+    await f.coordinator.async_delete_plan(BAD)
+    await hass.async_block_till_done()
+    assert f.entity_id("sensor", f.bad, "status") is None
+    assert f.entity_id("switch", f.bad, "plan_enabled") is None
+    assert removed is not None
+    assert hass.states.get(removed) is None
+
+
+async def test_renamed_thermostat_keeps_the_entities(
+    hass: HomeAssistant, setup_heizplan: SetupHeizplan, climate_calls: ClimateCalls
+) -> None:
+    f = await fixture(hass, setup_heizplan)
+    entity_ids = {key: f.entity_id("sensor", f.wohnzimmer, key) for key in ("target", "status")}
+    registry = er.async_get(hass)
+    registry.async_update_entity(WOHNZIMMER, new_entity_id="climate.stube")
+    hass.states.async_set("climate.stube", "heat", dict(hass.states.get(WOHNZIMMER).attributes))  # type: ignore[union-attr]
+    await hass.async_block_till_done()
+    assert {key: f.entity_id("sensor", f.wohnzimmer, key) for key in entity_ids} == entity_ids
+    assert f.state("sensor", "status").state == str(RoomStatus.PLAN)
+    assert f.state("sensor", "target").state == "17.0"
+
+
+# ---------------------------------------------------------------------------
+# target and status
+# ---------------------------------------------------------------------------
+
+
+async def test_target_follows_the_plan(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    climate_calls: ClimateCalls,
+    frozen: FrozenDateTimeFactory,
+) -> None:
+    f = await fixture(hass, setup_heizplan)
+    # 05:00: the last slot of yesterday, a preset; the thermostat tells its temperature
+    state = f.state("sensor", "target")
+    assert state.state == "17.0"
+    assert state.attributes["preset"] == "sleep"
+    assert state.attributes["device_class"] == SensorDeviceClass.TEMPERATURE
+    assert state.attributes["state_class"] == SensorStateClass.MEASUREMENT
+    assert state.attributes[ATTR_UNIT_OF_MEASUREMENT] == "°C"
+
+    # 06:00: a temperature
+    await advance(hass, frozen, "2026-12-10T06:00:01+01:00")
+    state = f.state("sensor", "target")
+    assert state.state == "21.0"
+    assert state.attributes["preset"] is None
+
+    # a preset the thermostat does not tell: unknown, with the preset as attribute
+    set_climate(hass, WOHNZIMMER, preset_mode="sleep", bt_preset_temperatures={"eco": 18.0})
+    await advance(hass, frozen, "2026-12-10T22:00:01+01:00")
+    state = f.state("sensor", "target")
+    assert state.state == STATE_UNKNOWN
+    assert state.attributes["preset"] == "sleep"
+
+
+async def test_status_with_until_and_next(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    climate_calls: ClimateCalls,
+    frozen: FrozenDateTimeFactory,
+) -> None:
+    f = await fixture(hass, setup_heizplan)
+    state = f.state("sensor", "status")
+    assert state.state == "plan"
+    assert state.attributes["device_class"] == SensorDeviceClass.ENUM
+    assert state.attributes["options"] == [str(s) for s in RoomStatus]
+    assert state.attributes["until"] is None
+    assert state.attributes["next_at"] == "2026-12-10T06:00:00+01:00"
+    assert state.attributes["next_target"] == 21.0
+
+    # a boost: until, no next change
+    await f.coordinator.async_boost(WOHNZIMMER, 30, 23.0)
+    await hass.async_block_till_done()
+    state = f.state("sensor", "status")
+    assert state.state == "boost"
+    assert state.attributes["until"] == "2026-12-10T04:30:00+00:00"
+    assert state.attributes["next_at"] is None
+    assert state.attributes["next_target"] is None
+
+    # the boost ends: back to the plan
+    await advance(hass, frozen, "2026-12-10T05:31:00+01:00")
+    assert f.state("sensor", "status").state == "plan"
+
+
+async def test_status_of_an_offline_room_and_a_bad_plan_room(
+    hass: HomeAssistant, setup_heizplan: SetupHeizplan, climate_calls: ClimateCalls
+) -> None:
+    f = await fixture(hass, setup_heizplan)
+    hass.states.async_set(WOHNZIMMER, STATE_UNAVAILABLE)
+    await hass.async_block_till_done()
+    assert f.state("sensor", "status").state == "offline"
+    assert f.state("sensor", "target").state == STATE_UNKNOWN
+
+
+# ---------------------------------------------------------------------------
+# plan switch
+# ---------------------------------------------------------------------------
+
+
+async def test_plan_switch_pauses_and_resumes_the_room(
+    hass: HomeAssistant, setup_heizplan: SetupHeizplan, climate_calls: ClimateCalls
+) -> None:
+    f = await fixture(hass, setup_heizplan)
+    entity_id = f.entity_id("switch", f.wohnzimmer, "plan_enabled")
+    assert entity_id == "switch.wohnzimmer_bt_plan_aktiv"
+    assert f.state("switch", "plan_enabled").state == STATE_ON
+
+    await hass.services.async_call(
+        "switch", SERVICE_TURN_OFF, {"entity_id": entity_id}, blocking=True
+    )
+    await hass.async_block_till_done()
+    assert not f.coordinator.data.rooms[WOHNZIMMER].enabled
+    assert f.state("switch", "plan_enabled").state == STATE_OFF
+    assert f.state("sensor", "status").state == "paused"
+
+    await hass.services.async_call(
+        "switch", SERVICE_TURN_ON, {"entity_id": entity_id}, blocking=True
+    )
+    await hass.async_block_till_done()
+    assert f.coordinator.data.rooms[WOHNZIMMER].enabled
+    assert f.state("switch", "plan_enabled").state == STATE_ON
+    assert f.state("sensor", "status").state == "plan"
+
+
+# ---------------------------------------------------------------------------
+# heat demand
+# ---------------------------------------------------------------------------
+
+
+async def test_heat_demand_of_a_room(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    climate_calls: ClimateCalls,
+    frozen: FrozenDateTimeFactory,
+) -> None:
+    climate_calls.update_state = True  # the thermostat takes what Heizplan sets
+    f = await fixture(hass, setup_heizplan)
+    await advance(hass, frozen, "2026-12-10T06:00:01+01:00")  # target 21 °C
+    state = f.state("sensor", "room_heat_demand")
+    assert state.state == "2.0"
+    assert state.attributes["call_for_heat"] is True
+    assert state.attributes["state_class"] == SensorStateClass.MEASUREMENT
+    assert state.attributes[ATTR_UNIT_OF_MEASUREMENT] == "K"
+    assert "device_class" not in state.attributes  # a difference, not a temperature
+
+    def update(**attributes: Any) -> None:
+        set_climate(
+            hass,
+            WOHNZIMMER,
+            preset_mode="none",
+            temperature=21.0,
+            bt_preset_temperatures=PRESET_TEMPERATURES,
+            **{"current_temperature": 19.0, **attributes},
+        )
+
+    # the room warms up
+    update(current_temperature=20.5)
+    await hass.async_block_till_done()
+    assert f.state("sensor", "room_heat_demand").state == "0.5"
+    # warmer than planned: no negative demand
+    update(current_temperature=22.0)
+    await hass.async_block_till_done()
+    assert f.state("sensor", "room_heat_demand").state == "0.0"
+    # a window open, thermostat off: nothing to heat
+    update(window_open=True)
+    await hass.async_block_till_done()
+    assert f.state("sensor", "room_heat_demand").state == "0.0"
+    assert f.state("sensor", "room_heat_demand").attributes["call_for_heat"] is False
+    update()
+    await hass.async_block_till_done()
+    assert f.state("sensor", "room_heat_demand").state == "2.0"
+    set_climate(hass, WOHNZIMMER, state="off", preset_mode="none", current_temperature=19.0)
+    await hass.async_block_till_done()
+    assert f.state("sensor", "room_heat_demand").state == "0.0"
+    # offline
+    update()
+    hass.states.async_set(WOHNZIMMER, STATE_UNAVAILABLE)
+    await hass.async_block_till_done()
+    assert f.state("sensor", "room_heat_demand").state == "0.0"
+
+
+async def test_heat_demand_of_a_preset_without_temperature_uses_the_setpoint(
+    hass: HomeAssistant, setup_heizplan: SetupHeizplan, climate_calls: ClimateCalls
+) -> None:
+    f = await fixture(
+        hass,
+        setup_heizplan,
+        bt_preset_temperatures=None,
+        temperature=18.0,
+        current_temperature=16.5,
+    )
+    assert f.state("sensor", "target").state == STATE_UNKNOWN
+    assert f.state("sensor", "room_heat_demand").state == "1.5"
+
+
+async def test_house_wide_heat_sensors(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    climate_calls: ClimateCalls,
+    frozen: FrozenDateTimeFactory,
+) -> None:
+    climate_calls.update_state = True
+    await fixture(hass, setup_heizplan, {WOHNZIMMER: DEFAULT_PLAN, BAD: DEFAULT_PLAN})
+    await advance(hass, frozen, "2026-12-10T06:00:01+01:00")
+
+    def thermostat(entity_id: str, current: float, *, call_for_heat: bool) -> None:
+        """The room at its target of 21 °C, with the given temperature."""
+        set_climate(
+            hass,
+            entity_id,
+            preset_mode="none",
+            temperature=21.0,
+            current_temperature=current,
+            call_for_heat=call_for_heat,
+        )
+
+    thermostat(WOHNZIMMER, 19.0, call_for_heat=False)
+    thermostat(BAD, 20.2, call_for_heat=True)
+    await hass.async_block_till_done()
+
+    demand = hass.states.get("sensor.heizplan_warmebedarf")
+    assert demand is not None
+    assert demand.state == "2.0"
+    assert demand.attributes["rooms"] == {WOHNZIMMER: 2.0, BAD: 0.8}
+    assert demand.attributes["state_class"] == SensorStateClass.MEASUREMENT
+    assert demand.attributes[ATTR_UNIT_OF_MEASUREMENT] == "K"
+    heating = hass.states.get("sensor.heizplan_raume_heizen")
+    assert heating is not None
+    assert heating.state == "1"
+    assert heating.attributes["rooms"] == [BAD]
+    assert heating.attributes["state_class"] == SensorStateClass.MEASUREMENT
+    needed = hass.states.get("binary_sensor.heizplan_heizbedarf")
+    assert needed is not None
+    assert needed.state == STATE_ON
+    assert needed.attributes["rooms"] == [BAD, WOHNZIMMER]  # in the order of the rooms (sorted)
+
+    # warm everywhere: no demand, nobody heating
+    for entity_id in (WOHNZIMMER, BAD):
+        thermostat(entity_id, 21.0, call_for_heat=False)
+    await hass.async_block_till_done()
+    assert hass.states.get("sensor.heizplan_warmebedarf").state == "0.0"  # type: ignore[union-attr]
+    assert hass.states.get("sensor.heizplan_raume_heizen").state == "0"  # type: ignore[union-attr]
+    assert hass.states.get("binary_sensor.heizplan_heizbedarf").state == STATE_OFF  # type: ignore[union-attr]
+
+    # a small difference alone is not a need (the thermostat's hysteresis decides) ...
+    thermostat(BAD, 20.7, call_for_heat=False)
+    await hass.async_block_till_done()
+    assert hass.states.get("binary_sensor.heizplan_heizbedarf").state == STATE_OFF  # type: ignore[union-attr]
+    # ... a call for heat is
+    thermostat(BAD, 20.7, call_for_heat=True)
+    await hass.async_block_till_done()
+    assert hass.states.get("binary_sensor.heizplan_heizbedarf").state == STATE_ON  # type: ignore[union-attr]
+
+
+async def test_sensors_without_rooms(
+    hass: HomeAssistant, setup_heizplan: SetupHeizplan, climate_calls: ClimateCalls
+) -> None:
+    await setup_heizplan({})
+    assert hass.states.get("sensor.heizplan_warmebedarf").state == "0.0"  # type: ignore[union-attr]
+    assert hass.states.get("sensor.heizplan_raume_heizen").state == "0"  # type: ignore[union-attr]
+    assert hass.states.get("binary_sensor.heizplan_heizbedarf").state == STATE_OFF  # type: ignore[union-attr]

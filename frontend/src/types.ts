@@ -132,6 +132,16 @@ export interface Deviation {
   since: string;
 }
 
+/** heat demand of a room (`engine.HeatDemand`); K = target - current, 0 if not heating */
+export interface RoomHeat {
+  current_temperature: number | null;
+  /** planned target in °C (null: unknown, e.g. a preset the thermostat does not tell) */
+  target_temperature: number | null;
+  demand: number;
+  /** Better Thermostat calls for heat */
+  call_for_heat: boolean;
+}
+
 export interface CardState {
   api_version: number;
   version: string;
@@ -161,6 +171,8 @@ export interface CardState {
   windows_open: Record<string, string>;
   /** thermostats with a plan that are unreachable: entity_id -> since (ISO) */
   thermostats_offline: Record<string, string>;
+  /** entity_id -> heat demand of the rooms with a plan */
+  heat: Record<string, RoomHeat>;
   /** effective direction sensor of the preheat sensor (configured, detected or fallback) */
   preheat_direction_sensor: string;
 }
@@ -205,6 +217,7 @@ export const CARD_STATE_KEYS = [
   "orphaned",
   "windows_open",
   "thermostats_offline",
+  "heat",
   "preheat_direction_sensor",
 ] as const satisfies readonly (keyof CardState)[];
 
@@ -288,6 +301,12 @@ export const DEVIATION_KEYS = [
   "temperature",
   "since",
 ] as const satisfies readonly (keyof Deviation)[];
+export const HEAT_KEYS = [
+  "current_temperature",
+  "target_temperature",
+  "demand",
+  "call_for_heat",
+] as const satisfies readonly (keyof RoomHeat)[];
 export const CARD_STOPPED_KEYS = ["stopped"] as const satisfies readonly (keyof CardStopped)[];
 /** switches of the service device the card toggles (`entities` of the state) */
 export const ENTITY_KEYS = ["active", "away"] as const;
@@ -336,6 +355,7 @@ export const KEY_CHECKS: Record<string, true> = {
   absence: true satisfies Exact<Absence, typeof ABSENCE_KEYS>,
   decision: true satisfies Exact<Decision, typeof DECISION_KEYS>,
   deviation: true satisfies Exact<Deviation, typeof DEVIATION_KEYS>,
+  heat: true satisfies Exact<RoomHeat, typeof HEAT_KEYS>,
   card_stopped: true satisfies Exact<CardStopped, typeof CARD_STOPPED_KEYS>,
   next_change: true satisfies Exact<NextChange, typeof NEXT_CHANGE_KEYS>,
 };

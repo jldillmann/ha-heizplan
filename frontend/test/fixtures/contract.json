@@ -12,6 +12,7 @@
     "orphaned",
     "windows_open",
     "thermostats_offline",
+    "heat",
     "away_source",
     "away_since",
     "away_due",
@@ -115,6 +116,12 @@
     "preset_mode",
     "temperature",
     "since"
+  ],
+  "heat": [
+    "current_temperature",
+    "target_temperature",
+    "demand",
+    "call_for_heat"
   ],
   "next_change": [
     "at",

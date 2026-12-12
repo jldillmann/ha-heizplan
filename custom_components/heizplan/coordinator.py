@@ -34,6 +34,7 @@ from .climate_writer import ClimateWriter
 from .const import DOMAIN, SAVE_DELAY
 from .deviations import DeviationTracker
 from .engine import DecisionInputs, Reason, RoomStatus
+from .heat import HeatWatch
 from .holidays import HolidayCalendar
 from .models import AwaySource, HeizplanData, Override, OverrideKind, RoomPlan, Slot
 from .notifications import Notifications
@@ -90,6 +91,7 @@ class HeizplanCoordinator(ChangeNotifier):
         self.absences = Absences(self)
         self.holiday_calendar = HolidayCalendar(self)
         self.room_watch = RoomWatch(self)
+        self.heat_watch = HeatWatch(self)
         self.notifications = Notifications(self)
         self.presence = PresenceWatch(self)
         self.preheat = PreheatWatch(self)
@@ -107,7 +109,7 @@ class HeizplanCoordinator(ChangeNotifier):
             self.deviation_tracker,
             self.scheduler,
         ]
-        components += [self.holiday_calendar, self.notifications, self.room_watch]
+        components += [self.holiday_calendar, self.notifications, self.room_watch, self.heat_watch]
         components += [self.presence, self.preheat, self.backup]
         return components
 
@@ -478,6 +480,7 @@ class HeizplanCoordinator(ChangeNotifier):
 
     def room_snapshot(self, entity_id: str) -> RoomSnapshot:
         """Typed, read-only view of one room (cheap; for room entities)."""
+        plan = self.data.rooms.get(entity_id)
         return RoomSnapshot(
             entity_id=entity_id,
             decision=self.decisions.get(entity_id),
@@ -485,6 +488,8 @@ class HeizplanCoordinator(ChangeNotifier):
             orphaned=entity_id in self.registry.orphaned,
             window_open_since=self.room_watch.windows.get(entity_id),
             offline_since=self.room_watch.offline.get(entity_id),
+            enabled=plan is not None and plan.enabled,
+            heat=self.heat_watch.demand(entity_id),
         )
 
     def snapshot(self) -> Snapshot:
@@ -504,6 +509,7 @@ class HeizplanCoordinator(ChangeNotifier):
             away_since=self.data.away_since,
             away_due=self.presence.away_due,
             backup_last=self.backup.last,
+            heat=self.heat_watch.demands(),
         )
 
 
