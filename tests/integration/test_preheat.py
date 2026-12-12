@@ -15,8 +15,6 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 from custom_components.heizplan.const import (
     DOMAIN,
     ISSUE_PREHEAT_SENSOR_MISSING,
-    LEGACY_AWAY_ENTITY,
-    Mode,
 )
 from custom_components.heizplan.coordinator import HeizplanCoordinator
 from custom_components.heizplan.models import AwaySource
@@ -30,13 +28,11 @@ from custom_components.heizplan.preheat import (
 from custom_components.heizplan.settings import Settings
 
 from .conftest import (
-    LEGACY_PLAN,
     WOHNZIMMER,
     ClimateCalls,
     SetupHeizplan,
     advance,
     set_climate,
-    set_legacy,
 )
 
 JO = "person.jo"
@@ -232,7 +228,7 @@ async def test_disabled_without_presence_auto(
     climate_calls: ClimateCalls,
     frozen: FrozenDateTimeFactory,
 ) -> None:
-    """Preheating needs presence_auto, like the package."""
+    """Preheating needs presence_auto."""
     coordinator = await setup_preheat(
         hass, setup_heizplan, away=True, settings={"presence_auto": False}
     )
@@ -299,33 +295,6 @@ async def test_sensor_change_starts_over(
     assert coordinator.data.away is True
 
 
-async def test_observe_mode_only_logs(
-    hass: HomeAssistant,
-    setup_heizplan: SetupHeizplan,
-    climate_calls: ClimateCalls,
-    frozen: FrozenDateTimeFactory,
-) -> None:
-    """Observe mode: the package's settings decide, own data stays untouched."""
-    set_legacy(
-        hass,
-        {WOHNZIMMER: LEGACY_PLAN},
-        einstellungen={"vorheizen": True, "vorheizen_sensor": DISTANCE, "vorheizen_km": 5},
-    )
-    hass.states.async_set(LEGACY_AWAY_ENTITY, "on")
-    coordinator = await setup_preheat(
-        hass, setup_heizplan, mode=Mode.OBSERVE, away=True, settings={"preheat": False}
-    )
-    set_distance(hass, 4000)
-    await hass.async_block_till_done()
-    await wait(hass, frozen, "05:00:45")
-    assert coordinator.data.away is True
-    logged = [h for h in coordinator.history if h["event"] == "would_set_away"]
-    assert logged == [
-        {**logged[0], "away": False, "source": "preheat"},
-    ]
-    assert climate_calls.all() == []
-
-
 # ---------------------------------------------------------------------------
 # sensors: detection, validation, repairs
 # ---------------------------------------------------------------------------
@@ -352,7 +321,7 @@ async def test_proximity_sensors_are_detected(hass: HomeAssistant) -> None:
 
 
 async def test_direction_sensor_fallbacks(hass: HomeAssistant) -> None:
-    """Configured beats detected beats the package's name rule."""
+    """Configured beats detected beats the name rule."""
     add_proximity(hass)
     configured = Settings(preheat_sensor=DISTANCE, preheat_direction_sensor="sensor.x")
     assert direction_sensor(hass, configured) == "sensor.x"

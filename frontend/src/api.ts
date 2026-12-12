@@ -160,14 +160,11 @@ export class HeizplanApi {
   }
 
   exportData(): Promise<Record<string, unknown>> {
-    return this.callWithResponse("export", { format: "native" });
+    return this.callWithResponse("export");
   }
 
-  importData(
-    payload: { data: Record<string, unknown> } | { text: string },
-    includeSettings: boolean,
-  ): Promise<{ rooms: number; warnings: string[] }> {
-    return this.callWithResponse("import", { ...payload, include_settings: includeSettings });
+  importData(data: Record<string, unknown>, includeSettings: boolean): Promise<{ rooms: number }> {
+    return this.callWithResponse("import", { data, include_settings: includeSettings });
   }
 
   /** Append a backup line to the backup file; returns the number of plans. */

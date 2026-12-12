@@ -51,9 +51,7 @@ async def async_get_config_entry_diagnostics(
         "entry": {
             "version": entry.version,
             "minor_version": entry.minor_version,
-            "options": dict(entry.options),
         },
-        "mode": str(coordinator.mode),
         "storage": {
             "version": coordinator.store.version,
             "minor_version": coordinator.store.minor_version,

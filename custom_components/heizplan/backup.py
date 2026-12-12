@@ -1,21 +1,17 @@
-"""Backup file: the package's backup format, written through a file notify entity.
+"""Backup file: the versioned export, written through a file notify entity.
 
-Same behaviour as the package's ``heizplan_sichern`` script and its automatic
-backup: all plans and settings are appended as one JSON line
-(``heizplan_backup: 5``) to the file of a ``notify`` entity of the File
-integration (``Settings.backup_target``); empty plans are never backed up. The
-line is read again by ``heizplan.import`` (newest line wins) and by the
-package's card.
+Plans, exceptions, absences, settings and the room order are appended as one
+JSON line (the export of :func:`.transfer.export_payload` without the
+switches and overrides) to the file of a ``notify`` entity of the File
+integration (``Settings.backup_target``); empty plans are never backed up.
+The object of a line can be given to ``heizplan.import``.
 
-* On demand: the action ``heizplan.backup`` (and the card's button), control
-  mode only.
-* While ``Settings.backup`` is on (control mode only; in observe mode the
-  package writes its own backups): :data:`QUIET_SECONDS` after the last change
+* On demand: the action ``heizplan.backup`` (and the card's button).
+* While ``Settings.backup`` is on: :data:`QUIET_SECONDS` after the last change
   of plans, exceptions, absences or settings, and daily at :data:`BACKUP_HOUR`
   :data:`BACKUP_MINUTE` local time. A line is only written if the content
-  (everything but the time stamp) differs from the last line written.
-* Repair issues while the backup is on and the target is missing, or while the
-  package's own backup automation is still on (two writers).
+  differs from the last line written.
+* A repair issue while the backup is on and the target is missing.
 """
 
 from __future__ import annotations
@@ -33,16 +29,10 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_track_time_change
 from homeassistant.util import dt as dt_util
 
-from .const import (
-    DOMAIN,
-    ISSUE_BACKUP_TARGET_MISSING,
-    ISSUE_LEGACY_BACKUP_ACTIVE,
-    LEGACY_BACKUP_AUTOMATION_ID,
-)
+from .const import DOMAIN, ISSUE_BACKUP_TARGET_MISSING
 from .issues import set_issue
-from .legacy_automations import active_legacy_automations
-from .legacy_backup import to_legacy_backup
 from .runtime import ChangeKind, ComponentBase, service_error
+from .transfer import export_payload
 
 if TYPE_CHECKING:
     from .coordinator import HeizplanCoordinator
@@ -50,8 +40,8 @@ if TYPE_CHECKING:
 _LOGGER = logging.getLogger(__name__)
 
 BACKUP_HOUR = 3
-BACKUP_MINUTE = 17  # like the package
-QUIET_SECONDS = 120  # like the package: 2 minutes without change
+BACKUP_MINUTE = 17
+QUIET_SECONDS = 120  # 2 minutes without change
 NOTIFY_TIMEOUT = 30  # seconds
 # Changes of what the backup contains (not: switches, away state, overrides).
 CONTENT_CHANGES = ChangeKind.ROOMS | ChangeKind.SETTINGS
@@ -79,18 +69,17 @@ class BackupWriter(ComponentBase):
 
     @property
     def enabled(self) -> bool:
-        """Automatic backups run: control mode and the setting on."""
-        return self.coordinator.writer.controls and self.coordinator.data.settings.backup
+        """Automatic backups run: the setting is on."""
+        return self.coordinator.data.settings.backup
 
     def _reference(self) -> str:
         """What the file holds as far as we know: the last line written, else the start."""
         return self._written if self._written is not None else self._known
 
     def _content(self) -> str:
-        """The backup without its time stamp (what decides whether a line is new)."""
-        backup = to_legacy_backup(self.coordinator.data)
-        backup.pop("zeit")
-        return json.dumps(backup, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        """The line to write (what also decides whether a line is new)."""
+        payload = export_payload(self.coordinator.data, state=False)
+        return json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
 
     # ------------------------------------------------------------------
     # target and repairs
@@ -106,14 +95,11 @@ class BackupWriter(ComponentBase):
 
     @callback
     def check(self) -> None:
-        """Create or remove the repair issues (control mode with the backup on only)."""
-        enabled = self.enabled
-        missing = enabled and not self._target_exists(self.coordinator.data.settings.backup_target)
-        set_issue(self.hass, ISSUE_BACKUP_TARGET_MISSING, missing)
-        duplicate = enabled and bool(
-            active_legacy_automations(self.hass, (LEGACY_BACKUP_AUTOMATION_ID,))
+        """Create or remove the repair issue (only while the backup is on)."""
+        missing = self.enabled and not self._target_exists(
+            self.coordinator.data.settings.backup_target
         )
-        set_issue(self.hass, ISSUE_LEGACY_BACKUP_ACTIVE, duplicate)
+        set_issue(self.hass, ISSUE_BACKUP_TARGET_MISSING, missing)
 
     def on_started(self) -> None:
         self.check()
@@ -166,24 +152,19 @@ class BackupWriter(ComponentBase):
     async def async_backup(self, *, trigger: str = "action") -> int:
         """Append one backup line to the target file; returns the number of plans.
 
-        Raises :class:`ServiceValidationError` in observe mode or without a
-        usable target or plans, :class:`HomeAssistantError` if the notify call
+        Raises :class:`ServiceValidationError` without a usable target or
+        plans, :class:`HomeAssistantError` if the notify call
         fails.
         """
         coordinator = self.coordinator
         data = coordinator.data
-        if not coordinator.writer.controls:
-            raise service_error("backup_observe_mode")
         target = data.settings.backup_target
         self.check()
         if not self._target_exists(target):
             raise service_error("backup_no_target")
         if not data.rooms:
             raise service_error("backup_no_plans")
-        content = self._content()
-        line = json.dumps(
-            to_legacy_backup(data, dt_util.now()), ensure_ascii=False, separators=(",", ":")
-        )
+        line = self._content()
         try:
             async with asyncio.timeout(NOTIFY_TIMEOUT):
                 await self.hass.services.async_call(
@@ -193,7 +174,7 @@ class BackupWriter(ComponentBase):
             raise HomeAssistantError(
                 translation_domain=DOMAIN, translation_key="backup_failed"
             ) from err
-        self._written = content
+        self._written = line
         self.last = dt_util.utcnow()
         coordinator.history.add(None, "backup", trigger=trigger, rooms=len(data.rooms))
         # only the card's "last backup" changes; not a content change, so no new backup

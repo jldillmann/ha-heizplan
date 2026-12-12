@@ -3,71 +3,11 @@
     "step": {
       "user": {
         "title": "Heizplan einrichten",
-        "description": "Wochenplan für alle Thermostate von Better Thermostat.\n\nIm Modus **Beobachten** berechnet die Integration die Vorgaben nur und schaltet nichts. Im Modus **Steuern** setzt sie Preset und Solltemperatur selbst.",
-        "data": {
-          "mode": "Betriebsart"
-        },
-        "data_description": {
-          "mode": "Zum Umstieg vom YAML-Paket zuerst „Beobachten“ wählen. Die Betriebsart lässt sich später in den Optionen ändern."
-        }
-      },
-      "legacy": {
-        "title": "Heizplan einrichten",
-        "description": "Wochenplan für alle Thermostate von Better Thermostat.\n\nIm Modus **Beobachten** berechnet die Integration die Vorgaben nur und schaltet nichts. Im Modus **Steuern** setzt sie Preset und Solltemperatur selbst.\n\nDas YAML-Paket (`{entity_id}`) wurde gefunden. Seine Pläne, Ausnahmen, Urlaube und Einstellungen lassen sich übernehmen; das Paket selbst bleibt unverändert. Aus einer Sicherungsdatei geht der Import später mit der Aktion `heizplan.import`.\n\nIm Modus **Steuern** setzt Heizplan erst Thermostate, wenn die Automation `{automation}` des Pakets ausgeschaltet ist.",
-        "data": {
-          "mode": "Betriebsart",
-          "import_legacy": "Pläne, Ausnahmen, Urlaube und Einstellungen aus dem Paket übernehmen"
-        },
-        "data_description": {
-          "mode": "Zum Umstieg vom YAML-Paket zuerst „Beobachten“ wählen. Die Betriebsart lässt sich später in den Optionen ändern.",
-          "import_legacy": "Ersetzt die Daten von Heizplan durch die des Pakets. Ist das Häkchen aus, weil Heizplan schon Daten gespeichert hat (Integration erneut hinzugefügt), bleiben diese erhalten."
-        }
+        "description": "Wochenplan für alle Thermostate von Better Thermostat. Heizplan setzt Preset und Solltemperatur der Thermostate selbst.\n\nDas frühere YAML-Paket „Heizplan“ darf nicht parallel laufen: Beide würden die Thermostate gegeneinander schalten. Entferne vorher die Paketdateien, die alte Karten-Ressource und den Ordner `/config/www/heizplan`."
       }
     },
     "abort": {
       "single_instance_allowed": "Heizplan ist bereits eingerichtet. Es ist nur eine Instanz möglich."
-    },
-    "error": {
-      "legacy_no_data": "Im YAML-Paket (`sensor.heizplan_speicher`) wurden keine Pläne oder Einstellungen gefunden. Häkchen entfernen oder das Paket zuerst laufen lassen."
-    }
-  },
-  "options": {
-    "step": {
-      "init": {
-        "title": "Heizplan-Optionen",
-        "description": "Im Modus **Beobachten** berechnet die Integration die Vorgaben nur. Im Modus **Steuern** setzt sie Preset und Solltemperatur selbst.\n\nSolange die Automation `{automation}` des YAML-Pakets eingeschaltet ist, setzt Heizplan auch im Modus **Steuern** kein Thermostat.",
-        "data": {
-          "mode": "Betriebsart"
-        },
-        "data_description": {
-          "mode": "Nach dem Ändern wird die Integration neu geladen."
-        }
-      },
-      "control": {
-        "title": "Vor dem Umschalten auf „Steuern“",
-        "description": "Im Modus **Steuern** setzt Heizplan die Thermostate selbst.\n\nPläne, die du seit dem Einrichten im YAML-Paket geändert hast, kannst du jetzt erneut übernehmen (ersetzt Pläne, Ausnahmen, Urlaube und Einstellungen von Heizplan).\n\nNoch eingeschaltete Automationen des YAML-Pakets, die gegeneinander arbeiten würden: {automations}\n\nDeine eigenen Automationen bleiben unberührt. Bleibt die Steuerung des Pakets an, setzt Heizplan kein Thermostat und zeigt einen Reparaturhinweis.",
-        "data": {
-          "reimport": "Daten jetzt erneut aus dem Paket übernehmen",
-          "turn_off": "Automationen des Pakets ausschalten"
-        }
-      }
-    },
-    "error": {
-      "legacy_no_data": "Im YAML-Paket (`sensor.heizplan_speicher`) wurden keine Pläne oder Einstellungen gefunden. Häkchen entfernen."
-    }
-  },
-  "selector": {
-    "mode": {
-      "options": {
-        "observe": "Beobachten",
-        "control": "Steuern"
-      }
-    },
-    "export_format": {
-      "options": {
-        "native": "Integration (mit Schemaversion)",
-        "legacy": "Sicherung des YAML-Pakets"
-      }
     }
   },
   "exceptions": {
@@ -99,16 +39,13 @@
       "message": "Die Daten lassen sich nicht übernehmen: {error}"
     },
     "import_no_rooms": {
-      "message": "Die Daten enthalten keine Räume („rooms“ bzw. bei einer Sicherung des YAML-Pakets „plans“). Es wurde nichts geändert."
+      "message": "Die Daten enthalten keine Räume („rooms“). Es wurde nichts geändert."
     },
     "import_empty": {
       "message": "Die Daten enthalten keinen einzigen Raum. Ein Import würde alle Pläne löschen; dafür „Leeren Import erlauben“ einschalten."
     },
     "import_newer_version": {
       "message": "Der Export stammt aus einer neueren Version der Integration (Schema {version}). Bitte zuerst die Integration aktualisieren. Es wurde nichts geändert."
-    },
-    "boost_observe_mode": {
-      "message": "Im Beobachtungsmodus steuert das YAML-Paket – Boost über das Skript des Pakets auslösen."
     },
     "invalid_preheat_sensor": {
       "message": "{entity_id} ist kein Entfernungssensor: weder ein Entfernungssensor der Proximity-Integration noch ein Sensor mit Längeneinheit."
@@ -133,9 +70,6 @@
     },
     "backup_failed": {
       "message": "Die Sicherung konnte nicht in die Datei geschrieben werden (Zeitüberschreitung)."
-    },
-    "backup_observe_mode": {
-      "message": "Im Beobachtungsmodus sichert das YAML-Paket; Heizplan schreibt dann keine Sicherung. Zum Sichern auf „Steuern“ umstellen oder das Skript des Pakets verwenden."
     }
   },
   "entity": {
@@ -170,13 +104,6 @@
           "target": {
             "name": "Vorgabe"
           }
-        }
-      },
-      "mode": {
-        "name": "Betriebsart",
-        "state": {
-          "observe": "Beobachten",
-          "control": "Steuern"
         }
       },
       "deviations": {
@@ -223,10 +150,6 @@
         }
       }
     },
-    "legacy_active": {
-      "title": "YAML-Paket des Heizplans ist noch aktiv",
-      "description": "Heizplan läuft im Modus **Steuern**, aber die Automation `{entity_id}` des YAML-Pakets ist eingeschaltet. Damit sich beide nicht gegenseitig überschreiben, setzt Heizplan derzeit kein Thermostat.\n\nSchalte die Automationen des YAML-Pakets aus oder stelle Heizplan in den Optionen auf **Beobachten**. Sobald die Automation aus ist, verschwindet dieser Hinweis und Heizplan übernimmt."
-    },
     "holiday_calendar_missing": {
       "title": "Feiertagskalender fehlt: {entity_id}",
       "description": "Der in den Heizplan-Einstellungen gewählte Feiertagskalender `{entity_id}` existiert nicht. Solange er fehlt, gelten die zuletzt geladenen Feiertage bzw. gar keine.\n\nRichte den Kalender (z. B. die Integration „Holiday“) wieder ein oder wähle in den Einstellungen einen anderen Kalender. Sobald der Kalender da ist, verschwindet dieser Hinweis."
@@ -251,24 +174,9 @@
       "title": "Alte Heizplan-Karte entfernen",
       "description": "In den Dashboard-Ressourcen steht noch die Karte des YAML-Pakets: `{url}`.\n\nDie Integration bringt ihre eigene Karte mit. Beide melden sich als `custom:heizplan-card` an, deshalb zeigt das Dashboard je nach Ladereihenfolge die alte oder die neue Karte.\n\nEntferne die alte Ressource unter **Einstellungen → Dashboards → ⋮ → Ressourcen** (im YAML-Modus aus `lovelace:` → `resources:`) und lösche den Ordner `/config/www/heizplan`. Heizplan entfernt sie nicht selbst. Danach die Seite neu laden; der Hinweis verschwindet beim nächsten Start."
     },
-    "legacy_import_warnings": {
-      "title": "Beim Übernehmen aus dem YAML-Paket wurden Einträge ausgelassen",
-      "fix_flow": {
-        "step": {
-          "confirm": {
-            "title": "Hinweis gelesen?",
-            "description": "Es wurden {count} Einträge nicht oder nur mit Standardwert übernommen. Details stehen im Protokoll. Mit **Absenden** (Gelesen) verschwindet der Hinweis."
-          }
-        }
-      }
-    },
     "backup_target_missing": {
       "title": "Sicherungsdatei von Heizplan fehlt",
       "description": "Die automatische Sicherung ist eingeschaltet, aber die gewählte Sicherungsdatei (Benachrichtigungs-Entität der File-Integration) gibt es nicht (mehr). Es wird nichts gesichert.\n\nRichte die Datei in der File-Integration ein (Ordner `/config/heizplan_backup` unter `allowlist_external_dirs` eintragen, Dateipfad `/config/heizplan_backup/heizplan_sicherung.log`, Zeitstempel aus) und wähle sie in den Heizplan-Einstellungen unter „Sicherung“ aus, oder schalte die automatische Sicherung aus. Danach verschwindet dieser Hinweis."
-    },
-    "legacy_backup_active": {
-      "title": "Automatische Sicherung des YAML-Pakets ist noch aktiv",
-      "description": "Heizplan sichert automatisch, aber die Automation `heizplan_sicherung` des YAML-Pakets ist noch eingeschaltet. Beide schreiben in die Sicherungsdatei.\n\nSchalte die Automation „Heizplan – Automatische Sicherung“ des Pakets aus. Danach verschwindet dieser Hinweis."
     }
   },
   "services": {
@@ -354,25 +262,15 @@
     },
     "export": {
       "name": "Exportieren",
-      "description": "Gibt alle Pläne, Ausnahmen, Abwesenheiten und Einstellungen als Antwort zurück, mit Schemaversion („version“, „minor_version“, „data“). Wahlweise im Sicherungsformat des YAML-Pakets, das die Karte des Pakets wieder einlesen kann.",
-      "fields": {
-        "format": {
-          "name": "Format",
-          "description": "„native“ (Standard): Format dieser Integration. „legacy“: Sicherungsformat des YAML-Pakets (ohne Überschreibungen und Schalter)."
-        }
-      }
+      "description": "Gibt alle Pläne, Ausnahmen, Abwesenheiten und Einstellungen als Antwort zurück, mit Schemaversion („version“, „minor_version“, „data“)."
     },
     "import": {
       "name": "Importieren",
-      "description": "Ersetzt alle Daten durch einen Export dieser Integration oder eine Sicherung des YAML-Pakets. Ältere Exporte werden auf die aktuelle Schemaversion gebracht. Die Antwort enthält den vorherigen Stand („previous“) als Export. Nur für Administratoren.",
+      "description": "Ersetzt alle Daten durch einen Export dieser Integration. Ältere Exporte werden auf die aktuelle Schemaversion gebracht. Die Antwort enthält den vorherigen Stand („previous“) als Export. Nur für Administratoren.",
       "fields": {
         "data": {
           "name": "Daten",
-          "description": "Antwort der Aktion „Exportieren“ oder Inhalt einer Sicherung des YAML-Pakets (mit „heizplan_backup“). Entweder „Daten“ oder „Text“ angeben."
-        },
-        "text": {
-          "name": "Text",
-          "description": "Inhalt der Sicherungsdatei des YAML-Pakets, wie er in der Datei steht. Die neueste gültige Sicherung darin wird übernommen."
+          "description": "Antwort der Aktion „Exportieren“ oder eine Zeile der Sicherungsdatei."
         },
         "allow_empty": {
           "name": "Leeren Import erlauben",
@@ -436,7 +334,7 @@
     },
     "backup": {
       "name": "Sichern",
-      "description": "Hängt alle Pläne und Einstellungen als eine JSON-Zeile an die Sicherungsdatei an (Einstellung „Sicherungsdatei“, ein Benachrichtigungsdienst der File-Integration). Das Format ist dasselbe wie das der Sicherung des YAML-Pakets; die neueste Zeile lässt sich mit „Importieren“ wiederherstellen. Nur für Administratoren."
+      "description": "Hängt alle Pläne, Ausnahmen, Abwesenheiten und Einstellungen als eine JSON-Zeile an die Sicherungsdatei an (Einstellung „Sicherungsdatei“, ein Benachrichtigungsdienst der File-Integration). Das Format ist das der Aktion „Exportieren“; eine Zeile lässt sich mit „Importieren“ wiederherstellen. Nur für Administratoren."
     }
   }
 }

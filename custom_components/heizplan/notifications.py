@@ -1,6 +1,5 @@
-"""Window-open notices and outage warnings (the package's ``heizplan_fenster_*``
-and ``heizplan_stoerung_hinweis``), with one timer per room instead of
-template sensors updated every minute.
+"""Window-open notices and outage warnings, with one timer per room instead
+of template sensors updated every minute.
 
 Which windows are open and which thermostats are unreachable is tracked by
 :mod:`.room_watch`; this component reacts to the start and the end of both.
@@ -20,7 +19,7 @@ Outage
     When it is back, the Mobile App notice is removed and the notify
     entities (which cannot remove a message) are told it is back.
 
-Sending: :mod:`.notifier` (observe mode: log only).
+Sending: :mod:`.notifier`.
 """
 
 from __future__ import annotations
@@ -86,8 +85,8 @@ class Notifications(ComponentBase):
 
     @property
     def settings(self) -> Settings:
-        """Settings in use (observe mode: the package's, like the decisions)."""
-        return self.coordinator.decision_inputs().data.settings
+        """The current settings."""
+        return self.coordinator.data.settings
 
     def on_start(self) -> None:
         """Follow the rooms, the settings, the buttons and the notify targets."""

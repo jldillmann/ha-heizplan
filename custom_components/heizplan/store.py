@@ -19,39 +19,15 @@ def migrate(major: int, minor: int, old_data: dict[str, Any]) -> dict[str, Any]:
 
     Used for the storage file and for imported exports. Minor versions are
     backwards compatible (new keys get their defaults in
-    ``HeizplanData.from_dict``). Add a branch here for every schema change.
-    A newer major version never gets here (Store and the import reject it).
+    ``HeizplanData.from_dict``). Add a branch here for every schema change
+    and raise ``STORAGE_MINOR_VERSION``. A newer major version never gets
+    here (Store and the import reject it).
+
+    Schema 1.6 is the baseline: data of 1.1 to 1.6 is passed through (keys
+    that are missing get their defaults in ``HeizplanData.from_dict``, unknown
+    ones are ignored).
     """
-    data = dict(old_data)
-    if major == 1 and minor < 2:
-        # 1.2: master switch and away state moved from the package's
-        # input_booleans into the storage file.
-        data.setdefault("active", True)
-        data.setdefault("away", False)
-    settings = data.get("settings")
-    if major == 1 and minor < 3 and isinstance(settings, dict):
-        # 1.3: the time of the last backup is runtime state, not a setting.
-        data["settings"] = {k: v for k, v in settings.items() if k != "backup_last"}
-    overrides = data.get("overrides")
-    if major == 1 and minor < 4 and isinstance(overrides, dict):
-        # 1.4: a boost keeps the temperature asked for (applied after a restart
-        # or once the YAML package no longer blocks control).
-        data["overrides"] = {
-            e: {"temperature": None, **o} if isinstance(o, dict) else o
-            for e, o in overrides.items()
-        }
-    if major == 1 and minor < 5:
-        # 1.5: who set the away state last and when, and whether anyone is at
-        # home since when (presence detection). Before, only the switch
-        # (or an import) could set it: manual, time unknown.
-        data.setdefault("away_source", "manual" if data.get("away") else None)
-        data.setdefault("away_since", None)
-    if major == 1 and minor < 6:
-        # 1.6: whether anyone is at home (presence detection) is runtime state
-        # of this installation's persons: its own store, never exported.
-        data.pop("presence_home", None)
-        data.pop("presence_changed_at", None)
-    return data
+    return dict(old_data)
 
 
 class HeizplanStore(Store[dict[str, Any]]):

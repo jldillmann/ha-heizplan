@@ -7,9 +7,9 @@ decisions come from :mod:`.engine`.
 The coordinator owns the data and the decisions, evaluates rooms and offers
 the mutation API used by actions and entities. Everything with its own
 listeners or timers is a component (see :mod:`.runtime`): ``scheduler``,
-``climate_writer``, ``override_watch``, ``registry_watch``, ``observe``,
-``deviations``, ``holidays``, ``notifications``, ``room_watch``, ``presence``,
-``preheat`` and ``backup``.
+``override_watch``, ``registry_watch``, ``deviations``, ``holidays``,
+``notifications``, ``room_watch``, ``presence``, ``preheat`` and ``backup``
+(the ``climate_writer`` only executes climate actions).
 Listeners are told what changed (:class:`.runtime.ChangeKind`).
 """
 
@@ -31,13 +31,12 @@ from . import engine
 from .absences import Absences
 from .backup import BackupWriter
 from .climate_writer import ClimateWriter
-from .const import DOMAIN, SAVE_DELAY, Mode
+from .const import DOMAIN, SAVE_DELAY
 from .deviations import DeviationTracker
 from .engine import DecisionInputs, Reason, RoomStatus
 from .holidays import HolidayCalendar
 from .models import AwaySource, HeizplanData, Override, OverrideKind, RoomPlan, Slot
 from .notifications import Notifications
-from .observe import LegacyMirror
 from .override_watch import OverrideWatch
 from .preheat import PreheatWatch
 from .presence import PresenceWatch
@@ -62,7 +61,7 @@ from .store import HeizplanStore
 
 _LOGGER = logging.getLogger(__name__)
 
-# statuses of a room that a boost can be started in (control mode only)
+# statuses of a room that a boost can be started in
 BOOSTABLE = frozenset({RoomStatus.PLAN, RoomStatus.MANUAL, RoomStatus.ABSENCE, RoomStatus.AWAY})
 
 
@@ -75,18 +74,15 @@ class HeizplanCoordinator(ChangeNotifier):
         entry: HeizplanConfigEntry,
         store: HeizplanStore,
         data: HeizplanData,
-        mode: Mode,
     ) -> None:
         super().__init__()
         self.hass = hass
         self.entry = entry
         self.store = store
         self.data = data
-        self.mode = mode
         self.decisions: dict[str, RoomDecision] = {}
         self.history = EventLog()
-        self.writer = ClimateWriter(hass, mode, self.history, self._on_blocking_changed)
-        self.mirror = None if self.writer.controls else LegacyMirror(hass, self._on_mirror_change)
+        self.writer = ClimateWriter(hass, self.history)
         self.registry = RegistryWatch(self)
         self.overrides = OverrideWatch(self)
         self.deviation_tracker = DeviationTracker(self)
@@ -105,10 +101,12 @@ class HeizplanCoordinator(ChangeNotifier):
     @property
     def components(self) -> list[Component]:
         """Started in this order, stopped in reverse."""
-        components: list[Component] = [self.writer]
-        if self.mirror is not None:
-            components.append(self.mirror)
-        components += [self.registry, self.overrides, self.deviation_tracker, self.scheduler]
+        components: list[Component] = [
+            self.registry,
+            self.overrides,
+            self.deviation_tracker,
+            self.scheduler,
+        ]
         components += [self.holiday_calendar, self.notifications, self.room_watch]
         components += [self.presence, self.preheat, self.backup]
         return components
@@ -149,39 +147,12 @@ class HeizplanCoordinator(ChangeNotifier):
     async def _async_on_started(self, _hass: HomeAssistant) -> None:
         await self.async_evaluate(reason="start", kind=ChangeKind.ALL)
 
-    @callback
-    def _on_blocking_changed(self, blocking: bool) -> None:
-        if blocking:
-            self.notify(ChangeKind.STATE)
-        else:
-            self.entry.async_create_task(
-                self.hass, self._async_on_unblocked(), "heizplan_legacy_off"
-            )
-
-    async def _async_on_unblocked(self) -> None:
-        """Apply boosts requested while the package blocked control; then all rooms."""
-        now = dt_util.utcnow()
-        boosts = {
-            e: o.temperature
-            for e, o in self.data.overrides.items()
-            if o.kind is OverrideKind.BOOST and o.active(now)
-        }
-        for entity_id, temperature in boosts.items():
-            await self._async_apply_boost(entity_id, temperature)
-        await self.async_evaluate(reason="legacy_off", kind=ChangeKind.STATE)
-
-    @callback
-    def _on_mirror_change(self) -> None:
-        self.async_request_evaluate(None, "legacy_data", ChangeKind.ALL)
-
     # ------------------------------------------------------------------
     # evaluation
     # ------------------------------------------------------------------
 
     def decision_inputs(self) -> DecisionInputs:
-        """Data and holidays all decisions are made from (observe mode: the package's)."""
-        if self.mirror is not None and self.mirror.data is not None:
-            return DecisionInputs(self.mirror.data, self.mirror.holidays)
+        """Data and holidays all decisions are made from."""
         return DecisionInputs(self.data, self.holiday_calendar.holidays)
 
     @callback
@@ -222,10 +193,6 @@ class HeizplanCoordinator(ChangeNotifier):
                 return
             now = dt_util.utcnow()
             try:
-                # Normally the writer's listener reports this first; if a state
-                # change was missed, an unblock must still apply pending boosts.
-                if self.writer.refresh_blocking():
-                    self._on_blocking_changed(self.writer.blocking)
                 expired = self._clear_expired(now)
                 inputs = self.decision_inputs()
                 data = inputs.data
@@ -259,7 +226,6 @@ class HeizplanCoordinator(ChangeNotifier):
                 Reason.UNAVAILABLE,
                 None,
                 (),
-                executed=False,
                 now=now,
                 outlook=outlook,
             )
@@ -276,27 +242,23 @@ class HeizplanCoordinator(ChangeNotifier):
         outlook = engine.outlook(entity_id, decision.reason, inputs, now, self.tz)
         actions = climate.steps(decision.target) if act and decision.target is not None else []
         described = tuple(describe(a) for a in actions)
-        execute = bool(actions) and self.writer.can_act
         self.decisions[entity_id] = RoomDecision.follow(
             self.decisions.get(entity_id),
             decision.reason,
             decision.target,
             described,
-            executed=execute,
             now=now,
             outlook=outlook,
-            can_boost=self.writer.controls and outlook.status in BOOSTABLE,
+            can_boost=outlook.status in BOOSTABLE,
         )
         if actions:
-            blocked = {"blocked": "legacy_active"} if self.writer.blocking else {}
             self.history.add(
                 entity_id,
-                "set" if execute else "would_set",
+                "set",
                 trigger=reason,
                 reason=str(decision.reason),
                 target=target_value(decision.target),
                 actions=list(described),
-                **blocked,
             )
         await self.writer.async_apply(entity_id, actions)
 
@@ -346,7 +308,7 @@ class HeizplanCoordinator(ChangeNotifier):
     def async_set_manual_override(
         self, entity_id: str, since: datetime, until: datetime | None
     ) -> None:
-        """Store a manual change (control mode) and re-evaluate the room."""
+        """Store a manual change and re-evaluate the room."""
         self.data.overrides[entity_id] = Override(
             since=since, until=until, kind=OverrideKind.MANUAL
         )
@@ -394,15 +356,12 @@ class HeizplanCoordinator(ChangeNotifier):
     async def async_set_away(self, away: bool, source: AwaySource = AwaySource.MANUAL) -> None:
         """Away state; every change re-evaluates all rooms.
 
-        In observe mode the package detects presence itself: automatic
-        changes (presence, preheat) are only logged.
-
         An automatic away state (presence, preheat) that actually switches
         away from off to on overrides what people set by hand: all manual
         changes and boosts of all rooms end (one log entry), then the rooms
         follow the away state. A manually set away state leaves them alone.
         """
-        if self._stopped or self.logs_only(source, "would_set_away", away=away):
+        if self._stopped:
             return
         was_away = self.data.away
         self.data.set_away(away, source, dt_util.utcnow())
@@ -419,14 +378,6 @@ class HeizplanCoordinator(ChangeNotifier):
             return
         self.data.overrides.clear()
         self.history.add(None, "overrides_cleared", reason=reason, rooms=rooms)
-
-    def logs_only(self, source: AwaySource, event: str, **details: Any) -> bool:
-        """Observe mode: an automatic change (presence, preheat) is only logged."""
-        if source is AwaySource.MANUAL or self.writer.controls:
-            return False
-        self.history.add(None, event, source=str(source), **details)
-        _LOGGER.info("Heizplan (observe): %s by %s: %s", event, source, details)
-        return True
 
     async def async_set_plan(self, entity_id: str, plan: RoomPlan) -> None:
         """Store (or replace) the plan of a room."""
@@ -469,7 +420,7 @@ class HeizplanCoordinator(ChangeNotifier):
         await self.async_evaluate([entity_id], reason="exception", kind=ChangeKind.ROOMS)
 
     async def async_set_settings(self, settings: Settings) -> None:
-        """Replace the settings; all rooms are re-evaluated (like the package)."""
+        """Replace the settings; all rooms are re-evaluated."""
         self.data.settings = settings
         self.save()
         await self.async_evaluate(reason="settings", kind=ChangeKind.SETTINGS)
@@ -487,15 +438,12 @@ class HeizplanCoordinator(ChangeNotifier):
         )
         self.save()
         self.history.add(entity_id, "boost", until=until.isoformat())
-        await self._async_apply_boost(entity_id, temperature)
-        await self.async_evaluate([entity_id], reason="boost", kind=ChangeKind.STATE)
-        return until
-
-    async def _async_apply_boost(self, entity_id: str, temperature: float | None) -> None:
         climate = ClimateState.from_state(self.hass.states.get(entity_id))
         if self.data.active and climate is not None:
             target = engine.boost_target(self.data.settings, climate.preset_modes, temperature)
             await self.writer.async_apply(entity_id, climate.steps(target))
+        await self.async_evaluate([entity_id], reason="boost", kind=ChangeKind.STATE)
+        return until
 
     async def async_reset_override(self, entity_id: str | None) -> list[str]:
         """End manual changes/boosts (``None`` = all); returns the rooms reset."""
@@ -542,18 +490,15 @@ class HeizplanCoordinator(ChangeNotifier):
     def snapshot(self) -> Snapshot:
         """Typed, read-only view of the whole runtime state (card, diagnostics)."""
         return Snapshot(
-            mode=self.mode,
             active=self.data.active,
             away=self.data.away,
-            holidays=frozenset(self.decision_inputs().holidays),
+            holidays=frozenset(self.holiday_calendar.holidays),
             next_change=self.scheduler.next_change,
             decisions=dict(self.decisions),
             deviations=dict(self.deviation_tracker.deviations),
             orphaned=frozenset(self.registry.orphaned),
             windows=dict(self.room_watch.windows),
             offline=dict(self.room_watch.offline),
-            legacy_blocking=self.writer.blocking,
-            observe=self.mirror.as_diagnostics() if self.mirror is not None else None,
             history=tuple(self.history),
             away_source=str(self.data.away_source) if self.data.away_source else None,
             away_since=self.data.away_since,

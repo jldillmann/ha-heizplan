@@ -11,7 +11,7 @@ from homeassistant.exceptions import ServiceValidationError
 import probatio
 import pytest
 
-from custom_components.heizplan.const import DOMAIN, Mode
+from custom_components.heizplan.const import DOMAIN
 from custom_components.heizplan.coordinator import HeizplanCoordinator
 
 from .conftest import BAD, WOHNZIMMER, ClimateCalls, SetupHeizplan, advance, set_climate
@@ -154,19 +154,10 @@ async def test_end_absence_by_id(
     assert coordinator_of(entry).history[-1]["source"] == "manual"
 
 
-async def test_end_absence_manually_in_observe_mode(
-    hass: HomeAssistant, setup_heizplan: SetupHeizplan, climate_calls: ClimateCalls
-) -> None:
-    """The action changes the own data in observe mode too (like set_plan)."""
-    entry = await setup_heizplan(mode=Mode.OBSERVE, absences=[RUNNING])
-    assert await call(hass, "end_absence") == {"ended": ["a1"], "deleted": []}
-    assert coordinator_of(entry).data.absences[0].end.date().isoformat() == "2026-12-10"
-
-
 async def test_set_absence_drops_absences_that_are_over(
     hass: HomeAssistant, setup_heizplan: SetupHeizplan, climate_calls: ClimateCalls
 ) -> None:
-    """Planning an absence removes those that are over (like the card of the package)."""
+    """Planning an absence removes those that are over ."""
     over = {**RUNNING, "id": "old", "start": "2026-11-01T08:00", "end": "2026-11-08T18:00"}
     entry = await setup_heizplan(absences=[over, RUNNING])
     await call(hass, "set_absence", {"start": "2027-03-01T08:00", "end": "2027-03-02T08:00"})

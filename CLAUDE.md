@@ -1,8 +1,9 @@
 # Heizplan – Home Assistant custom integration
 
 Weekly heating schedule for Better Thermostat climate entities. Replaces the
-YAML package in `legacy/` (frozen at 5.5 – do not change it, it is the
-behavioural reference). Planning document: `docs/plan.md`.
+former YAML package (removed from the repository; no migration, no parallel
+operation). The integration always controls the thermostats. Planning
+document: `docs/plan.md`.
 
 ## Conventions
 
@@ -25,10 +26,11 @@ behavioural reference). Planning document: `docs/plan.md`.
     coordinator owns data, decisions and the mutation API; every listener or
     timer lives in a component (`runtime.Component`: `async_start`,
     `async_stop`; `runtime.ComponentBase` does the unsubscribe/timer
-    bookkeeping): `scheduler`, `climate_writer` (all mode checks),
-    `override_watch`, `registry_watch`, `observe`, `deviations`, `holidays`,
-    `room_watch` (open windows, unreachable thermostats), `notifications`
-    (notices), `presence`, `preheat`, `backup`. Listeners get a `ChangeKind`
+    bookkeeping): `scheduler`, `override_watch`, `registry_watch`,
+    `deviations`, `holidays`, `room_watch` (open windows, unreachable
+    thermostats), `notifications` (notices), `presence`, `preheat`, `backup`.
+    `climate_writer` is the only place that calls climate actions (own
+    contexts, timeout, failures). Listeners get a `ChangeKind`
     (and the rooms it is about). Entities read the coordinator's data and
     component state (house-wide ones) or `coordinator.room_snapshot(entity_id)`
     (per room, `HeizplanRoomEntity`); `coordinator.snapshot()` is the typed
@@ -41,10 +43,10 @@ behavioural reference). Planning document: `docs/plan.md`.
 - **Priority** (highest first): manual override/boost → planned absence →
   away → date exception → holiday (plan of configured weekday) → weekday.
   Exception: when an automatic source (presence detection or preheat, i.e. not
-  `AwaySource.MANUAL`) switches away from off to on in control mode, all manual
+  `AwaySource.MANUAL`) switches away from off to on, all manual
   overrides and boosts of all rooms are cleared first (persisted, one history
   entry), so automatic away beats manual. A manually set away state never
-  clears them; observe mode only logs.
+  clears them.
 - **Better Thermostat stays in charge** of window detection, outdoor
   temperature, calibration and HVAC mode. Heizplan only sets preset and target
   temperature. Changes caused by BT (window_open, call_for_heat, hvac state)

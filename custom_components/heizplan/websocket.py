@@ -58,13 +58,12 @@ _KIND_NAMES: Final = {
 class CardState(TypedDict):
     """Everything the card shows; mirrored by ``CardState`` in ``types.ts``.
 
-    Built from :meth:`.runtime.Snapshot.as_dict` (without ``observe`` and
-    ``history``) plus the data the snapshot does not hold.
+    Built from :meth:`.runtime.Snapshot.as_dict` (without ``history``) plus
+    the data the snapshot does not hold.
     """
 
     api_version: int
     version: str  # integration version (the card warns if it was built for another)
-    mode: str  # const.Mode
     active: bool
     away: bool
     holidays: dict[str, str]  # ISO date -> name, the holidays the decisions use
@@ -74,7 +73,6 @@ class CardState(TypedDict):
     orphaned: list[str]  # rooms whose thermostat is missing
     windows_open: dict[str, str]  # entity_id -> open since (ISO)
     thermostats_offline: dict[str, str]  # entity_id -> unreachable since (ISO)
-    legacy_blocking: bool
     away_source: str | None  # models.AwaySource: who set away last
     away_since: str | None  # ISO timestamp of the last away change
     away_due: str | None  # presence: away from then on unless someone returns

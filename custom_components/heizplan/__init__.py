@@ -8,11 +8,13 @@ from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryError, UnsupportedStorageVersionError
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.typing import ConfigType
 
-from .const import CONF_MODE, DEFAULT_MODE, DOMAIN, Mode
+from .const import DOMAIN, REMOVED_ISSUE_IMPORT_WARNINGS
 from .coordinator import HeizplanConfigEntry, HeizplanCoordinator
+from .entity import entity_unique_id
 from .frontend import (
     STABLE_URL,
     async_register_resource,
@@ -51,8 +53,48 @@ async def async_remove_entry(hass: HomeAssistant, entry: HeizplanConfigEntry) ->
     await async_remove_resource(hass)
 
 
+async def async_migrate_entry(hass: HomeAssistant, entry: HeizplanConfigEntry) -> bool:
+    """1.1 -> 1.2: drop the removed ``mode`` option.
+
+    An entry that observed (the default) must not start controlling on update:
+    it starts with the master switch off and says so in the log.
+    """
+    if entry.minor_version < 2:
+        observing = entry.options.get("mode", "observe") == "observe"
+        hass.config_entries.async_update_entry(entry, options={}, minor_version=2)
+        if observing:
+            await _async_switch_off(hass)
+    return True
+
+
+async def _async_switch_off(hass: HomeAssistant) -> None:
+    """Store the master switch as off (the integration was only observing)."""
+    store = HeizplanStore(hass)
+    try:
+        data = await store.async_load_data()
+    except UnsupportedStorageVersionError, AttributeError, KeyError, TypeError, ValueError:
+        return  # reported by the setup
+    data.active = False
+    await store.async_save(data.to_dict())
+    _LOGGER.warning(
+        "Heizplan no longer has an observe mode and always controls the thermostats. "
+        "The master switch was set to off for this update; switch it on once the YAML "
+        "package is removed (see the README)"
+    )
+
+
+def _remove_stale_entities(hass: HomeAssistant, entry: HeizplanConfigEntry) -> None:
+    """Remove what earlier versions registered: the mode sensor, the import issue."""
+    registry = er.async_get(hass)
+    unique_id = entity_unique_id(entry.entry_id, "mode")
+    if entity_id := registry.async_get_entity_id("sensor", DOMAIN, unique_id):
+        registry.async_remove(entity_id)
+    set_issue(hass, REMOVED_ISSUE_IMPORT_WARNINGS, False)
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: HeizplanConfigEntry) -> bool:
     """Set up Heizplan from a config entry."""
+    _remove_stale_entities(hass, entry)
     store = HeizplanStore(hass)
     try:
         data = await store.async_load_data()
@@ -71,11 +113,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: HeizplanConfigEntry) -> 
             translation_placeholders={"error": str(err)},
         ) from err
 
-    coordinator = HeizplanCoordinator(
-        hass, entry, store, data, Mode(entry.options.get(CONF_MODE, DEFAULT_MODE))
-    )
+    coordinator = HeizplanCoordinator(hass, entry, store, data)
     entry.runtime_data = coordinator
-    _LOGGER.debug("Heizplan set up in mode %s with %d room(s)", coordinator.mode, len(data.rooms))
+    _LOGGER.debug("Heizplan set up with %d room(s)", len(data.rooms))
 
     # Registered first: also stops what was started if the setup fails later.
     entry.async_on_unload(coordinator.async_stop)

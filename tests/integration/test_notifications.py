@@ -25,7 +25,6 @@ from custom_components.heizplan.const import (
     DOMAIN,
     ISSUE_NOTIFY_ACTION_MISSING,
     ISSUE_NOTIFY_ENTITY_MISSING,
-    Mode,
 )
 from custom_components.heizplan.coordinator import HeizplanCoordinator
 from custom_components.heizplan.room_watch import WatchKind
@@ -33,13 +32,11 @@ from custom_components.heizplan.runtime import ChangeKind, room_name
 
 from .conftest import (
     BAD,
-    LEGACY_PLAN,
     WOHNZIMMER,
     ClimateCalls,
     SetupHeizplan,
     room,
     set_climate,
-    set_legacy,
 )
 
 ACTION = "notify.mobile_app_pixel"
@@ -103,14 +100,11 @@ async def setup(
     hass: HomeAssistant,
     setup_heizplan: SetupHeizplan,
     *,
-    mode: Mode = Mode.CONTROL,
     rooms: dict[str, Any] | None = None,
     **settings: Any,
 ) -> MockConfigEntry:
     set_climate(hass, WOHNZIMMER, temperature=20.5, friendly_name="Wohnzimmer")
-    entry = await setup_heizplan(
-        rooms or {WOHNZIMMER: PLAN}, mode=mode, settings={**SETTINGS, **settings}
-    )
+    entry = await setup_heizplan(rooms or {WOHNZIMMER: PLAN}, settings={**SETTINGS, **settings})
     await settle(hass)
     return entry
 
@@ -656,54 +650,8 @@ async def test_dropped_room_removes_its_notices(
 
 
 # ---------------------------------------------------------------------------
-# observe mode, sensors, unload
+# sensors, unload
 # ---------------------------------------------------------------------------
-
-
-async def test_observe_mode_sends_nothing(
-    hass: HomeAssistant,
-    setup_heizplan: SetupHeizplan,
-    notify: Notify,
-    frozen: FrozenDateTimeFactory,
-) -> None:
-    """The package sends in observe mode; Heizplan only logs."""
-    entry = await setup(hass, setup_heizplan, mode=Mode.OBSERVE)
-    open_window(hass)
-    await at(hass, frozen, "2026-12-10T05:10:00+01:00")
-    open_window(hass, False)
-    hass.states.async_set(WOHNZIMMER, STATE_UNAVAILABLE)
-    await at(hass, frozen, "2026-12-10T06:10:00+01:00")
-    set_climate(hass, WOHNZIMMER)
-    await settle(hass)
-    assert notify.action == notify.entities == []
-    events = [(h["event"], h["kind"]) for h in coordinator_of(entry).history if "kind" in h]
-    assert events == [
-        ("would_notify", "window"),
-        ("would_notify_clear", "window_clear"),
-        ("would_notify", "outage"),
-        ("would_notify_clear", "outage_clear"),
-        ("would_notify", "outage_cleared"),
-    ]
-
-
-async def test_observe_mode_uses_the_package_settings(
-    hass: HomeAssistant,
-    setup_heizplan: SetupHeizplan,
-    notify: Notify,
-    frozen: FrozenDateTimeFactory,
-) -> None:
-    """In observe mode the package's notification settings apply (like the decisions)."""
-    set_legacy(
-        hass,
-        {WOHNZIMMER: LEGACY_PLAN},
-        einstellungen={"fenster_hinweis": True, "fenster_minuten": 3},
-    )
-    entry = await setup(hass, setup_heizplan, mode=Mode.OBSERVE, window_notice=False)
-    open_window(hass)
-    await at(hass, frozen, "2026-12-10T05:03:00+01:00")
-    assert notify.action == []
-    events = [h["event"] for h in coordinator_of(entry).history if h.get("kind") == "window"]
-    assert events == ["would_notify"]
 
 
 async def test_sensor_entities(

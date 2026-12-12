@@ -30,12 +30,11 @@ import probatio
 
 from .const import CLIMATE_DOMAIN, DOMAIN
 from .coordinator import HeizplanCoordinator, loaded_coordinator
-from .legacy_backup import to_legacy_backup
 from .models import DEFAULT_ABSENCE_TEMPERATURE, Absence, RoomPlan, Slot
 from .preheat import check_preheat_settings
 from .runtime import service_error
 from .settings import MAX_TEMPERATURE, MIN_TEMPERATURE, SETTING_NAMES, InvalidSettingError, Settings
-from .transfer import FORMAT_LEGACY, FORMAT_NATIVE, export_payload, parse_import
+from .transfer import export_payload, parse_import
 
 SERVICE_SET_PLAN = "set_plan"
 SERVICE_DELETE_PLAN = "delete_plan"
@@ -59,8 +58,6 @@ ATTR_TEMPERATURE = "temperature"
 ATTR_DATA = "data"
 ATTR_ALLOW_EMPTY = "allow_empty"
 ATTR_INCLUDE_SETTINGS = "include_settings"
-ATTR_TEXT = "text"
-ATTR_FORMAT = "format"
 ATTR_ID = "id"
 ATTR_NAME = "name"
 ATTR_START = "start"
@@ -108,27 +105,16 @@ SET_ABSENCE_SCHEMA = probatio.Schema(
 )
 END_ABSENCE_SCHEMA = probatio.Schema({probatio.Optional(ATTR_ID): cv.string})
 RESET_SCHEMA = probatio.Schema({probatio.Optional(ATTR_ENTITY_ID): _CLIMATE})
-EXPORT_SCHEMA = probatio.Schema(
-    {
-        probatio.Optional(ATTR_FORMAT, default=FORMAT_NATIVE): probatio.In(
-            [FORMAT_NATIVE, FORMAT_LEGACY]
-        )
-    }
-)
 # empty list: alphabetical order
 SET_ORDER_SCHEMA = probatio.Schema(
     {probatio.Required(ATTR_ENTITY_ID): probatio.All(cv.ensure_list, [_CLIMATE])}
 )
-IMPORT_SCHEMA = probatio.All(
-    probatio.Schema(
-        {
-            probatio.Exclusive(ATTR_DATA, "source"): dict,
-            probatio.Exclusive(ATTR_TEXT, "source"): cv.string,
-            probatio.Optional(ATTR_ALLOW_EMPTY, default=False): cv.boolean,
-            probatio.Optional(ATTR_INCLUDE_SETTINGS, default=True): cv.boolean,
-        }
-    ),
-    cv.has_at_least_one_key(ATTR_DATA, ATTR_TEXT),
+IMPORT_SCHEMA = probatio.Schema(
+    {
+        probatio.Required(ATTR_DATA): dict,
+        probatio.Optional(ATTR_ALLOW_EMPTY, default=False): cv.boolean,
+        probatio.Optional(ATTR_INCLUDE_SETTINGS, default=True): cv.boolean,
+    }
 )
 
 
@@ -245,10 +231,6 @@ async def _boost(call: ServiceCall) -> ServiceResponse:
     coordinator = loaded_coordinator(call.hass)
     entity_id = call.data[ATTR_ENTITY_ID]
     _require_plan(coordinator, entity_id)
-    if not coordinator.writer.controls:
-        # The package controls the thermostats; a stored boost would be left
-        # behind as an override when switching to control mode.
-        raise service_error("boost_observe_mode")
     until = await coordinator.async_boost(
         entity_id, call.data.get(ATTR_MINUTES), call.data.get(ATTR_TEMPERATURE)
     )
@@ -266,26 +248,22 @@ async def _reset_override(call: ServiceCall) -> ServiceResponse:
 
 
 async def _export(call: ServiceCall) -> ServiceResponse:
-    data = loaded_coordinator(call.hass).data
-    if call.data[ATTR_FORMAT] == FORMAT_LEGACY:
-        return to_legacy_backup(data)
-    return export_payload(data)
+    return export_payload(loaded_coordinator(call.hass).data)
 
 
 async def _import_data(call: ServiceCall) -> ServiceResponse:
     coordinator = loaded_coordinator(call.hass)
-    data, warnings = parse_import(
-        call.data.get(ATTR_DATA), call.data.get(ATTR_TEXT), coordinator.data
-    )
+    data, has_state = parse_import(call.data[ATTR_DATA])
+    if not has_state:  # a backup line: the live state stays
+        data.keep_state_of(coordinator.data)
     if not data.rooms and not call.data[ATTR_ALLOW_EMPTY]:
         raise service_error("import_empty")
     previous = export_payload(coordinator.data)
     if not call.data[ATTR_INCLUDE_SETTINGS]:
-        # like the package's card: restore plans etc. but keep the current settings
+        # restore plans etc. but keep the current settings
         data.settings = coordinator.data.settings
     await coordinator.async_import(data)
-    reported: list[Any] = list(warnings)
-    return {"rooms": len(data.rooms), "warnings": reported, "previous": previous}
+    return {"rooms": len(data.rooms), "previous": previous}
 
 
 async def _backup(call: ServiceCall) -> ServiceResponse:
@@ -335,7 +313,7 @@ def async_setup_services(hass: HomeAssistant) -> None:
         DOMAIN,
         SERVICE_EXPORT,
         _export,
-        schema=EXPORT_SCHEMA,
+        schema=probatio.Schema({}),
         supports_response=SupportsResponse.ONLY,
     )
     register(DOMAIN, SERVICE_SET_ORDER, _set_order, schema=SET_ORDER_SCHEMA)

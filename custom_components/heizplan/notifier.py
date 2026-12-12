@@ -10,8 +10,7 @@ names):
   ``notify.send_message`` (title and message only).
 
 An action that does not exist or a notify entity that is missing is reported
-as a repair issue. In observe mode nothing is sent (the YAML package sends
-its own notifications); what would be sent is logged.
+as a repair issue.
 """
 
 from __future__ import annotations
@@ -71,8 +70,8 @@ class Notifier:
 
     @property
     def settings(self) -> Settings:
-        """Settings in use (observe mode: the package's, like the decisions)."""
-        return self.coordinator.decision_inputs().data.settings
+        """The current settings."""
+        return self.coordinator.data.settings
 
     # ------------------------------------------------------------------
     # repairs
@@ -110,9 +109,8 @@ class Notifier:
     # ------------------------------------------------------------------
 
     async def async_send(self, notice: Notice) -> None:
-        """Send ``notice`` (observe mode: log only)."""
-        if not self._log(notice, "notify"):
-            return
+        """Send ``notice``."""
+        self.coordinator.history.add(notice.entity_id, "notify", kind=notice.kind)
         action = self.settings.notify_action
         if notice.to_action and action and self._action_exists(action):
             await self._async_call(
@@ -130,26 +128,13 @@ class Notifier:
     async def async_clear(self, entity_id: str, kind: str, tag: str) -> None:
         """Remove a notification from the Mobile App (entities cannot)."""
         notice = Notice(entity_id, f"{kind}_clear", "", CLEAR_NOTIFICATION, tag)
-        if not self._log(notice, "notify_clear"):
-            return
+        self.coordinator.history.add(notice.entity_id, "notify_clear", kind=notice.kind)
         action = self.settings.notify_action
         if action and self._action_exists(action):
             await self._async_call(
                 action.removeprefix("notify."),
                 {"message": CLEAR_NOTIFICATION, "data": {"tag": tag}},
             )
-
-    def _log(self, notice: Notice, event: str) -> bool:
-        """Record the notice; False if nothing may be sent (observe mode)."""
-        sent = self.coordinator.writer.controls
-        self.coordinator.history.add(
-            notice.entity_id, event if sent else f"would_{event}", kind=notice.kind
-        )
-        if not sent:
-            _LOGGER.debug(
-                "Observe mode, not sent (%s): %s", notice.kind, notice.title or notice.tag
-            )
-        return sent
 
     async def _async_call(self, service: str, data: dict[str, Any]) -> None:
         """Call a notify action; errors are logged, never raised."""

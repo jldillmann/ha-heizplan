@@ -1,9 +1,7 @@
 """The timer of the runtime.
 
 One exact timer at the earliest of ``engine.due_times`` (re-planned after
-every change) plus a daily refresh at local midnight. No minute polling:
-every run of the old package's control automation pushed the interesting
-trace out of the five stored traces.
+every change) plus a daily refresh at local midnight. No minute polling.
 
 When the timer fires, only the rooms that are due are evaluated; an absence
 start or end evaluates all rooms.

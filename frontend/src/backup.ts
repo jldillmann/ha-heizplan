@@ -1,10 +1,9 @@
 /**
  * Backup section of the settings dialog: export, import with preview, the
  * automatic backup file and its set-up guide. Reading a backup for the preview
- * accepts an export of the integration (`heizplan.export`), a backup of the
- * YAML package (JSON with `heizplan_backup`) or the content of its backup log
- * file (one JSON line per backup, the newest last). The integration validates
- * again.
+ * accepts an export of the integration (`heizplan.export`) or the content of
+ * its backup file (one JSON line per backup, the newest last). The integration
+ * validates again.
  */
 
 import { html, nothing, type TemplateResult } from "lit";
@@ -16,27 +15,17 @@ import { dShort, hhmmOf, isoDate, toHA } from "./time";
 import type { CardState, Settings } from "./types";
 
 export interface ImportPreview {
-  kind: "export" | "legacy";
   rooms: string[];
-  /** time of the backup, if known (ISO) */
-  time: string | null;
-  payload: { data: Record<string, unknown> } | { text: string };
+  /** the export to import */
+  data: Record<string, unknown>;
 }
 
 const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 
-function fromObject(o: Record<string, unknown>): Omit<ImportPreview, "payload"> | null {
-  if ("heizplan_backup" in o && isObject(o.plans)) {
-    return {
-      kind: "legacy",
-      rooms: Object.keys(o.plans).filter((e) => e.startsWith("climate.")),
-      time: typeof o.zeit === "string" ? o.zeit : null,
-    };
-  }
+function roomsOf(o: Record<string, unknown>): string[] | null {
   const inner = "version" in o && isObject(o.data) ? o.data : o;
-  if (isObject(inner.rooms)) return { kind: "export", rooms: Object.keys(inner.rooms), time: null };
-  return null;
+  return isObject(inner.rooms) ? Object.keys(inner.rooms) : null;
 }
 
 function tryParse(text: string): Record<string, unknown> | null {
@@ -48,19 +37,20 @@ function tryParse(text: string): Record<string, unknown> | null {
   }
 }
 
+function preview(o: Record<string, unknown> | null): ImportPreview | null {
+  const rooms = o ? roomsOf(o) : null;
+  return o && rooms ? { rooms, data: o } : null;
+}
+
 export function parseImport(text: string): ImportPreview | null {
-  const whole = tryParse(text.trim());
-  if (whole) {
-    const preview = fromObject(whole);
-    return preview ? { ...preview, payload: { data: whole } } : null;
-  }
-  // log file: newest valid line wins (the integration does the same)
+  const whole = preview(tryParse(text.trim()));
+  if (whole) return whole;
+  // backup file: the newest valid line wins
   for (const line of text.split(/\r?\n/).reverse()) {
     const start = line.indexOf("{");
     if (start < 0) continue;
-    const o = tryParse(line.slice(start));
-    const preview = o ? fromObject(o) : null;
-    if (preview) return { ...preview, payload: { text } };
+    const found = preview(tryParse(line.slice(start)));
+    if (found) return found;
   }
   return null;
 }
@@ -111,8 +101,8 @@ async function doImport(card: HeizplanCard): Promise<void> {
   card.importing = true;
   card.requestUpdate();
   try {
-    const result = await card.api.importData(preview.payload, card.importSettings);
-    card.info = `${result.rooms} Pläne wiederhergestellt${result.warnings.length ? ` (${result.warnings.join("; ")})` : ""}.`;
+    const result = await card.api.importData(preview.data, card.importSettings);
+    card.info = `${result.rooms} Pläne wiederhergestellt.`;
     card.importPreview = null;
     card.drafts = {};
   } catch (err) {
@@ -196,13 +186,6 @@ export function renderBackup(card: HeizplanCard, data: CardState, s: Settings): 
   const preview = card.importPreview;
   const known = new Set(card.entities);
   const targets = card.hass ? fileTargets(card.hass) : [];
-  let time = "";
-  if (preview?.time) {
-    const d = toHA(preview.time);
-    time = Number.isNaN(d.getTime())
-      ? preview.time
-      : ` vom ${dShort(d)}${d.getFullYear()} ${hhmmOf(preview.time)}`;
-  }
   return html`
     <div class="chips">
       <button class="chip" @click=${() => void exportFile(card, false)}>⬇ Exportieren</button>
@@ -234,7 +217,7 @@ export function renderBackup(card: HeizplanCard, data: CardState, s: Settings): 
             <textarea
               class="paste"
               rows="3"
-              placeholder="Export, Sicherungs-JSON oder Inhalt der Sicherungsdatei"
+              placeholder="Export oder Inhalt der Sicherungsdatei"
               .value=${card.pasteText}
               @input=${(e: Event) => {
                 card.pasteText = (e.target as HTMLTextAreaElement).value;
@@ -254,7 +237,7 @@ export function renderBackup(card: HeizplanCard, data: CardState, s: Settings): 
     ${
       preview
         ? html`<div class="imp">
-            <div><b>${preview.rooms.length} Pläne</b>${time}</div>
+            <div><b>${preview.rooms.length} Pläne</b></div>
             <div class="chips">
               ${preview.rooms.map(
                 (e) =>
@@ -322,8 +305,7 @@ export function renderBackup(card: HeizplanCard, data: CardState, s: Settings): 
       <span class="sub">Letzte: ${lastBackup(data.backup_last)}</span>
       <button
         class="ghost"
-        ?disabled=${!card.isAdmin || !s.backup_target || data.mode !== "control"}
-        title=${data.mode === "control" ? "" : "Im Beobachtungsmodus sichert das YAML-Paket."}
+        ?disabled=${!card.isAdmin || !s.backup_target}
         @click=${() => void backupNow(card)}
       >
         Jetzt sichern
@@ -331,11 +313,9 @@ export function renderBackup(card: HeizplanCard, data: CardState, s: Settings): 
     </div>
     <div class="sub">
       ${
-        data.mode !== "control"
-          ? "Im Beobachtungsmodus sichert das YAML-Paket. "
-          : s.backup
-            ? "Sichert 2 Minuten nach jeder Änderung und täglich um 03:17 Uhr (inkl. Einstellungen). "
-            : ""
+        s.backup
+          ? "Sichert 2 Minuten nach jeder Änderung und täglich um 03:17 Uhr (inkl. Einstellungen). "
+          : ""
       }Wiederherstellen:
       Datei importieren – bei einer Sicherungsdatei gilt die neueste Zeile.
     </div>

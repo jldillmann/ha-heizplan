@@ -1,6 +1,6 @@
 """Preheating on the way home (proximity integration).
 
-Same three triggers as the package's ``heizplan_vorheizen``:
+Three triggers:
 
 1. *near*: the distance drops into the radius (``preheat_km``) and stays
    there for 45 s (filters GPS jumps; the direction does not matter, so
@@ -17,11 +17,11 @@ their previous values, so one that becomes true by it starts its hold time.
 *near*/*towards* end a running planned absence (``absence_ends_on_return``)
 and switch away off; *far* switches away on again, unless the direction is
 ``towards`` or someone is at home. Everything only while ``preheat`` and
-``presence_auto`` are on. In observe mode the coordinator only logs.
+``presence_auto`` are on.
 
 The direction-of-travel sensor is the configured one, else the proximity
 sensor next to the distance sensor (entity registry, language-independent),
-else the package's fallback (``_distance`` -> ``_direction_of_travel``).
+else the fallback (``_distance`` -> ``_direction_of_travel``).
 A configured distance sensor that disappears is reported as a repair issue.
 """
 
@@ -122,7 +122,7 @@ def is_distance_sensor(hass: HomeAssistant, entity_id: str) -> bool:
 
 
 def direction_sensor(hass: HomeAssistant, settings: Settings) -> str:
-    """The direction sensor to use: configured, detected or the package's fallback."""
+    """The direction sensor to use: configured, detected or the fallback."""
     if settings.preheat_direction_sensor:
         return settings.preheat_direction_sensor
     detected = detect_direction_sensor(hass, settings.preheat_sensor)
@@ -264,7 +264,7 @@ class PreheatWatch(ComponentBase):
         self._configure()
 
     def _configure(self) -> None:
-        settings = self.coordinator.decision_inputs().data.settings
+        settings = self.coordinator.data.settings
         enabled = settings.preheat and settings.presence_auto and bool(settings.preheat_sensor)
         config = _Config(
             enabled=enabled,
@@ -349,14 +349,14 @@ class PreheatWatch(ComponentBase):
 
     async def _async_on_near(self) -> None:
         coordinator = self.coordinator
-        if coordinator.decision_inputs().data.settings.absence_ends_on_return:
+        if coordinator.data.settings.absence_ends_on_return:
             await coordinator.absences.async_end(source=AwaySource.PREHEAT)
-        if coordinator.decision_inputs().data.away:
+        if coordinator.data.away:
             await coordinator.async_set_away(False, AwaySource.PREHEAT)
 
     async def _async_on_far(self) -> None:
         coordinator = self.coordinator
-        data = coordinator.decision_inputs().data
+        data = coordinator.data
         if data.away or self._direction(self._config) == TOWARDS:
             return
         if anyone_home(person_states(self.hass, data.settings)) is False:

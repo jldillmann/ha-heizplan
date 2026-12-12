@@ -213,26 +213,6 @@ def test_rename_entity_in_settings() -> None:
 
 
 @pytest.mark.parametrize(
-    ("name", "value", "expected"),
-    [
-        ("preheat", "on", True),
-        ("preheat", 0, False),
-        ("away_delay_minutes", "25", 25),
-        ("away_delay_minutes", 25.0, 25),
-        ("away_temperature", 16, 16.0),
-        ("away_mode", "eco", "eco"),
-        ("preheat_sensor", None, ""),
-        ("persons", ["person.a"], ["person.a"]),
-    ],
-)
-def test_settings_coerce_lenient(name: str, value: Any, expected: Any) -> None:
-    """The package's data (import, observe mirror) is read like the package does."""
-    converted = Settings.coerce(name, value, lenient=True)
-    assert converted == expected
-    assert type(converted) is type(getattr(Settings(), name))
-
-
-@pytest.mark.parametrize(
     ("name", "value"),
     [
         ("unknown", 1),
@@ -249,10 +229,9 @@ def test_settings_coerce_lenient(name: str, value: Any, expected: Any) -> None:
     ],
 )
 def test_settings_coerce_rejects(name: str, value: Any) -> None:
-    for lenient in (False, True):
-        with pytest.raises(InvalidSettingError) as err:
-            Settings.coerce(name, value, lenient=lenient)
-        assert err.value.setting == name
+    with pytest.raises(InvalidSettingError) as err:
+        Settings.coerce(name, value)
+    assert err.value.setting == name
 
 
 @pytest.mark.parametrize(
@@ -265,7 +244,7 @@ def test_settings_coerce_rejects(name: str, value: Any) -> None:
         ("persons", ["person.a"], ["person.a"]),
     ],
 )
-def test_settings_coerce_strict(name: str, value: Any, expected: Any) -> None:
+def test_settings_coerce(name: str, value: Any, expected: Any) -> None:
     """Actions: values of the right type are converted (int to float and back)."""
     assert Settings.coerce(name, value) == expected
 
@@ -280,11 +259,10 @@ def test_settings_coerce_strict(name: str, value: Any, expected: Any) -> None:
         ("preheat_sensor", None),
     ],
 )
-def test_settings_coerce_strict_rejects_what_lenient_accepts(name: str, value: Any) -> None:
-    """Actions need real booleans and numbers; only the package's data is lenient."""
+def test_settings_coerce_rejects_wrong_types(name: str, value: Any) -> None:
+    """Actions need real booleans and numbers, no text for them."""
     with pytest.raises(InvalidSettingError):
         Settings.coerce(name, value)
-    Settings.coerce(name, value, lenient=True)
 
 
 def test_rename_room_moves_everything() -> None:
