@@ -1119,3 +1119,72 @@ async def test_listeners_get_the_kind_of_change(
     remove()
     await coordinator.async_set_away(False)
     assert len(everything) == 2
+
+
+def record_notifications(
+    coordinator: HeizplanCoordinator,
+) -> list[tuple[ChangeKind, frozenset[str] | None]]:
+    """All notifications of the coordinator as (kind, rooms)."""
+    seen: list[tuple[ChangeKind, frozenset[str] | None]] = []
+    coordinator.async_add_room_listener(lambda kind, ids: seen.append((kind, ids)))
+    return seen
+
+
+async def test_notification_names_evaluated_and_expired_rooms(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    climate_calls: ClimateCalls,
+    frozen: FrozenDateTimeFactory,
+) -> None:
+    """A change tells which rooms it is about: evaluated rooms plus rooms whose override ended."""
+    set_climate(hass, WOHNZIMMER, temperature=21.0)
+    set_climate(hass, BAD, temperature=20.0)
+    entry = await setup_heizplan({WOHNZIMMER: DEFAULT_PLAN, BAD: DEFAULT_PLAN})
+    coordinator = coordinator_of(entry)
+    seen = record_notifications(coordinator)
+
+    await coordinator.async_evaluate([WOHNZIMMER], reason="test")
+    assert seen[-1][1] == {WOHNZIMMER}
+
+    # the override of the other room ran out unnoticed: it is part of the change
+    coordinator.data.overrides[BAD] = Override.from_dict(
+        {"since": "2026-12-10T03:00:00+01:00", "until": "2026-12-10T04:00:00+01:00"}
+    )
+    await coordinator.async_evaluate([WOHNZIMMER], reason="test")
+    assert seen[-1][1] == {WOHNZIMMER, BAD}
+
+    await coordinator.async_evaluate(reason="test")
+    assert seen[-1][1] is None
+
+
+async def test_notification_names_rooms_whose_deviation_changed(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    climate_calls: ClimateCalls,
+    frozen: FrozenDateTimeFactory,
+) -> None:
+    set_climate(hass, WOHNZIMMER, preset_mode="sleep")
+    set_climate(hass, BAD, preset_mode="sleep")
+    entry = await setup_heizplan({WOHNZIMMER: DEFAULT_PLAN, BAD: DEFAULT_PLAN})
+    coordinator = coordinator_of(entry)
+    seen = record_notifications(coordinator)
+
+    # the thermostat of the bath is changed by Better Thermostat (window open: not manual)
+    # and does not follow: after the grace period it deviates
+    set_climate(hass, BAD, preset_mode="eco", window_open=True)
+    await advance(hass, frozen, "2026-12-10T05:04:00+01:00")
+    assert coordinator.deviation_tracker.deviations.keys() == {BAD}
+    assert seen[-1] == (ChangeKind.DECISIONS, frozenset({BAD}))
+
+
+async def test_midnight_refresh_notifies_all_rooms(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    climate_calls: ClimateCalls,
+    frozen: FrozenDateTimeFactory,
+) -> None:
+    set_climate(hass, WOHNZIMMER, temperature=21.0)
+    entry = await setup_heizplan({WOHNZIMMER: DEFAULT_PLAN})
+    seen = record_notifications(coordinator_of(entry))
+    await advance(hass, frozen, "2026-12-11T00:00:00+01:00")
+    assert seen[-1][1] is None

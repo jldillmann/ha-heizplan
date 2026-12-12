@@ -185,10 +185,14 @@ class HeizplanCoordinator(ChangeNotifier):
         entity_ids: list[str] | None,
         reason: str,
         kind: ChangeKind = ChangeKind.DECISIONS,
+        *,
+        notify_all: bool = False,
     ) -> None:
         """Evaluate in a task (from callbacks); ``None`` = all rooms."""
         self.entry.async_create_task(
-            self.hass, self.async_evaluate(entity_ids, reason, kind), f"heizplan_{reason}"
+            self.hass,
+            self.async_evaluate(entity_ids, reason, kind, notify_all=notify_all),
+            f"heizplan_{reason}",
         )
 
     async def async_evaluate(
@@ -196,9 +200,16 @@ class HeizplanCoordinator(ChangeNotifier):
         entity_ids: Iterable[str] | None = None,
         reason: str = "update",
         kind: ChangeKind = ChangeKind.DECISIONS,
+        *,
+        notify_all: bool = False,
     ) -> None:
-        """Bring the given rooms (default: all) to their current target."""
+        """Bring the given rooms (default: all) to their current target.
+
+        The listeners are told about the rooms evaluated, those whose override
+        expired and those whose deviation changed; ``notify_all``: about all.
+        """
         rooms_changed = None if entity_ids is None else list(entity_ids)
+        expired: list[str] = []
         # never decide with a weekday plan on a holiday still loading (bounded)
         await self.holiday_calendar.async_wait_loaded()
         async with self._lock:
@@ -210,7 +221,7 @@ class HeizplanCoordinator(ChangeNotifier):
                 # change was missed, an unblock must still apply pending boosts.
                 if self.writer.refresh_blocking():
                     self._on_blocking_changed(self.writer.blocking)
-                self._clear_expired(now)
+                expired = self._clear_expired(now)
                 inputs = self.decision_inputs()
                 data = inputs.data
                 if data.active:
@@ -224,7 +235,11 @@ class HeizplanCoordinator(ChangeNotifier):
                             self.history.add(entity_id, "error", trigger=reason)
             finally:
                 # Without a re-plan there would be no timer until midnight.
-                self._refresh(now, kind, rooms_changed)
+                self._refresh(
+                    now,
+                    kind,
+                    None if notify_all or rooms_changed is None else [*rooms_changed, *expired],
+                )
 
     async def _async_evaluate_room(
         self, entity_id: str, inputs: DecisionInputs, now: datetime, reason: str
@@ -268,28 +283,43 @@ class HeizplanCoordinator(ChangeNotifier):
             )
         await self.writer.async_apply(entity_id, actions)
 
-    def _clear_expired(self, now: datetime) -> None:
+    def _clear_expired(self, now: datetime) -> list[str]:
+        """End the overrides that ran out; return their rooms."""
         expired = self.data.expire_overrides(now)
         for entity_id in expired:
             self.history.add(entity_id, "override_expired")
         if expired:
             self.save()
+        return expired
 
     def _refresh(
         self, now: datetime, kind: ChangeKind, entity_ids: Iterable[str] | None = None
     ) -> None:
-        """Re-plan, recompute the deviations and tell the listeners (``None``: all rooms)."""
+        """Re-plan, recompute the deviations and tell the listeners.
+
+        ``entity_ids``: the rooms the change is about (``None``: all rooms); the
+        rooms whose deviation changed are added.
+        """
         if self._stopped:
             return
         self.scheduler.replan(now)
-        self.deviation_tracker.update(now)
-        self.notify(kind | ChangeKind.DECISIONS, entity_ids)
+        deviating = self.deviation_tracker.update(now)
+        rooms = None if entity_ids is None else {*entity_ids, *deviating}
+        self.notify(kind | ChangeKind.DECISIONS, rooms)
 
     @callback
-    def async_update_deviations(self, *, force_notify: bool = False) -> None:
-        """Recompute the deviations after a thermostat changed."""
-        if self.deviation_tracker.update(dt_util.utcnow()) or force_notify:
-            self.notify(ChangeKind.DECISIONS)
+    def async_update_deviations(
+        self, entity_id: str | None = None, *, force_notify: bool = False
+    ) -> None:
+        """Recompute the deviations after a thermostat changed.
+
+        Listeners are told about the rooms whose deviation changed (and
+        ``entity_id`` with ``force_notify``).
+        """
+        changed = self.deviation_tracker.update(dt_util.utcnow())
+        if changed or force_notify:
+            rooms = {*changed, *([entity_id] if entity_id and force_notify else [])}
+            self.notify(ChangeKind.DECISIONS, rooms)
 
     # ------------------------------------------------------------------
     # changes reported by the components

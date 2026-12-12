@@ -182,7 +182,7 @@ class OverrideWatch(ComponentBase):
         coordinator = self.coordinator
         if coordinator.writer.is_legacy_change(context):
             coordinator.history.add(entity_id, "legacy_change")
-            coordinator.async_update_deviations(force_notify=True)
+            coordinator.async_update_deviations(entity_id, force_notify=True)
             return
         now = dt_util.utcnow()
         inputs = coordinator.decision_inputs()

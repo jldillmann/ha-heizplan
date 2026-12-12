@@ -34,8 +34,8 @@ class DeviationTracker(ComponentBase):
         self.deviations: dict[str, dict[str, Any]] = {}
         self._check = self.timer(self._async_on_check)
 
-    def update(self, now: datetime) -> bool:
-        """Recompute the deviations; return True if they changed."""
+    def update(self, now: datetime) -> frozenset[str]:
+        """Recompute the deviations; return the rooms whose deviation changed."""
         self._check.cancel()
         coordinator = self.coordinator
         deviations: dict[str, dict[str, Any]] = {}
@@ -57,7 +57,11 @@ class DeviationTracker(ComponentBase):
                     "temperature": climate.temperature,
                     "since": decision.since.isoformat(),
                 }
-        changed = deviations != self.deviations
+        changed = frozenset(
+            e
+            for e in deviations.keys() | self.deviations.keys()
+            if deviations.get(e) != self.deviations.get(e)
+        )
         self.deviations = deviations
         if next_check is not None:
             self._check.at(next_check)
@@ -65,5 +69,5 @@ class DeviationTracker(ComponentBase):
 
     @callback
     def _async_on_check(self, _now: datetime) -> None:
-        if self.update(dt_util.utcnow()):
-            self.coordinator.notify(ChangeKind.DECISIONS)
+        if changed := self.update(dt_util.utcnow()):
+            self.coordinator.notify(ChangeKind.DECISIONS, changed)

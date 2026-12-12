@@ -90,4 +90,4 @@ class Scheduler(ComponentBase):
     def _async_on_midnight(self, _now: datetime) -> None:
         # Clear expired overrides and re-plan; nothing is set unless a room
         # is due. The holidays reload themselves (see holidays.py).
-        self.coordinator.async_request_evaluate([], "midnight")
+        self.coordinator.async_request_evaluate([], "midnight", notify_all=True)
