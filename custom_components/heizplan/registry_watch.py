@@ -17,10 +17,10 @@ from typing import TYPE_CHECKING
 
 from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
-from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.start import async_at_started
 
-from .const import DOMAIN, ISSUE_ORPHANED_ROOM
+from .const import ISSUE_ORPHANED_ROOM
+from .issues import set_issue
 from .runtime import ChangeKind
 
 if TYPE_CHECKING:
@@ -118,14 +118,13 @@ class RegistryWatch:
 
     def _mark(self, entity_id: str) -> None:
         self.orphaned.add(entity_id)
-        ir.async_create_issue(
+        set_issue(
             self.hass,
-            DOMAIN,
             orphaned_issue_id(entity_id),
-            is_fixable=True,
-            severity=ir.IssueSeverity.WARNING,
+            True,
             translation_key=ISSUE_ORPHANED_ROOM,
-            translation_placeholders={"entity_id": entity_id},
+            placeholders={"entity_id": entity_id},
+            fixable=True,
             data={"entity_id": entity_id},
         )
         self.coordinator.history.add(entity_id, "orphaned")
@@ -134,4 +133,4 @@ class RegistryWatch:
     def clear(self, entity_id: str) -> None:
         """The thermostat (or its plan) is back or gone: remove the repair issue."""
         self.orphaned.discard(entity_id)
-        ir.async_delete_issue(self.hass, DOMAIN, orphaned_issue_id(entity_id))
+        set_issue(self.hass, orphaned_issue_id(entity_id), False)

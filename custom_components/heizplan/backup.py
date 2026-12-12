@@ -30,7 +30,6 @@ from typing import TYPE_CHECKING
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import entity_registry as er
-from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.event import async_call_later, async_track_time_change
 from homeassistant.helpers.start import async_at_started
 from homeassistant.util import dt as dt_util
@@ -41,6 +40,7 @@ from .const import (
     ISSUE_LEGACY_BACKUP_ACTIVE,
     LEGACY_BACKUP_AUTOMATION_ID,
 )
+from .issues import set_issue
 from .legacy_automations import active_legacy_automations
 from .legacy_backup import to_legacy_backup
 from .runtime import ChangeKind
@@ -125,24 +125,11 @@ class BackupWriter:
         """Create or remove the repair issues (control mode with the backup on only)."""
         enabled = self.enabled
         missing = enabled and not self._target_exists(self.coordinator.data.settings.backup_target)
-        self._issue(ISSUE_BACKUP_TARGET_MISSING, missing)
+        set_issue(self.hass, ISSUE_BACKUP_TARGET_MISSING, missing)
         duplicate = enabled and bool(
             active_legacy_automations(self.hass, (LEGACY_BACKUP_AUTOMATION_ID,))
         )
-        self._issue(ISSUE_LEGACY_BACKUP_ACTIVE, duplicate)
-
-    def _issue(self, key: str, active: bool) -> None:
-        if not active:
-            ir.async_delete_issue(self.hass, DOMAIN, key)
-            return
-        ir.async_create_issue(
-            self.hass,
-            DOMAIN,
-            key,
-            is_fixable=False,
-            severity=ir.IssueSeverity.WARNING,
-            translation_key=key,
-        )
+        set_issue(self.hass, ISSUE_LEGACY_BACKUP_ACTIVE, duplicate)
 
     @callback
     def _on_started(self, _hass: HomeAssistant) -> None:

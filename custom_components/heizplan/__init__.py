@@ -19,6 +19,7 @@ from .frontend import (
     async_register_static_path,
     async_remove_resource,
 )
+from .issues import set_issue
 from .services import async_setup_services
 from .store import HeizplanStore
 from .websocket import async_setup_websocket
@@ -45,9 +46,8 @@ async def async_remove_entry(hass: HomeAssistant, entry: HeizplanConfigEntry) ->
     removing the integration, so adding it again restores all plans,
     absences and settings.
     """
-    issue_ids = [i for d, i in ir.async_get(hass).issues if d == DOMAIN]
-    for issue_id in issue_ids:
-        ir.async_delete_issue(hass, DOMAIN, issue_id)
+    for issue_id in [i for d, i in ir.async_get(hass).issues if d == DOMAIN]:
+        set_issue(hass, issue_id, False)
     await async_remove_resource(hass)
 
 

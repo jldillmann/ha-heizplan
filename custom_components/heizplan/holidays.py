@@ -37,13 +37,13 @@ from homeassistant.core import (
     callback,
 )
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.event import async_track_state_change_event, async_track_time_change
 from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN, ISSUE_HOLIDAY_CALENDAR_MISSING
+from .issues import set_issue
 from .runtime import UNAVAILABLE_STATES, ChangeKind
 
 if TYPE_CHECKING:
@@ -327,15 +327,13 @@ class HolidayCalendar:
         if wanted == self._issue:
             return
         if self._issue is not None:
-            ir.async_delete_issue(self.hass, DOMAIN, self._issue)
+            set_issue(self.hass, self._issue, False)
         self._issue = wanted
         if wanted is not None:
-            ir.async_create_issue(
+            set_issue(
                 self.hass,
-                DOMAIN,
                 wanted,
-                is_fixable=False,
-                severity=ir.IssueSeverity.WARNING,
+                True,
                 translation_key=ISSUE_HOLIDAY_CALENDAR_MISSING,
-                translation_placeholders={"entity_id": calendar},
+                placeholders={"entity_id": calendar},
             )

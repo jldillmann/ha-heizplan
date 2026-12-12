@@ -23,10 +23,10 @@ from typing import TYPE_CHECKING, Any
 
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
-from homeassistant.helpers import issue_registry as ir
 import voluptuous as vol
 
-from .const import DOMAIN, ISSUE_NOTIFY_ACTION_MISSING, ISSUE_NOTIFY_ENTITY_MISSING
+from .const import ISSUE_NOTIFY_ACTION_MISSING, ISSUE_NOTIFY_ENTITY_MISSING
+from .issues import set_issue
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
@@ -91,26 +91,18 @@ class Notifier:
     def check(self) -> None:
         """Create or remove the repair issues of the notification targets."""
         action = self.settings.notify_action
-        self._issue(
+        set_issue(
+            self.hass,
             ISSUE_NOTIFY_ACTION_MISSING,
             bool(action) and not self._action_exists(action),
-            {"action": action},
+            placeholders={"action": action},
         )
         missing = [e for e in self.settings.notify_entities if not self._entity_exists(e)]
-        self._issue(ISSUE_NOTIFY_ENTITY_MISSING, bool(missing), {"entity_id": ", ".join(missing)})
-
-    def _issue(self, key: str, active: bool, placeholders: dict[str, str]) -> None:
-        if not active:
-            ir.async_delete_issue(self.hass, DOMAIN, key)
-            return
-        ir.async_create_issue(
+        set_issue(
             self.hass,
-            DOMAIN,
-            key,
-            is_fixable=False,
-            severity=ir.IssueSeverity.WARNING,
-            translation_key=key,
-            translation_placeholders=placeholders,
+            ISSUE_NOTIFY_ENTITY_MISSING,
+            bool(missing),
+            placeholders={"entity_id": ", ".join(missing)},
         )
 
     # ------------------------------------------------------------------

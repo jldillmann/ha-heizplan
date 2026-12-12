@@ -43,12 +43,12 @@ from homeassistant.core import (
 )
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
-from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.event import async_call_later, async_track_state_change_event
 from homeassistant.helpers.start import async_at_started
 from homeassistant.util.unit_conversion import DistanceConverter
 
-from .const import DOMAIN, ISSUE_PREHEAT_SENSOR_MISSING
+from .const import ISSUE_PREHEAT_SENSOR_MISSING
+from .issues import set_issue
 from .models import AwaySource
 from .presence import anyone_home, person_states
 from .runtime import ChangeKind
@@ -295,19 +295,13 @@ class PreheatWatch:
 
     def _check_sensor(self, config: _Config) -> None:
         """Report a configured distance sensor that does not exist."""
-        issue_id = ISSUE_PREHEAT_SENSOR_MISSING
-        if config.enabled and not sensor_exists(self.hass, config.sensor):
-            ir.async_create_issue(
-                self.hass,
-                DOMAIN,
-                issue_id,
-                is_fixable=False,
-                severity=ir.IssueSeverity.WARNING,
-                translation_key=ISSUE_PREHEAT_SENSOR_MISSING,
-                translation_placeholders={"entity_id": config.sensor},
-            )
-        else:
-            ir.async_delete_issue(self.hass, DOMAIN, issue_id)
+        missing = config.enabled and not sensor_exists(self.hass, config.sensor)
+        set_issue(
+            self.hass,
+            ISSUE_PREHEAT_SENSOR_MISSING,
+            missing,
+            placeholders={"entity_id": config.sensor},
+        )
 
     # ------------------------------------------------------------------
     # sensor changes and triggers
