@@ -33,18 +33,16 @@ from homeassistant.core import (
     CALLBACK_TYPE,
     Event,
     EventStateChangedData,
-    HomeAssistant,
     callback,
 )
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.event import async_track_state_change_event, async_track_time_change
-from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN, ISSUE_HOLIDAY_CALENDAR_MISSING
 from .issues import set_issue
-from .runtime import UNAVAILABLE_STATES, ChangeKind
+from .runtime import UNAVAILABLE_STATES, ChangeKind, ComponentBase
 
 if TYPE_CHECKING:
     from .coordinator import HeizplanCoordinator
@@ -130,19 +128,17 @@ def calendar_issue_id(entity_id: str) -> str:
     return f"{ISSUE_HOLIDAY_CALENDAR_MISSING}_{entity_id}"
 
 
-class HolidayCalendar:
+class HolidayCalendar(ComponentBase):
     """Loads and keeps the holidays of the configured calendar."""
 
     def __init__(self, coordinator: HeizplanCoordinator) -> None:
-        self.coordinator = coordinator
-        self.hass: HomeAssistant = coordinator.hass
+        super().__init__(coordinator)
         self.holidays: dict[date, str] = {}  # local date -> name
         self.calendar = ""  # calendar the holidays were loaded from
         self._loaded = asyncio.Event()  # first load done (or nothing to load)
         self._lock = asyncio.Lock()  # one load at a time
         self._cache: Store[dict[str, Any]] = Store(self.hass, CACHE_VERSION, CACHE_KEY)
         self._issue: str | None = None
-        self._unsubs: list[CALLBACK_TYPE] = []
         self._unsub_state: CALLBACK_TYPE | None = None
         self._started = False
         self._stopped = False  # after async_stop nothing may subscribe again
@@ -155,21 +151,20 @@ class HolidayCalendar:
         """Use the cached holidays; load once Home Assistant runs, then daily and on changes."""
         if not self._setting or await self._async_restore():
             self._loaded.set()  # nothing to wait for: no calendar, or cached holidays
-        self._unsubs.append(
+        await super().async_start()
+
+    def on_start(self) -> None:
+        """Reload daily and when the setting changes."""
+        self.track(
             async_track_time_change(self.hass, self._async_on_midnight, hour=0, minute=0, second=0)
         )
-        self._unsubs.append(
+        self.track(
             self.coordinator.async_add_listener(self._async_on_settings, ChangeKind.SETTINGS)
         )
-        self._unsubs.append(async_at_started(self.hass, self._async_on_started))
 
-    @callback
-    def async_stop(self) -> None:
-        """Cancel the listeners (the repair issue stays)."""
+    def on_stop(self) -> None:
+        """Stop following the calendar (the repair issue stays)."""
         self._stopped = True
-        for unsub in self._unsubs:
-            unsub()
-        self._unsubs.clear()
         self._track(None)
         self._loaded.set()  # never keep an evaluation waiting
 
@@ -198,8 +193,8 @@ class HolidayCalendar:
     # triggers
     # ------------------------------------------------------------------
 
-    @callback
-    def _async_on_started(self, _hass: HomeAssistant) -> None:
+    def on_started(self) -> None:
+        """Load the holidays."""
         self._started = True
         self._request_load("start")
 

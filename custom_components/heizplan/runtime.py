@@ -5,7 +5,8 @@
 * :class:`Component` - a part of the runtime with its own listeners and
   timers (``climate_writer``, ``override_watch``, ``registry_watch``,
   ``observe``, ``presence``, ``preheat``). The coordinator starts and stops
-  them.
+  them. :class:`ComponentBase` does the bookkeeping (tracked unsubscribe
+  callbacks, owned :class:`Timer` objects, the "Home Assistant started" hook).
 * :class:`ClimateState` - the attributes of a Better Thermostat climate
   entity that matter for a decision.
 * :class:`Snapshot` - the public, typed view of the runtime state used by
@@ -17,12 +18,14 @@ from __future__ import annotations
 from collections import deque
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from enum import Flag, auto
-from typing import Any, Protocol
+from typing import TYPE_CHECKING, Any, Protocol
 
 from homeassistant.const import ATTR_TEMPERATURE, STATE_UNAVAILABLE, STATE_UNKNOWN
-from homeassistant.core import CALLBACK_TYPE, State, callback
+from homeassistant.core import CALLBACK_TYPE, HomeAssistant, State, callback
+from homeassistant.helpers.event import async_track_point_in_utc_time
+from homeassistant.helpers.start import async_at_started
 from homeassistant.util import dt as dt_util
 
 from . import engine
@@ -34,6 +37,9 @@ from .const import (
     Mode,
 )
 from .engine import Action, SetPreset, Target
+
+if TYPE_CHECKING:
+    from .coordinator import HeizplanCoordinator
 
 UNAVAILABLE_STATES = frozenset({STATE_UNAVAILABLE, STATE_UNKNOWN})
 HISTORY = 50  # entries of the event log kept for diagnostics
@@ -104,6 +110,103 @@ class Component(Protocol):
 
     def async_stop(self) -> None:
         """Cancel all listeners and timers (a callback)."""
+
+
+class Timer:
+    """A re-armable one-shot timer (fires a callback, then is idle again)."""
+
+    def __init__(
+        self, hass: HomeAssistant, action: Callable[[datetime], None] | None = None
+    ) -> None:
+        self.hass = hass
+        self.action = action
+        self._unsub: CALLBACK_TYPE | None = None
+
+    @property
+    def armed(self) -> bool:
+        """Whether a firing is pending."""
+        return self._unsub is not None
+
+    def at(self, when: datetime, action: Callable[[datetime], None] | None = None) -> None:
+        """Fire at ``when`` (at once if it is past); replaces a pending firing.
+
+        ``action`` replaces the callback given at construction.
+        """
+        self.cancel()
+        if action is not None:
+            self.action = action
+        self._unsub = async_track_point_in_utc_time(self.hass, self._fire, when)
+
+    def after(self, delay: timedelta, action: Callable[[datetime], None] | None = None) -> None:
+        """Fire after ``delay``; replaces a pending firing."""
+        self.at(dt_util.utcnow() + delay, action)
+
+    def cancel(self) -> None:
+        """Drop a pending firing."""
+        if self._unsub is not None:
+            self._unsub()
+            self._unsub = None
+
+    @callback
+    def _fire(self, now: datetime) -> None:
+        self._unsub = None
+        if self.action is not None:
+            self.action(now)
+
+
+class ComponentBase:
+    """Bookkeeping shared by the components of the runtime.
+
+    * :meth:`track` remembers unsubscribe callbacks; :meth:`timer` creates
+      timers; :meth:`async_stop` cancels both (and calls :meth:`on_stop`).
+    * :meth:`async_start` calls :meth:`on_start` (subscribe to what is
+      needed right away) and :meth:`on_started` once Home Assistant runs
+      (a callback; before the coordinator's first evaluation).
+    """
+
+    def __init__(self, coordinator: HeizplanCoordinator) -> None:
+        self.coordinator = coordinator
+        self.hass: HomeAssistant = coordinator.hass
+        self._unsubs: list[CALLBACK_TYPE] = []
+        self._timers: list[Timer] = []
+
+    async def async_start(self) -> None:
+        """Subscribe (:meth:`on_start`); :meth:`on_started` once Home Assistant runs."""
+        self.on_start()
+        self.track(async_at_started(self.hass, self._async_on_ha_started))
+
+    @callback
+    def async_stop(self) -> None:
+        """Cancel all tracked listeners and timers."""
+        for unsub in self._unsubs:
+            unsub()
+        self._unsubs.clear()
+        for timer in self._timers:
+            timer.cancel()
+        self.on_stop()
+
+    def on_start(self) -> None:
+        """Hook: subscribe to what is needed from the start."""
+
+    def on_started(self) -> None:
+        """Hook: Home Assistant is running."""
+
+    def on_stop(self) -> None:
+        """Hook: release what is not tracked (state subscriptions, flags)."""
+
+    def track(self, unsub: CALLBACK_TYPE) -> None:
+        """Call ``unsub`` on stop."""
+        self._unsubs.append(unsub)
+
+    def timer(self, action: Callable[[datetime], None] | None = None) -> Timer:
+        """A timer cancelled on stop."""
+        timer = Timer(self.hass, action)
+        self._timers.append(timer)
+        return timer
+
+    @callback
+    def _async_on_ha_started(self, _hass: HomeAssistant) -> None:
+        self.on_started()
 
 
 def target_value(target: Target | None) -> float | str | None:

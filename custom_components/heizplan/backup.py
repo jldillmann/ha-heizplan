@@ -22,16 +22,15 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Callable
-from datetime import datetime
+from datetime import datetime, timedelta
 import json
 import logging
 from typing import TYPE_CHECKING
 
-from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
+from homeassistant.core import callback
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import entity_registry as er
-from homeassistant.helpers.event import async_call_later, async_track_time_change
-from homeassistant.helpers.start import async_at_started
+from homeassistant.helpers.event import async_track_time_change
 from homeassistant.util import dt as dt_util
 
 from .const import (
@@ -43,7 +42,7 @@ from .const import (
 from .issues import set_issue
 from .legacy_automations import active_legacy_automations
 from .legacy_backup import to_legacy_backup
-from .runtime import ChangeKind
+from .runtime import ChangeKind, ComponentBase
 
 if TYPE_CHECKING:
     from .coordinator import HeizplanCoordinator
@@ -62,36 +61,25 @@ def _error(key: str) -> ServiceValidationError:
     return ServiceValidationError(translation_domain=DOMAIN, translation_key=key)
 
 
-class BackupWriter:
+class BackupWriter(ComponentBase):
     """Writes the backup line; owns the timers and the repair issues."""
 
     def __init__(self, coordinator: HeizplanCoordinator) -> None:
-        self.coordinator = coordinator
-        self.hass: HomeAssistant = coordinator.hass
+        super().__init__(coordinator)
         self.last: datetime | None = None  # last successful backup (runtime state)
         self._written: str | None = None  # content of the last line written
         self._known = ""  # content at the start: what the file may already hold
-        self._unsubs: list[CALLBACK_TYPE] = []
-        self._unsub_quiet: CALLBACK_TYPE | None = None
+        self._quiet = self.timer(self._async_on_quiet)
 
-    async def async_start(self) -> None:
-        """Arm the daily timer; follow the changes; check the target once Home Assistant runs."""
+    def on_start(self) -> None:
+        """Arm the daily timer and follow the changes."""
         self._known = self._content()
-        self._unsubs.append(
+        self.track(
             async_track_time_change(
                 self.hass, self._async_on_daily, hour=BACKUP_HOUR, minute=BACKUP_MINUTE, second=0
             )
         )
-        self._unsubs.append(self.coordinator.async_add_listener(self._on_change, CONTENT_CHANGES))
-        self._unsubs.append(async_at_started(self.hass, self._on_started))
-
-    @callback
-    def async_stop(self) -> None:
-        """Cancel the timers and listeners."""
-        self._cancel_quiet()
-        for unsub in self._unsubs:
-            unsub()
-        self._unsubs.clear()
+        self.track(self.coordinator.async_add_listener(self._on_change, CONTENT_CHANGES))
 
     @property
     def enabled(self) -> bool:
@@ -131,36 +119,28 @@ class BackupWriter:
         )
         set_issue(self.hass, ISSUE_LEGACY_BACKUP_ACTIVE, duplicate)
 
-    @callback
-    def _on_started(self, _hass: HomeAssistant) -> None:
+    def on_started(self) -> None:
         self.check()
 
     # ------------------------------------------------------------------
     # timers
     # ------------------------------------------------------------------
 
-    def _cancel_quiet(self) -> None:
-        if self._unsub_quiet is not None:
-            self._unsub_quiet()
-            self._unsub_quiet = None
-
     @callback
     def _on_change(self, _kind: ChangeKind) -> None:
         """Plans, exceptions, absences or settings changed: re-arm the quiet timer."""
         self.check()
         if not self.enabled:
-            self._cancel_quiet()
+            self._quiet.cancel()
             return
         # The notification after the start (or one that changes nothing the
         # backup holds) must not cause a write.
         if self._content() == self._reference():
             return
-        self._cancel_quiet()
-        self._unsub_quiet = async_call_later(self.hass, QUIET_SECONDS, self._async_on_quiet)
+        self._quiet.after(timedelta(seconds=QUIET_SECONDS))
 
     @callback
     def _async_on_quiet(self, _now: datetime) -> None:
-        self._unsub_quiet = None
         self._run("quiet", skip_if=self._reference)
 
     @callback

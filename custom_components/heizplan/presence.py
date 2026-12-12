@@ -48,14 +48,12 @@ from homeassistant.core import (
 )
 from homeassistant.helpers.event import (
     TrackStates,
-    async_track_point_in_utc_time,
     async_track_state_change_filtered,
 )
-from homeassistant.helpers.start import async_at_started
 from homeassistant.util import dt as dt_util
 
 from .models import AwaySource, HeizplanData
-from .runtime import ChangeKind
+from .runtime import ChangeKind, ComponentBase
 from .settings import Settings
 
 if TYPE_CHECKING:
@@ -106,29 +104,19 @@ class _Config:
     delay: timedelta
 
 
-class PresenceWatch:
-    """Sets away from the persons' states."""
+class PresenceWatch(ComponentBase):
+    """Sets away from the persons' states (follows the settings once Home Assistant runs)."""
 
     def __init__(self, coordinator: HeizplanCoordinator) -> None:
-        self.coordinator = coordinator
-        self.hass: HomeAssistant = coordinator.hass
+        super().__init__(coordinator)
         self.away_due: datetime | None = None  # away from then on (delay running)
         self._config: _Config | None = None
         self._home: bool | None = None
-        self._unsubs: list[CALLBACK_TYPE] = []
         self._unsub_states: CALLBACK_TYPE | None = None
-        self._unsub_timer: CALLBACK_TYPE | None = None
+        self._delay = self.timer(self._async_on_due)
 
-    async def async_start(self) -> None:
-        """Follow the settings; watch the persons once Home Assistant runs."""
-        self._unsubs.append(async_at_started(self.hass, self._async_on_started))
-
-    @callback
-    def async_stop(self) -> None:
-        """Cancel all listeners and the delay."""
-        for unsub in self._unsubs:
-            unsub()
-        self._unsubs.clear()
+    def on_stop(self) -> None:
+        """Release the person listener and the delay."""
         self._unwatch()
         self._config = None
 
@@ -136,9 +124,9 @@ class PresenceWatch:
     # configuration
     # ------------------------------------------------------------------
 
-    @callback
-    def _async_on_started(self, _hass: HomeAssistant) -> None:
-        self._unsubs.append(
+    def on_started(self) -> None:
+        """Follow the settings; watch the persons."""
+        self.track(
             self.coordinator.async_add_listener(self._async_on_settings, ChangeKind.SETTINGS)
         )
         self._configure()
@@ -258,19 +246,14 @@ class PresenceWatch:
         if self.away_due <= now:  # delay already over (start, reload)
             self._async_on_due(now)
             return
-        self._unsub_timer = async_track_point_in_utc_time(
-            self.hass, self._async_on_due, self.away_due
-        )
+        self._delay.at(self.away_due)
 
     def _cancel_timer(self) -> None:
-        if self._unsub_timer is not None:
-            self._unsub_timer()
-            self._unsub_timer = None
+        self._delay.cancel()
         self.away_due = None
 
     @callback
     def _async_on_due(self, _now: datetime) -> None:
-        self._unsub_timer = None
         self.away_due = None
         if self._home is False and not self.coordinator.decision_inputs().data.away:
             self._request_away(True)

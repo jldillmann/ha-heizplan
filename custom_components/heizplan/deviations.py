@@ -12,38 +12,31 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
-from homeassistant.core import CALLBACK_TYPE, callback
-from homeassistant.helpers.event import async_call_later
+from homeassistant.core import callback
 from homeassistant.util import dt as dt_util
 
 from .const import DEVIATION_GRACE_SECONDS
-from .runtime import ChangeKind, ClimateState, target_value
+from .runtime import ChangeKind, ClimateState, ComponentBase, target_value
 
 if TYPE_CHECKING:
     from .coordinator import HeizplanCoordinator
 
 
-class DeviationTracker:
-    """Rooms whose thermostat differs from the decided target (both modes)."""
+class DeviationTracker(ComponentBase):
+    """Rooms whose thermostat differs from the decided target (both modes).
+
+    Nothing to subscribe: the coordinator calls :meth:`update`; the component
+    only owns the timer of the next re-check.
+    """
 
     def __init__(self, coordinator: HeizplanCoordinator) -> None:
-        self.coordinator = coordinator
+        super().__init__(coordinator)
         self.deviations: dict[str, dict[str, Any]] = {}
-        self._unsub_check: CALLBACK_TYPE | None = None
-
-    async def async_start(self) -> None:
-        """Nothing to subscribe: the coordinator updates the deviations."""
-
-    @callback
-    def async_stop(self) -> None:
-        """Cancel the pending re-check."""
-        if self._unsub_check is not None:
-            self._unsub_check()
-            self._unsub_check = None
+        self._check = self.timer(self._async_on_check)
 
     def update(self, now: datetime) -> bool:
         """Recompute the deviations; return True if they changed."""
-        self.async_stop()
+        self._check.cancel()
         coordinator = self.coordinator
         deviations: dict[str, dict[str, Any]] = {}
         next_check: datetime | None = None
@@ -67,13 +60,10 @@ class DeviationTracker:
         changed = deviations != self.deviations
         self.deviations = deviations
         if next_check is not None:
-            self._unsub_check = async_call_later(
-                coordinator.hass, next_check - now, self._async_on_check
-            )
+            self._check.at(next_check)
         return changed
 
     @callback
     def _async_on_check(self, _now: datetime) -> None:
-        self._unsub_check = None
         if self.update(dt_util.utcnow()):
             self.coordinator.notify(ChangeKind.DECISIONS)
