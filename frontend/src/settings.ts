@@ -10,7 +10,6 @@ import { parseImport } from "./backup";
 import type { HeizplanCard } from "./card";
 import {
   calendars,
-  directionSensorFor,
   fileTargets,
   notifyActions,
   notifyEntities,
@@ -186,9 +185,8 @@ function preheat(card: HeizplanCard, s: Settings): TemplateResult {
     label: hass?.states[e]?.attributes.friendly_name ?? e,
   }));
   const sensor = hass?.states[s.preheat_sensor];
-  const direction = s.preheat_sensor
-    ? s.preheat_direction_sensor || (hass ? directionSensorFor(hass, s.preheat_sensor) : "")
-    : "";
+  // The backend detects the direction sensor of the chosen Proximity device.
+  const direction = s.preheat_sensor ? s.preheat_direction_sensor : "";
   const dirState = hass?.states[direction]?.state;
   return html`
     <div class="srow">
@@ -201,12 +199,7 @@ function preheat(card: HeizplanCard, s: Settings): TemplateResult {
     }
     <div class="srow col ${s.preheat ? "" : "dim"}">
       <span>Entfernungssensor (Proximity)</span>
-      ${renderSelect(card, "preheat_sensor", options, "– bitte wählen –", (value) => {
-        setSetting(card, {
-          preheat_sensor: value,
-          preheat_direction_sensor: value && hass ? directionSensorFor(hass, value) : "",
-        });
-      })}
+      ${renderSelect(card, "preheat_sensor", options, "– bitte wählen –")}
       ${
         sensor
           ? html`<span class="sub"

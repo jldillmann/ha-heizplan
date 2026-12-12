@@ -162,20 +162,23 @@ def check_preheat_settings(
     """Validate the preheat sensors of changed settings (``set_settings``).
 
     A new distance sensor must report a distance; its direction sensor is
-    detected unless given. Proximity distance sensors are recognised by their
-    translation key (language-independent), other sensors by a length unit. A
-    direction sensor given explicitly must exist. Raises a translated error.
+    detected unless given (and dropped with the distance sensor). Proximity
+    distance sensors are recognised by their translation key
+    (language-independent), other sensors by a length unit. A direction sensor
+    given explicitly must exist. Raises a translated error.
     """
     direction = settings.preheat_direction_sensor
     if "preheat_direction_sensor" in values and direction and not sensor_exists(hass, direction):
         raise service_error("invalid_preheat_direction_sensor", entity_id=direction)
     sensor = settings.preheat_sensor
-    if "preheat_sensor" not in values or not sensor:
+    if "preheat_sensor" not in values:
         return
-    if not is_distance_sensor(hass, sensor):
+    if sensor and not is_distance_sensor(hass, sensor):
         raise service_error("invalid_preheat_sensor", entity_id=sensor)
     if "preheat_direction_sensor" not in values:
-        settings.preheat_direction_sensor = detect_direction_sensor(hass, sensor) or ""
+        settings.preheat_direction_sensor = (
+            detect_direction_sensor(hass, sensor) or "" if sensor else ""
+        )
 
 
 # ---------------------------------------------------------------------------
