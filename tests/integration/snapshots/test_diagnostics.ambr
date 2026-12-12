@@ -160,11 +160,16 @@
           'actions': list([
             'set_temperature:21.0',
           ]),
+          'can_boost': False,
           'executed': False,
+          'next_at': '2026-12-10T22:00:00+01:00',
+          'next_target': 'sleep',
           'reason': 'schedule',
           'since': '2026-12-10T06:30:00+00:00',
+          'status': 'plan',
           'target': 21.0,
           'timestamp': '2026-12-10T06:30:00+00:00',
+          'until': None,
           'would_act': True,
         }),
       }),
@@ -199,11 +204,11 @@
         'warnings': list([
         ]),
       }),
-      'offline': dict({
-      }),
       'orphaned': list([
       ]),
-      'windows': dict({
+      'thermostats_offline': dict({
+      }),
+      'windows_open': dict({
       }),
     }),
     'storage': dict({

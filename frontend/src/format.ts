@@ -22,8 +22,6 @@ export const DIRECTIONS: Record<string, string> = {
   unknown: "unbekannt",
 };
 
-export const OFFLINE_STATES = ["unavailable", "unknown"];
-
 /** "21,5" (one decimal, German comma); "–" for missing values. */
 export function fmt(value: number | string | null | undefined): string {
   if (value === null || value === undefined || value === "") return "–";

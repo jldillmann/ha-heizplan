@@ -31,7 +31,7 @@ from custom_components.heizplan.const import (
     Mode,
 )
 from custom_components.heizplan.coordinator import HeizplanCoordinator
-from custom_components.heizplan.engine import Target
+from custom_components.heizplan.engine import Reason, RoomStatus, Target
 from custom_components.heizplan.models import Absence, Override, OverrideKind, RoomPlan
 from custom_components.heizplan.runtime import ChangeKind
 
@@ -275,7 +275,14 @@ async def test_disabled_plan_and_inactive(
         {WOHNZIMMER: DEFAULT_PLAN, BAD: {**DEFAULT_PLAN, "enabled": False}}, active=False
     )
     assert climate_calls.all() == []
-    assert coordinator_of(entry).decisions == {}
+    # decided (the card shows the status) but nothing to do
+    decisions = coordinator_of(entry).decisions
+    assert (decisions[WOHNZIMMER].status, decisions[BAD].status) == (
+        RoomStatus.PLAN,
+        RoomStatus.PAUSED,
+    )
+    assert decisions[WOHNZIMMER].actions == ()
+    assert not decisions[WOHNZIMMER].executed
 
     await hass.services.async_call(
         "switch", "turn_on", {"entity_id": "switch.heizplan_aktiv"}, blocking=True
@@ -365,10 +372,10 @@ async def test_unexpected_evaluation_error_still_replans(
     set_climate(hass, BAD, preset_mode="eco")
     original = HeizplanCoordinator._async_evaluate_room
 
-    async def failing(self: HeizplanCoordinator, entity_id: str, *args: Any) -> None:
+    async def failing(self: HeizplanCoordinator, entity_id: str, *args: Any, **kwargs: Any) -> None:
         if entity_id == WOHNZIMMER:
             raise RuntimeError("engine broke")
-        await original(self, entity_id, *args)
+        await original(self, entity_id, *args, **kwargs)
 
     with patch.object(HeizplanCoordinator, "_async_evaluate_room", failing):
         entry = await setup_heizplan(
@@ -1221,3 +1228,48 @@ async def test_pausing_and_resuming_a_room(
     await coordinator.async_set_room_enabled(WOHNZIMMER, True)
     assert climate_calls.all() == [(WOHNZIMMER, "preset", "sleep")]
     assert seen[-1] == (ChangeKind.ROOMS | ChangeKind.DECISIONS, frozenset({WOHNZIMMER}))
+
+
+async def test_decisions_carry_the_status_and_whether_a_boost_is_possible(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    climate_calls: ClimateCalls,
+    frozen: FrozenDateTimeFactory,
+) -> None:
+    set_climate(hass, WOHNZIMMER, preset_mode="sleep")
+    set_climate(hass, BAD, preset_mode="sleep")
+    entry = await setup_heizplan(
+        {WOHNZIMMER: DEFAULT_PLAN, BAD: {**DEFAULT_PLAN, "enabled": False}}
+    )
+    coordinator = coordinator_of(entry)
+
+    plan = coordinator.decisions[WOHNZIMMER]
+    assert plan.status is RoomStatus.PLAN
+    assert plan.can_boost
+    assert plan.next_at == local("2026-12-10T06:00:00+01:00")
+    assert plan.next_target == Target(temperature=21.0)
+    assert coordinator.decisions[BAD].status is RoomStatus.PAUSED
+    assert not coordinator.decisions[BAD].can_boost
+
+    until = await coordinator.async_boost(WOHNZIMMER, 30, None)
+    boost = coordinator.decisions[WOHNZIMMER]
+    assert (boost.status, boost.until, boost.can_boost) == (RoomStatus.BOOST, until, False)
+
+    # the thermostat drops out: the status follows at once, not with the next evaluation
+    hass.states.async_set(WOHNZIMMER, STATE_UNAVAILABLE)
+    await hass.async_block_till_done()
+    offline = coordinator.decisions[WOHNZIMMER]
+    assert (offline.reason, offline.status, offline.can_boost) == (
+        Reason.UNAVAILABLE,
+        RoomStatus.OFFLINE,
+        False,
+    )
+    assert offline.as_dict()["status"] == "offline"
+
+
+async def test_observe_mode_cannot_boost(
+    hass: HomeAssistant, setup_heizplan: SetupHeizplan, climate_calls: ClimateCalls
+) -> None:
+    set_climate(hass, WOHNZIMMER, preset_mode="sleep")
+    entry = await setup_heizplan(mode=Mode.OBSERVE)
+    assert not coordinator_of(entry).decisions[WOHNZIMMER].can_boost

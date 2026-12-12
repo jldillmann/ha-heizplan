@@ -79,7 +79,7 @@ class DeviationsSensor(HeizplanEntity, SensorEntity):
     def _update_from_coordinator(self) -> None:
         deviations = self.coordinator.deviation_tracker.deviations
         self._attr_native_value = len(deviations)
-        self._attr_extra_state_attributes = {"rooms": [dict(d) for d in deviations.values()]}
+        self._attr_extra_state_attributes = {"rooms": [d.as_dict() for d in deviations.values()]}
 
 
 class _RoomWatchSensor(HeizplanEntity, SensorEntity):

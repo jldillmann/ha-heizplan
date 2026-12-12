@@ -7,7 +7,6 @@ import {
   moveInOrder,
   normPlan,
   normSlots,
-  nowAndNext,
   NO_HOLIDAYS,
   runningAbsence,
   segments,
@@ -69,25 +68,6 @@ describe("slots of a day", () => {
       exceptions: {},
     };
     expect(segments(empty, THURSDAY, NO_HOLIDAYS)).toEqual([{ from: 0, to: 1440, slot: null }]);
-    expect(nowAndNext(empty, THURSDAY, NO_HOLIDAYS)).toEqual({
-      current: null,
-      next: null,
-      nextDay: 0,
-    });
-  });
-
-  it("finds the current and next slot, also on a later day", () => {
-    const now = new Date(2026, 11, 10, 7, 0);
-    expect(nowAndNext(plan(), now, NO_HOLIDAYS)).toEqual({
-      current: { t: "06:00", temp: 21 },
-      next: { t: "08:30", temp: 18 },
-      nextDay: 0,
-    });
-    const late = new Date(2026, 11, 11, 23, 0); // Friday 23:00
-    expect(nowAndNext(plan(), late, NO_HOLIDAYS)).toMatchObject({
-      next: { t: "08:00" },
-      nextDay: 1,
-    });
   });
 });
 

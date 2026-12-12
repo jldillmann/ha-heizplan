@@ -99,6 +99,10 @@ export type AwaySource = "manual" | "presence" | "preheat";
 export type Reason =
   "no_plan" | "disabled" | "override" | "absence" | "away" | "schedule" | "no_slot" | "unavailable";
 
+/** What a room is doing; decided by the integration (`engine.RoomStatus`). */
+export type RoomStatus =
+  "plan" | "manual" | "boost" | "absence" | "away" | "offline" | "paused" | "no_plan";
+
 export interface Decision {
   reason: Reason;
   target: number | string | null;
@@ -107,6 +111,14 @@ export interface Decision {
   executed: boolean;
   timestamp: string;
   since: string;
+  status: RoomStatus;
+  /** end of a manual change (null: until reset), boost or planned absence */
+  until: string | null;
+  /** next slot change (status "plan" only) and what applies from then on */
+  next_at: string | null;
+  next_target: number | string | null;
+  /** a boost can be started (control mode, plan running, no boost yet) */
+  can_boost: boolean;
 }
 
 export interface NextChange {
@@ -168,6 +180,9 @@ export interface CardUpdate {
 export interface CardStopped {
   stopped: true;
 }
+
+/** states of an entity that is not reachable (`runtime.UNAVAILABLE_STATES`) */
+export const UNAVAILABLE_STATES: readonly string[] = ["unavailable", "unknown"];
 
 /* ---------- key lists checked against the Python side ---------- */
 
@@ -266,7 +281,22 @@ export const DECISION_KEYS = [
   "executed",
   "timestamp",
   "since",
+  "status",
+  "until",
+  "next_at",
+  "next_target",
+  "can_boost",
 ] as const satisfies readonly (keyof Decision)[];
+export const DEVIATION_KEYS = [
+  "entity_id",
+  "target",
+  "preset_mode",
+  "temperature",
+  "since",
+] as const satisfies readonly (keyof Deviation)[];
+export const CARD_STOPPED_KEYS = ["stopped"] as const satisfies readonly (keyof CardStopped)[];
+/** switches of the service device the card toggles (`entities` of the state) */
+export const ENTITY_KEYS = ["active", "away"] as const;
 export const NEXT_CHANGE_KEYS = [
   "at",
   "entity_id",
@@ -289,6 +319,7 @@ export const ENUMS = {
     "no_slot",
     "unavailable",
   ],
+  room_status: ["plan", "manual", "boost", "absence", "away", "offline", "paused", "no_plan"],
   change_kind: ["rooms", "settings", "state", "decisions"],
 } as const satisfies {
   mode: readonly Mode[];
@@ -297,6 +328,7 @@ export const ENUMS = {
   override_mode: readonly OverrideMode[];
   override_kind: readonly OverrideKind[];
   reason: readonly Reason[];
+  room_status: readonly RoomStatus[];
   change_kind: readonly ChangeKindName[];
 };
 
@@ -311,6 +343,8 @@ export const KEY_CHECKS: Record<string, true> = {
   override: true satisfies Exact<Override, typeof OVERRIDE_KEYS>,
   absence: true satisfies Exact<Absence, typeof ABSENCE_KEYS>,
   decision: true satisfies Exact<Decision, typeof DECISION_KEYS>,
+  deviation: true satisfies Exact<Deviation, typeof DEVIATION_KEYS>,
+  card_stopped: true satisfies Exact<CardStopped, typeof CARD_STOPPED_KEYS>,
   next_change: true satisfies Exact<NextChange, typeof NEXT_CHANGE_KEYS>,
 };
 

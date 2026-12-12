@@ -34,7 +34,7 @@ from .backup import BackupWriter
 from .climate_writer import ClimateWriter
 from .const import DOMAIN, SAVE_DELAY, Mode
 from .deviations import DeviationTracker
-from .engine import DecisionInputs
+from .engine import DecisionInputs, Reason, RoomStatus
 from .holidays import HolidayCalendar
 from .models import AwaySource, HeizplanData, Override, OverrideKind, RoomPlan, Slot
 from .notifications import Notifications
@@ -61,7 +61,8 @@ from .store import HeizplanStore
 
 _LOGGER = logging.getLogger(__name__)
 
-REASON_UNAVAILABLE = "unavailable"
+# statuses of a room that a boost can be started in (control mode only)
+BOOSTABLE = frozenset({RoomStatus.PLAN, RoomStatus.MANUAL, RoomStatus.ABSENCE, RoomStatus.AWAY})
 
 
 class HeizplanCoordinator(ChangeNotifier):
@@ -227,15 +228,17 @@ class HeizplanCoordinator(ChangeNotifier):
                 expired = self._clear_expired(now)
                 inputs = self.decision_inputs()
                 data = inputs.data
-                if data.active:
-                    rooms = data.rooms if rooms_changed is None else rooms_changed
-                    for entity_id in data.ordered(e for e in rooms if e in data.rooms):
-                        try:
-                            await self._async_evaluate_room(entity_id, inputs, now, reason)
-                        except Exception:
-                            # Never let one room stop the others (or the timer).
-                            _LOGGER.exception("Heizplan: could not evaluate %s", entity_id)
-                            self.history.add(entity_id, "error", trigger=reason)
+                rooms = data.rooms if rooms_changed is None else rooms_changed
+                for entity_id in data.ordered(e for e in rooms if e in data.rooms):
+                    try:
+                        # master switch off: decisions (the card shows them), no actions
+                        await self._async_evaluate_room(
+                            entity_id, inputs, now, reason, act=data.active
+                        )
+                    except Exception:
+                        # Never let one room stop the others (or the timer).
+                        _LOGGER.exception("Heizplan: could not evaluate %s", entity_id)
+                        self.history.add(entity_id, "error", trigger=reason)
             finally:
                 # Without a re-plan there would be no timer until midnight.
                 self._refresh(
@@ -245,12 +248,19 @@ class HeizplanCoordinator(ChangeNotifier):
                 )
 
     async def _async_evaluate_room(
-        self, entity_id: str, inputs: DecisionInputs, now: datetime, reason: str
+        self, entity_id: str, inputs: DecisionInputs, now: datetime, reason: str, *, act: bool
     ) -> None:
         climate = ClimateState.from_state(self.hass.states.get(entity_id))
         if entity_id in self.registry.orphaned or climate is None:
+            outlook = engine.outlook(entity_id, Reason.UNAVAILABLE, inputs, now, self.tz)
             self.decisions[entity_id] = RoomDecision.follow(
-                self.decisions.get(entity_id), REASON_UNAVAILABLE, None, (), executed=False, now=now
+                self.decisions.get(entity_id),
+                Reason.UNAVAILABLE,
+                None,
+                (),
+                executed=False,
+                now=now,
+                outlook=outlook,
             )
             return
         decision = engine.resolve(
@@ -262,16 +272,19 @@ class HeizplanCoordinator(ChangeNotifier):
             away=inputs.data.away,
             preset_modes=climate.preset_modes,
         )
-        actions = climate.steps(decision.target) if decision.target is not None else []
+        outlook = engine.outlook(entity_id, decision.reason, inputs, now, self.tz)
+        actions = climate.steps(decision.target) if act and decision.target is not None else []
         described = tuple(describe(a) for a in actions)
         execute = bool(actions) and self.writer.can_act
         self.decisions[entity_id] = RoomDecision.follow(
             self.decisions.get(entity_id),
-            str(decision.reason),
+            decision.reason,
             decision.target,
             described,
             executed=execute,
             now=now,
+            outlook=outlook,
+            can_boost=self.writer.controls and outlook.status in BOOSTABLE,
         )
         if actions:
             blocked = {"blocked": "legacy_active"} if self.writer.blocking else {}

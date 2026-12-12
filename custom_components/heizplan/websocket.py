@@ -17,9 +17,7 @@ The card's types (``frontend/src/types.ts``) mirror this module, checked by
 
 from __future__ import annotations
 
-from collections.abc import Mapping
-from datetime import datetime
-from typing import Any, Final, TypedDict
+from typing import Any, Final, TypedDict, cast
 
 from homeassistant.components.websocket_api import async_register_command
 from homeassistant.components.websocket_api.connection import ActiveConnection
@@ -56,31 +54,35 @@ _KIND_NAMES: Final = {
 
 
 class CardState(TypedDict):
-    """Everything the card shows; mirrored by ``CardState`` in ``types.ts``."""
+    """Everything the card shows; mirrored by ``CardState`` in ``types.ts``.
+
+    Built from :meth:`.runtime.Snapshot.as_dict` (without ``observe`` and
+    ``history``) plus the data the snapshot does not hold.
+    """
 
     api_version: int
     version: str  # integration version (the card warns if it was built for another)
     mode: str  # const.Mode
     active: bool
     away: bool
+    holidays: dict[str, str]  # ISO date -> name, the holidays the decisions use
+    next_change: dict[str, Any] | None  # NextChange.as_dict()
+    decisions: dict[str, Any]  # entity_id -> RoomDecision.as_dict()
+    deviations: dict[str, Any]  # entity_id -> Deviation.as_dict()
+    orphaned: list[str]  # rooms whose thermostat is missing
+    windows_open: dict[str, str]  # entity_id -> open since (ISO)
+    thermostats_offline: dict[str, str]  # entity_id -> unreachable since (ISO)
+    legacy_blocking: bool
     away_source: str | None  # models.AwaySource: who set away last
     away_since: str | None  # ISO timestamp of the last away change
     away_due: str | None  # presence: away from then on unless someone returns
     backup_last: str | None  # ISO timestamp of the last backup file write
-    legacy_blocking: bool
     entities: dict[str, str | None]  # SWITCH_KEYS -> entity_id
     rooms: dict[str, Any]  # entity_id -> RoomPlan.to_dict()
     overrides: dict[str, Any]  # entity_id -> Override.to_dict()
     absences: list[Any]  # Absence.to_dict()
     settings: dict[str, Any]  # Settings.to_dict()
     order: list[str]
-    holidays: dict[str, str]  # ISO date -> name, the holidays the decisions use
-    next_change: dict[str, Any] | None  # NextChange.as_dict()
-    decisions: dict[str, Any]  # entity_id -> RoomDecision.as_dict()
-    deviations: dict[str, Any]  # entity_id -> deviation
-    orphaned: list[str]  # rooms whose thermostat is missing
-    windows_open: dict[str, str]  # entity_id -> open since (ISO)
-    thermostats_offline: dict[str, str]  # entity_id -> unreachable since (ISO)
 
 
 class CardUpdate(TypedDict):
@@ -108,39 +110,26 @@ def _switches(hass: HomeAssistant, coordinator: HeizplanCoordinator) -> dict[str
 
 @callback
 def card_state(hass: HomeAssistant, coordinator: HeizplanCoordinator) -> CardState:
-    """The state of the card, from the coordinator's data and snapshot."""
+    """The state of the card: the runtime snapshot plus the stored data."""
     snapshot = coordinator.snapshot()
+    state = snapshot.as_dict(detail=False)
     data = coordinator.data.to_dict()
     names = coordinator.holiday_calendar.holidays
-    return {
-        "api_version": API_VERSION,
-        "version": str(async_get_loaded_integration(hass, DOMAIN).version or ""),
-        "mode": str(snapshot.mode),
-        "active": snapshot.active,
-        "away": snapshot.away,
-        "away_source": snapshot.away_source,
-        "away_since": snapshot.away_since.isoformat() if snapshot.away_since else None,
-        "away_due": snapshot.away_due.isoformat() if snapshot.away_due else None,
-        "backup_last": snapshot.backup_last.isoformat() if snapshot.backup_last else None,
-        "legacy_blocking": snapshot.legacy_blocking,
-        "entities": _switches(hass, coordinator),
-        "rooms": data["rooms"],
-        "overrides": data["overrides"],
-        "absences": data["absences"],
-        "settings": data["settings"],
-        "order": data["order"],
-        "holidays": {d.isoformat(): names.get(d) or HOLIDAY for d in sorted(snapshot.holidays)},
-        "next_change": snapshot.next_change.as_dict() if snapshot.next_change else None,
-        "decisions": {e: d.as_dict() for e, d in sorted(snapshot.decisions.items())},
-        "deviations": {e: dict(d) for e, d in sorted(snapshot.deviations.items())},
-        "orphaned": sorted(snapshot.orphaned),
-        "windows_open": _since(snapshot.windows),
-        "thermostats_offline": _since(snapshot.offline),
-    }
-
-
-def _since(since: Mapping[str, datetime]) -> dict[str, str]:
-    return {e: since[e].isoformat() for e in sorted(since)}
+    return cast(
+        CardState,
+        {
+            "api_version": API_VERSION,
+            "version": str(async_get_loaded_integration(hass, DOMAIN).version or ""),
+            **state,
+            "holidays": {d.isoformat(): names.get(d) or HOLIDAY for d in sorted(snapshot.holidays)},
+            "entities": _switches(hass, coordinator),
+            "rooms": data["rooms"],
+            "overrides": data["overrides"],
+            "absences": data["absences"],
+            "settings": data["settings"],
+            "order": data["order"],
+        },
+    )
 
 
 def kind_names(kind: ChangeKind) -> list[str]:

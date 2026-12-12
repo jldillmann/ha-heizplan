@@ -39,7 +39,7 @@ from .const import (
     SERVICE_SET_TEMPERATURE,
     Mode,
 )
-from .engine import Action, SetPreset, Target
+from .engine import Action, Outlook, Reason, RoomStatus, SetPreset, Target
 
 if TYPE_CHECKING:
     from .coordinator import HeizplanCoordinator
@@ -275,23 +275,30 @@ class ClimateState:
 class RoomDecision:
     """Last decision for one room."""
 
-    reason: str  # engine.Reason value or "unavailable"
+    reason: Reason  # why the room gets (or does not get) the target
     target: Target | None
     actions: tuple[str, ...]  # climate actions needed to reach the target
     executed: bool  # False in observe mode or when nothing was to be done
     timestamp: datetime  # when the decision was made
     since: datetime  # since when the current target applies
+    status: RoomStatus  # what the room is doing, for people (see engine.outlook)
+    until: datetime | None  # end of a manual change, boost or planned absence
+    next_at: datetime | None  # next slot change (status ``plan`` only)
+    next_target: Target | None  # what applies from ``next_at``
+    can_boost: bool  # a boost can be started (control mode, plan running, no boost yet)
 
     @classmethod
     def follow(
         cls,
         previous: RoomDecision | None,
-        reason: str,
+        reason: Reason,
         target: Target | None,
         actions: tuple[str, ...],
         *,
         executed: bool,
         now: datetime,
+        outlook: Outlook,
+        can_boost: bool = False,
     ) -> RoomDecision:
         """Decision at ``now``; ``since`` is kept while the target stays the same."""
         same = previous is not None and previous.target == target
@@ -302,16 +309,46 @@ class RoomDecision:
             executed=executed,
             timestamp=now,
             since=previous.since if previous is not None and same else now,
+            status=outlook.status,
+            until=outlook.until,
+            next_at=outlook.next_at,
+            next_target=outlook.next_target,
+            can_boost=can_boost,
         )
 
     def as_dict(self) -> dict[str, Any]:
         return {
-            "reason": self.reason,
+            "reason": str(self.reason),
             "target": target_value(self.target),
             "actions": list(self.actions),
             "would_act": bool(self.actions),
             "executed": self.executed,
             "timestamp": self.timestamp.isoformat(),
+            "since": self.since.isoformat(),
+            "status": str(self.status),
+            "until": self.until.isoformat() if self.until else None,
+            "next_at": self.next_at.isoformat() if self.next_at else None,
+            "next_target": target_value(self.next_target),
+            "can_boost": self.can_boost,
+        }
+
+
+@dataclass(frozen=True, slots=True)
+class Deviation:
+    """A thermostat that still differs from the decided target."""
+
+    entity_id: str
+    target: Target
+    preset_mode: str | None  # what the thermostat is set to
+    temperature: float | None
+    since: datetime  # since when the target applies
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "entity_id": self.entity_id,
+            "target": target_value(self.target),
+            "preset_mode": self.preset_mode,
+            "temperature": self.temperature,
             "since": self.since.isoformat(),
         }
 
@@ -359,7 +396,7 @@ class Snapshot:
     holidays: frozenset[date]  # holidays the decisions use
     next_change: NextChange | None
     decisions: Mapping[str, RoomDecision]
-    deviations: Mapping[str, Mapping[str, Any]]
+    deviations: Mapping[str, Deviation]
     orphaned: frozenset[str]
     windows: Mapping[str, datetime]  # rooms with an open window, since when
     offline: Mapping[str, datetime]  # unreachable thermostats with a plan, since when
@@ -371,22 +408,30 @@ class Snapshot:
     away_due: datetime | None = None  # presence: away from then on unless someone returns
     backup_last: datetime | None = None  # last successful backup file write
 
-    def as_dict(self) -> dict[str, Any]:
-        """JSON-friendly form (diagnostics; nothing personal in it)."""
-        return {
+    def as_dict(self, *, detail: bool = True) -> dict[str, Any]:
+        """JSON-friendly form (nothing personal in it).
+
+        ``detail=False`` leaves out ``observe`` and ``history`` (the card
+        shows neither); diagnostics have both.
+        """
+        state: dict[str, Any] = {
             "mode": str(self.mode),
             "active": self.active,
             "away": self.away,
             "holidays": sorted(d.isoformat() for d in self.holidays),
             "next_change": self.next_change.as_dict() if self.next_change else None,
             "decisions": {e: d.as_dict() for e, d in sorted(self.decisions.items())},
-            "deviations": dict(sorted(self.deviations.items())),
+            "deviations": {e: d.as_dict() for e, d in sorted(self.deviations.items())},
             "orphaned": sorted(self.orphaned),
-            "windows": {e: t.isoformat() for e, t in sorted(self.windows.items())},
-            "offline": {e: t.isoformat() for e, t in sorted(self.offline.items())},
+            "windows_open": {e: t.isoformat() for e, t in sorted(self.windows.items())},
+            "thermostats_offline": {e: t.isoformat() for e, t in sorted(self.offline.items())},
             "legacy_blocking": self.legacy_blocking,
-            "observe": dict(self.observe) if self.observe is not None else None,
-            "history": [dict(h) for h in self.history],
+        }
+        if detail:
+            state["observe"] = dict(self.observe) if self.observe is not None else None
+            state["history"] = [dict(h) for h in self.history]
+        return {
+            **state,
             "away_source": self.away_source,
             "away_since": self.away_since.isoformat() if self.away_since else None,
             "away_due": self.away_due.isoformat() if self.away_due else None,

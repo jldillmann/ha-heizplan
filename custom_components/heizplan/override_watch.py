@@ -152,6 +152,14 @@ class OverrideWatch(ComponentBase):
             # (Back) online: catch up on switching points missed meanwhile.
             self.coordinator.async_request_evaluate([entity_id], "available")
             return
+        if (
+            old is not None
+            and old.state not in UNAVAILABLE_STATES
+            and (new is None or new.state in UNAVAILABLE_STATES)
+        ):
+            # Gone: the room's status is "offline" (nothing is set).
+            self.coordinator.async_request_evaluate([entity_id], "unavailable")
+            return
         if old is not None and new is not None:
             if not _relevant_change(old, new):
                 return
