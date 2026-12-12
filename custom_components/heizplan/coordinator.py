@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Iterable
+from dataclasses import replace
 from datetime import date, datetime, timedelta, tzinfo
 import logging
 from typing import Any, Literal, overload
@@ -443,6 +444,18 @@ class HeizplanCoordinator(ChangeNotifier):
         self.registry.clear(entity_id)
         # the room has no plan any more: evaluating it only tells the listeners
         await self.async_evaluate([entity_id], reason="plan", kind=ChangeKind.ROOMS)
+
+    async def async_set_room_enabled(self, entity_id: str, enabled: bool) -> None:
+        """Pause (``False``) or resume the plan of a room (it must have a plan).
+
+        A paused room is left alone; resuming brings it to its target.
+        """
+        plan = self.data.rooms[entity_id]
+        if plan.enabled == enabled:
+            return
+        self.data.rooms[entity_id] = replace(plan, enabled=enabled)
+        self.save()
+        await self.async_evaluate([entity_id], reason="enabled", kind=ChangeKind.ROOMS)
 
     async def async_set_exception(
         self, entity_id: str, day: date, slots: tuple[Slot, ...] | None

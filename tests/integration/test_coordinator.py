@@ -1192,3 +1192,32 @@ async def test_midnight_refresh_notifies_all_rooms(
     seen = record_notifications(coordinator_of(entry))
     await advance(hass, frozen, "2026-12-11T00:00:00+01:00")
     assert seen[-1][1] is None
+
+
+async def test_pausing_and_resuming_a_room(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    climate_calls: ClimateCalls,
+    frozen: FrozenDateTimeFactory,
+) -> None:
+    """``async_set_room_enabled`` tells ROOMS listeners which room; resuming sets the target."""
+    set_climate(hass, WOHNZIMMER, preset_mode="sleep")
+    set_climate(hass, BAD, preset_mode="sleep")
+    entry = await setup_heizplan({WOHNZIMMER: DEFAULT_PLAN, BAD: DEFAULT_PLAN})
+    coordinator = coordinator_of(entry)
+    seen: list[tuple[ChangeKind, frozenset[str] | None]] = []
+    coordinator.async_add_room_listener(lambda k, ids: seen.append((k, ids)), ChangeKind.ROOMS)
+    climate_calls.clear()
+
+    await coordinator.async_set_room_enabled(WOHNZIMMER, False)
+    assert not coordinator.data.rooms[WOHNZIMMER].enabled
+    assert coordinator.data.rooms[BAD].enabled
+    assert seen == [(ChangeKind.ROOMS | ChangeKind.DECISIONS, frozenset({WOHNZIMMER}))]
+
+    await coordinator.async_set_room_enabled(WOHNZIMMER, False)  # unchanged: nothing happens
+    assert len(seen) == 1
+
+    set_climate(hass, WOHNZIMMER, preset_mode="eco", window_open=True)  # not manual
+    await coordinator.async_set_room_enabled(WOHNZIMMER, True)
+    assert climate_calls.all() == [(WOHNZIMMER, "preset", "sleep")]
+    assert seen[-1] == (ChangeKind.ROOMS | ChangeKind.DECISIONS, frozenset({WOHNZIMMER}))
