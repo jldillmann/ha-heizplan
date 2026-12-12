@@ -25,6 +25,13 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
   und gehen damit in die Langzeitstatistik.
 - Kartenzustand: neues Feld `heat` (Ist-Temperatur, Soll-Temperatur, Bedarf und Heizanforderung
   je Raum; Schnittstellenversion bleibt 1).
+- Logbuch: Heizplan sendet das Ereignis `heizplan_event` (Soll gesetzt, manuelle Änderung
+  erkannt und beendet, Boost gestartet und beendet, Abwesend an/aus mit Quelle,
+  Abwesenheit geplant und beendet, Überschreibungen durch automatisches Abwesend beendet,
+  Sicherung geschrieben) im Kontext dessen, der es ausgelöst hat (Aufruf von Heizplan,
+  Benutzer am Thermostat). Das Logbuch zeigt deutsche Texte, z. B.
+  „Wohnzimmer → 21,0 °C nach Plan“ oder „Bad manuell bis 08:30“, und verknüpft sie
+  mit dem Thermostat.
 
 - Aktion `heizplan.backup` (nur Administratoren): hängt Pläne, Ausnahmen, Abwesenheiten,
   Einstellungen und Reihenfolge als eine JSON-Zeile im Format des Exports (mit

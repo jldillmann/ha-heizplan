@@ -82,7 +82,7 @@ class HeizplanCoordinator(ChangeNotifier):
         self.store = store
         self.data = data
         self.decisions: dict[str, RoomDecision] = {}
-        self.history = EventLog()
+        self.history = EventLog(hass)
         self.writer = ClimateWriter(hass, self.history)
         self.registry = RegistryWatch(self)
         self.overrides = OverrideWatch(self)
@@ -253,22 +253,25 @@ class HeizplanCoordinator(ChangeNotifier):
             outlook=outlook,
             can_boost=outlook.status in BOOSTABLE,
         )
+        context = self.writer.new_context() if actions else None
         if actions:
             self.history.add(
                 entity_id,
                 "set",
+                context=context,
                 trigger=reason,
                 reason=str(decision.reason),
                 target=target_value(decision.target),
                 actions=list(described),
             )
-        await self.writer.async_apply(entity_id, actions)
+        await self.writer.async_apply(entity_id, actions, context)
 
     def _clear_expired(self, now: datetime) -> list[str]:
         """End the overrides that ran out; return their rooms."""
+        kinds = {entity_id: override.kind for entity_id, override in self.data.overrides.items()}
         expired = self.data.expire_overrides(now)
         for entity_id in expired:
-            self.history.add(entity_id, "override_expired")
+            self.history.add(entity_id, "override_expired", kind=str(kinds[entity_id]))
         if expired:
             self.save()
         return expired
@@ -439,11 +442,12 @@ class HeizplanCoordinator(ChangeNotifier):
             since=now, until=until, kind=OverrideKind.BOOST, temperature=temperature
         )
         self.save()
-        self.history.add(entity_id, "boost", until=until.isoformat())
+        context = self.writer.new_context()
+        self.history.add(entity_id, "boost", context=context, until=until.isoformat())
         climate = ClimateState.from_state(self.hass.states.get(entity_id))
         if self.data.active and climate is not None:
             target = engine.boost_target(self.data.settings, climate.preset_modes, temperature)
-            await self.writer.async_apply(entity_id, climate.steps(target))
+            await self.writer.async_apply(entity_id, climate.steps(target), context)
         await self.async_evaluate([entity_id], reason="boost", kind=ChangeKind.STATE)
         return until
 
@@ -452,8 +456,8 @@ class HeizplanCoordinator(ChangeNotifier):
         rooms = sorted(self.data.overrides) if entity_id is None else [entity_id]
         stored = False
         for room in rooms:
-            if self.data.overrides.pop(room, None) is not None:
-                self.history.add(room, "override_reset")
+            if (override := self.data.overrides.pop(room, None)) is not None:
+                self.history.add(room, "override_reset", kind=str(override.kind))
                 stored = True
         if stored:
             self.save()

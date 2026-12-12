@@ -134,7 +134,7 @@ Die Entitäts-IDs entstehen aus den deutschen Namen; Home Assistant macht aus �
 
 **Karte:** Die Befehle `heizplan/subscribe` und `heizplan/state` liefern der Karte Pläne, Einstellungen und Status. Sie aktualisieren sich bei jeder Änderung sofort. Änderungen schreibt die Karte über die Aktionen; das funktioniert auch für Nutzer ohne Administratorrechte.
 
-**Nachvollziehbarkeit:** Jede Schaltung erscheint im Logbuch, etwa „Wohnzimmer → 21,0 °C nach Plan“ oder „manuell bis 08:30“. Dazu gibt es eine Diagnose-Datei zum Herunterladen.
+**Nachvollziehbarkeit:** Jede Schaltung erscheint im Logbuch, etwa „Wohnzimmer → 21,0 °C nach Plan“ oder „Bad manuell bis 08:30“. Dahinter steht das Ereignis `heizplan_event` (`EventLog.add` für eine feste Liste: Soll gesetzt, manuelle Änderung erkannt/beendet, Boost, Abwesend, Abwesenheit, Überschreibungen beendet, Sicherung) mit dem Kontext des Auslösers; `logbook.py` formuliert die deutschen Texte. Dazu gibt es eine Diagnose-Datei zum Herunterladen.
 
 ## Steuerlogik
 

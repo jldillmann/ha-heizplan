@@ -24,7 +24,7 @@ from enum import Flag, auto
 from typing import TYPE_CHECKING, Any, Protocol
 
 from homeassistant.const import ATTR_TEMPERATURE, STATE_UNAVAILABLE, STATE_UNKNOWN
-from homeassistant.core import CALLBACK_TYPE, HomeAssistant, State, callback
+from homeassistant.core import CALLBACK_TYPE, Context, HomeAssistant, State, callback
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import device_registry as dr
@@ -42,6 +42,7 @@ from .const import (
     ATTR_PRESET_MODES,
     ATTR_WINDOW_OPEN,
     DOMAIN,
+    EVENT_HEIZPLAN,
     HVAC_OFF,
     SERVICE_SET_PRESET_MODE,
     SERVICE_SET_TEMPERATURE,
@@ -53,6 +54,21 @@ if TYPE_CHECKING:
 
 UNAVAILABLE_STATES = frozenset({STATE_UNAVAILABLE, STATE_UNKNOWN})
 HISTORY = 50  # entries of the event log kept for diagnostics
+# Events of the log that also go on the event bus (``heizplan_event``) for the logbook.
+LOGBOOK_EVENTS = frozenset(
+    {
+        "set",  # target set at a room
+        "manual_change",  # manual change detected
+        "override_expired",  # manual change or boost ended by itself
+        "override_reset",  # manual change or boost ended by an action
+        "boost",  # boost started
+        "away",  # away switched on or off
+        "overrides_cleared",  # manual changes and boosts ended by an automatic away
+        "absence_set",  # absence planned
+        "absence_ended",  # absence ended or deleted
+        "backup",  # backup file written
+    }
+)
 
 
 class ChangeKind(Flag):
@@ -412,20 +428,30 @@ class NextChange:
 
 
 class EventLog(deque[dict[str, Any]]):
-    """The last :data:`HISTORY` runtime events (diagnostics)."""
+    """The last :data:`HISTORY` runtime events (diagnostics).
 
-    def __init__(self) -> None:
+    With ``hass`` the events of :data:`LOGBOOK_EVENTS` are also fired on the
+    event bus as ``heizplan_event`` (see :mod:`.logbook`), in the ``context`` of
+    whoever caused them (the climate call of Heizplan, the user who changed a
+    thermostat).
+    """
+
+    def __init__(self, hass: HomeAssistant | None = None) -> None:
         super().__init__(maxlen=HISTORY)
+        self.hass = hass
 
-    def add(self, entity_id: str | None, event: str, **details: Any) -> None:
-        self.append(
-            {
-                "time": dt_util.utcnow().isoformat(),
-                "entity_id": entity_id,
-                "event": event,
-                **details,
-            }
-        )
+    def add(
+        self, entity_id: str | None, event: str, *, context: Context | None = None, **details: Any
+    ) -> None:
+        entry = {
+            "time": dt_util.utcnow().isoformat(),
+            "entity_id": entity_id,
+            "event": event,
+            **details,
+        }
+        self.append(entry)
+        if self.hass is not None and event in LOGBOOK_EVENTS:
+            self.hass.bus.async_fire(EVENT_HEIZPLAN, entry, context=context)
 
 
 @dataclass(frozen=True, slots=True)

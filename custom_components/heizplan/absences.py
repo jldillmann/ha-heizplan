@@ -32,7 +32,13 @@ class Absences:
         over = set(engine.ended_absences(data.absences, dt_util.utcnow(), coordinator.tz))
         data.absences = [a for a in data.absences if a.id not in over]
         data.upsert_absence(absence)
-        coordinator.history.add(None, "absence_set", id=absence.id)
+        coordinator.history.add(
+            None,
+            "absence_set",
+            id=absence.id,
+            start=absence.start.isoformat(),
+            end=absence.end.isoformat(),
+        )
         coordinator.save()
         await coordinator.async_evaluate(reason="absence", kind=ChangeKind.SETTINGS)
 
