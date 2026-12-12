@@ -9,6 +9,30 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 
 ### Hinzugefügt
 
+- Einrichtungsdialog: Wird das YAML-Paket gefunden, bietet der Schritt ein Häkchen
+  „Pläne, Ausnahmen, Urlaube und Einstellungen aus dem Paket übernehmen“ an
+  (Standard an, ausgeschaltet bei schon vorhandenen Heizplan-Daten, die dann im Protokoll landen, falls sie ersetzt werden). Die Daten stammen aus den Attributen von `sensor.heizplan_speicher`
+  und werden als Anfangsdaten gespeichert. Ausgelassene Einträge meldet ein
+  Reparaturhinweis mit Anzahl (zum Bestätigen); die Einzelheiten stehen im Protokoll. Aus einer Sicherungsdatei geht der Import
+  weiterhin mit der Aktion `heizplan.import`.
+- Optionen: Beim Wechsel von „Beobachten“ auf „Steuern“ bietet ein Schritt an, die Daten
+  erneut aus dem Paket zu übernehmen (Änderungen, die im Paket seither gemacht wurden;
+  geschrieben über den laufenden Koordinator wie `heizplan.import`). Laufen noch
+  Automationen des YAML-Pakets, listet er sie auf und schaltet sie auf Wunsch aus
+  (`automation.turn_off`). Das Paket wird an den Ids seiner Automationen erkannt;
+  eigene Automationen bleiben unberührt. Der Reparaturhinweis „YAML-Paket noch aktiv“
+  bleibt als Absicherung.
+- Aktion `heizplan.backup` (nur Administratoren): hängt alle Pläne und Einstellungen
+  als eine JSON-Zeile im Sicherungsformat des Pakets an die Sicherungsdatei an
+  (Benachrichtigungs-Entität der File-Integration, `notify.send_message`). Ist die
+  Einstellung „Automatisch in Datei sichern“ an, sichert Heizplan im Modus „Steuern“
+  2 Minuten nach der letzten Änderung von Plänen, Ausnahmen, Urlauben oder Einstellungen und täglich um 03:17 Uhr, jeweils nur bei geändertem Inhalt. Im Beobachtungsmodus sichert das YAML-Paket (die Aktion lehnt ab). Fehlt die Sicherungsdatei oder läuft die Sicherungs-Automation des Pakets noch, erscheint ein Reparaturhinweis.
+- Karte: Schaltfläche „Jetzt sichern“, Zeitpunkt der letzten Sicherung und die
+  Einrichtungsanleitung für die Sicherungsdatei (File-Integration,
+  `allowlist_external_dirs`, eigener Ordner `/config/heizplan_backup`, Pfad `/config/heizplan_backup/heizplan_sicherung.log` mit Kopierknopf,
+  Zeitstempel aus).
+- Neues Feld `backup_last` im Kartenzustand (Schnittstellenversion bleibt 1).
+
 - Dashboard-Karte neu in TypeScript mit Lit (Phase 2): Aussehen und Bedienung wie
   die Karte 5.5 des YAML-Pakets (Farbschema Nordisch, 24-Stunden-Zeitstrahl mit
   3-Stunden-Raster, Handyansicht, Bearbeiten je Tag, Ausnahmen für heute, morgen
@@ -134,6 +158,16 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 
 ### Geändert
 
+- Automatisch erkannte Abwesenheit schlägt manuelle Änderungen: Schaltet die
+  Anwesenheitserkennung „Abwesend“ im Modus „Steuern“ ein, enden zuerst alle
+  manuellen Änderungen und Boosts aller Räume (gespeichert, ein Eintrag
+  „overrides_cleared“ im Ereignisprotokoll), dann werden alle Räume bewertet. Das
+  gilt auch für Vorheizen und nur beim tatsächlichen Wechsel von aus auf ein. Von
+  Hand gesetztes „Abwesend“ lässt Überschreibungen unberührt;
+  geplante Abwesenheiten behalten ihren Vorrang. Im Beobachtungsmodus wird nur
+  protokolliert.
+- Entwicklungsregeln: Die Zeilengrenze für Module entfällt; Code soll so kompakt wie
+  sinnvoll sein, die Komplexitätsprüfung je Funktion bleibt.
 - Speicherformat 1.2: Hauptschalter und Abwesenheit liegen in der Speicherdatei
   (Migration von 1.1 automatisch).
 - Speicherformat 1.3: Die Einstellung `backup_last` entfällt (Migration

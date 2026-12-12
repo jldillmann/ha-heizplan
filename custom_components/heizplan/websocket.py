@@ -66,6 +66,7 @@ class CardState(TypedDict):
     away_source: str | None  # models.AwaySource: who set away last
     away_since: str | None  # ISO timestamp of the last away change
     away_due: str | None  # presence: away from then on unless someone returns
+    backup_last: str | None  # ISO timestamp of the last backup file write
     legacy_blocking: bool
     entities: dict[str, str | None]  # SWITCH_KEYS -> entity_id
     rooms: dict[str, Any]  # entity_id -> RoomPlan.to_dict()
@@ -129,6 +130,7 @@ def card_state(hass: HomeAssistant, coordinator: HeizplanCoordinator) -> CardSta
         "away_source": snapshot.away_source,
         "away_since": snapshot.away_since.isoformat() if snapshot.away_since else None,
         "away_due": snapshot.away_due.isoformat() if snapshot.away_due else None,
+        "backup_last": snapshot.backup_last.isoformat() if snapshot.backup_last else None,
         "legacy_blocking": snapshot.legacy_blocking,
         "entities": _switches(hass, coordinator),
         "rooms": data["rooms"],

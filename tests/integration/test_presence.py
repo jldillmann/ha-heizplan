@@ -13,7 +13,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 from custom_components.heizplan.const import LEGACY_AWAY_ENTITY, Mode
 from custom_components.heizplan.coordinator import HeizplanCoordinator
 from custom_components.heizplan.diagnostics import async_get_config_entry_diagnostics
-from custom_components.heizplan.models import AwaySource
+from custom_components.heizplan.models import AwaySource, Override
 
 from .conftest import (
     LEGACY_PLAN,
@@ -643,3 +643,117 @@ async def test_no_changes_after_stop(
     assert coordinator.data.away is False
     assert (result.ended, result.deleted) == ([], [])
     assert coordinator.data.absences[0].end.isoformat() == "2026-12-20T18:00:00"
+
+
+OVERRIDES = {
+    WOHNZIMMER: {
+        "since": "2026-12-10T03:00:00+00:00",
+        "until": None,
+        "kind": "manual",
+        "temperature": None,
+    },
+    "climate.bad": {
+        "since": "2026-12-10T03:30:00+00:00",
+        "until": "2026-12-10T20:00:00+00:00",
+        "kind": "boost",
+        "temperature": 24.0,
+    },
+}
+
+
+async def test_automatic_away_clears_manual_and_boost_overrides(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    climate_calls: ClimateCalls,
+    frozen: FrozenDateTimeFactory,
+) -> None:
+    """Presence switching away on ends all manual changes and boosts, once."""
+    coordinator = await setup_home(hass, setup_heizplan, persons={JO: "home"}, overrides=OVERRIDES)
+    assert set(coordinator.data.overrides) == set(OVERRIDES)
+    hass.states.async_set(JO, "not_home")
+    await hass.async_block_till_done()
+    await advance(hass, frozen, "2026-12-10T05:20:00+01:00")
+
+    assert coordinator.data.away is True
+    assert coordinator.data.overrides == {}
+    cleared = events(coordinator, "overrides_cleared")
+    assert len(cleared) == 1
+    assert cleared[0]["rooms"] == sorted(OVERRIDES)
+    # the room follows the away state although it was overridden
+    assert climate_calls.all() == [(WOHNZIMMER, "preset", "away")]
+
+
+async def test_manual_away_keeps_overrides(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    climate_calls: ClimateCalls,
+) -> None:
+    """A manually set away state leaves manual changes and boosts alone."""
+    coordinator = await setup_home(hass, setup_heizplan, persons={JO: "home"}, overrides=OVERRIDES)
+    await coordinator.async_set_away(True)
+    assert set(coordinator.data.overrides) == set(OVERRIDES)
+    assert not events(coordinator, "overrides_cleared")
+
+
+async def test_observe_mode_away_keeps_overrides(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    climate_calls: ClimateCalls,
+) -> None:
+    """Observe mode only logs the automatic away state, overrides stay."""
+    coordinator = await setup_home(
+        hass, setup_heizplan, persons={JO: "home"}, mode=Mode.OBSERVE, overrides=OVERRIDES
+    )
+    await coordinator.async_set_away(True, AwaySource.PRESENCE)
+    assert set(coordinator.data.overrides) == set(OVERRIDES)
+    assert events(coordinator, "would_set_away")
+    assert not events(coordinator, "overrides_cleared")
+
+
+async def test_automatic_away_clears_once_and_plan_resumes_on_return(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    climate_calls: ClimateCalls,
+    frozen: FrozenDateTimeFactory,
+) -> None:
+    """Our own write is no new override, a second automatic "on" clears nothing, and
+    the room follows its plan again once someone is back."""
+    climate_calls.update_state = True
+    coordinator = await setup_home(hass, setup_heizplan, persons={JO: "home"}, overrides=OVERRIDES)
+    hass.states.async_set(JO, "not_home")
+    await hass.async_block_till_done()
+    await advance(hass, frozen, "2026-12-10T05:20:00+01:00")
+    assert coordinator.data.away is True
+    assert coordinator.data.overrides == {}  # also not through our own preset change
+
+    # away already on: another automatic "on" changes nothing
+    coordinator.data.overrides[WOHNZIMMER] = Override.from_dict(OVERRIDES[WOHNZIMMER])
+    await coordinator.async_set_away(True, AwaySource.PRESENCE)
+    assert WOHNZIMMER in coordinator.data.overrides
+    assert len(events(coordinator, "overrides_cleared")) == 1
+    coordinator.data.overrides.clear()
+
+    climate_calls.clear()
+    hass.states.async_set(JO, "home")
+    await hass.async_block_till_done()
+    assert coordinator.data.away is False
+    assert climate_calls.all() == [(WOHNZIMMER, "preset", "sleep")]  # the plan (22:00 slot)
+    assert coordinator.data.overrides == {}
+
+
+async def test_absence_still_beats_automatic_away(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    climate_calls: ClimateCalls,
+    frozen: FrozenDateTimeFactory,
+) -> None:
+    """A planned absence keeps its priority: its temperature applies after the clearing."""
+    coordinator = await setup_home(
+        hass, setup_heizplan, persons={JO: "home"}, overrides=OVERRIDES, absences=[ABSENCE]
+    )
+    climate_calls.clear()
+    hass.states.async_set(JO, "not_home")
+    await hass.async_block_till_done()
+    await advance(hass, frozen, "2026-12-10T05:20:00+01:00")
+    assert coordinator.data.overrides == {}
+    assert climate_calls.all()[-1] == (WOHNZIMMER, "temp", 16.0)

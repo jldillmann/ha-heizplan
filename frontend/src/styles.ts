@@ -858,6 +858,7 @@ export const cardStyles = css`
   }
   .setup code {
     font-size: 0.8rem;
+    overflow-wrap: anywhere;
   }
   textarea.paste {
     width: 100%;

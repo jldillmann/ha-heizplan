@@ -3,7 +3,7 @@
 Registered once in ``async_setup``; each call looks up the single loaded
 config entry and fails with a translated error while there is none.
 
-``import``, ``set_settings`` and ``delete_plan`` replace or delete data
+``import``, ``backup``, ``set_settings`` and ``delete_plan`` replace or delete data
 that cannot be restored from the thermostats, so they need an administrator
 (``async_register_admin_service``; responses work as with any action).
 """
@@ -45,6 +45,7 @@ SERVICE_BOOST = "boost"
 SERVICE_RESET_OVERRIDE = "reset_override"
 SERVICE_EXPORT = "export"
 SERVICE_IMPORT = "import"
+SERVICE_BACKUP = "backup"
 SERVICE_SET_ABSENCE = "set_absence"
 SERVICE_END_ABSENCE = "end_absence"
 SERVICE_SET_ORDER = "set_order"
@@ -353,9 +354,7 @@ def _from_backup(raw: Mapping[str, Any], current: HeizplanData) -> tuple[Heizpla
     if LEGACY_PLANS_KEY not in raw:
         raise _error("import_no_rooms")
     data, warnings = from_legacy_backup(raw)
-    data.active, data.away = current.active, current.away
-    data.away_source, data.away_since = current.away_source, current.away_since
-    data.overrides = {e: o for e, o in current.overrides.items() if e in data.rooms}
+    data.carry_over_state(current)
     return data, warnings
 
 
@@ -388,6 +387,12 @@ async def _import_data(call: ServiceCall) -> ServiceResponse:
     await coordinator.async_import(data)
     reported: list[Any] = list(warnings)
     return {"rooms": len(data.rooms), "warnings": reported, "previous": previous}
+
+
+async def _backup(call: ServiceCall) -> ServiceResponse:
+    """Append a backup line to the configured backup file (File notify entity)."""
+    rooms = await _coordinator(call.hass).backup.async_backup()
+    return {"rooms": rooms}
 
 
 async def _set_order(call: ServiceCall) -> None:
@@ -441,6 +446,14 @@ def async_setup_services(hass: HomeAssistant) -> None:
         SERVICE_IMPORT,
         _import_data,
         schema=IMPORT_SCHEMA,
+        supports_response=SupportsResponse.OPTIONAL,
+    )
+    async_register_admin_service(
+        hass,
+        DOMAIN,
+        SERVICE_BACKUP,
+        _backup,
+        schema=probatio.Schema({}),
         supports_response=SupportsResponse.OPTIONAL,
     )
     register(

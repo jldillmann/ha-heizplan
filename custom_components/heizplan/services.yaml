@@ -101,6 +101,8 @@ import:
       selector:
         boolean:
 
+backup: {}
+
 set_absence:
   fields:
     id:

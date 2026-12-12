@@ -35,6 +35,7 @@ export const STATE = {
   away_source: "presence",
   away_since: "2026-12-10T06:45:00+00:00",
   away_due: null,
+  backup_last: null,
   legacy_blocking: false,
   entities: { active: "switch.heizplan_aktiv", away: "switch.heizplan_abwesend" },
   rooms: {

@@ -26,7 +26,7 @@ behavioural reference). Planning document: `docs/plan.md`.
     timer lives in a component (`runtime.Component`: `async_start`,
     `async_stop`): `scheduler`, `climate_writer` (all mode checks),
     `override_watch`, `registry_watch`, `observe`, `deviations`, `holidays`,
-    `notifications`, `presence`, `preheat`. Listeners get a `ChangeKind`;
+    `notifications`, `presence`, `preheat`, `backup`. Listeners get a `ChangeKind`;
     sensors and diagnostics read `coordinator.snapshot()`.
   - platforms (`switch.py`, `sensor.py`, …) – thin wrappers.
   - card interface: `websocket.py` (`heizplan/state`, `heizplan/subscribe`,
@@ -35,6 +35,11 @@ behavioural reference). Planning document: `docs/plan.md`.
     writes only through actions.
 - **Priority** (highest first): manual override/boost → planned absence →
   away → date exception → holiday (plan of configured weekday) → weekday.
+  Exception: when an automatic source (presence detection or preheat, i.e. not
+  `AwaySource.MANUAL`) switches away from off to on in control mode, all manual
+  overrides and boosts of all rooms are cleared first (persisted, one history
+  entry), so automatic away beats manual. A manually set away state never
+  clears them; observe mode only logs.
 - **Better Thermostat stays in charge** of window detection, outdoor
   temperature, calibration and HVAC mode. Heizplan only sets preset and target
   temperature. Changes caused by BT (window_open, call_for_heat, hvac state)
@@ -80,8 +85,12 @@ code base. Findings go into a `refactor:` PR before the next phase starts.
    stay thin, interfaces documented.
 2. **Simplification** – remove overhead: duplicated logic, dead code, unused
    settings/constants, wrappers that only forward, abstractions with a single
-   trivial user, overly long functions/files (> ~400 lines per module, high
-   cyclomatic complexity), tests that test the framework instead of our code.
+   trivial user, needlessly complex functions (high cyclomatic complexity),
+   tests that test the framework instead of our code. Keep code as compact as
+   sensible; split a module only when it mixes responsibilities or becomes
+   hard to follow, never just to meet a line count. The per-function
+   complexity check (ruff C90) stays; a justified exception may use a
+   targeted `# noqa: C901` with a reason.
    Prefer deleting code over adding configuration.
 
 Each review reports concrete file:line findings with a proposed change and an

@@ -170,6 +170,12 @@ export class HeizplanApi {
     return this.callWithResponse("import", { ...payload, include_settings: includeSettings });
   }
 
+  /** Append a backup line to the backup file; returns the number of plans. */
+  async backup(): Promise<number> {
+    const result = await this.callWithResponse<{ rooms: number }>("backup");
+    return result.rooms;
+  }
+
   toggle(entityId: string): Promise<unknown> {
     return this.action("switch", "toggle", { entity_id: entityId });
   }
