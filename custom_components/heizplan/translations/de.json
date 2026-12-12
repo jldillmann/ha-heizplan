@@ -70,6 +70,15 @@
     },
     "backup_failed": {
       "message": "Die Sicherung konnte nicht in die Datei geschrieben werden (Zeitüberschreitung)."
+    },
+    "boost_duration_conflict": {
+      "message": "„Dauer“ und „Bis zum nächsten Wechsel“ lassen sich nicht kombinieren."
+    },
+    "temperature_or_preset": {
+      "message": "Gib entweder eine Temperatur oder ein Preset an."
+    },
+    "unknown_preset": {
+      "message": "Das Thermostat {entity_id} kennt das Preset „{preset}“ nicht."
     }
   },
   "entity": {
@@ -291,6 +300,42 @@
         }
       }
     },
+    "set_today": {
+      "name": "Heute setzen",
+      "description": "Hält eine Temperatur oder ein Preset ab jetzt bis zum Tagesende. Das ist eine Ausnahme für heute und ersetzt eine laufende manuelle Änderung oder einen Boost des Raums; um 23:59 Uhr gilt wieder der Plan.",
+      "fields": {
+        "entity_id": {
+          "name": "Thermostat",
+          "description": "Klima-Entität von Better Thermostat."
+        },
+        "temperature": {
+          "name": "Temperatur",
+          "description": "Solltemperatur ab jetzt bis zum Tagesende. Entweder Temperatur oder Preset angeben."
+        },
+        "preset": {
+          "name": "Preset",
+          "description": "Preset des Thermostats ab jetzt bis zum Tagesende (z. B. „eco“). Entweder Temperatur oder Preset angeben."
+        }
+      }
+    },
+    "set_tomorrow": {
+      "name": "Morgen setzen",
+      "description": "Hält eine Temperatur oder ein Preset morgen den ganzen Tag. Das ist eine Ausnahme für morgen (eine vorhandene wird ersetzt); danach gilt wieder der Plan.",
+      "fields": {
+        "entity_id": {
+          "name": "Thermostat",
+          "description": "Klima-Entität von Better Thermostat."
+        },
+        "temperature": {
+          "name": "Temperatur",
+          "description": "Solltemperatur für morgen. Entweder Temperatur oder Preset angeben."
+        },
+        "preset": {
+          "name": "Preset",
+          "description": "Preset des Thermostats für morgen (z. B. „eco“). Entweder Temperatur oder Preset angeben."
+        }
+      }
+    },
     "set_settings": {
       "name": "Einstellungen ändern",
       "description": "Übernimmt einzelne Einstellungen; alle übrigen bleiben unverändert. Nur für Administratoren.",
@@ -316,6 +361,10 @@
         "temperature": {
           "name": "Temperatur",
           "description": "Solltemperatur während des Boosts. Ohne Angabe wird das Preset „boost“ des Thermostats genutzt, sonst die eingestellte Boost-Temperatur."
+        },
+        "until_next_change": {
+          "name": "Bis zum nächsten Wechsel",
+          "description": "Der Boost endet, wenn das nächste Zeitfenster des Plans beginnt. Nicht zusammen mit der Dauer nutzbar; hat der Plan keinen nächsten Wechsel, gilt die Dauer."
         }
       }
     },

@@ -33,7 +33,7 @@ from .backup import BackupWriter
 from .climate_writer import ClimateWriter
 from .const import DOMAIN, SAVE_DELAY
 from .deviations import DeviationTracker
-from .engine import DecisionInputs, Reason, RoomStatus
+from .engine import DecisionInputs, Reason, RoomStatus, Target
 from .heat import HeatWatch
 from .holidays import HolidayCalendar
 from .models import AwaySource, HeizplanData, Override, OverrideKind, RoomPlan, Slot
@@ -424,6 +424,35 @@ class HeizplanCoordinator(ChangeNotifier):
         self.save()
         await self.async_evaluate([entity_id], reason="exception", kind=ChangeKind.ROOMS)
 
+    async def async_set_today(
+        self, entity_id: str, target: Target, *, tomorrow: bool = False
+    ) -> date:
+        """Hold ``target`` for the rest of today (or all of tomorrow) as a date exception.
+
+        Today it replaces a running manual change or boost of the room. The plan
+        takes over again at the end of the day (see :func:`.engine.quick_exception`).
+        Returns the day of the exception.
+        """
+        now = dt_util.utcnow()
+        day = now.astimezone(self.tz).date() + timedelta(days=int(tomorrow))
+        inputs = self.decision_inputs()
+        slots = engine.quick_exception(
+            self.data.rooms[entity_id],
+            day,
+            target,
+            now=now,
+            tz=self.tz,
+            holidays=inputs.holidays,
+            settings=inputs.data.settings,
+            from_now=not tomorrow,
+        )
+        self.data.rooms[entity_id] = self.data.rooms[entity_id].with_exception(day, slots)
+        if not tomorrow and (override := self.data.overrides.pop(entity_id, None)) is not None:
+            self.history.add(entity_id, "override_reset", kind=str(override.kind))
+        self.save()
+        await self.async_evaluate([entity_id], reason="quick", kind=ChangeKind.ROOMS)
+        return day
+
     async def async_set_settings(self, settings: Settings) -> None:
         """Replace the settings; all rooms are re-evaluated."""
         self.data.settings = settings
@@ -431,12 +460,29 @@ class HeizplanCoordinator(ChangeNotifier):
         await self.async_evaluate(reason="settings", kind=ChangeKind.SETTINGS)
 
     async def async_boost(
-        self, entity_id: str, minutes: int | None, temperature: float | None
+        self,
+        entity_id: str,
+        minutes: int | None,
+        temperature: float | None,
+        *,
+        until_next_change: bool = False,
     ) -> datetime:
-        """Boost a room; returns the end of the boost."""
+        """Boost a room; returns the end of the boost.
+
+        ``until_next_change``: the boost ends when the next slot of the plan starts
+        (``minutes`` do not apply); a plan without a next slot takes the duration.
+        """
         now = dt_util.utcnow()
         duration = minutes if minutes is not None else self.data.settings.boost_minutes
         until = now + timedelta(minutes=duration)
+        if until_next_change:
+            inputs = self.decision_inputs()
+            until = (
+                engine.next_slot_change(
+                    self.data.rooms[entity_id], now, self.tz, inputs.holidays, inputs.data.settings
+                )
+                or until
+            )
         # Set the override first, so our own change is never taken as manual.
         self.data.overrides[entity_id] = Override(
             since=now, until=until, kind=OverrideKind.BOOST, temperature=temperature

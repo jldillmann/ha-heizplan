@@ -25,6 +25,13 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
   und gehen damit in die Langzeitstatistik.
 - Kartenzustand: neues Feld `heat` (Ist-Temperatur, Soll-Temperatur, Bedarf und Heizanforderung
   je Raum; Schnittstellenversion bleibt 1).
+- Aktion `heizplan.boost` mit `until_next_change`: der Boost endet, wenn das nächste
+  Zeitfenster des Plans beginnt (nicht zusammen mit `minutes`; ohne nächsten Wechsel gilt
+  die Dauer).
+- Aktionen `heizplan.set_today` und `heizplan.set_tomorrow`: halten eine Temperatur oder
+  ein Preset bis zum Tagesende bzw. morgen ganztägig. Sie legen eine Datums-Ausnahme an
+  (`set_exception` bleibt für freie Zeitfenster), die um 23:59 Uhr wieder an den Plan übergibt;
+  `set_today` ersetzt eine laufende manuelle Änderung oder einen Boost des Raums.
 - Logbuch: Heizplan sendet das Ereignis `heizplan_event` (Soll gesetzt, manuelle Änderung
   erkannt und beendet, Boost gestartet und beendet, Abwesend an/aus mit Quelle,
   Abwesenheit geplant und beendet, Überschreibungen durch automatisches Abwesend beendet,

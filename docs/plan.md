@@ -130,7 +130,7 @@ Die Integration stellt echte Entitäten bereit, die du in Dashboards und eigenen
 
 Die Entitäts-IDs entstehen aus den deutschen Namen; Home Assistant macht aus „ä“, „ö“ und „ü“ ein „a“, „o“ und „u“ (`warmebedarf`, `raume_heizen`).
 
-**Aktionen** (Domain `heizplan`): `set_plan`, `delete_plan`, `set_exception`, `set_settings`, `boost`, `reset_override`, `set_absence`, `end_absence`, `export`, `import`, `backup`. Jede Aktion prüft ihre Eingaben beim Aufruf, `export` gibt die Daten mit Schemaversion als Antwort zurück, `import` liest nur dieses Format (ältere Schemaversionen über `store.migrate`).
+**Aktionen** (Domain `heizplan`): `set_plan`, `delete_plan`, `set_exception`, `set_today`, `set_tomorrow`, `set_settings`, `boost`, `reset_override`, `set_absence`, `end_absence`, `export`, `import`, `backup`. `boost` kann mit `until_next_change: true` bis zum nächsten Zeitfenster des Plans laufen (statt für eine Dauer). `set_today` und `set_tomorrow` halten eine Temperatur oder ein Preset bis zum Tagesende bzw. morgen ganztägig als Datums-Ausnahme (um 23:59 Uhr gilt wieder, was der Plan dann hätte; `set_today` beendet eine laufende manuelle Änderung oder einen Boost des Raums). Jede Aktion prüft ihre Eingaben beim Aufruf, `export` gibt die Daten mit Schemaversion als Antwort zurück, `import` liest nur dieses Format (ältere Schemaversionen über `store.migrate`).
 
 **Karte:** Die Befehle `heizplan/subscribe` und `heizplan/state` liefern der Karte Pläne, Einstellungen und Status. Sie aktualisieren sich bei jeder Änderung sofort. Änderungen schreibt die Karte über die Aktionen; das funktioniert auch für Nutzer ohne Administratorrechte.
 

@@ -28,7 +28,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence, Set
 from dataclasses import dataclass, replace
-from datetime import UTC, date, datetime, timedelta, tzinfo
+from datetime import UTC, date, datetime, time, timedelta, tzinfo
 from enum import StrEnum
 
 from .models import Absence, HeizplanData, OverrideKind, RoomPlan, Slot
@@ -462,6 +462,37 @@ def due_times(data: HeizplanData, now: datetime, tz: tzinfo, holidays: Holidays)
     )
 
 
+def quick_exception(
+    plan: RoomPlan,
+    day: date,
+    target: Target,
+    *,
+    now: datetime,
+    tz: tzinfo,
+    holidays: Holidays,
+    settings: Settings,
+    from_now: bool,
+) -> tuple[Slot, ...]:
+    """Slots of an exception that holds ``target`` for the rest of ``day`` (quick action).
+
+    ``from_now`` (today): the slots of the day before this minute stay, ``target``
+    applies from now on. Otherwise (a later day) it applies from midnight. At 23:59
+    the plan takes over again with what it would have at that time: the next
+    day's first slot has not started at midnight, so the look-back would
+    otherwise carry ``target`` into the night.
+    """
+    start = now.astimezone(tz).time().replace(second=0, microsecond=0) if from_now else time(0, 0)
+    kept = tuple(s for s in day_slots(plan, day, holidays, settings) if s.start < start)
+    slots = (*kept, Slot(start, temperature=target.temperature, preset=target.preset))
+    end = time(23, 59)
+    if start < end:
+        at_end = localize(datetime.combine(day, end), tz)
+        resume = scheduled_target(plan.with_exception(day, None), at_end, tz, holidays, settings)
+        if resume is not None and resume != target:
+            slots = (*slots, Slot(end, temperature=resume.temperature, preset=resume.preset))
+    return slots
+
+
 # ---------------------------------------------------------------------------
 # climate actions
 # ---------------------------------------------------------------------------
@@ -592,6 +623,7 @@ __all__ = [
     "next_slot_change",
     "outlook",
     "override_until",
+    "quick_exception",
     "resolve",
     "scheduled_target",
     "target_temperature",
