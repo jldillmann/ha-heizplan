@@ -2,12 +2,11 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
-import logging
 from typing import Any
 
 from homeassistant.config_entries import (
     ConfigEntry,
+    ConfigEntryState,
     ConfigFlow,
     ConfigFlowResult,
     OptionsFlowWithReload,
@@ -15,7 +14,6 @@ from homeassistant.config_entries import (
 from homeassistant.const import STATE_ON
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
-from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.selector import (
     BooleanSelector,
     SelectSelector,
@@ -29,19 +27,18 @@ from .const import (
     CONF_MODE,
     DEFAULT_MODE,
     DOMAIN,
-    ISSUE_LEGACY_IMPORT_WARNINGS,
     LEGACY_AUTOMATION_IDS,
     LEGACY_CONTROL_AUTOMATION,
     LEGACY_STORAGE_ENTITY,
     Mode,
 )
-from .legacy import from_legacy
+from .legacy_import import async_replace_loaded, async_store_initial, read_legacy
 from .store import HeizplanStore
 
-_LOGGER = logging.getLogger(__name__)
 
-
-def _mode_schema(default: str, *, with_import: bool = False) -> probatio.Schema:
+def _mode_schema(
+    default: str, *, with_import: bool = False, import_default: bool = True
+) -> probatio.Schema:
     schema: dict[Any, Any] = {
         probatio.Required(CONF_MODE, default=default): SelectSelector(
             SelectSelectorConfig(
@@ -52,11 +49,12 @@ def _mode_schema(default: str, *, with_import: bool = False) -> probatio.Schema:
         )
     }
     if with_import:
-        schema[probatio.Required(CONF_IMPORT_LEGACY, default=True)] = BooleanSelector()
+        schema[probatio.Required(CONF_IMPORT_LEGACY, default=import_default)] = BooleanSelector()
     return probatio.Schema(schema)
 
 
 CONF_TURN_OFF = "turn_off"  # options flow only, not stored
+CONF_REIMPORT = "reimport"  # options flow only, not stored
 
 
 @callback
@@ -70,45 +68,6 @@ def active_legacy_automations(hass: HomeAssistant) -> list[str]:
         if entity_id and state is not None and state.state == STATE_ON:
             found.append(entity_id)
     return sorted(found)
-
-
-async def _async_import_legacy(hass: HomeAssistant) -> None:
-    """Store the package's plans, exceptions, absences and settings as initial data.
-
-    Read from the attributes of ``sensor.heizplan_speicher`` and written
-    through the integration's own :class:`HeizplanStore` (never by hand).
-    Entries that could not be converted are reported once as a repair issue
-    (and logged); there is nothing to do when the package holds no data.
-    """
-    state = hass.states.get(LEGACY_STORAGE_ENTITY)
-    if state is None:
-        return
-    plans = state.attributes.get("plans")
-    settings = state.attributes.get("einstellungen")
-    if not isinstance(plans, Mapping):
-        plans = {}
-    if not isinstance(settings, Mapping):
-        settings = {}
-    if not plans and not settings:
-        return
-    data, warnings = from_legacy(plans, settings, {})
-    await HeizplanStore(hass).async_save(data.to_dict())
-    _LOGGER.info("Heizplan: imported %d plan(s) from %s", len(data.rooms), LEGACY_STORAGE_ENTITY)
-    if warnings:
-        _LOGGER.warning("Heizplan: import from the YAML package skipped entries: %s", warnings)
-        ir.async_create_issue(
-            hass,
-            DOMAIN,
-            ISSUE_LEGACY_IMPORT_WARNINGS,
-            is_fixable=False,
-            is_persistent=True,
-            severity=ir.IssueSeverity.WARNING,
-            translation_key=ISSUE_LEGACY_IMPORT_WARNINGS,
-            translation_placeholders={
-                "count": str(len(warnings)),
-                "warnings": "\n".join(f"- {w}" for w in warnings),
-            },
-        )
 
 
 class HeizplanConfigFlow(ConfigFlow, domain=DOMAIN):
@@ -129,20 +88,28 @@ class HeizplanConfigFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_legacy(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Choose the operating mode while the YAML package is still installed.
 
-        Same form as the user step; only the description differs (it explains
-        that the YAML package was found and stays active for now).
+        Same form as the user step plus the offer to take over the package's
+        data. That is preselected unless Heizplan already has stored data
+        (adding the integration again): importing would replace it.
         """
+        errors: dict[str, str] = {}
         if user_input is not None:
-            if user_input.get(CONF_IMPORT_LEGACY):
-                await _async_import_legacy(self.hass)
-            return self._create_entry(user_input)
+            imported = read_legacy(self.hass) if user_input.get(CONF_IMPORT_LEGACY) else None
+            if user_input.get(CONF_IMPORT_LEGACY) and imported is None:
+                errors["base"] = "legacy_no_data"
+            else:
+                if imported is not None:
+                    await async_store_initial(self.hass, *imported)
+                return self._create_entry(user_input)
+        has_data = await HeizplanStore(self.hass).async_load() is not None
         return self.async_show_form(
             step_id="legacy",
-            data_schema=_mode_schema(DEFAULT_MODE, with_import=True),
+            data_schema=_mode_schema(DEFAULT_MODE, with_import=True, import_default=not has_data),
             description_placeholders={
                 "entity_id": LEGACY_STORAGE_ENTITY,
                 "automation": LEGACY_CONTROL_AUTOMATION,
             },
+            errors=errors,
         )
 
     def _create_entry(self, user_input: dict[str, Any]) -> ConfigFlowResult:
@@ -165,15 +132,18 @@ class HeizplanOptionsFlow(OptionsFlowWithReload):
     def __init__(self) -> None:
         self._options: dict[str, Any] = {}
         self._automations: list[str] = []
+        self._offer_import = False
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Manage the options."""
         if user_input is not None:
             self._options = {**self.config_entry.options, **user_input}
             if self._options[CONF_MODE] == Mode.CONTROL:
+                switching = self.config_entry.options.get(CONF_MODE) != Mode.CONTROL
+                self._offer_import = switching and self._can_reimport()
                 self._automations = active_legacy_automations(self.hass)
-                if self._automations:
-                    return await self.async_step_legacy_off()
+                if self._offer_import or self._automations:
+                    return await self.async_step_control()
             return self.async_create_entry(data=self._options)
 
         current = self.config_entry.options.get(CONF_MODE, DEFAULT_MODE)
@@ -183,31 +153,50 @@ class HeizplanOptionsFlow(OptionsFlowWithReload):
             description_placeholders={"automation": LEGACY_CONTROL_AUTOMATION},
         )
 
-    async def async_step_legacy_off(
+    def _can_reimport(self) -> bool:
+        """The package's sensor exists and the entry is loaded (the coordinator owns the data)."""
+        return (
+            self.config_entry.state is ConfigEntryState.LOADED
+            and self.hass.states.get(LEGACY_STORAGE_ENTITY) is not None
+        )
+
+    async def async_step_control(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Offer to turn off the package's automations that are still on.
+        """Before Heizplan takes over: refresh its data from the package, turn the package off.
 
-        Only the package's own automations (found by their ids) are touched.
-        Declining keeps them on; the repair "YAML-Paket noch aktiv" stays the
-        safety net, as Heizplan sets no thermostat while the control
-        automation runs.
+        * While observing, plans were still edited in the package; the offer
+          to take them over again is made when switching from observe to
+          control. It replaces the data through the loaded coordinator (like
+          ``heizplan.import``), never by writing the storage behind its back.
+        * Only the package's own automations that are still on are listed
+          (found by their ids); the user's own are never touched. Declining
+          keeps them on; the repair "YAML-Paket noch aktiv" stays the safety
+          net, as Heizplan sets no thermostat while the control automation runs.
         """
+        errors: dict[str, str] = {}
         if user_input is not None:
-            if user_input[CONF_TURN_OFF]:
-                await self.hass.services.async_call(
-                    "automation",
-                    "turn_off",
-                    {"entity_id": self._automations},
-                    blocking=True,
-                )
-            return self.async_create_entry(data=self._options)
+            imported = read_legacy(self.hass) if user_input.get(CONF_REIMPORT) else None
+            if user_input.get(CONF_REIMPORT) and imported is None:
+                errors["base"] = "legacy_no_data"
+            else:
+                if imported is not None:
+                    await async_replace_loaded(self.config_entry.runtime_data, *imported)
+                if user_input.get(CONF_TURN_OFF):
+                    await self.hass.services.async_call(
+                        "automation", "turn_off", {"entity_id": self._automations}, blocking=True
+                    )
+                return self.async_create_entry(data=self._options)
+        schema: dict[Any, Any] = {}
+        if self._offer_import:
+            schema[probatio.Required(CONF_REIMPORT, default=True)] = BooleanSelector()
+        if self._automations:
+            schema[probatio.Required(CONF_TURN_OFF, default=True)] = BooleanSelector()
         return self.async_show_form(
-            step_id="legacy_off",
-            data_schema=probatio.Schema(
-                {probatio.Required(CONF_TURN_OFF, default=True): BooleanSelector()}
-            ),
+            step_id="control",
+            data_schema=probatio.Schema(schema),
             description_placeholders={
-                "automations": "\n".join(f"- `{e}`" for e in self._automations)
+                "automations": "\n".join(f"- `{e}`" for e in self._automations) or "keine"
             },
+            errors=errors,
         )

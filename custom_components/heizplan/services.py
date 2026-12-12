@@ -354,9 +354,7 @@ def _from_backup(raw: Mapping[str, Any], current: HeizplanData) -> tuple[Heizpla
     if LEGACY_PLANS_KEY not in raw:
         raise _error("import_no_rooms")
     data, warnings = from_legacy_backup(raw)
-    data.active, data.away = current.active, current.away
-    data.away_source, data.away_since = current.away_source, current.away_since
-    data.overrides = {e: o for e, o in current.overrides.items() if e in data.rooms}
+    data.carry_over_state(current)
     return data, warnings
 
 

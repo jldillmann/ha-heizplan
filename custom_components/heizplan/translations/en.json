@@ -20,12 +20,15 @@
         },
         "data_description": {
           "mode": "Zum Umstieg vom YAML-Paket zuerst „Beobachten“ wählen. Die Betriebsart lässt sich später in den Optionen ändern.",
-          "import_legacy": "Ersetzt die Daten von Heizplan (falls schon welche vorhanden sind) durch die des Pakets."
+          "import_legacy": "Ersetzt die Daten von Heizplan durch die des Pakets. Ist das Häkchen aus, weil Heizplan schon Daten gespeichert hat (Integration erneut hinzugefügt), bleiben diese erhalten."
         }
       }
     },
     "abort": {
       "single_instance_allowed": "Heizplan ist bereits eingerichtet. Es ist nur eine Instanz möglich."
+    },
+    "error": {
+      "legacy_no_data": "Im YAML-Paket (`sensor.heizplan_speicher`) wurden keine Pläne oder Einstellungen gefunden. Häkchen entfernen oder das Paket zuerst laufen lassen."
     }
   },
   "options": {
@@ -40,13 +43,17 @@
           "mode": "Nach dem Ändern wird die Integration neu geladen."
         }
       },
-      "legacy_off": {
-        "title": "Automationen des YAML-Pakets ausschalten?",
-        "description": "Im Modus **Steuern** setzt Heizplan die Thermostate selbst. Diese Automationen des YAML-Pakets sind noch eingeschaltet und würden gegeneinander arbeiten:\n\n{automations}\n\nDeine eigenen Automationen bleiben unberührt. Bleibt die Steuerung des Pakets an, setzt Heizplan kein Thermostat und zeigt einen Reparaturhinweis.",
+      "control": {
+        "title": "Vor dem Umschalten auf „Steuern“",
+        "description": "Im Modus **Steuern** setzt Heizplan die Thermostate selbst.\n\nPläne, die du seit dem Einrichten im YAML-Paket geändert hast, kannst du jetzt erneut übernehmen (ersetzt Pläne, Ausnahmen, Urlaube und Einstellungen von Heizplan).\n\nNoch eingeschaltete Automationen des YAML-Pakets, die gegeneinander arbeiten würden: {automations}\n\nDeine eigenen Automationen bleiben unberührt. Bleibt die Steuerung des Pakets an, setzt Heizplan kein Thermostat und zeigt einen Reparaturhinweis.",
         "data": {
-          "turn_off": "Diese Automationen ausschalten"
+          "reimport": "Daten jetzt erneut aus dem Paket übernehmen",
+          "turn_off": "Automationen des Pakets ausschalten"
         }
       }
+    },
+    "error": {
+      "legacy_no_data": "Im YAML-Paket (`sensor.heizplan_speicher`) wurden keine Pläne oder Einstellungen gefunden. Häkchen entfernen."
     }
   },
   "selector": {
@@ -243,7 +250,15 @@
     },
     "legacy_import_warnings": {
       "title": "Beim Übernehmen aus dem YAML-Paket wurden Einträge ausgelassen",
-      "description": "Beim Übernehmen der Daten des YAML-Pakets konnten {count} Einträge nicht oder nur mit Standardwert übernommen werden:\n\n{warnings}\n\nPrüfe diese Einträge in der Heizplan-Karte und lege sie bei Bedarf neu an."
+      "description": "Beim Übernehmen der Daten des YAML-Pakets konnten {count} Einträge nicht oder nur mit Standardwert übernommen werden. Details stehen im Protokoll (Einstellungen → System → Protokolle, Suche „Heizplan“).\n\nPrüfe die Pläne in der Heizplan-Karte und lege fehlende bei Bedarf neu an.",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Hinweis gelesen?",
+            "description": "Es wurden {count} Einträge nicht oder nur mit Standardwert übernommen. Details stehen im Protokoll. Mit **Absenden** (Gelesen) verschwindet der Hinweis."
+          }
+        }
+      }
     },
     "backup_target_missing": {
       "title": "Sicherungsdatei von Heizplan fehlt",
