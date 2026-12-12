@@ -13,7 +13,7 @@ class HeizplanConfigFlow(ConfigFlow, domain=DOMAIN):
     """Set up the single Heizplan instance."""
 
     VERSION = 1
-    MINOR_VERSION = 1
+    MINOR_VERSION = 2  # 2: no options (the mode option was removed)
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Confirm the setup (the form only carries a hint)."""

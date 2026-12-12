@@ -21,6 +21,8 @@ Solange das Repository privat ist:
 4. Home Assistant neu starten.
 5. **Einstellungen → Geräte & Dienste → Integration hinzufügen → Heizplan**. Heizplan steuert danach die Thermostate nach den Plänen, die du in der Karte anlegst.
 
+Aktualisierst du eine bestehende Installation, während das Paket noch läuft: Die Option „Betriebsart“ entfällt; hat die Integration nur beobachtet, startet sie mit ausgeschaltetem Hauptschalter (Warnung im Protokoll). Entferne zuerst das Paket und die alte Karte (Schritt 1) und schalte dann `switch.heizplan_aktiv` ein.
+
 ## Dashboard-Karte
 
 Die Karte `custom:heizplan-card` wird mit der Integration ausgeliefert und beim Einrichten automatisch als Dashboard-Ressource eingetragen; nach einem Update zieht die Adresse von selbst mit. Kein Kopieren nach `/config/www`, kein Loader, keine Ressource von Hand. Nach dem ersten Einrichten einmal die Seite neu laden.

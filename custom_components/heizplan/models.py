@@ -295,6 +295,12 @@ class HeizplanData:
             "away_since": self.away_since.isoformat() if self.away_since else None,
         }
 
+    def keep_state_of(self, current: HeizplanData) -> None:
+        """Keep the live switches, away state and overrides of the rooms that remain."""
+        self.active, self.away = current.active, current.away
+        self.away_source, self.away_since = current.away_source, current.away_since
+        self.overrides = {e: o for e, o in current.overrides.items() if e in self.rooms}
+
     def set_away(self, away: bool, source: AwaySource, now: datetime) -> None:
         """Set the away state and remember who changed it when."""
         self.away = away

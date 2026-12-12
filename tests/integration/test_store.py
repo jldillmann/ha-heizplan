@@ -65,7 +65,7 @@ async def test_migrate_hook_runs_for_an_older_minor_version(
 
 
 def test_migrate_keeps_current_data() -> None:
-    """Nothing to migrate yet (schema 1.1): the data is returned as it is, as a copy."""
+    """Nothing to migrate beyond the baseline (1.6): the data is returned as it is (a copy)."""
     data = {"rooms": {}}
     migrated = migrate(STORAGE_VERSION, STORAGE_MINOR_VERSION, data)
     assert migrated == data

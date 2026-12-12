@@ -22,6 +22,10 @@ def migrate(major: int, minor: int, old_data: dict[str, Any]) -> dict[str, Any]:
     ``HeizplanData.from_dict``). Add a branch here for every schema change
     and raise ``STORAGE_MINOR_VERSION``. A newer major version never gets
     here (Store and the import reject it).
+
+    Schema 1.6 is the baseline: data of 1.1 to 1.6 is passed through (keys
+    that are missing get their defaults in ``HeizplanData.from_dict``, unknown
+    ones are ignored).
     """
     return dict(old_data)
 

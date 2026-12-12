@@ -60,7 +60,7 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
   und den nächsten Schaltzeitpunkt nicht auf.
 - Der Sensor „Abweichungen“ zeigt Räume, deren Thermostat 3 Minuten nach einem
   Wechsel noch nicht der Vorgabe entspricht.
-- Entitäten: Schalter „Aktiv“ und „Abwesend“, Sensoren „Nächster Wechsel“,
+- Entitäten: Schalter „Aktiv“ und „Abwesend“, Sensoren „Nächster Wechsel“
   und „Abweichungen“.
 - Aktionen `set_plan`, `delete_plan`, `set_exception`, `set_settings`, `boost`,
   `reset_override`, `export` und `import`.
@@ -149,13 +149,19 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
   Zum Umstieg: das Paket entfernen und Heizplan neu einrichten (siehe README).
 - Exportformat `legacy` der Aktion `export` und der Import per `text` (Inhalt der
   Sicherungsdatei des Pakets); Sicherung und Import kennen nur noch das Format des
-  Exports mit Schemaversion. Die Antwort von `import` enthält keine `warnings` mehr.
+  Exports mit Schemaversion. Eine Sicherungszeile enthält weder Schalter noch
+  Überschreibungen; beim Import bleiben die aktuellen erhalten. Die Antwort von `import` enthält keine `warnings` mehr.
 - Das Verzeichnis `legacy/` (YAML-Paket 5.5 samt Karte) und die Tests, die es lasen.
 - Felder `mode`, `legacy_blocking`, `would_act` und `executed` im Kartenzustand und in
   der Diagnose.
-- Speicherschema zurückgesetzt auf 1.1 mit dem aktuellen Format (es gibt keine
-  veröffentlichten Daten); die alten Migrationszweige entfallen. Der Hook
+- Alte Migrationszweige des Speichers: Schema 1.6 ist die Grundlage, Daten von 1.1 bis 1.6
+  werden unverändert gelesen (fehlende Schlüssel erhalten ihre Standardwerte). Der Hook
   `store.migrate` und die Ablehnung neuerer Versionen bleiben.
+- Eintrag der Integration: Version 1.2 ohne Optionen. Beim Aktualisieren verschwindet die
+  Option „Betriebsart“; lief die Integration nur beobachtend, startet sie mit
+  ausgeschaltetem Hauptschalter und schreibt eine Warnung ins Protokoll (der Schalter
+  wird nach dem Entfernen des Pakets von Hand eingeschaltet). Der Sensor „Betriebsart“
+  und der Reparaturhinweis „Beim Übernehmen … ausgelassen“ werden beim Start entfernt.
 - Bleibt: der Sensor „Abweichungen“ und der Reparaturhinweis „Alte Heizplan-Karte
   entfernen“ (Ressource `/local/heizplan/…`).
 

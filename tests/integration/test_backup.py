@@ -58,7 +58,9 @@ async def test_action_writes_one_line_of_the_export(
     line = json.loads(message)
     assert (line["version"], line["minor_version"]) == (STORAGE_VERSION, STORAGE_MINOR_VERSION)
     assert not {"overrides", "active", "away"} & line["data"].keys()
-    assert parse_import(line).rooms == coordinator.data.rooms
+    restored, has_state = parse_import(line)
+    assert not has_state
+    assert restored.rooms == coordinator.data.rooms
     assert coordinator.snapshot().backup_last is not None
     assert next(h for h in coordinator.history if h["event"] == "backup")["trigger"] == "action"
 

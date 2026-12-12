@@ -87,7 +87,7 @@ Die Schalter hören auf `STATE`, die Sensoren auf `DECISIONS`, `OverrideWatch` a
 
 ## Datenmodell und Speicherung
 
-Alle Daten liegen in einer eigenen Speicherdatei `.storage/heizplan` (Home-Assistant-`Store` mit Versionsnummer, derzeit Schema 1.1, und Migrationshaken `store.migrate`). Sie wird nach jeder Änderung nach etwa 2 Sekunden geschrieben und beim Herunterfahren sofort. Damit entfällt das Verlustfenster des Wiederherstellungs-Speichers, und `.storage` ist in jedem Home-Assistant-Backup enthalten.
+Alle Daten liegen in einer eigenen Speicherdatei `.storage/heizplan` (Home-Assistant-`Store` mit Versionsnummer, derzeit Schema 1.6 als Grundlage, und Migrationshaken `store.migrate`). Sie wird nach jeder Änderung nach etwa 2 Sekunden geschrieben und beim Herunterfahren sofort. Damit entfällt das Verlustfenster des Wiederherstellungs-Speichers, und `.storage` ist in jedem Home-Assistant-Backup enthalten.
 
 | Bereich | Inhalt |
 | --- | --- |
@@ -235,6 +235,8 @@ Es gibt keine Übernahme aus dem früheren YAML-Paket: Die Integration steuert i
 2. Alte Karte entfernen: die Ressource `/local/heizplan/…` unter **Einstellungen → Dashboards → ⋮ → Ressourcen** löschen und den Ordner `/config/www/heizplan` entfernen. Bleibt sie eingetragen, meldet ein Reparaturhinweis „Alte Heizplan-Karte entfernen“, denn beide Karten melden sich als `custom:heizplan-card` an.
 3. Integration über den Marketplace installieren und Home Assistant neu starten.
 4. Integration hinzufügen und die Pläne neu anlegen. Ein Export aus dem Paket lässt sich nicht einspielen; Pläne anlegen geht in der Karte oder mit der Aktion `heizplan.set_plan`.
+
+**Bestehende Installation aktualisieren:** Läuft das Paket noch, während die Integration auf diese Version aktualisiert wird, entfernt der Eintrag die Option „Betriebsart“. Hat die Integration nur beobachtet, startet sie mit ausgeschaltetem Hauptschalter (Warnung im Protokoll), damit sie nicht gegen das Paket schaltet. Erst das Paket entfernen (Schritte 1 und 2), dann `switch.heizplan_aktiv` einschalten.
 
 **Entitäts-IDs:** `input_boolean.heizplan_aktiv` und `input_boolean.heizplan_abwesend` des Pakets werden zu den Schaltern `switch.heizplan_aktiv` und `switch.heizplan_abwesend`. Eigene Automationen und Dashboards, die sie nutzen, müssen angepasst werden.
 

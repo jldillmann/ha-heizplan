@@ -110,7 +110,7 @@ class Notifier:
 
     async def async_send(self, notice: Notice) -> None:
         """Send ``notice``."""
-        self._log(notice, "notify")
+        self.coordinator.history.add(notice.entity_id, "notify", kind=notice.kind)
         action = self.settings.notify_action
         if notice.to_action and action and self._action_exists(action):
             await self._async_call(
@@ -128,16 +128,13 @@ class Notifier:
     async def async_clear(self, entity_id: str, kind: str, tag: str) -> None:
         """Remove a notification from the Mobile App (entities cannot)."""
         notice = Notice(entity_id, f"{kind}_clear", "", CLEAR_NOTIFICATION, tag)
-        self._log(notice, "notify_clear")
+        self.coordinator.history.add(notice.entity_id, "notify_clear", kind=notice.kind)
         action = self.settings.notify_action
         if action and self._action_exists(action):
             await self._async_call(
                 action.removeprefix("notify."),
                 {"message": CLEAR_NOTIFICATION, "data": {"tag": tag}},
             )
-
-    def _log(self, notice: Notice, event: str) -> None:
-        self.coordinator.history.add(notice.entity_id, event, kind=notice.kind)
 
     async def _async_call(self, service: str, data: dict[str, Any]) -> None:
         """Call a notify action; errors are logged, never raised."""

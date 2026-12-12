@@ -86,10 +86,7 @@ class Target:
 
 @dataclass(frozen=True, slots=True)
 class DecisionInputs:
-    """What all decisions are made from: the data and the holidays.
-
-    Chosen in one place by the runtime.
-    """
+    """What all decisions are made from: the data and the holidays."""
 
     data: HeizplanData
     holidays: Holidays

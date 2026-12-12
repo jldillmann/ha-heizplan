@@ -139,7 +139,7 @@
       }),
     }),
     'entry': dict({
-      'minor_version': 1,
+      'minor_version': 2,
       'version': 1,
     }),
     'presence': dict({
@@ -199,7 +199,7 @@
       }),
     }),
     'storage': dict({
-      'minor_version': 1,
+      'minor_version': 6,
       'version': 1,
     }),
   })

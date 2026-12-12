@@ -8,7 +8,10 @@ DOMAIN: Final = "heizplan"
 
 STORAGE_KEY: Final = DOMAIN
 STORAGE_VERSION: Final = 1
-STORAGE_MINOR_VERSION: Final = 1
+# Baseline 1.6: the schema before the removal of observe mode and the YAML-package
+# import. Data of 1.1 to 1.6 is read as it is (``store.migrate``); only changes
+# beyond 1.6 need a migration branch.
+STORAGE_MINOR_VERSION: Final = 6
 PRESENCE_STORAGE_KEY: Final = f"{DOMAIN}.presence"
 SAVE_DELAY: Final = 2.0  # seconds
 
@@ -31,6 +34,9 @@ DEVIATION_GRACE_SECONDS: Final = 180
 # Better Thermostat restores target temperatures and presets without our
 # context. State changes in this period are never taken as manual changes.
 MANUAL_SETTLE_SECONDS: Final = 90
+
+# Repair issue of an earlier version (persistent): removed on setup.
+REMOVED_ISSUE_IMPORT_WARNINGS: Final = "legacy_import_warnings"
 
 ISSUE_ORPHANED_ROOM: Final = "orphaned_room"
 ISSUE_PREHEAT_SENSOR_MISSING: Final = "preheat_sensor_missing"

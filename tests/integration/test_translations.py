@@ -128,7 +128,20 @@ def test_entity_translations_match_the_entities(platform: str) -> None:
 def test_services_are_described_and_translated() -> None:
     registered = {value for name, value in vars(services).items() if name.startswith("SERVICE_")}
     described = set(yaml.safe_load((COMPONENT / "services.yaml").read_text(encoding="utf-8")))
-    assert registered == described == set(_load("strings.json")["services"])
+    translated = _load("strings.json")["services"]
+    assert registered == described == set(translated)
+
+
+def test_service_fields_match_services_yaml() -> None:
+    described = yaml.safe_load((COMPONENT / "services.yaml").read_text(encoding="utf-8"))
+    translated = _load("strings.json")["services"]
+    for service, spec in described.items():
+        fields = set((spec or {}).get("fields", {}))
+        assert set(translated[service].get("fields", {})) == fields, service
+
+
+def test_config_flow_has_only_the_user_step() -> None:
+    assert set(_load("strings.json")["config"]["step"]) == {"user"}
 
 
 def test_icons_cover_the_entities_services_and_states() -> None:

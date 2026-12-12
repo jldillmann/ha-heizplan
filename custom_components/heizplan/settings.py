@@ -108,16 +108,14 @@ def _check_type(value: Any, default: Any) -> None:
 
 def _convert(value: Any, default: Any) -> Any:
     """Convert ``value`` to the type of ``default``; raise TypeError/ValueError."""
-    if isinstance(default, bool):
-        return value
     if isinstance(default, StrEnum):
         return type(default)(value)
+    if isinstance(default, bool | str):
+        return value  # the type was checked by _check_type
     if isinstance(default, int):
         return _to_int(value)
     if isinstance(default, float):
         return to_float(value)
-    if isinstance(default, str):
-        return value
     return _to_str_list(value)
 
 

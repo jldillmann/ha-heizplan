@@ -590,3 +590,39 @@ async def test_import_without_settings(
     assert coordinator.data.settings.boost_minutes == 45
     await call(hass, "import", {"data": other.to_dict()})
     assert coordinator.data.settings.boost_minutes == 10
+
+
+async def test_import_of_a_backup_line_keeps_the_live_state(
+    hass: HomeAssistant, setup_heizplan: SetupHeizplan, climate_calls: ClimateCalls
+) -> None:
+    """A backup holds no switches or overrides: away, master switch and overrides stay."""
+    set_climate(hass, WOHNZIMMER, preset_mode="sleep")
+    entry = await setup_heizplan(
+        {WOHNZIMMER: DEFAULT_PLAN, BAD: DEFAULT_PLAN},
+        active=False,
+        away=True,
+        away_source="manual",
+        away_since="2026-12-10T04:00:00+00:00",
+        overrides={
+            WOHNZIMMER: {"since": "2026-12-10T04:00:00+00:00", "until": None, "kind": "manual"},
+            BAD: {"since": "2026-12-10T04:00:00+00:00", "until": None, "kind": "manual"},
+        },
+    )
+    coordinator = coordinator_of(entry)
+    line = export_payload(
+        HeizplanData.from_dict({"rooms": {WOHNZIMMER: DEFAULT_PLAN}}), state=False
+    )
+    assert "active" not in line["data"]
+
+    await call(hass, "import", {"data": line})
+    data = coordinator.data
+    assert list(data.rooms) == [WOHNZIMMER]
+    assert (data.active, data.away, str(data.away_source)) == (False, True, "manual")
+    assert data.away_since is not None
+    assert list(data.overrides) == [WOHNZIMMER]  # Bad's room is gone, so is its override
+
+    # a full export carries its state
+    full = HeizplanData.from_dict({"rooms": {WOHNZIMMER: DEFAULT_PLAN}})
+    await call(hass, "import", {"data": export_payload(full)})
+    assert (coordinator.data.active, coordinator.data.away) == (True, False)
+    assert coordinator.data.overrides == {}

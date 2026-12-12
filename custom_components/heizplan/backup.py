@@ -45,8 +45,6 @@ QUIET_SECONDS = 120  # 2 minutes without change
 NOTIFY_TIMEOUT = 30  # seconds
 # Changes of what the backup contains (not: switches, away state, overrides).
 CONTENT_CHANGES = ChangeKind.ROOMS | ChangeKind.SETTINGS
-# Runtime state that is not part of a backup.
-STATE_KEYS = ("overrides", "active", "away", "away_source", "away_since")
 
 
 class BackupWriter(ComponentBase):
@@ -80,9 +78,7 @@ class BackupWriter(ComponentBase):
 
     def _content(self) -> str:
         """The line to write (what also decides whether a line is new)."""
-        payload = export_payload(self.coordinator.data)
-        for key in STATE_KEYS:
-            del payload["data"][key]
+        payload = export_payload(self.coordinator.data, state=False)
         return json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
 
     # ------------------------------------------------------------------

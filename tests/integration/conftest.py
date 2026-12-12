@@ -58,7 +58,7 @@ def snapshot(snapshot: SnapshotAssertion) -> SnapshotAssertion:
 @pytest.fixture
 def mock_config_entry() -> MockConfigEntry:
     """Return a Heizplan config entry."""
-    return MockConfigEntry(domain=DOMAIN, title="Heizplan", data={}, version=1, minor_version=1)
+    return MockConfigEntry(domain=DOMAIN, title="Heizplan", data={}, version=1, minor_version=2)
 
 
 @pytest.fixture
@@ -234,7 +234,7 @@ def setup_heizplan(
             "key": STORAGE_KEY,
             "data": stored,
         }
-        entry = MockConfigEntry(domain=DOMAIN, title="Heizplan", data={})
+        entry = MockConfigEntry(domain=DOMAIN, title="Heizplan", data={}, minor_version=2)
         entry.add_to_hass(hass)
         assert await hass.config_entries.async_setup(entry.entry_id)
         await hass.async_block_till_done()

@@ -253,7 +253,9 @@ async def _export(call: ServiceCall) -> ServiceResponse:
 
 async def _import_data(call: ServiceCall) -> ServiceResponse:
     coordinator = loaded_coordinator(call.hass)
-    data = parse_import(call.data[ATTR_DATA])
+    data, has_state = parse_import(call.data[ATTR_DATA])
+    if not has_state:  # a backup line: the live state stays
+        data.keep_state_of(coordinator.data)
     if not data.rooms and not call.data[ATTR_ALLOW_EMPTY]:
         raise service_error("import_empty")
     previous = export_payload(coordinator.data)
