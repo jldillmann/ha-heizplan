@@ -51,6 +51,7 @@ from .runtime import (
     Component,
     EventLog,
     RoomDecision,
+    RoomSnapshot,
     Snapshot,
     describe,
     target_value,
@@ -535,11 +536,22 @@ class HeizplanCoordinator(ChangeNotifier):
         await self.async_evaluate(reason="import", kind=ChangeKind.ALL)
 
     # ------------------------------------------------------------------
-    # state for sensors, diagnostics and the websocket API
+    # state for entities, diagnostics and the websocket API
     # ------------------------------------------------------------------
 
+    def room_snapshot(self, entity_id: str) -> RoomSnapshot:
+        """Typed, read-only view of one room (cheap; for room entities)."""
+        return RoomSnapshot(
+            entity_id=entity_id,
+            decision=self.decisions.get(entity_id),
+            deviation=self.deviation_tracker.deviations.get(entity_id),
+            orphaned=entity_id in self.registry.orphaned,
+            window_open_since=self.room_watch.windows.get(entity_id),
+            offline_since=self.room_watch.offline.get(entity_id),
+        )
+
     def snapshot(self) -> Snapshot:
-        """Typed, read-only view of the runtime state."""
+        """Typed, read-only view of the whole runtime state (card, diagnostics)."""
         return Snapshot(
             mode=self.mode,
             active=self.data.active,

@@ -30,6 +30,7 @@ import probatio
 
 from .const import DOMAIN
 from .coordinator import HeizplanCoordinator, loaded_coordinator
+from .entity import entity_unique_id
 from .runtime import ChangeKind
 
 # Bump for changes that break the card (removed or renamed keys). New keys
@@ -103,7 +104,7 @@ def _switches(hass: HomeAssistant, coordinator: HeizplanCoordinator) -> dict[str
     registry = er.async_get(hass)
     entry_id = coordinator.entry.entry_id
     return {
-        key: registry.async_get_entity_id("switch", DOMAIN, f"{entry_id}_{key}")
+        key: registry.async_get_entity_id("switch", DOMAIN, entity_unique_id(entry_id, key))
         for key in SWITCH_KEYS
     }
 

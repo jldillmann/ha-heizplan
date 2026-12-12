@@ -10,7 +10,8 @@
 * :class:`ClimateState` - the attributes of a Better Thermostat climate
   entity that matter for a decision.
 * :class:`Snapshot` - the public, typed view of the runtime state used by
-  the card's websocket API and diagnostics.
+  the card's websocket API and diagnostics; :class:`RoomSnapshot` the view of
+  one room used by room entities.
 """
 
 from __future__ import annotations
@@ -384,6 +385,18 @@ class EventLog(deque[dict[str, Any]]):
                 **details,
             }
         )
+
+
+@dataclass(frozen=True, slots=True)
+class RoomSnapshot:
+    """Typed, read-only view of one room (what room entities read)."""
+
+    entity_id: str
+    decision: RoomDecision | None  # None until the room was evaluated
+    deviation: Deviation | None
+    orphaned: bool
+    window_open_since: datetime | None
+    offline_since: datetime | None
 
 
 @dataclass(frozen=True, slots=True)
