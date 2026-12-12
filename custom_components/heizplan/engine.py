@@ -31,7 +31,7 @@ from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta, tzinfo
 from enum import StrEnum
 
-from .models import Absence, HeizplanData, RoomPlan, Slot
+from .models import Absence, HeizplanData, OverrideKind, RoomPlan, Slot
 from .settings import WEEKDAYS, AwayMode, OverrideMode, Settings
 
 type Holidays = Mapping[date, str] | Set[date]  # local dates, today -7 ... today +8
@@ -52,6 +52,20 @@ class Reason(StrEnum):
     AWAY = "away"  # nobody at home
     SCHEDULE = "schedule"  # weekly plan, exception or holiday plan
     NO_SLOT = "no_slot"  # plan has no slot at all within the look-back window
+    UNAVAILABLE = "unavailable"  # thermostat missing, unavailable or removed (set by the runtime)
+
+
+class RoomStatus(StrEnum):
+    """What a room is doing, for people (card, status entity): see :func:`outlook`."""
+
+    PLAN = "plan"  # follows its weekly plan
+    MANUAL = "manual"  # manual change active
+    BOOST = "boost"  # boost active
+    ABSENCE = "absence"  # planned absence
+    AWAY = "away"  # nobody at home
+    OFFLINE = "offline"  # thermostat unreachable (or removed)
+    PAUSED = "paused"  # plan of the room is paused
+    NO_PLAN = "no_plan"  # no plan for this thermostat
 
 
 @dataclass(frozen=True, slots=True)
@@ -87,6 +101,16 @@ class Decision:
 
     reason: Reason
     target: Target | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class Outlook:
+    """The status of a room with what the card shows next to it. See :func:`outlook`."""
+
+    status: RoomStatus
+    until: datetime | None = None  # end of the manual change, boost or planned absence
+    next_at: datetime | None = None  # next slot change (status ``plan`` only)
+    next_target: Target | None = None  # what applies from ``next_at``
 
 
 @dataclass(frozen=True, slots=True)
@@ -327,6 +351,49 @@ def resolve(
     return Decision(Reason.SCHEDULE, target)
 
 
+_STATUS_OF_REASON = {
+    Reason.NO_PLAN: RoomStatus.NO_PLAN,
+    Reason.DISABLED: RoomStatus.PAUSED,
+    Reason.ABSENCE: RoomStatus.ABSENCE,
+    Reason.AWAY: RoomStatus.AWAY,
+    Reason.SCHEDULE: RoomStatus.PLAN,
+    Reason.NO_SLOT: RoomStatus.PLAN,
+    Reason.UNAVAILABLE: RoomStatus.OFFLINE,
+}
+
+
+def outlook(
+    entity_id: str, reason: Reason, inputs: DecisionInputs, now: datetime, tz: tzinfo
+) -> Outlook:
+    """Status of a room after a decision with ``reason``, and what comes next.
+
+    ``until``: end of a manual change (None: until reset), boost or planned
+    absence. ``next_at`` / ``next_target``: only for a room following its
+    plan, the next slot change and what applies then.
+    """
+    data, holidays = inputs.data, inputs.holidays
+    if reason is Reason.OVERRIDE:
+        override = data.overrides.get(entity_id)
+        boost = override is not None and override.kind is OverrideKind.BOOST
+        return Outlook(
+            RoomStatus.BOOST if boost else RoomStatus.MANUAL,
+            until=override.until if override is not None else None,
+        )
+    status = _STATUS_OF_REASON[reason]
+    if reason is Reason.ABSENCE:
+        now_utc = now.astimezone(UTC)
+        absence = next((a for a in data.absences if _absence_active(a, now_utc, tz)), None)
+        until = _absence_bounds(absence, tz)[1].astimezone(tz) if absence is not None else None
+        return Outlook(status, until=until)
+    plan = data.rooms.get(entity_id)
+    if status is RoomStatus.PLAN and plan is not None:
+        next_at = next_slot_change(plan, now, tz, holidays, data.settings)
+        if next_at is not None:
+            target = scheduled_target(plan, next_at, tz, holidays, data.settings)
+            return Outlook(status, next_at=next_at, next_target=target)
+    return Outlook(status)
+
+
 def boost_target(
     settings: Settings, preset_modes: Sequence[str], temperature: float | None = None
 ) -> Target:
@@ -437,7 +504,9 @@ __all__ = [
     "DecisionInputs",
     "DueTimes",
     "Holidays",
+    "Outlook",
     "Reason",
+    "RoomStatus",
     "SetPreset",
     "SetTemperature",
     "Target",
@@ -450,6 +519,7 @@ __all__ = [
     "ended_absences",
     "localize",
     "next_slot_change",
+    "outlook",
     "override_until",
     "resolve",
     "scheduled_target",

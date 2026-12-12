@@ -1,0 +1,123 @@
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { describeStatus, targetSlot, untilLabel } from "../../src/status";
+import { setTimeZone } from "../../src/time";
+import type { Decision } from "../../src/types";
+
+const NOW = new Date(2026, 11, 10, 12, 0); // Thursday, wall clock in Berlin
+
+function decision(overrides: Partial<Decision>): Decision {
+  return {
+    reason: "schedule",
+    target: 21,
+    actions: [],
+    would_act: false,
+    executed: false,
+    timestamp: "2026-12-10T11:00:00+01:00",
+    since: "2026-12-10T06:00:00+01:00",
+    status: "plan",
+    until: null,
+    next_at: null,
+    next_target: null,
+    can_boost: true,
+    ...overrides,
+  };
+}
+
+const ctx = { hasPlan: true, now: NOW, presetTemps: { eco: 18 } };
+
+beforeEach(() => {
+  setTimeZone("Europe/Berlin");
+});
+afterEach(() => {
+  setTimeZone(null);
+});
+
+describe("a room without a plan", () => {
+  it('is "kein Plan", or unreachable when the thermostat is unavailable', () => {
+    const noPlan = { hasPlan: false, now: NOW, presetTemps: {} };
+    expect(describeStatus(undefined, noPlan).badge?.text).toBe("kein Plan");
+    const down = { ...noPlan, unavailableSince: "2026-12-10T10:00:00+01:00" };
+    expect(describeStatus(undefined, down).badge).toMatchObject({ kind: "offline" });
+    expect(describeStatus(decision({ status: "no_plan" }), down).badge?.text).toContain(
+      "nicht erreichbar seit",
+    );
+    // a room with a plan is judged by the integration alone
+    expect(describeStatus(decision({ status: "plan" }), down).badge).toBeUndefined();
+  });
+});
+
+describe("targets as slots", () => {
+  it("maps temperature, preset and nothing", () => {
+    expect(targetSlot(21)).toEqual({ t: "00:00", temp: 21 });
+    expect(targetSlot("eco")).toEqual({ t: "00:00", preset: "eco" });
+    expect(targetSlot(null)).toBeNull();
+  });
+});
+
+describe("until label", () => {
+  it("names the day only when it is not today", () => {
+    expect(untilLabel("2026-12-10T14:30:00+01:00", NOW)).toBe("bis 14:30");
+    expect(untilLabel("2026-12-11T08:00:00+01:00", NOW)).toBe("bis Fr 08:00");
+    expect(untilLabel(null, NOW)).toBe("bis Zurücksetzen");
+  });
+});
+
+describe("status of a room", () => {
+  it("has no plan without a decision and without a stored plan", () => {
+    expect(describeStatus(undefined, { ...ctx, hasPlan: false }).badge).toEqual({
+      kind: "muted",
+      text: "kein Plan",
+    });
+    expect(describeStatus(undefined, ctx)).toEqual({});
+  });
+
+  it("shows paused and unreachable rooms", () => {
+    expect(describeStatus(decision({ status: "paused" }), ctx).badge?.text).toBe("pausiert");
+    const offline = describeStatus(decision({ status: "offline" }), {
+      ...ctx,
+      offlineSince: "2026-12-10T08:15:00+01:00",
+    });
+    expect(offline.badge).toEqual({ kind: "offline", text: "⚠ nicht erreichbar seit 08:15" });
+    expect(describeStatus(decision({ status: "offline" }), ctx).badge?.text).toBe(
+      "⚠ nicht erreichbar seit 11:00",
+    );
+  });
+
+  it("offers to end a boost or a manual change", () => {
+    const boost = describeStatus(
+      decision({ status: "boost", until: "2026-12-10T12:30:00+01:00" }),
+      ctx,
+    );
+    expect(boost.badge).toEqual({ kind: "boost", text: "🚀 Boost bis 12:30" });
+    expect(boost.reset).toBe("Beenden");
+    const manual = describeStatus(decision({ status: "manual", until: null }), ctx);
+    expect(manual.badge).toEqual({ kind: "hand", text: "✋ Manuell bis Zurücksetzen" });
+    expect(manual.reset).toBe("Zurück zum Plan");
+  });
+
+  it("shows a planned absence with its temperature", () => {
+    const view = describeStatus(
+      decision({ status: "absence", target: 16, until: "2026-12-12T18:00:00+01:00" }),
+      ctx,
+    );
+    expect(view.badge).toEqual({ kind: "away", text: "🧳 bis Sa 12.12. 18:00" });
+    expect(view.current).toEqual({ slot: { t: "00:00", temp: 16 }, label: "16,0°" });
+    expect(describeStatus(decision({ status: "away" }), ctx).badge?.text).toBe("Abwesend");
+  });
+
+  it("shows the plan with what comes next", () => {
+    const today = describeStatus(
+      decision({ next_at: "2026-12-10T22:00:00+01:00", next_target: 17 }),
+      ctx,
+    );
+    expect(today.current).toEqual({ slot: { t: "00:00", temp: 21 }, label: "21,0°" });
+    expect(today.next).toBe("→ ab 22:00 17,0°");
+    const later = describeStatus(
+      decision({ target: "eco", next_at: "2026-12-12T06:00:00+01:00", next_target: "eco" }),
+      ctx,
+    );
+    expect(later.current?.label).toBe("Eco 18,0°");
+    expect(later.next).toBe("→ Sa 06:00 Eco 18,0°");
+    expect(describeStatus(decision({ target: null }), ctx).current?.label).toBe("–");
+  });
+});

@@ -6,7 +6,8 @@ from homeassistant.components.repairs import ConfirmRepairFlow, RepairsFlow
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResult
 
-from .const import DOMAIN, ISSUE_ORPHANED_ROOM
+from .const import ISSUE_ORPHANED_ROOM
+from .coordinator import loaded_coordinator
 
 
 class OrphanedRoomRepairFlow(ConfirmRepairFlow):
@@ -19,8 +20,9 @@ class OrphanedRoomRepairFlow(ConfirmRepairFlow):
     async def async_step_confirm(self, user_input: dict[str, str] | None = None) -> FlowResult:  # type: ignore[override]
         """Ask for confirmation, then delete the plan."""
         if user_input is not None:
-            for entry in self.hass.config_entries.async_loaded_entries(DOMAIN):
-                await entry.runtime_data.async_delete_plan(self._entity_id)
+            coordinator = loaded_coordinator(self.hass, required=False)
+            if coordinator is not None:
+                await coordinator.async_delete_plan(self._entity_id)
         return await super().async_step_confirm(user_input)  # type: ignore[return-value]
 
 

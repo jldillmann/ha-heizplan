@@ -27,11 +27,11 @@ A configured distance sensor that disappears is reported as a repair issue.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 import logging
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.const import ATTR_UNIT_OF_MEASUREMENT, UnitOfLength
 from homeassistant.core import (
@@ -43,15 +43,14 @@ from homeassistant.core import (
 )
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
-from homeassistant.helpers import issue_registry as ir
-from homeassistant.helpers.event import async_call_later, async_track_state_change_event
-from homeassistant.helpers.start import async_at_started
+from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.util.unit_conversion import DistanceConverter
 
-from .const import DOMAIN, ISSUE_PREHEAT_SENSOR_MISSING
+from .const import ISSUE_PREHEAT_SENSOR_MISSING
+from .issues import set_issue
 from .models import AwaySource
 from .presence import anyone_home, person_states
-from .runtime import ChangeKind
+from .runtime import ChangeKind, ComponentBase, Timer, service_error
 from .settings import Settings, to_float
 
 if TYPE_CHECKING:
@@ -157,6 +156,31 @@ def sensor_exists(hass: HomeAssistant, entity_id: str) -> bool:
     )
 
 
+def check_preheat_settings(
+    hass: HomeAssistant, values: Mapping[str, Any], settings: Settings
+) -> None:
+    """Validate the preheat sensors of changed settings (``set_settings``).
+
+    A new distance sensor must report a distance; its direction sensor is
+    detected unless given (and dropped with the distance sensor). Proximity
+    distance sensors are recognised by their translation key
+    (language-independent), other sensors by a length unit. A direction sensor
+    given explicitly must exist. Raises a translated error.
+    """
+    direction = settings.preheat_direction_sensor
+    if "preheat_direction_sensor" in values and direction and not sensor_exists(hass, direction):
+        raise service_error("invalid_preheat_direction_sensor", entity_id=direction)
+    sensor = settings.preheat_sensor
+    if "preheat_sensor" not in values:
+        return
+    if sensor and not is_distance_sensor(hass, sensor):
+        raise service_error("invalid_preheat_sensor", entity_id=sensor)
+    if "preheat_direction_sensor" not in values:
+        settings.preheat_direction_sensor = (
+            detect_direction_sensor(hass, sensor) or "" if sensor else ""
+        )
+
+
 # ---------------------------------------------------------------------------
 # a condition with a hold time (template trigger with ``for``)
 # ---------------------------------------------------------------------------
@@ -168,29 +192,24 @@ class HeldCondition:
     def __init__(
         self, hass: HomeAssistant, name: str, hold: timedelta, action: Callable[[str], None]
     ) -> None:
-        self.hass = hass
         self.name = name
         self.hold = hold
         self._action = action
         self.value: bool | None = None  # None: not known yet (no transition)
-        self._unsub: CALLBACK_TYPE | None = None
+        self._timer = Timer(hass, self._fire)
 
     def update(self, value: bool) -> None:
         """New value of the condition."""
         previous, self.value = self.value, value
         if not value:
             self.cancel()
-        elif previous is False and self._unsub is None:
-            self._unsub = async_call_later(self.hass, self.hold, self._async_fire)
+        elif previous is False and not self._timer.armed:
+            self._timer.after(self.hold)
 
     def cancel(self) -> None:
-        if self._unsub is not None:
-            self._unsub()
-            self._unsub = None
+        self._timer.cancel()
 
-    @callback
-    def _async_fire(self, _now: datetime) -> None:
-        self._unsub = None
+    def _fire(self, _now: datetime) -> None:
         self._action(self.name)
 
 
@@ -209,14 +228,12 @@ class _Config:
     radius_km: float
 
 
-class PreheatWatch:
+class PreheatWatch(ComponentBase):
     """Switches away off on the way home and on again when far away."""
 
     def __init__(self, coordinator: HeizplanCoordinator) -> None:
-        self.coordinator = coordinator
-        self.hass: HomeAssistant = coordinator.hass
+        super().__init__(coordinator)
         self._config: _Config | None = None
-        self._unsubs: list[CALLBACK_TYPE] = []
         self._unsub_states: CALLBACK_TYPE | None = None
         self._near = HeldCondition(self.hass, "near", NEAR_HOLD, self._on_fired)
         self._towards = HeldCondition(self.hass, "towards", TOWARDS_HOLD, self._on_fired)
@@ -226,16 +243,8 @@ class PreheatWatch:
     def _conditions(self) -> tuple[HeldCondition, ...]:
         return (self._near, self._towards, self._far)
 
-    async def async_start(self) -> None:
-        """Watch the sensors once Home Assistant runs."""
-        self._unsubs.append(async_at_started(self.hass, self._async_on_started))
-
-    @callback
-    def async_stop(self) -> None:
-        """Cancel all listeners and hold timers (the repair issue stays)."""
-        for unsub in self._unsubs:
-            unsub()
-        self._unsubs.clear()
+    def on_stop(self) -> None:
+        """Cancel the sensor listener and hold timers (the repair issue stays)."""
         self._unwatch()
         self._config = None
 
@@ -243,9 +252,9 @@ class PreheatWatch:
     # configuration
     # ------------------------------------------------------------------
 
-    @callback
-    def _async_on_started(self, _hass: HomeAssistant) -> None:
-        self._unsubs.append(
+    def on_started(self) -> None:
+        """Follow the settings; watch the sensors."""
+        self.track(
             self.coordinator.async_add_listener(self._async_on_settings, ChangeKind.SETTINGS)
         )
         self._configure()
@@ -295,19 +304,13 @@ class PreheatWatch:
 
     def _check_sensor(self, config: _Config) -> None:
         """Report a configured distance sensor that does not exist."""
-        issue_id = ISSUE_PREHEAT_SENSOR_MISSING
-        if config.enabled and not sensor_exists(self.hass, config.sensor):
-            ir.async_create_issue(
-                self.hass,
-                DOMAIN,
-                issue_id,
-                is_fixable=False,
-                severity=ir.IssueSeverity.WARNING,
-                translation_key=ISSUE_PREHEAT_SENSOR_MISSING,
-                translation_placeholders={"entity_id": config.sensor},
-            )
-        else:
-            ir.async_delete_issue(self.hass, DOMAIN, issue_id)
+        missing = config.enabled and not sensor_exists(self.hass, config.sensor)
+        set_issue(
+            self.hass,
+            ISSUE_PREHEAT_SENSOR_MISSING,
+            missing,
+            placeholders={"entity_id": config.sensor},
+        )
 
     # ------------------------------------------------------------------
     # sensor changes and triggers

@@ -11,7 +11,7 @@ from unittest.mock import patch
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.const import STATE_UNAVAILABLE, EntityCategory
 from homeassistant.core import Context, CoreState, HomeAssistant, ServiceCall, callback
-from homeassistant.exceptions import HomeAssistantError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
 import pytest
@@ -31,7 +31,7 @@ from custom_components.heizplan.const import (
     Mode,
 )
 from custom_components.heizplan.coordinator import HeizplanCoordinator
-from custom_components.heizplan.engine import Target
+from custom_components.heizplan.engine import Reason, RoomStatus, Target
 from custom_components.heizplan.models import Absence, Override, OverrideKind, RoomPlan
 from custom_components.heizplan.runtime import ChangeKind
 
@@ -275,7 +275,14 @@ async def test_disabled_plan_and_inactive(
         {WOHNZIMMER: DEFAULT_PLAN, BAD: {**DEFAULT_PLAN, "enabled": False}}, active=False
     )
     assert climate_calls.all() == []
-    assert coordinator_of(entry).decisions == {}
+    # decided (the card shows the status) but nothing to do
+    decisions = coordinator_of(entry).decisions
+    assert (decisions[WOHNZIMMER].status, decisions[BAD].status) == (
+        RoomStatus.PLAN,
+        RoomStatus.PAUSED,
+    )
+    assert decisions[WOHNZIMMER].actions == ()
+    assert not decisions[WOHNZIMMER].executed
 
     await hass.services.async_call(
         "switch", "turn_on", {"entity_id": "switch.heizplan_aktiv"}, blocking=True
@@ -365,10 +372,10 @@ async def test_unexpected_evaluation_error_still_replans(
     set_climate(hass, BAD, preset_mode="eco")
     original = HeizplanCoordinator._async_evaluate_room
 
-    async def failing(self: HeizplanCoordinator, entity_id: str, *args: Any) -> None:
+    async def failing(self: HeizplanCoordinator, entity_id: str, *args: Any, **kwargs: Any) -> None:
         if entity_id == WOHNZIMMER:
             raise RuntimeError("engine broke")
-        await original(self, entity_id, *args)
+        await original(self, entity_id, *args, **kwargs)
 
     with patch.object(HeizplanCoordinator, "_async_evaluate_room", failing):
         entry = await setup_heizplan(
@@ -506,7 +513,8 @@ async def test_irrelevant_thermostat_updates_write_nothing(
     # the window opens and Better Thermostat leaves the target: a new deviation
     set_climate(hass, WOHNZIMMER, preset_mode="eco", window_open=True)
     await hass.async_block_till_done()
-    assert len(notified) == 1
+    # the open window (room watch) and the new deviation
+    assert sorted(notified, key=lambda k: k.value) == [ChangeKind.STATE, ChangeKind.DECISIONS]
     assert list(coordinator.deviation_tracker.deviations) == [WOHNZIMMER]
 
 
@@ -1116,6 +1124,156 @@ async def test_listeners_get_the_kind_of_change(
     await coordinator.async_set_plan(BAD, RoomPlan.from_dict(DEFAULT_PLAN))
     assert rooms == [ChangeKind.ROOMS | ChangeKind.DECISIONS]
 
+    # the new room has no thermostat state: the room watch reports it unreachable
+    assert everything[1:] == [ChangeKind.STATE, ChangeKind.ROOMS | ChangeKind.DECISIONS]
+
     remove()
     await coordinator.async_set_away(False)
-    assert len(everything) == 2
+    assert len(everything) == 3
+
+
+def record_notifications(
+    coordinator: HeizplanCoordinator,
+) -> list[tuple[ChangeKind, frozenset[str] | None]]:
+    """All notifications of the coordinator as (kind, rooms)."""
+    seen: list[tuple[ChangeKind, frozenset[str] | None]] = []
+    coordinator.async_add_room_listener(lambda kind, ids: seen.append((kind, ids)))
+    return seen
+
+
+async def test_notification_names_evaluated_and_expired_rooms(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    climate_calls: ClimateCalls,
+    frozen: FrozenDateTimeFactory,
+) -> None:
+    """A change tells which rooms it is about: evaluated rooms plus rooms whose override ended."""
+    set_climate(hass, WOHNZIMMER, temperature=21.0)
+    set_climate(hass, BAD, temperature=20.0)
+    entry = await setup_heizplan({WOHNZIMMER: DEFAULT_PLAN, BAD: DEFAULT_PLAN})
+    coordinator = coordinator_of(entry)
+    seen = record_notifications(coordinator)
+
+    await coordinator.async_evaluate([WOHNZIMMER], reason="test")
+    assert seen[-1][1] == {WOHNZIMMER}
+
+    # the override of the other room ran out unnoticed: it is part of the change
+    coordinator.data.overrides[BAD] = Override.from_dict(
+        {"since": "2026-12-10T03:00:00+01:00", "until": "2026-12-10T04:00:00+01:00"}
+    )
+    await coordinator.async_evaluate([WOHNZIMMER], reason="test")
+    assert seen[-1][1] == {WOHNZIMMER, BAD}
+
+    await coordinator.async_evaluate(reason="test")
+    assert seen[-1][1] is None
+
+
+async def test_notification_names_rooms_whose_deviation_changed(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    climate_calls: ClimateCalls,
+    frozen: FrozenDateTimeFactory,
+) -> None:
+    set_climate(hass, WOHNZIMMER, preset_mode="sleep")
+    set_climate(hass, BAD, preset_mode="sleep")
+    entry = await setup_heizplan({WOHNZIMMER: DEFAULT_PLAN, BAD: DEFAULT_PLAN})
+    coordinator = coordinator_of(entry)
+    seen = record_notifications(coordinator)
+
+    # the thermostat of the bath is changed by Better Thermostat (window open: not manual)
+    # and does not follow: after the grace period it deviates
+    set_climate(hass, BAD, preset_mode="eco", window_open=True)
+    await advance(hass, frozen, "2026-12-10T05:04:00+01:00")
+    assert coordinator.deviation_tracker.deviations.keys() == {BAD}
+    assert seen[-1] == (ChangeKind.DECISIONS, frozenset({BAD}))
+
+
+async def test_midnight_refresh_notifies_all_rooms(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    climate_calls: ClimateCalls,
+    frozen: FrozenDateTimeFactory,
+) -> None:
+    set_climate(hass, WOHNZIMMER, temperature=21.0)
+    entry = await setup_heizplan({WOHNZIMMER: DEFAULT_PLAN})
+    seen = record_notifications(coordinator_of(entry))
+    await advance(hass, frozen, "2026-12-11T00:00:00+01:00")
+    assert seen[-1][1] is None
+
+
+async def test_pausing_and_resuming_a_room(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    climate_calls: ClimateCalls,
+    frozen: FrozenDateTimeFactory,
+) -> None:
+    """``async_set_room_enabled`` tells ROOMS listeners which room; resuming sets the target."""
+    set_climate(hass, WOHNZIMMER, preset_mode="sleep")
+    set_climate(hass, BAD, preset_mode="sleep")
+    entry = await setup_heizplan({WOHNZIMMER: DEFAULT_PLAN, BAD: DEFAULT_PLAN})
+    coordinator = coordinator_of(entry)
+    seen: list[tuple[ChangeKind, frozenset[str] | None]] = []
+    coordinator.async_add_room_listener(lambda k, ids: seen.append((k, ids)), ChangeKind.ROOMS)
+    climate_calls.clear()
+
+    await coordinator.async_set_room_enabled(WOHNZIMMER, False)
+    assert not coordinator.data.rooms[WOHNZIMMER].enabled
+    assert coordinator.data.rooms[BAD].enabled
+    assert seen == [(ChangeKind.ROOMS | ChangeKind.DECISIONS, frozenset({WOHNZIMMER}))]
+
+    await coordinator.async_set_room_enabled(WOHNZIMMER, False)  # unchanged: nothing happens
+    assert len(seen) == 1
+
+    with pytest.raises(ServiceValidationError) as err:
+        await coordinator.async_set_room_enabled("climate.unknown", False)
+    assert err.value.translation_key == "no_plan"
+
+    set_climate(hass, WOHNZIMMER, preset_mode="eco", window_open=True)  # not manual
+    await coordinator.async_set_room_enabled(WOHNZIMMER, True)
+    assert climate_calls.all() == [(WOHNZIMMER, "preset", "sleep")]
+    assert seen[-1] == (ChangeKind.ROOMS | ChangeKind.DECISIONS, frozenset({WOHNZIMMER}))
+
+
+async def test_decisions_carry_the_status_and_whether_a_boost_is_possible(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    climate_calls: ClimateCalls,
+    frozen: FrozenDateTimeFactory,
+) -> None:
+    set_climate(hass, WOHNZIMMER, preset_mode="sleep")
+    set_climate(hass, BAD, preset_mode="sleep")
+    entry = await setup_heizplan(
+        {WOHNZIMMER: DEFAULT_PLAN, BAD: {**DEFAULT_PLAN, "enabled": False}}
+    )
+    coordinator = coordinator_of(entry)
+
+    plan = coordinator.decisions[WOHNZIMMER]
+    assert plan.status is RoomStatus.PLAN
+    assert plan.can_boost
+    assert plan.next_at == local("2026-12-10T06:00:00+01:00")
+    assert plan.next_target == Target(temperature=21.0)
+    assert coordinator.decisions[BAD].status is RoomStatus.PAUSED
+    assert not coordinator.decisions[BAD].can_boost
+
+    until = await coordinator.async_boost(WOHNZIMMER, 30, None)
+    boost = coordinator.decisions[WOHNZIMMER]
+    assert (boost.status, boost.until, boost.can_boost) == (RoomStatus.BOOST, until, False)
+
+    # the thermostat drops out: the status follows at once, not with the next evaluation
+    hass.states.async_set(WOHNZIMMER, STATE_UNAVAILABLE)
+    await hass.async_block_till_done()
+    offline = coordinator.decisions[WOHNZIMMER]
+    assert (offline.reason, offline.status, offline.can_boost) == (
+        Reason.UNAVAILABLE,
+        RoomStatus.OFFLINE,
+        False,
+    )
+    assert offline.as_dict()["status"] == "offline"
+
+
+async def test_observe_mode_cannot_boost(
+    hass: HomeAssistant, setup_heizplan: SetupHeizplan, climate_calls: ClimateCalls
+) -> None:
+    set_climate(hass, WOHNZIMMER, preset_mode="sleep")
+    entry = await setup_heizplan(mode=Mode.OBSERVE)
+    assert not coordinator_of(entry).decisions[WOHNZIMMER].can_boost

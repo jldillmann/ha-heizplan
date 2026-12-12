@@ -1,0 +1,90 @@
+/**
+ * Shared state of the integration. All cards (and any other consumer) of one
+ * Home Assistant connection share a single `heizplan/subscribe` subscription;
+ * it starts with the first listener and ends with the last one.
+ */
+
+import { subscribeState } from "./api";
+import type { HomeAssistant } from "./hass";
+import type { CardState } from "./types";
+
+export interface StoreSnapshot {
+  /** latest state, undefined until the first update */
+  state?: CardState;
+  /** reason why there is no live state (connection or reload), else null */
+  error: string | null;
+}
+
+export type StoreListener = (snapshot: StoreSnapshot) => void;
+
+type Subscribe = typeof subscribeState;
+
+export class HeizplanStore {
+  private snapshot: StoreSnapshot = { error: null };
+  private readonly listeners = new Set<StoreListener>();
+  private close: (() => void) | null = null;
+
+  /** The latest `hass` of any consumer (it is replaced on every state change). */
+  hass: HomeAssistant;
+
+  constructor(
+    hass: HomeAssistant,
+    private readonly subscribeToServer: Subscribe = subscribeState,
+  ) {
+    this.hass = hass;
+  }
+
+  get current(): StoreSnapshot {
+    return this.snapshot;
+  }
+
+  get listenerCount(): number {
+    return this.listeners.size;
+  }
+
+  /** Listen to changes; the listener is called at once if there is data. Returns the unsubscribe function. */
+  subscribe(listener: StoreListener): () => void {
+    this.listeners.add(listener);
+    if (this.snapshot.state || this.snapshot.error) listener(this.snapshot);
+    this.connect();
+    return () => {
+      this.listeners.delete(listener);
+      if (!this.listeners.size) this.disconnect();
+    };
+  }
+
+  private connect(): void {
+    if (this.close) return;
+    this.close = this.subscribeToServer(this.hass, {
+      update: (update) => {
+        this.publish({ state: update.state, error: null });
+      },
+      error: (message) => {
+        this.publish({ state: this.snapshot.state, error: message });
+      },
+    });
+  }
+
+  private disconnect(): void {
+    this.close?.();
+    this.close = null;
+  }
+
+  private publish(snapshot: StoreSnapshot): void {
+    this.snapshot = snapshot;
+    for (const listener of [...this.listeners]) listener(snapshot);
+  }
+}
+
+const stores = new WeakMap<object, HeizplanStore>();
+
+/** The store of this connection (created on first use); remembers the latest `hass`. */
+export function storeFor(hass: HomeAssistant): HeizplanStore {
+  let store = stores.get(hass.connection);
+  if (!store) {
+    store = new HeizplanStore(hass);
+    stores.set(hass.connection, store);
+  }
+  store.hass = hass;
+  return store;
+}

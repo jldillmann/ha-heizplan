@@ -1,0 +1,91 @@
+"""Building blocks of the runtime: timers and the component base."""
+
+from __future__ import annotations
+
+from datetime import datetime, timedelta
+from unittest.mock import MagicMock
+
+from freezegun.api import FrozenDateTimeFactory
+from homeassistant.core import HomeAssistant
+from homeassistant.util import dt as dt_util
+from pytest_homeassistant_custom_component.common import async_fire_time_changed
+
+from custom_components.heizplan.runtime import ComponentBase, Timer
+
+
+async def test_timer_fires_once_and_can_be_rearmed(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory
+) -> None:
+    fired: list[datetime] = []
+    timer = Timer(hass, fired.append)
+    assert not timer.armed
+
+    timer.after(timedelta(minutes=5))
+    assert timer.armed
+    freezer.tick(timedelta(minutes=5))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert len(fired) == 1
+    assert not timer.armed
+
+    # re-arming replaces the pending firing; an action given to ``at`` replaces the callback
+    other: list[datetime] = []
+    timer.after(timedelta(minutes=1))
+    timer.at(dt_util.utcnow() + timedelta(minutes=2), other.append)
+    freezer.tick(timedelta(minutes=2))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert len(fired) == 1
+    assert len(other) == 1
+
+    timer.after(timedelta(minutes=1))
+    timer.cancel()
+    freezer.tick(timedelta(minutes=2))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert len(other) == 1
+
+
+async def test_timer_without_action_is_harmless(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory
+) -> None:
+    timer = Timer(hass)
+    timer.after(timedelta(seconds=1))
+    freezer.tick(timedelta(seconds=2))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert not timer.armed
+
+
+async def test_component_base_stops_what_it_tracks(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory
+) -> None:
+    coordinator = MagicMock()
+    coordinator.hass = hass
+    events: list[str] = []
+
+    class Probe(ComponentBase):
+        def on_start(self) -> None:
+            events.append("start")
+            self.track(lambda: events.append("unsub"))
+            self.pending = self.timer(lambda _now: events.append("fired"))
+
+        def on_started(self) -> None:
+            events.append("started")
+
+        def on_stop(self) -> None:
+            events.append("stop")
+
+    probe = Probe(coordinator)
+    await probe.async_start()
+    await hass.async_block_till_done()
+    assert events[:2] == ["start", "started"]  # Home Assistant already runs
+    probe.pending.after(timedelta(minutes=1))
+
+    probe.async_stop()
+    assert events[-2:] == ["unsub", "stop"]
+    assert not probe.pending.armed
+    freezer.tick(timedelta(minutes=2))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert "fired" not in events

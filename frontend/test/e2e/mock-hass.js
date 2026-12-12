@@ -24,6 +24,25 @@ function climate(id, current, target, extra = {}) {
   };
 }
 
+/** A decision of the integration (RoomDecision.as_dict) with defaults. */
+function decision(reason, target, status, extra = {}) {
+  return {
+    reason,
+    target,
+    actions: [],
+    would_act: false,
+    executed: false,
+    timestamp: "2026-12-10T08:00:00+00:00",
+    since: "2026-12-10T07:30:00+00:00",
+    status,
+    until: null,
+    next_at: null,
+    next_target: null,
+    can_boost: false,
+    ...extra,
+  };
+}
+
 const week = (workday, weekend) => [workday, workday, workday, workday, workday, weekend, weekend];
 
 export const STATE = {
@@ -132,9 +151,20 @@ export const STATE = {
     backup_target: "",
   },
   order: [],
+  preheat_direction_sensor: "",
   holidays: { "2026-12-25": "1. Weihnachtstag", "2026-12-26": "2. Weihnachtstag" },
   next_change: { at: "2026-12-10T15:30:00+00:00", entity_id: "climate.wohnzimmer", target: 21.5 },
-  decisions: {},
+  decisions: {
+    "climate.wohnzimmer": decision("schedule", 18, "plan", {
+      next_at: "2026-12-10T15:30:00+00:00",
+      next_target: 21.5,
+      can_boost: true,
+    }),
+    "climate.bad": decision("override", null, "boost", {
+      until: "2026-12-10T10:00:00+00:00",
+    }),
+    "climate.arbeitszimmer": decision("disabled", null, "paused"),
+  },
   deviations: {},
   orphaned: [],
   windows_open: { "climate.arbeitszimmer": "2026-12-10T09:10:00+00:00" },

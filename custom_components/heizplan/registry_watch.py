@@ -15,13 +15,12 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING
 
-from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant, callback
+from homeassistant.core import Event, callback
 from homeassistant.helpers import entity_registry as er
-from homeassistant.helpers import issue_registry as ir
-from homeassistant.helpers.start import async_at_started
 
-from .const import DOMAIN, ISSUE_ORPHANED_ROOM
-from .runtime import ChangeKind
+from .const import ISSUE_ORPHANED_ROOM
+from .issues import set_issue
+from .runtime import ChangeKind, ComponentBase
 
 if TYPE_CHECKING:
     from .coordinator import HeizplanCoordinator
@@ -34,32 +33,21 @@ def orphaned_issue_id(entity_id: str) -> str:
     return f"{ISSUE_ORPHANED_ROOM}_{entity_id}"
 
 
-class RegistryWatch:
-    """Follows the entity registry and owns the orphaned-room repairs."""
+class RegistryWatch(ComponentBase):
+    """Follows the entity registry and owns the orphaned-room repairs (they stay on stop)."""
 
     def __init__(self, coordinator: HeizplanCoordinator) -> None:
-        self.coordinator = coordinator
-        self.hass: HomeAssistant = coordinator.hass
+        super().__init__(coordinator)
         self.orphaned: set[str] = set()
-        self._unsubs: list[CALLBACK_TYPE] = []
 
-    async def async_start(self) -> None:
-        """Listen to the registry; check all plans once Home Assistant runs."""
-        self._unsubs.append(
+    def on_start(self) -> None:
+        """Listen to the registry."""
+        self.track(
             self.hass.bus.async_listen(er.EVENT_ENTITY_REGISTRY_UPDATED, self._async_on_updated)
         )
-        # a callback: runs before the coordinator's first evaluation
-        self._unsubs.append(async_at_started(self.hass, self._async_on_started))
 
-    @callback
-    def async_stop(self) -> None:
-        """Stop listening (the repair issues stay)."""
-        for unsub in self._unsubs:
-            unsub()
-        self._unsubs.clear()
-
-    @callback
-    def _async_on_started(self, _hass: HomeAssistant) -> None:
+    def on_started(self) -> None:
+        """Check all plans (before the coordinator's first evaluation)."""
         self.check_orphans()
 
     @callback
@@ -118,14 +106,13 @@ class RegistryWatch:
 
     def _mark(self, entity_id: str) -> None:
         self.orphaned.add(entity_id)
-        ir.async_create_issue(
+        set_issue(
             self.hass,
-            DOMAIN,
             orphaned_issue_id(entity_id),
-            is_fixable=True,
-            severity=ir.IssueSeverity.WARNING,
+            True,
             translation_key=ISSUE_ORPHANED_ROOM,
-            translation_placeholders={"entity_id": entity_id},
+            placeholders={"entity_id": entity_id},
+            fixable=True,
             data={"entity_id": entity_id},
         )
         self.coordinator.history.add(entity_id, "orphaned")
@@ -134,4 +121,4 @@ class RegistryWatch:
     def clear(self, entity_id: str) -> None:
         """The thermostat (or its plan) is back or gone: remove the repair issue."""
         self.orphaned.discard(entity_id)
-        ir.async_delete_issue(self.hass, DOMAIN, orphaned_issue_id(entity_id))
+        set_issue(self.hass, orphaned_issue_id(entity_id), False)

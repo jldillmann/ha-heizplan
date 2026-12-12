@@ -98,7 +98,6 @@ export function renderSelect(
   key: KeysOf<string>,
   options: Option[],
   emptyLabel: string,
-  onChange?: (value: string) => void,
 ): TemplateResult {
   const current = card.data?.settings[key] ?? "";
   const all = [...options];
@@ -111,8 +110,7 @@ export function renderSelect(
     @change=${(e: Event) => {
       const el = e.target as HTMLSelectElement;
       el.blur();
-      if (onChange) onChange(el.value);
-      else setSetting(card, { [key]: el.value });
+      setSetting(card, { [key]: el.value });
     }}
   >
     <option value="" ?selected=${!current}>${emptyLabel}</option>

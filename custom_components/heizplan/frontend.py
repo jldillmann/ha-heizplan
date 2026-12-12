@@ -27,17 +27,15 @@ from homeassistant.components.http.server import StaticPathConfig
 from homeassistant.components.lovelace.const import LOVELACE_DATA
 from homeassistant.components.lovelace.resources import ResourceStorageCollection
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers import issue_registry as ir
 from homeassistant.loader import async_get_integration
 
-from .const import DOMAIN
+from .const import DOMAIN, ISSUE_CARD_RESOURCE, ISSUE_LEGACY_RESOURCE
+from .issues import set_issue
 
 URL_BASE: Final = "/heizplan_static"
 CARD_FILE: Final = "heizplan-card.js"
 CARD_PATH: Final = Path(__file__).parent / "www" / CARD_FILE
 RESOURCE_TYPE: Final = "module"
-ISSUE_CARD_RESOURCE: Final = "card_resource"
-ISSUE_LEGACY_RESOURCE: Final = "legacy_card_resource"
 # card (or loader) of the YAML package; reported, never removed automatically
 LEGACY_URL_PREFIX: Final = "/local/heizplan/"
 
@@ -92,7 +90,7 @@ async def async_register_resource(hass: HomeAssistant) -> None:
     if not isinstance(resources, ResourceStorageCollection):
         _async_yaml_issue(hass, [item["url"] for item in resources.async_items()])
         return
-    ir.async_delete_issue(hass, DOMAIN, ISSUE_CARD_RESOURCE)
+    set_issue(hass, ISSUE_CARD_RESOURCE, False)
     ours: list[dict[str, Any]] = [i for i in resources.async_items() if is_card_url(i["url"])]
     if not ours:
         await resources.async_create_item({"res_type": RESOURCE_TYPE, "url": url})
@@ -107,41 +105,18 @@ async def async_register_resource(hass: HomeAssistant) -> None:
 def _async_legacy_issue(hass: HomeAssistant, urls: list[str]) -> None:
     """Ask to remove the YAML package's card resource (both would register the card)."""
     legacy = [u for u in urls if urlsplit(u).path.startswith(LEGACY_URL_PREFIX)]
-    if not legacy:
-        ir.async_delete_issue(hass, DOMAIN, ISSUE_LEGACY_RESOURCE)
-        return
-    ir.async_create_issue(
-        hass,
-        DOMAIN,
-        ISSUE_LEGACY_RESOURCE,
-        is_fixable=False,
-        is_persistent=False,
-        severity=ir.IssueSeverity.WARNING,
-        translation_key=ISSUE_LEGACY_RESOURCE,
-        translation_placeholders={"url": ", ".join(legacy)},
-    )
+    set_issue(hass, ISSUE_LEGACY_RESOURCE, bool(legacy), placeholders={"url": ", ".join(legacy)})
 
 
 def _async_yaml_issue(hass: HomeAssistant, urls: list[str]) -> None:
-    if any(is_card_url(u) for u in urls):
-        ir.async_delete_issue(hass, DOMAIN, ISSUE_CARD_RESOURCE)
-        return
-    ir.async_create_issue(
-        hass,
-        DOMAIN,
-        ISSUE_CARD_RESOURCE,
-        is_fixable=False,
-        is_persistent=False,
-        severity=ir.IssueSeverity.WARNING,
-        translation_key=ISSUE_CARD_RESOURCE,
-        translation_placeholders={"url": STABLE_URL},
-    )
+    present = any(is_card_url(u) for u in urls)
+    set_issue(hass, ISSUE_CARD_RESOURCE, not present, placeholders={"url": STABLE_URL})
 
 
 async def async_remove_resource(hass: HomeAssistant) -> None:
     """Remove the resource (storage mode) and the repair issues."""
-    ir.async_delete_issue(hass, DOMAIN, ISSUE_CARD_RESOURCE)
-    ir.async_delete_issue(hass, DOMAIN, ISSUE_LEGACY_RESOURCE)
+    set_issue(hass, ISSUE_CARD_RESOURCE, False)
+    set_issue(hass, ISSUE_LEGACY_RESOURCE, False)
     lovelace = hass.data.get(LOVELACE_DATA)
     if lovelace is None or not isinstance(lovelace.resources, ResourceStorageCollection):
         return

@@ -24,10 +24,15 @@ behavioural reference). Planning document: `docs/plan.md`.
     sets timers, listens to state changes and calls climate actions. The
     coordinator owns data, decisions and the mutation API; every listener or
     timer lives in a component (`runtime.Component`: `async_start`,
-    `async_stop`): `scheduler`, `climate_writer` (all mode checks),
+    `async_stop`; `runtime.ComponentBase` does the unsubscribe/timer
+    bookkeeping): `scheduler`, `climate_writer` (all mode checks),
     `override_watch`, `registry_watch`, `observe`, `deviations`, `holidays`,
-    `notifications`, `presence`, `preheat`, `backup`. Listeners get a `ChangeKind`;
-    sensors and diagnostics read `coordinator.snapshot()`.
+    `room_watch` (open windows, unreachable thermostats), `notifications`
+    (notices), `presence`, `preheat`, `backup`. Listeners get a `ChangeKind`
+    (and the rooms it is about). Entities read the coordinator's data and
+    component state (house-wide ones) or `coordinator.room_snapshot(entity_id)`
+    (per room, `HeizplanRoomEntity`); `coordinator.snapshot()` is the typed
+    view of everything for diagnostics and the websocket payload.
   - platforms (`switch.py`, `sensor.py`, …) – thin wrappers.
   - card interface: `websocket.py` (`heizplan/state`, `heizplan/subscribe`,
     payload from `snapshot()`, versioned by `API_VERSION`) and `frontend.py`

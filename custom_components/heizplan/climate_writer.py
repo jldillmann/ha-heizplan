@@ -40,7 +40,6 @@ from homeassistant.core import (
     callback,
 )
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.event import async_track_state_change_event
 import probatio
 
@@ -48,7 +47,6 @@ from .const import (
     ATTR_PRESET_MODE,
     CLIMATE_CALL_TIMEOUT,
     CLIMATE_DOMAIN,
-    DOMAIN,
     ISSUE_LEGACY_ACTIVE,
     LEGACY_CONTROL_AUTOMATION,
     SERVICE_SET_PRESET_MODE,
@@ -56,6 +54,7 @@ from .const import (
     Mode,
 )
 from .engine import Action, SetPreset
+from .issues import set_issue
 from .runtime import EventLog, describe
 
 _LOGGER = logging.getLogger(__name__)
@@ -109,7 +108,7 @@ class ClimateWriter:
             self._unsub = None
         if self.blocking:
             self.blocking = False
-            ir.async_delete_issue(self.hass, DOMAIN, ISSUE_LEGACY_ACTIVE)
+            set_issue(self.hass, ISSUE_LEGACY_ACTIVE, False)
 
     # ------------------------------------------------------------------
     # YAML package still active
@@ -128,19 +127,16 @@ class ClimateWriter:
                 "Heizplan does not set any thermostat until it is switched off",
                 LEGACY_CONTROL_AUTOMATION,
             )
-            ir.async_create_issue(
+            set_issue(
                 self.hass,
-                DOMAIN,
                 ISSUE_LEGACY_ACTIVE,
-                is_fixable=False,
-                severity=ir.IssueSeverity.WARNING,
-                translation_key=ISSUE_LEGACY_ACTIVE,
-                translation_placeholders={"entity_id": LEGACY_CONTROL_AUTOMATION},
+                True,
+                placeholders={"entity_id": LEGACY_CONTROL_AUTOMATION},
             )
             self._log.add(None, "legacy_active")
         else:
             _LOGGER.info("%s is off; Heizplan controls the thermostats", LEGACY_CONTROL_AUTOMATION)
-            ir.async_delete_issue(self.hass, DOMAIN, ISSUE_LEGACY_ACTIVE)
+            set_issue(self.hass, ISSUE_LEGACY_ACTIVE, False)
             self._log.add(None, "legacy_inactive")
         return True
 

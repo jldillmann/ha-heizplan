@@ -14,58 +14,44 @@ from __future__ import annotations
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
-from homeassistant.helpers.event import async_track_point_in_utc_time, async_track_time_change
+from homeassistant.core import callback
+from homeassistant.helpers.event import async_track_time_change
 from homeassistant.util import dt as dt_util
 
 from . import engine
 from .engine import DecisionInputs
-from .runtime import ClimateState, NextChange
+from .runtime import ClimateState, ComponentBase, NextChange
 
 if TYPE_CHECKING:
     from .coordinator import HeizplanCoordinator
 
 
-class Scheduler:
+class Scheduler(ComponentBase):
     """Keeps the single timer and the next planned switching point."""
 
     def __init__(self, coordinator: HeizplanCoordinator) -> None:
-        self.coordinator = coordinator
-        self.hass: HomeAssistant = coordinator.hass
+        super().__init__(coordinator)
         self.next_change: NextChange | None = None
         self._due = engine.DueTimes(rooms={}, all_rooms=None)
-        self._unsub_timer: CALLBACK_TYPE | None = None
-        self._unsub_midnight: CALLBACK_TYPE | None = None
+        self._timer = self.timer(self._on_timer)
 
-    async def async_start(self) -> None:
+    def on_start(self) -> None:
         """Plan the first timer and the daily refresh."""
-        self._unsub_midnight = async_track_time_change(
-            self.hass, self._async_on_midnight, hour=0, minute=0, second=0
+        self.track(
+            async_track_time_change(self.hass, self._async_on_midnight, hour=0, minute=0, second=0)
         )
         self.replan(dt_util.utcnow())
 
-    @callback
-    def async_stop(self) -> None:
-        """Cancel both timers."""
-        for unsub in (self._unsub_timer, self._unsub_midnight):
-            if unsub is not None:
-                unsub()
-        self._unsub_timer = self._unsub_midnight = None
-
     def replan(self, now: datetime) -> None:
         """Set the timer to the next instant any decision may change."""
-        if self._unsub_timer is not None:
-            self._unsub_timer()
-            self._unsub_timer = None
+        self._timer.cancel()
         coordinator = self.coordinator
         inputs = coordinator.decision_inputs()
         self._due = engine.due_times(inputs.data, now, coordinator.tz, inputs.holidays)
         wakeup = self._due.earliest
         self.next_change = None if wakeup is None else self._next_change(inputs, wakeup)
         if wakeup is not None:
-            self._unsub_timer = async_track_point_in_utc_time(
-                self.hass, self._async_on_timer, wakeup
-            )
+            self._timer.at(wakeup)
 
     def _next_change(self, inputs: DecisionInputs, at: datetime) -> NextChange:
         coordinator = self.coordinator
@@ -89,8 +75,13 @@ class Scheduler:
         )
         return NextChange(at=wakeup, entity_id=entity_id, target=decision.target)
 
-    async def _async_on_timer(self, _now: datetime) -> None:
-        self._unsub_timer = None
+    def _on_timer(self, _now: datetime) -> None:
+        # a background task of the entry: cancelled on unload, never blocks startup
+        self.coordinator.entry.async_create_background_task(
+            self.hass, self._async_on_timer(), "heizplan_schedule"
+        )
+
+    async def _async_on_timer(self) -> None:
         now = dt_util.utcnow()
         if self._due.all_rooms is not None and self._due.all_rooms <= now:
             due: list[str] | None = None
@@ -102,4 +93,4 @@ class Scheduler:
     def _async_on_midnight(self, _now: datetime) -> None:
         # Clear expired overrides and re-plan; nothing is set unless a room
         # is due. The holidays reload themselves (see holidays.py).
-        self.coordinator.async_request_evaluate([], "midnight")
+        self.coordinator.async_request_evaluate([], "midnight", notify_all=True)

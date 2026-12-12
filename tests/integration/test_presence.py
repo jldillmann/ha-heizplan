@@ -10,10 +10,11 @@ from homeassistant.core import HomeAssistant
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.heizplan.const import LEGACY_AWAY_ENTITY, Mode
+from custom_components.heizplan.const import LEGACY_AWAY_ENTITY, PRESENCE_STORAGE_KEY, Mode
 from custom_components.heizplan.coordinator import HeizplanCoordinator
 from custom_components.heizplan.diagnostics import async_get_config_entry_diagnostics
 from custom_components.heizplan.models import AwaySource, Override
+from custom_components.heizplan.store import PresenceState
 
 from .conftest import (
     LEGACY_PLAN,
@@ -41,6 +42,16 @@ ABSENCE = {
 def coordinator_of(entry: MockConfigEntry) -> HeizplanCoordinator:
     coordinator: HeizplanCoordinator = entry.runtime_data
     return coordinator
+
+
+def store_presence(hass_storage: dict[str, Any], home: bool, changed_at: str) -> None:
+    """The presence state an earlier run stored (``.storage/heizplan.presence``)."""
+    hass_storage[PRESENCE_STORAGE_KEY] = {
+        "version": 1,
+        "minor_version": 1,
+        "key": PRESENCE_STORAGE_KEY,
+        "data": {"home": home, "changed_at": changed_at},
+    }
 
 
 def events(coordinator: HeizplanCoordinator, name: str) -> list[dict[str, Any]]:
@@ -427,7 +438,8 @@ async def test_diagnostics_hide_presence_times(
     await hass.async_block_till_done()
     diag = await async_get_config_entry_diagnostics(hass, coordinator.entry)
     assert diag["runtime"]["away_due"] == REDACTED
-    assert diag["data"]["presence_changed_at"] == REDACTED
+    assert diag["presence"]["changed_at"] == REDACTED
+    assert "presence_changed_at" not in diag["data"]
 
     await advance(hass, frozen, "2026-12-10T05:20:00+01:00")
     diag = await async_get_config_entry_diagnostics(hass, coordinator.entry)
@@ -445,18 +457,18 @@ async def test_diagnostics_hide_presence_times(
 
 async def test_ha_restart_resumes_from_stored_time(
     hass: HomeAssistant,
+    hass_storage: dict[str, Any],
     setup_heizplan: SetupHeizplan,
     climate_calls: ClimateCalls,
     frozen: FrozenDateTimeFactory,
 ) -> None:
     """After a restart the persons' last change is the restart: the stored time counts."""
     await advance(hass, frozen, "2026-12-10T05:15:00+01:00")
+    store_presence(hass_storage, False, "2026-12-10T04:00:00+00:00")  # left at 05:00 local
     coordinator = await setup_home(
         hass,
         setup_heizplan,
         persons={JO: "not_home"},  # restored at the restart (05:15)
-        presence_home=False,
-        presence_changed_at="2026-12-10T04:00:00+00:00",  # left at 05:00 local
     )
     assert coordinator.presence.away_due is not None
     assert coordinator.presence.away_due.isoformat() == "2026-12-10T04:20:00+00:00"
@@ -471,30 +483,39 @@ async def test_presence_change_is_stored(
     climate_calls: ClimateCalls,
     frozen: FrozenDateTimeFactory,
 ) -> None:
-    """Every change of "anyone at home" is stored with its time."""
-    coordinator = await setup_home(
-        hass,
-        setup_heizplan,
-        persons={JO: "home"},
-        presence_home=False,  # stale: someone is home now
-        presence_changed_at="2026-12-09T04:00:00+00:00",
-    )
-    assert coordinator.data.presence_home is True
-    assert coordinator.data.presence_changed_at is not None
-    assert coordinator.data.presence_changed_at.isoformat() == "2026-12-10T04:00:00+00:00"
+    """Every change of "anyone at home" is stored with its time (not in the data)."""
+    store_presence(hass_storage, False, "2026-12-09T04:00:00+00:00")  # stale: someone is home now
+    coordinator = await setup_home(hass, setup_heizplan, persons={JO: "home"})
+    assert coordinator.presence.state.home is True
+    assert coordinator.presence.state.changed_at is not None
+    assert coordinator.presence.state.changed_at.isoformat() == "2026-12-10T04:00:00+00:00"
     await advance(hass, frozen, "2026-12-10T05:03:00+01:00")
     hass.states.async_set(JO, "not_home")
     await hass.async_block_till_done()
-    assert coordinator.data.presence_home is False
+    assert coordinator.presence.state.home is False
     await advance(hass, frozen, "2026-12-10T05:03:10+01:00")
-    stored = hass_storage["heizplan"]["data"]
-    assert (stored["presence_home"], stored["presence_changed_at"]) == (
-        False,
-        "2026-12-10T04:03:00+00:00",
-    )
+    assert hass_storage[PRESENCE_STORAGE_KEY]["data"] == {
+        "home": False,
+        "changed_at": "2026-12-10T04:03:00+00:00",
+    }
+    assert "presence_home" not in hass_storage["heizplan"]["data"]
+    # written by the delayed save: nothing is pending any more
+    assert coordinator.presence._dirty is False
     hass.states.async_set(JO, "home")
     await hass.async_block_till_done()
-    assert coordinator.data.presence_home is True
+    assert coordinator.presence.state.home is True
+
+
+async def test_unload_writes_the_presence_state(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    setup_heizplan: SetupHeizplan,
+    climate_calls: ClimateCalls,
+) -> None:
+    """A change not yet written is flushed when the entry unloads."""
+    coordinator = await setup_home(hass, setup_heizplan, persons={JO: "home"})
+    assert await hass.config_entries.async_unload(coordinator.entry.entry_id)
+    assert hass_storage[PRESENCE_STORAGE_KEY]["data"]["home"] is True
 
 
 @pytest.mark.parametrize(
@@ -506,6 +527,7 @@ async def test_presence_change_is_stored(
 )
 async def test_ha_restart_keeps_manual_away_set_after_arrival(
     hass: HomeAssistant,
+    hass_storage: dict[str, Any],
     setup_heizplan: SetupHeizplan,
     climate_calls: ClimateCalls,
     frozen: FrozenDateTimeFactory,
@@ -514,6 +536,7 @@ async def test_ha_restart_keeps_manual_away_set_after_arrival(
 ) -> None:
     """After a restart the persons' last change is later than everything: the stored one counts."""
     await advance(hass, frozen, "2026-12-10T05:15:00+01:00")
+    store_presence(hass_storage, True, arrived)
     coordinator = await setup_home(
         hass,
         setup_heizplan,
@@ -521,57 +544,51 @@ async def test_ha_restart_keeps_manual_away_set_after_arrival(
         away=True,
         away_source="manual",
         away_since="2026-12-10T03:30:00+00:00",
-        presence_home=True,
-        presence_changed_at=arrived,
     )
     assert coordinator.data.away is away
 
 
 async def test_settings_change_drops_stored_time(
     hass: HomeAssistant,
+    hass_storage: dict[str, Any],
     setup_heizplan: SetupHeizplan,
     climate_calls: ClimateCalls,
     frozen: FrozenDateTimeFactory,
 ) -> None:
     """New settings start over from the persons' last change."""
     await advance(hass, frozen, "2026-12-10T05:15:00+01:00")
-    coordinator = await setup_home(
-        hass,
-        setup_heizplan,
-        persons={JO: "not_home"},
-        presence_home=False,
-        presence_changed_at="2026-12-10T04:00:00+00:00",
-    )
+    store_presence(hass_storage, False, "2026-12-10T04:00:00+00:00")
+    coordinator = await setup_home(hass, setup_heizplan, persons={JO: "not_home"})
     await hass.services.async_call(
         "heizplan", "set_settings", {"values": {"away_delay_minutes": 10}}, blocking=True
     )
     await hass.async_block_till_done()
-    assert coordinator.data.presence_changed_at is not None
-    assert coordinator.data.presence_changed_at.isoformat() == "2026-12-10T04:15:00+00:00"
+    assert coordinator.presence.state.changed_at is not None
+    assert coordinator.presence.state.changed_at.isoformat() == "2026-12-10T04:15:00+00:00"
     assert coordinator.presence.away_due is not None
     assert coordinator.presence.away_due.isoformat() == "2026-12-10T04:25:00+00:00"
 
 
 async def test_observe_mode_does_not_use_stored_change(
     hass: HomeAssistant,
+    hass_storage: dict[str, Any],
     setup_heizplan: SetupHeizplan,
     climate_calls: ClimateCalls,
 ) -> None:
     """Observe mode keeps its own data untouched (also the stored time)."""
     set_legacy(hass, {WOHNZIMMER: LEGACY_PLAN})
+    store_presence(hass_storage, False, "2026-12-09T04:00:00+00:00")
     coordinator = await setup_home(
         hass,
         setup_heizplan,
         persons={JO: "home"},
         mode=Mode.OBSERVE,
-        presence_home=False,
-        presence_changed_at="2026-12-09T04:00:00+00:00",
     )
     # stale in observe mode: cleared, not used
-    assert (coordinator.data.presence_home, coordinator.data.presence_changed_at) == (None, None)
+    assert coordinator.presence.state == PresenceState()
     hass.states.async_set(JO, "not_home")
     await hass.async_block_till_done()
-    assert coordinator.data.presence_changed_at is None
+    assert coordinator.presence.state == PresenceState()
     assert coordinator.presence.away_due is not None
     assert coordinator.presence.away_due.isoformat() == "2026-12-10T04:20:00+00:00"
 
@@ -583,7 +600,7 @@ async def test_presence_state_not_exported_nor_imported(
 ) -> None:
     """The stored presence change belongs to this installation's persons right now."""
     coordinator = await setup_home(hass, setup_heizplan, persons={JO: "home"})
-    assert coordinator.data.presence_home is True
+    assert coordinator.presence.state.home is True
     export = await hass.services.async_call(
         "heizplan", "export", {}, blocking=True, return_response=True
     )
@@ -591,13 +608,17 @@ async def test_presence_state_not_exported_nor_imported(
     assert "presence_home" not in export["data"]
     assert "presence_changed_at" not in export["data"]
 
-    imported = dict(export["data"])
+    # an export of an older version (1.5) with the state in it: dropped by the migration
+    imported = {**export["data"]}
     imported["presence_home"], imported["presence_changed_at"] = False, "2026-12-01T00:00:00+00:00"
     await hass.services.async_call(
-        "heizplan", "import", {"data": {**export, "data": imported}}, blocking=True
+        "heizplan",
+        "import",
+        {"data": {"version": 1, "minor_version": 5, "data": imported}},
+        blocking=True,
     )
-    assert coordinator.data.presence_home is None
-    assert coordinator.data.presence_changed_at is None
+    assert coordinator.presence.state.home is True  # untouched by the import
+    assert "presence_home" not in coordinator.data.to_dict()
 
 
 @pytest.mark.parametrize(("person", "away"), [("not_home", True), ("home", False)])

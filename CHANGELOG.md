@@ -179,6 +179,18 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 - `set_settings` prüft einen neuen `preheat_sensor` (Entfernungssensor) und trägt
   den passenden Richtungssensor ein.
 
+### Intern
+
+- Raumstatus kommt vom Backend: `RoomStatus` (Plan, Manuell, Boost, Abwesenheit, Abwesend, Offline, Pausiert, Kein Plan) mit „bis“, nächstem Wechsel und `can_boost` je Raum; die Karte zeigt ihn nur noch an. Die Entscheidungen werden auch bei ausgeschaltetem Hauptschalter berechnet (ohne Aktionen), und ein Thermostat, das nicht erreichbar wird, löst eine neue Bewertung aus.
+- Neue Komponente `RoomWatch` (offene Fenster, nicht erreichbare Thermostate); `Notifications` beschränkt sich auf die Hinweise. Die Sensoren „Fenster offen“ und „Thermostate offline“ lesen aus `RoomWatch`.
+- Benachrichtigungen nennen genau die betroffenen Räume (Raum-Listener); der Mitternachtswechsel meldet alle Räume.
+- Entitäten: gemeinsame Basis `HeizplanRoomEntity` und `async_setup_room_entities`, Räume über `coordinator.room_snapshot`; neue Koordinator-Funktion `async_set_room_enabled`.
+- `runtime.ComponentBase` und `Timer` ersetzen die Listener- und Timer-Verwaltung der Komponenten; `issues.set_issue` für alle Reparaturhinweise; `loaded_coordinator` für Aktionen, WebSocket und Reparaturen; `transfer.py` für Import und Export.
+- Anwesenheit speichert ihren Zustand in `.storage/heizplan.presence` (Schema 1.6 verwirft `presence_home` und `presence_changed_at` im Hauptspeicher; die Anwesenheit wird nach dem Start neu bestimmt).
+- `Deviation` als Datenklasse; der Vertrag zwischen Backend und Karte (Test `test_contract`) deckt Abweichungen, `CardStopped`, Entitätsschlüssel und Raumstatus ab; Übersetzungsschlüssel im Code und in `strings.json` werden gegeneinander geprüft.
+- `icons.json` mit Symbolen für Entitäten, Zustände und Aktionen.
+- Karte: ein gemeinsamer `HeizplanStore` je Verbindung (ein Abonnement für alle Karten), Zeitleiste unabhängig von der Karte (`TimelineContext`) mit Tests, Sicherung und Import in `backup.ts`, `stats.ts`/`statistics.ts` heißen `stats-calc.ts`/`stats-view.ts`. Die Karte sendet nur noch den Entfernungssensor; den Richtungssensor erkennt die Integration (und entfernt ihn mit dem Entfernungssensor).
+
 ### Behoben
 
 - Diagnose-Test fand seinen Snapshot je nach Ladereihenfolge der pytest-Plugins

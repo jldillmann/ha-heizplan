@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+import ast
 import json
 from pathlib import Path
 from typing import Any
 
 from homeassistant.core import HomeAssistant
 import pytest
+import yaml
+
+from custom_components.heizplan import const, services
 
 from .conftest import WOHNZIMMER, ClimateCalls, SetupHeizplan, set_climate
 
@@ -51,3 +55,90 @@ def test_translation_files_are_identical() -> None:
     strings = _load("strings.json")
     assert _load("translations/de.json") == strings
     assert _load("translations/en.json") == strings
+
+
+# ---------------------------------------------------------------------------
+# keys used in the code exist, and strings.json holds nothing unused
+# ---------------------------------------------------------------------------
+
+
+def _calls(module: str) -> list[ast.Call]:
+    tree = ast.parse((COMPONENT / module).read_text(encoding="utf-8"))
+    return [node for node in ast.walk(tree) if isinstance(node, ast.Call)]
+
+
+def _callee(call: ast.Call) -> str:
+    func = call.func
+    return func.id if isinstance(func, ast.Name) else getattr(func, "attr", "")
+
+
+def _constant(node: ast.expr | None) -> str | None:
+    return node.value if isinstance(node, ast.Constant) and isinstance(node.value, str) else None
+
+
+def _exception_keys() -> set[str]:
+    """Keys of raised translated errors: ``service_error("key")`` and ``translation_key="key"``."""
+    keys: set[str] = set()
+    for path in COMPONENT.glob("*.py"):
+        for call in _calls(path.name):
+            if _callee(call) == "service_error" and call.args:
+                key = _constant(call.args[0])
+                if key:
+                    keys.add(key)
+            if _callee(call).endswith("Error"):
+                keys |= {
+                    key
+                    for kw in call.keywords
+                    if kw.arg == "translation_key" and (key := _constant(kw.value))
+                }
+    return keys
+
+
+def _entity_keys(platform: str) -> set[str]:
+    """Keys given to the entities of a platform: ``SomeEntity(entry, "key")``."""
+    return {
+        key
+        for call in _calls(f"{platform}.py")
+        if len(call.args) == 2
+        and isinstance(call.args[0], ast.Name)
+        and call.args[0].id == "entry"
+        and (key := _constant(call.args[1]))
+    }
+
+
+def test_every_exception_key_exists_and_none_is_unused() -> None:
+    translated = set(_load("strings.json")["exceptions"])
+    used = _exception_keys()
+    assert used - translated == set(), "raised, but not in strings.json"
+    assert translated - used == set(), "in strings.json, but never raised"
+
+
+def test_every_issue_has_text_and_every_text_an_issue() -> None:
+    issue_ids = {
+        value for name, value in vars(const).items() if name.startswith("ISSUE_") and value
+    }
+    assert issue_ids == set(_load("strings.json")["issues"])
+
+
+@pytest.mark.parametrize("platform", ["sensor", "switch"])
+def test_entity_translations_match_the_entities(platform: str) -> None:
+    assert _entity_keys(platform) == set(_load("strings.json")["entity"][platform])
+
+
+def test_services_are_described_and_translated() -> None:
+    registered = {value for name, value in vars(services).items() if name.startswith("SERVICE_")}
+    described = set(yaml.safe_load((COMPONENT / "services.yaml").read_text(encoding="utf-8")))
+    assert registered == described == set(_load("strings.json")["services"])
+
+
+def test_icons_cover_the_entities_services_and_states() -> None:
+    icons = _load("icons.json")
+    strings = _load("strings.json")
+    for platform in ("sensor", "switch"):
+        assert set(icons["entity"][platform]) == set(strings["entity"][platform])
+    assert set(icons["services"]) == set(strings["services"])
+    for platform, keys in icons["entity"].items():
+        for key, icon in keys.items():
+            states = set(icon.get("state", {}))
+            translated = set(strings["entity"][platform][key].get("state", {}))
+            assert states <= translated | {"on", "off"}, f"{platform}.{key}"

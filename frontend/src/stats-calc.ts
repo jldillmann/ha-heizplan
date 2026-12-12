@@ -4,7 +4,7 @@
  */
 
 import type { HomeAssistant } from "./hass";
-import { OFFLINE_STATES } from "./format";
+import { UNAVAILABLE_STATES } from "./types";
 import { addDays, isoDate, toHA } from "./time";
 
 /** A history row, compressed (`s`, `a`, `lu`) or full form. */
@@ -57,7 +57,7 @@ export function heatingPerDay(rows: readonly HistoryRow[], startMs: number, endM
     const attributes = row.a ?? row.attributes;
     if (attributes && "hvac_action" in attributes) action = attributes.hvac_action;
     const state = row.s ?? row.state ?? "";
-    const heating = action === "heating" && !OFFLINE_STATES.includes(state) && state !== "off";
+    const heating = action === "heating" && !UNAVAILABLE_STATES.includes(state) && state !== "off";
     if (previous !== null && previousHeating) add(previous, t);
     previous = t;
     previousHeating = heating;

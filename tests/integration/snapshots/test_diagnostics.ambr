@@ -22,8 +22,6 @@
       ]),
       'overrides': dict({
       }),
-      'presence_changed_at': None,
-      'presence_home': None,
       'rooms': dict({
         'climate.wohnzimmer': dict({
           'days': list([
@@ -148,6 +146,10 @@
       'version': 1,
     }),
     'mode': 'observe',
+    'presence': dict({
+      'changed_at': None,
+      'home': None,
+    }),
     'runtime': dict({
       'active': True,
       'away': False,
@@ -160,11 +162,16 @@
           'actions': list([
             'set_temperature:21.0',
           ]),
+          'can_boost': False,
           'executed': False,
+          'next_at': '2026-12-10T22:00:00+01:00',
+          'next_target': 'sleep',
           'reason': 'schedule',
           'since': '2026-12-10T06:30:00+00:00',
+          'status': 'plan',
           'target': 21.0,
           'timestamp': '2026-12-10T06:30:00+00:00',
+          'until': None,
           'would_act': True,
         }),
       }),
@@ -201,9 +208,13 @@
       }),
       'orphaned': list([
       ]),
+      'thermostats_offline': dict({
+      }),
+      'windows_open': dict({
+      }),
     }),
     'storage': dict({
-      'minor_version': 5,
+      'minor_version': 6,
       'version': 1,
     }),
   })

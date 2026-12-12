@@ -16,8 +16,8 @@ Restart and settings changes
     nobody at home the delay runs from the moment the last person left, with
     someone at home an automatic away state ends. A restart of Home Assistant
     resets the persons' last change, so in control mode the last change of
-    "anyone at home" is persisted (cleared in observe mode, not exported) (``presence_home``,
-    ``presence_changed_at``) and used while the persons are still in the
+    "anyone at home" is persisted (its own store, :class:`.store.PresenceState`;
+    cleared in observe mode, never exported) and used while the persons are still in the
     same state; otherwise (changed while Home Assistant was down, first
     start, settings changed) the persons' last change counts. A manual change of the away
     switch made after that moment is respected. Switching ``presence_auto``
@@ -35,7 +35,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 import logging
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.const import STATE_HOME
 from homeassistant.core import (
@@ -48,15 +48,15 @@ from homeassistant.core import (
 )
 from homeassistant.helpers.event import (
     TrackStates,
-    async_track_point_in_utc_time,
     async_track_state_change_filtered,
 )
-from homeassistant.helpers.start import async_at_started
 from homeassistant.util import dt as dt_util
 
+from .const import SAVE_DELAY
 from .models import AwaySource, HeizplanData
-from .runtime import ChangeKind
+from .runtime import ChangeKind, ComponentBase
 from .settings import Settings
+from .store import PresenceState, PresenceStore
 
 if TYPE_CHECKING:
     from .coordinator import HeizplanCoordinator
@@ -106,29 +106,27 @@ class _Config:
     delay: timedelta
 
 
-class PresenceWatch:
-    """Sets away from the persons' states."""
+class PresenceWatch(ComponentBase):
+    """Sets away from the persons' states (follows the settings once Home Assistant runs)."""
 
     def __init__(self, coordinator: HeizplanCoordinator) -> None:
-        self.coordinator = coordinator
-        self.hass: HomeAssistant = coordinator.hass
+        super().__init__(coordinator)
         self.away_due: datetime | None = None  # away from then on (delay running)
+        self.state = PresenceState()  # anyone at home, since when (stored)
+        self._store = PresenceStore(self.hass)
+        self._dirty = False
         self._config: _Config | None = None
         self._home: bool | None = None
-        self._unsubs: list[CALLBACK_TYPE] = []
         self._unsub_states: CALLBACK_TYPE | None = None
-        self._unsub_timer: CALLBACK_TYPE | None = None
+        self._delay = self.timer(self._async_on_due)
 
     async def async_start(self) -> None:
-        """Follow the settings; watch the persons once Home Assistant runs."""
-        self._unsubs.append(async_at_started(self.hass, self._async_on_started))
+        """Load the stored state; follow the settings once Home Assistant runs."""
+        self.state = await self._store.async_load_state()
+        await super().async_start()
 
-    @callback
-    def async_stop(self) -> None:
-        """Cancel all listeners and the delay."""
-        for unsub in self._unsubs:
-            unsub()
-        self._unsubs.clear()
+    def on_stop(self) -> None:
+        """Release the person listener and the delay."""
         self._unwatch()
         self._config = None
 
@@ -136,9 +134,9 @@ class PresenceWatch:
     # configuration
     # ------------------------------------------------------------------
 
-    @callback
-    def _async_on_started(self, _hass: HomeAssistant) -> None:
-        self._unsubs.append(
+    def on_started(self) -> None:
+        """Follow the settings; watch the persons."""
+        self.track(
             self.coordinator.async_add_listener(self._async_on_settings, ChangeKind.SETTINGS)
         )
         self._configure()
@@ -163,7 +161,7 @@ class PresenceWatch:
         self._config = config
         if not first or not config.auto:
             # the stored change belongs to the previous settings
-            self.coordinator.set_presence(None, None)
+            self._remember(None, None)
         if not config.auto:
             return
         track = (
@@ -196,7 +194,7 @@ class PresenceWatch:
             return
         data = self.coordinator.decision_inputs().data
         latest = self._stored_change(self._home) or max(s.last_changed for s in states)
-        self.coordinator.set_presence(self._home, latest)
+        self._remember(self._home, latest)
         if just_enabled:
             nobody_home = not self._home
             if data.away != nobody_home:
@@ -213,10 +211,34 @@ class PresenceWatch:
 
     def _stored_change(self, home: bool) -> datetime | None:
         """The persisted change, if it led to the current state (control mode only)."""
-        data = self.coordinator.data
-        if not self.coordinator.writer.controls or data.presence_home is not home:
+        if not self.coordinator.writer.controls or self.state.home is not home:
             return None
-        return data.presence_changed_at
+        return self.state.changed_at
+
+    def _remember(self, home: bool | None, since: datetime | None) -> None:
+        """Remember whether anyone is at home since when (survives restarts).
+
+        Only in control mode; in observe mode a stored value would go stale,
+        so it is cleared.
+        """
+        if not self.coordinator.writer.controls:
+            home, since = None, None
+        state = PresenceState(home, since)
+        if state == self.state:
+            return
+        self.state = state
+        self._dirty = True
+        self._store.async_delay_save(self._data_to_save, SAVE_DELAY)
+
+    def _data_to_save(self) -> dict[str, Any]:
+        """What the store writes; the change is no longer pending afterwards."""
+        self._dirty = False
+        return self.state.to_dict()
+
+    async def async_save(self) -> None:
+        """Write a pending change now (on unload)."""
+        if self._dirty:
+            await self._store.async_save(self._data_to_save())
 
     # ------------------------------------------------------------------
     # transitions and the delay
@@ -231,7 +253,7 @@ class PresenceWatch:
             return
         self._cancel_timer()
         now = dt_util.utcnow()
-        self.coordinator.set_presence(home, now if home is not None else None)
+        self._remember(home, now if home is not None else None)
         if home:
             self.coordinator.history.add(None, "presence_home")
             self.coordinator.entry.async_create_task(
@@ -258,19 +280,14 @@ class PresenceWatch:
         if self.away_due <= now:  # delay already over (start, reload)
             self._async_on_due(now)
             return
-        self._unsub_timer = async_track_point_in_utc_time(
-            self.hass, self._async_on_due, self.away_due
-        )
+        self._delay.at(self.away_due)
 
     def _cancel_timer(self) -> None:
-        if self._unsub_timer is not None:
-            self._unsub_timer()
-            self._unsub_timer = None
+        self._delay.cancel()
         self.away_due = None
 
     @callback
     def _async_on_due(self, _now: datetime) -> None:
-        self._unsub_timer = None
         self.away_due = None
         if self._home is False and not self.coordinator.decision_inputs().data.away:
             self._request_away(True)

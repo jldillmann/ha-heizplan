@@ -9,103 +9,47 @@ import type { HeizplanCard } from "./card";
 import { activeColor, textOn } from "./colors";
 import { renderEditor, renderExceptionList } from "./day-editor";
 import { presetModes } from "./entities";
-import { fmt, OFFLINE_STATES, presetName, slotLabel } from "./format";
-import {
-  absenceOnDay,
-  absenceTemp,
-  holidayName,
-  nowAndNext,
-  runningAbsence,
-  upcomingAbsences,
-} from "./plan";
-import { renderStats } from "./statistics";
-import {
-  addDays,
-  DAYS,
-  DAYS_LONG,
-  dShort,
-  dateForWeekday,
-  hhmmOf,
-  isoDate,
-  sinceLabel,
-  stampLabel,
-  toHA,
-  weekday,
-} from "./time";
+import { fmt, presetName, slotLabel } from "./format";
+import { absenceOnDay, holidayName, upcomingAbsences } from "./plan";
+import { renderStats } from "./stats-view";
+import { describeStatus } from "./status";
+import { addDays, DAYS, DAYS_LONG, dShort, dateForWeekday, isoDate, weekday } from "./time";
 import { renderBar, renderRuler } from "./timeline";
-import type { Override, RoomPlan } from "./types";
-
-/** Active override of a room (expired ones are ignored until the integration removes them). */
-export function activeOverride(override: Override | undefined, nowMs: number): Override | null {
-  if (!override) return null;
-  if (override.until === null) return override;
-  return new Date(override.until).getTime() > nowMs ? override : null;
-}
+import { UNAVAILABLE_STATES, type RoomPlan } from "./types";
 
 function pill(text: string, bg: string): TemplateResult {
   return html`<span class="curpill" style="background:${bg};color:${textOn(bg)}">${text}</span>`;
 }
 
-function renderStatus(card: HeizplanCard, entityId: string, plan: RoomPlan): TemplateResult {
+/** The status of a room as decided by the integration (see status.ts). */
+function renderStatus(card: HeizplanCard, entityId: string): TemplateResult {
   const data = card.data;
-  const hass = card.hass;
-  const state = hass?.states[entityId];
-  const stored = data?.rooms[entityId];
-  const now = card.now;
-  if (!data || !state) return html``;
-  if (OFFLINE_STATES.includes(state.state)) {
-    return html`<span class="badge offline"
-      >⚠ nicht erreichbar seit ${sinceLabel(state.last_changed, now)}</span
-    >`;
-  }
-  if (!stored) return html`<span class="badge muted">kein Plan</span>`;
-  if (!stored.enabled) return html`<span class="badge muted">pausiert</span>`;
-  const override = activeOverride(data.overrides[entityId], Date.now());
-  const reset = html`<button
-    class="link"
-    @click=${() => void card.run(() => card.api.resetOverride(entityId), entityId)}
-  >
-    ${override?.kind === "boost" ? "Beenden" : "Zurück zum Plan"}
-  </button>`;
-  if (override?.kind === "boost") {
-    return html`<span class="badge boost">🚀 Boost bis ${hhmmOf(override.until ?? "")}</span
-      >${reset}`;
-  }
-  if (override) {
-    let until = "bis Zurücksetzen";
-    if (override.until !== null) {
-      const end = toHA(override.until);
-      until = `bis ${isoDate(end) === isoDate(now) ? "" : `${DAYS[weekday(end)]} `}${hhmmOf(override.until)}`;
-    }
-    return html`<span class="badge hand">✋ Manuell ${until}</span>${reset}`;
-  }
-  const absence = runningAbsence(data.absences, now);
-  if (absence) {
-    const t = absenceTemp(absence, entityId);
-    return html`<span class="badge away">🧳 bis ${stampLabel(absence.end)}</span>${pill(
-        `${fmt(t)}°`,
-        activeColor({ t: "00:00", temp: t }, card.scheme),
-      )}`;
-  }
-  if (data.away) return html`<span class="badge away">Abwesend</span>`;
-  const { current, next, nextDay } = nowAndNext(plan, now, card.holidays);
-  const temps = card.presetTemps(entityId);
-  return html`${pill(slotLabel(current, temps), activeColor(current, card.scheme))}<span class="sub"
-      >${
-        next
-          ? `→ ${nextDay ? `${DAYS[weekday(addDays(now, nextDay))]} ` : "ab "}${next.t} ${slotLabel(next, temps)}`
-          : ""
-      }</span
-    >`;
+  const thermostat = card.hass?.states[entityId];
+  if (!data || !thermostat) return html``;
+  const view = describeStatus(data.decisions[entityId], {
+    hasPlan: !!data.rooms[entityId],
+    offlineSince: data.thermostats_offline[entityId],
+    unavailableSince: UNAVAILABLE_STATES.includes(thermostat.state)
+      ? thermostat.last_changed
+      : undefined,
+    now: card.now,
+    presetTemps: card.presetTemps(entityId),
+  });
+  const reset = view.reset
+    ? html`<button
+        class="link"
+        @click=${() => void card.run(() => card.api.resetOverride(entityId), entityId)}
+      >
+        ${view.reset}
+      </button>`
+    : nothing;
+  return html`${view.badge ? html`<span class="badge ${view.badge.kind}">${view.badge.text}</span>` : nothing}${reset}${
+    view.current ? pill(view.current.label, activeColor(view.current.slot, card.scheme)) : nothing
+  }${view.next ? html`<span class="sub">${view.next}</span>` : nothing}`;
 }
 
-function canBoost(card: HeizplanCard, entityId: string): boolean {
-  const data = card.data;
-  const stored = data?.rooms[entityId];
-  const offline = OFFLINE_STATES.includes(card.hass?.states[entityId]?.state ?? "");
-  const override = activeOverride(data?.overrides[entityId], Date.now());
-  return !!stored?.enabled && data?.mode === "control" && !offline && override?.kind !== "boost";
-}
+const canBoost = (card: HeizplanCard, entityId: string): boolean =>
+  card.data?.decisions[entityId]?.can_boost ?? false;
 
 function renderManual(card: HeizplanCard, entityId: string): TemplateResult {
   const state = card.hass?.states[entityId];
@@ -218,7 +162,7 @@ function renderWeek(
             class="dn"
             title="${DAYS_LONG[day]}, ${dShort(date)}${exception ? " – Ausnahme" : ""}${holiday ? ` – ${holiday}` : ""}"
             >${name}<small>${date.getDate()}.</small>${exception ? "★" : holiday ? "🎉" : ""}${away ? "🧳" : ""}</span
-          >${renderBar(card, entityId, plan, date, { live: isToday, grid: true })}
+          >${renderBar(card.timeline, entityId, plan, date, { live: isToday, grid: true })}
         </div>
         ${selected ? renderEditor(card, entityId, plan) : nothing}`;
     })}
@@ -342,7 +286,7 @@ export function renderRoom(
                 : nothing
             }
           </div>
-          <div class="status">${renderStatus(card, entityId, plan)}</div>
+          <div class="status">${renderStatus(card, entityId)}</div>
         </div>
       </div>
       <div class="temps" @click=${toggle}>
@@ -392,7 +336,7 @@ export function renderRoom(
       open
         ? renderWeek(card, entityId, plan, entities)
         : html`<div class="mini" @click=${toggle}>
-            ${renderBar(card, entityId, plan, today, { live: true, grid: false })}
+            ${renderBar(card.timeline, entityId, plan, today, { live: true, grid: false })}
           </div>`
     }
   </div>`;
