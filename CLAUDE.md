@@ -26,7 +26,7 @@ behavioural reference). Planning document: `docs/plan.md`.
     timer lives in a component (`runtime.Component`: `async_start`,
     `async_stop`): `scheduler`, `climate_writer` (all mode checks),
     `override_watch`, `registry_watch`, `observe`, `deviations`, `holidays`,
-    `notifications`, `presence`, `preheat`. Listeners get a `ChangeKind`;
+    `notifications`, `presence`, `preheat`, `backup`. Listeners get a `ChangeKind`;
     sensors and diagnostics read `coordinator.snapshot()`.
   - platforms (`switch.py`, `sensor.py`, …) – thin wrappers.
   - card interface: `websocket.py` (`heizplan/state`, `heizplan/subscribe`,

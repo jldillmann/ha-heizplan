@@ -233,7 +233,7 @@ Gut gelöst und unverändert übernommen: Kontext-Erkennung für manuelle Änder
 Der Umstieg ist in wenigen Minuten erledigt, und deine Pläne und Einstellungen bleiben erhalten.
 
 1. Integration über den Marketplace installieren („Add from link“ mit der Repo-Adresse) und Home Assistant neu starten.
-2. Integration hinzufügen. Der Einrichtungsdialog findet `sensor.heizplan_speicher` und bietet an, Pläne, Ausnahmen, Urlaube und Einstellungen zu übernehmen. Alternativ geht der Import aus einer Sicherungsdatei.
+2. Integration hinzufügen. Der Einrichtungsdialog findet `sensor.heizplan_speicher` und bietet an, Pläne, Ausnahmen, Urlaube und Einstellungen zu übernehmen (auf Wunsch; bei schon vorhandenen Heizplan-Daten ist das Häkchen aus). Beim späteren Wechsel auf „Steuern“ lässt sich der Import wiederholen, und noch laufende Automationen des Pakets werden auf Wunsch ausgeschaltet. Alternativ geht der Import aus einer Sicherungsdatei.
 3. Die Integration startet im Beobachtungsmodus und meldet Abweichungen zum Paket.
 4. Wenn alles passt: im Optionen-Dialog auf „Steuern“ umschalten. Die Integration schaltet die Automationen des Pakets automatisch ab.
 5. Paketdatei und `heizplan-card` aus `/config/www` entfernen, Ressource löschen. Solange das Paket noch geladen ist, zeigt ein Reparaturhinweis das an.
