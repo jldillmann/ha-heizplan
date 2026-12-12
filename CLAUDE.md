@@ -35,11 +35,11 @@ behavioural reference). Planning document: `docs/plan.md`.
     writes only through actions.
 - **Priority** (highest first): manual override/boost → planned absence →
   away → date exception → holiday (plan of configured weekday) → weekday.
-  Exception: when presence detection (`AwaySource.PRESENCE`) switches away on
-  in control mode, all manual overrides and boosts of all rooms are cleared
-  first (persisted, one history entry), so automatic away beats manual. A
-  manually set away state and preheat leave overrides alone; observe mode only
-  logs.
+  Exception: when an automatic source (presence detection or preheat, i.e. not
+  `AwaySource.MANUAL`) switches away from off to on in control mode, all manual
+  overrides and boosts of all rooms are cleared first (persisted, one history
+  entry), so automatic away beats manual. A manually set away state never
+  clears them; observe mode only logs.
 - **Better Thermostat stays in charge** of window detection, outdoor
   temperature, calibration and HVAC mode. Heizplan only sets preset and target
   temperature. Changes caused by BT (window_open, call_for_heat, hvac state)

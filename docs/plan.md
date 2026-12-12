@@ -146,7 +146,7 @@ Das Herzstück ist eine reine Rechenschicht ohne Home-Assistant-Abhängigkeit (`
 5. Feiertag: Plan von Samstag oder Sonntag
 6. Wochentag
 
-**Ausnahme beim Vorrang:** Schaltet die Anwesenheitserkennung „Abwesend“ im Modus „Steuern“ ein, beendet sie zuerst alle manuellen Änderungen und Boosts aller Räume (gespeichert, ein Eintrag im Ereignisprotokoll „overrides_cleared“) und bewertet dann alle Räume. Automatisch erkannte Abwesenheit schlägt damit die Handeinstellung. Von Hand gesetztes „Abwesend“ und Vorheizen lassen Überschreibungen unberührt; geplante Abwesenheiten behalten ihren Vorrang wie bisher. Im Beobachtungsmodus wird nur protokolliert.
+**Ausnahme beim Vorrang:** Schaltet eine automatische Quelle (Anwesenheitserkennung oder Vorheizen) „Abwesend“ im Modus „Steuern“ von aus auf ein, beendet sie zuerst alle manuellen Änderungen und Boosts aller Räume (gespeichert, ein Eintrag „overrides_cleared“ im Ereignisprotokoll) und bewertet dann alle Räume. Automatisch erkannte Abwesenheit schlägt damit die Handeinstellung; kommt jemand zurück, folgen die Räume wieder ihrem Plan. Von Hand gesetztes „Abwesend“ beendet nie Überschreibungen, und ein bereits eingeschaltetes „Abwesend“ löscht nichts. Geplante Abwesenheiten behalten ihren Vorrang wie bisher. Im Beobachtungsmodus wird nur protokolliert.
 
 **Baugruppen**
 
