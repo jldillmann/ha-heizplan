@@ -1,6 +1,6 @@
 /**
- * Styles of the card: the "Nordisch" look of the YAML package's card 5.5
- * (ported unchanged), with a container query for narrow cards and phones.
+ * Styles of the card: the "Nordisch" look, with a container query for narrow
+ * cards and phones.
  */
 
 import { css } from "lit";

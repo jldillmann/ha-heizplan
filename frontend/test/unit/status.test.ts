@@ -10,8 +10,6 @@ function decision(overrides: Partial<Decision>): Decision {
     reason: "schedule",
     target: 21,
     actions: [],
-    would_act: false,
-    executed: false,
     timestamp: "2026-12-10T11:00:00+01:00",
     since: "2026-12-10T06:00:00+01:00",
     status: "plan",

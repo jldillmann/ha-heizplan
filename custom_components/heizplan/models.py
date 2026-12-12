@@ -295,11 +295,8 @@ class HeizplanData:
             "away_since": self.away_since.isoformat() if self.away_since else None,
         }
 
-    def carry_over_state(self, current: HeizplanData) -> None:
-        """Keep the runtime state of ``current`` (switches, away, overrides of kept rooms).
-
-        For data converted from the package, which has none of it.
-        """
+    def keep_state_of(self, current: HeizplanData) -> None:
+        """Keep the live switches, away state and overrides of the rooms that remain."""
         self.active, self.away = current.active, current.away
         self.away_source, self.away_since = current.away_source, current.away_since
         self.overrides = {e: o for e, o in current.overrides.items() if e in self.rooms}

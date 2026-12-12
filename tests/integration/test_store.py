@@ -4,8 +4,10 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 from typing import Any
+from unittest.mock import patch
 
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import UnsupportedStorageVersionError
 import pytest
 
 from custom_components.heizplan.const import (
@@ -14,7 +16,7 @@ from custom_components.heizplan.const import (
     STORAGE_VERSION,
 )
 from custom_components.heizplan.models import AwaySource, HeizplanData
-from custom_components.heizplan.store import HeizplanStore, PresenceState, PresenceStore
+from custom_components.heizplan.store import HeizplanStore, PresenceState, PresenceStore, migrate
 
 
 async def test_load_without_file(hass: HomeAssistant) -> None:
@@ -39,54 +41,50 @@ async def test_round_trip(
     assert loaded.to_dict() == data.to_dict()
 
 
-async def test_migration_from_1_1_adds_switches(
+async def test_migrate_hook_runs_for_an_older_minor_version(
     hass: HomeAssistant, hass_storage: dict[str, Any], stored_data: dict[str, Any]
 ) -> None:
-    """A 1.1 file gets the master switch (on) and the away state (off)."""
+    """A file with an older minor version goes through :func:`migrate` and is saved anew."""
     hass_storage[STORAGE_KEY] = {
-        "version": 1,
-        "minor_version": 1,
+        "version": STORAGE_VERSION,
+        "minor_version": 0,
         "key": STORAGE_KEY,
         "data": stored_data,
     }
+    seen: list[tuple[int, int]] = []
+
+    def migrate(major: int, minor: int, old_data: dict[str, Any]) -> dict[str, Any]:
+        seen.append((major, minor))
+        return {**old_data, "order": ["climate.migriert"]}
+
     store = HeizplanStore(hass)
-    loaded = await store.async_load_data()
-    assert loaded.active is True
-    assert loaded.away is False
-    assert list(loaded.rooms) == ["climate.wohnzimmer"]
-
-    # the next write uses the new version
-    await store.async_save(loaded.to_dict())
-    written = hass_storage[STORAGE_KEY]
-    assert (written["version"], written["minor_version"]) == (
-        STORAGE_VERSION,
-        STORAGE_MINOR_VERSION,
-    )
-    assert written["data"]["active"] is True
-    assert written["data"]["away"] is False
+    with patch("custom_components.heizplan.store.migrate", migrate):
+        loaded = await store.async_load_data()
+    assert seen == [(STORAGE_VERSION, 0)]
+    assert loaded.order == ["climate.migriert"]
 
 
-async def test_migration_keeps_existing_switch_values(hass: HomeAssistant) -> None:
-    """Values already present (e.g. written by a newer minor version) are kept."""
-    migrated = await HeizplanStore(hass)._async_migrate_func(1, 1, {"active": False, "away": True})
-    assert migrated["active"] is False
-    assert migrated["away"] is True
+def test_migrate_keeps_current_data() -> None:
+    """Nothing to migrate beyond the baseline (1.6): the data is returned as it is (a copy)."""
+    data = {"rooms": {}}
+    migrated = migrate(STORAGE_VERSION, STORAGE_MINOR_VERSION, data)
+    assert migrated == data
+    assert migrated is not data
 
 
-@pytest.mark.parametrize(("away", "source"), [(True, "manual"), (False, None)])
-async def test_migration_to_1_5_away_source(
-    hass: HomeAssistant, away: bool, source: str | None
+async def test_newer_major_version_is_not_loaded(
+    hass: HomeAssistant, hass_storage: dict[str, Any]
 ) -> None:
-    """Before 1.5 only the switch set away: manual, time unknown."""
-    migrated = await HeizplanStore(hass)._async_migrate_func(1, 4, {"away": away})
-    assert migrated == {
-        "away": away,
-        "away_source": source,
-        "away_since": None,
+    """A file of a newer major version is rejected and left untouched."""
+    hass_storage[STORAGE_KEY] = {
+        "version": STORAGE_VERSION + 1,
+        "minor_version": 1,
+        "key": STORAGE_KEY,
+        "data": {"rooms": {}},
     }
-    loaded = HeizplanData.from_dict(migrated)
-    assert loaded.away_source == (AwaySource.MANUAL if away else None)
-    assert loaded.away_since is None
+    with pytest.raises(UnsupportedStorageVersionError):
+        await HeizplanStore(hass).async_load_data()
+    assert hass_storage[STORAGE_KEY]["version"] == STORAGE_VERSION + 1
 
 
 async def test_away_source_round_trip(hass: HomeAssistant) -> None:
@@ -100,24 +98,6 @@ async def test_away_source_round_trip(hass: HomeAssistant) -> None:
         AwaySource.PRESENCE,
         since,
     )
-
-
-async def test_migration_to_1_3_drops_backup_last(hass: HomeAssistant) -> None:
-    """The time of the last backup is no setting any more."""
-    migrated = await HeizplanStore(hass)._async_migrate_func(
-        1, 2, {"settings": {"backup": True, "backup_last": "gestern"}}
-    )
-    assert migrated["settings"] == {"backup": True}
-
-
-async def test_migration_to_1_4_adds_boost_temperature(hass: HomeAssistant) -> None:
-    """Overrides written before 1.4 get no boost temperature (the default applies)."""
-    override = {"since": "2026-12-10T05:00:00+01:00", "until": None, "kind": "boost"}
-    migrated = await HeizplanStore(hass)._async_migrate_func(
-        1, 3, {"overrides": {"climate.bad": override}}
-    )
-    assert migrated["overrides"] == {"climate.bad": {**override, "temperature": None}}
-    assert HeizplanData.from_dict(migrated).overrides["climate.bad"].temperature is None
 
 
 async def test_boost_temperature_round_trip(
@@ -143,20 +123,6 @@ async def test_switches_round_trip(hass: HomeAssistant, hass_storage: dict[str, 
     await HeizplanStore(hass).async_save(HeizplanData(active=False, away=True).to_dict())
     loaded = await HeizplanStore(hass).async_load_data()
     assert (loaded.active, loaded.away) == (False, True)
-
-
-async def test_migration_to_1_6_drops_presence_from_the_data(hass: HomeAssistant) -> None:
-    """Whether anyone is at home has its own store now (and is never exported).
-
-    The old values are dropped, not carried over: presence is re-derived at start.
-    """
-    migrated = await HeizplanStore(hass)._async_migrate_func(
-        1,
-        5,
-        {"rooms": {}, "presence_home": True, "presence_changed_at": "2026-12-10T04:00:00+00:00"},
-    )
-    assert migrated == {"rooms": {}}
-    assert "presence_home" not in HeizplanData().to_dict()
 
 
 async def test_presence_state_round_trip(hass: HomeAssistant, hass_storage: dict[str, Any]) -> None:

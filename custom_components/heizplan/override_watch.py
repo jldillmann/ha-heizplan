@@ -1,13 +1,9 @@
 """State changes of the thermostats: manual changes and thermostats coming back.
 
 Manual changes
-    Same guards as the package's ``heizplan_override_erkennung``: changes
-    caused by Better Thermostat (hvac state, window, call for heat), by
-    Heizplan itself (own context) or by the package's control automation
-    (its context) are never manual. In control mode a manual change becomes
-    an override until the next slot (or as configured); in observe mode it
-    is only logged, because the package stores its own override and the
-    observe mirror picks it up.
+    Changes caused by Better Thermostat (hvac state, window, call for heat)
+    or by Heizplan itself (own context) are never manual. A manual change
+    becomes an override until the next slot (or as configured).
 
 Settle delay
     While Home Assistant starts, Better Thermostat restores target
@@ -122,8 +118,7 @@ class OverrideWatch(ComponentBase):
 
     def _subscribe(self) -> None:
         coordinator = self.coordinator
-        rooms = set(coordinator.data.rooms).union(coordinator.decision_inputs().data.rooms)
-        wanted = frozenset(rooms.difference(coordinator.registry.orphaned))
+        wanted = frozenset(set(coordinator.data.rooms).difference(coordinator.registry.orphaned))
         if wanted == self._tracked and self._unsub_states is not None:
             return
         if self._unsub_states is not None:
@@ -164,13 +159,13 @@ class OverrideWatch(ComponentBase):
             if not _relevant_change(old, new):
                 return
             if _changed_target(old, new) and self._is_manual(entity_id, event.context):
-                self._handle_manual_change(entity_id, event.context)
+                self._handle_manual_change(entity_id)
                 return
         self.coordinator.async_update_deviations()
 
     def _is_manual(self, entity_id: str, context: Context) -> bool:
         """Whether a target change of ``entity_id`` counts as a manual change."""
-        data = self.coordinator.decision_inputs().data
+        data = self.coordinator.data
         if self.coordinator.writer.is_own_context(context) or not data.active:
             return False
         if not self._settled:
@@ -186,25 +181,18 @@ class OverrideWatch(ComponentBase):
             and override.active(dt_util.utcnow())
         )
 
-    def _handle_manual_change(self, entity_id: str, context: Context) -> None:
+    def _handle_manual_change(self, entity_id: str) -> None:
         coordinator = self.coordinator
-        if coordinator.writer.is_legacy_change(context):
-            coordinator.history.add(entity_id, "legacy_change")
-            coordinator.async_update_deviations(entity_id, force_notify=True)
-            return
         now = dt_util.utcnow()
-        inputs = coordinator.decision_inputs()
+        data = coordinator.data
         until = engine.override_until(
-            inputs.data.rooms[entity_id], now, coordinator.tz, inputs.holidays, inputs.data.settings
+            data.rooms[entity_id],
+            now,
+            coordinator.tz,
+            coordinator.holiday_calendar.holidays,
+            data.settings,
         )
-        stored = coordinator.writer.controls
         coordinator.history.add(
-            entity_id,
-            "manual_change",
-            until=until.isoformat() if until else None,
-            stored=stored,
+            entity_id, "manual_change", until=until.isoformat() if until else None
         )
-        if stored:
-            coordinator.async_set_manual_override(entity_id, now, until)
-        # Observe mode: the package stores its own override; the mirror
-        # re-evaluates once it does. Until then the room is no deviation.
+        coordinator.async_set_manual_override(entity_id, now, until)

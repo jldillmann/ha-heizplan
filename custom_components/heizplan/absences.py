@@ -2,8 +2,7 @@
 
 Not a component (no listeners or timers): the coordinator owns it as
 ``coordinator.absences``. Every change is saved, logged in the event log and
-re-evaluates all rooms. Automatic sources (return home detected by presence
-or preheat) are only logged in observe mode (``HeizplanCoordinator.logs_only``).
+re-evaluates all rooms.
 """
 
 from __future__ import annotations
@@ -46,15 +45,10 @@ class Absences:
         if coordinator.stopped:  # a task scheduled before the unload
             return unchanged
         now = dt_util.utcnow()
-        if source is not AwaySource.MANUAL:
-            # return home: only running absences of the data decisions are made from
-            running = engine.active_absences(
-                coordinator.decision_inputs().data.absences, now, coordinator.tz
-            )
-            if not running or coordinator.logs_only(
-                source, "would_end_absence", ids=[a.id for a in running]
-            ):
-                return unchanged
+        if source is not AwaySource.MANUAL and not engine.active_absences(
+            coordinator.data.absences, now, coordinator.tz
+        ):
+            return unchanged  # return home: only a running absence ends
         result = engine.end_absences(coordinator.data.absences, now, coordinator.tz, absence_id)
         if result.ended or result.deleted:
             coordinator.data.absences = result.absences

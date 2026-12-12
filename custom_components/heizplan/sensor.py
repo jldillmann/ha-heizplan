@@ -10,7 +10,6 @@ from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .const import Mode
 from .coordinator import HeizplanConfigEntry
 from .entity import HeizplanEntity
 from .room_watch import as_attributes
@@ -28,7 +27,6 @@ async def async_setup_entry(
     async_add_entities(
         [
             NextChangeSensor(entry, "next_change"),
-            ModeSensor(entry, "mode"),
             DeviationsSensor(entry, "deviations"),
             WindowOpenSensor(entry, "window_open"),
             OfflineSensor(entry, "thermostats_offline"),
@@ -51,24 +49,11 @@ class NextChangeSensor(HeizplanEntity, SensorEntity):
         }
 
 
-class ModeSensor(HeizplanEntity, SensorEntity):
-    """Operating mode (observe or control); changed in the options."""
-
-    _attr_device_class = SensorDeviceClass.ENUM
-    _attr_entity_category = EntityCategory.DIAGNOSTIC
-    _attr_options: list[str] | None = [mode.value for mode in Mode]  # noqa: RUF012
-    _change_kinds = ChangeKind(0)  # changes only with a reload
-
-    def _update_from_coordinator(self) -> None:
-        self._attr_native_value = self.coordinator.mode.value
-
-
 class DeviationsSensor(HeizplanEntity, SensorEntity):
     """Rooms whose thermostat differs from the decided target.
 
     A room counts once its target has applied for a few minutes (see
-    ``DEVIATION_GRACE_SECONDS``). In observe mode this compares the
-    integration with what the YAML package actually set.
+    ``DEVIATION_GRACE_SECONDS``).
     """
 
     _attr_entity_category = EntityCategory.DIAGNOSTIC

@@ -1,10 +1,9 @@
 """Holidays from a calendar (``Settings.holiday_calendar``).
 
-Like the package's ``heizplan_feiertage`` automation, the holidays are loaded
-with ``calendar.get_events`` for local today -8 ... today +61 (the request
-ends at the start of today +62, exclusive). Unlike
-the package (start date only), an event marks every local date it covers
-(see :func:`event_days`), so multi-day holidays count on every day. The
+The holidays are loaded with ``calendar.get_events`` for local today -8 ...
+today +61 (the request ends at the start of today +62, exclusive). An event
+marks every local date it covers (see :func:`event_days`), so multi-day
+holidays count on every day. The
 engine needs today -7 ... today +8 (see :mod:`.engine`), so a failed reload
 keeps the last holidays valid for days.
 
@@ -16,9 +15,7 @@ first evaluation waits for the first load (at most
 :data:`HOLIDAY_WAIT_SECONDS`), so heating never starts with a weekday plan
 on a holiday, and never stalls on a slow calendar either.
 
-A calendar that does not exist is reported as a repair issue. In observe mode
-the decisions use the package's holidays (:mod:`.observe`); these are only
-the fallback when the package's storage sensor is missing.
+A calendar that does not exist is reported as a repair issue.
 """
 
 from __future__ import annotations
@@ -51,7 +48,7 @@ _LOGGER = logging.getLogger(__name__)
 
 CALENDAR_DOMAIN = "calendar"
 SERVICE_GET_EVENTS = "get_events"
-DAYS_BACK = 8  # like the package: today -8 ...
+DAYS_BACK = 8  # today -8 ...
 DAYS_AHEAD = 62  # ... up to the start of today +62 (exclusive): last day today +61
 HOLIDAY_FETCH_TIMEOUT = 30  # seconds for calendar.get_events
 HOLIDAY_WAIT_SECONDS = 15  # the first evaluation waits at most this long
@@ -104,8 +101,8 @@ def parse_events(
 ) -> dict[date, str]:
     """Holidays (local date -> summary) from a ``calendar.get_events`` response.
 
-    Every date an event covers counts (unlike the package, which only marks
-    the start date), limited to ``window`` (first and last date, inclusive).
+    Every date an event covers counts, limited to ``window`` (first and last
+    date, inclusive).
     """
     result = response.get(calendar)
     events = result.get("events") if isinstance(result, Mapping) else None

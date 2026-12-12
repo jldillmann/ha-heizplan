@@ -16,7 +16,6 @@ def set_issue(
     translation_key: str | None = None,
     placeholders: dict[str, str] | None = None,
     fixable: bool = False,
-    persistent: bool = False,
     data: dict[str, str | int | float | None] | None = None,
 ) -> None:
     """Create the warning ``issue_id`` while ``active``, else remove it.
@@ -32,7 +31,6 @@ def set_issue(
         DOMAIN,
         issue_id,
         is_fixable=fixable,
-        is_persistent=persistent,
         severity=ir.IssueSeverity.WARNING,
         translation_key=translation_key or issue_id,
         translation_placeholders=placeholders,

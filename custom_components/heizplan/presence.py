@@ -1,7 +1,5 @@
 """Presence detection: away when nobody is at home, back when someone returns.
 
-Same rules as the package's ``heizplan_anwesenheit``:
-
 * Watches the selected persons (``Settings.persons``; empty = every
   ``person.*`` entity). A person counts as at home only in the state
   ``home``. Without any person nothing happens.
@@ -15,18 +13,13 @@ Restart and settings changes
     state is reconciled instead of waiting for the next transition: with
     nobody at home the delay runs from the moment the last person left, with
     someone at home an automatic away state ends. A restart of Home Assistant
-    resets the persons' last change, so in control mode the last change of
-    "anyone at home" is persisted (its own store, :class:`.store.PresenceState`;
-    cleared in observe mode, never exported) and used while the persons are still in the
-    same state; otherwise (changed while Home Assistant was down, first
-    start, settings changed) the persons' last change counts. A manual change of the away
+    resets the persons' last change, so the last change of "anyone at home"
+    is persisted (its own store, :class:`.store.PresenceState`, never
+    exported) and used while the persons are still in the same state;
+    otherwise (changed while Home Assistant was down, first start, settings
+    changed) the persons' last change counts. A manual change of the away
     switch made after that moment is respected. Switching ``presence_auto``
-    on applies the presence at once, like the package.
-
-Observe mode
-    The settings and the away state come from the decision inputs (the
-    package's data). The coordinator only logs what would change (see
-    ``HeizplanCoordinator.async_set_away``).
+    on applies the presence at once.
 """
 
 from __future__ import annotations
@@ -147,7 +140,7 @@ class PresenceWatch(ComponentBase):
 
     def _configure(self) -> None:
         """(Re)start watching when a relevant setting changed."""
-        settings = self.coordinator.decision_inputs().data.settings
+        settings = self.coordinator.data.settings
         config = _Config(
             auto=settings.presence_auto,
             persons=tuple(selected_persons(settings)),
@@ -185,14 +178,13 @@ class PresenceWatch(ComponentBase):
         """Bring the away state in line with the persons (start, settings).
 
         Right after ``presence_auto`` was switched on the presence applies at
-        once, without delay and regardless of a manual switch (the package's
-        ``gerade_an``).
+        once, without delay and regardless of a manual switch.
         """
-        states = person_states(self.hass, self.coordinator.decision_inputs().data.settings)
+        states = person_states(self.hass, self.coordinator.data.settings)
         self._home = anyone_home(states)
         if self._home is None:
             return
-        data = self.coordinator.decision_inputs().data
+        data = self.coordinator.data
         latest = self._stored_change(self._home) or max(s.last_changed for s in states)
         self._remember(self._home, latest)
         if just_enabled:
@@ -210,19 +202,13 @@ class PresenceWatch(ComponentBase):
             self._arm(latest)
 
     def _stored_change(self, home: bool) -> datetime | None:
-        """The persisted change, if it led to the current state (control mode only)."""
-        if not self.coordinator.writer.controls or self.state.home is not home:
+        """The persisted change, if it led to the current state."""
+        if self.state.home is not home:
             return None
         return self.state.changed_at
 
     def _remember(self, home: bool | None, since: datetime | None) -> None:
-        """Remember whether anyone is at home since when (survives restarts).
-
-        Only in control mode; in observe mode a stored value would go stale,
-        so it is cleared.
-        """
-        if not self.coordinator.writer.controls:
-            home, since = None, None
+        """Remember whether anyone is at home since when (survives restarts)."""
         state = PresenceState(home, since)
         if state == self.state:
             return
@@ -246,7 +232,7 @@ class PresenceWatch(ComponentBase):
 
     @callback
     def _async_on_person(self, _event: Event[EventStateChangedData]) -> None:
-        settings = self.coordinator.decision_inputs().data.settings
+        settings = self.coordinator.data.settings
         home = anyone_home(person_states(self.hass, settings))
         previous, self._home = self._home, home
         if home == previous:
@@ -264,9 +250,9 @@ class PresenceWatch(ComponentBase):
 
     async def _async_on_return(self) -> None:
         coordinator = self.coordinator
-        if coordinator.decision_inputs().data.settings.absence_ends_on_return:
+        if coordinator.data.settings.absence_ends_on_return:
             await coordinator.absences.async_end(source=AwaySource.PRESENCE)
-        if coordinator.decision_inputs().data.away:
+        if coordinator.data.away:
             await coordinator.async_set_away(False, AwaySource.PRESENCE)
 
     def _arm(self, nobody_since: datetime) -> None:
@@ -289,7 +275,7 @@ class PresenceWatch(ComponentBase):
     @callback
     def _async_on_due(self, _now: datetime) -> None:
         self.away_due = None
-        if self._home is False and not self.coordinator.decision_inputs().data.away:
+        if self._home is False and not self.coordinator.data.away:
             self._request_away(True)
 
     def _request_away(self, away: bool) -> None:

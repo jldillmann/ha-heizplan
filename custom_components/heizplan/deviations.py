@@ -1,10 +1,8 @@
 """Deviations: thermostats not at the decided target.
 
-:class:`DeviationTracker` (both modes) reports rooms whose thermostat still
-differs from the decided target ``DEVIATION_GRACE_SECONDS`` after that
-target started to apply. In observe mode this is the comparison between
-package and integration; in control mode it shows thermostats that did not
-follow.
+:class:`DeviationTracker` reports rooms whose thermostat still differs from
+the decided target ``DEVIATION_GRACE_SECONDS`` after that target started to
+apply: thermostats that did not follow.
 """
 
 from __future__ import annotations
@@ -23,7 +21,7 @@ if TYPE_CHECKING:
 
 
 class DeviationTracker(ComponentBase):
-    """Rooms whose thermostat differs from the decided target (both modes).
+    """Rooms whose thermostat differs from the decided target.
 
     Nothing to subscribe: the coordinator calls :meth:`update`; the component
     only owns the timer of the next re-check.
@@ -41,7 +39,7 @@ class DeviationTracker(ComponentBase):
         deviations: dict[str, Deviation] = {}
         next_check: datetime | None = None
         grace = timedelta(seconds=DEVIATION_GRACE_SECONDS)
-        active = coordinator.decision_inputs().data.active
+        active = coordinator.data.active
         for entity_id, decision in coordinator.decisions.items() if active else ():
             climate = ClimateState.from_state(coordinator.hass.states.get(entity_id))
             if decision.target is None or climate is None:

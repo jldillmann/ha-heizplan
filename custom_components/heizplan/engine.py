@@ -36,7 +36,7 @@ from .settings import WEEKDAYS, AwayMode, OverrideMode, Settings
 
 type Holidays = Mapping[date, str] | Set[date]  # local dates, today -7 ... today +8
 
-LOOKBACK_DAYS = 7  # how far back to look for the last slot (like the YAML package)
+LOOKBACK_DAYS = 7  # how far back to look for the last slot
 LOOKAHEAD_DAYS = 8  # how many days (today included) to search for the next slot
 TEMPERATURE_TOLERANCE = 0.05
 PRESET_NONE = "none"
@@ -86,10 +86,7 @@ class Target:
 
 @dataclass(frozen=True, slots=True)
 class DecisionInputs:
-    """What all decisions are made from: the data and the holidays.
-
-    Chosen in one place by the runtime (observe mode: the package's data).
-    """
+    """What all decisions are made from: the data and the holidays."""
 
     data: HeizplanData
     holidays: Holidays
@@ -203,8 +200,7 @@ def end_absences(
 ) -> AbsenceEnd:
     """End the running absences, or only ``absence_id`` (deleted if it is not running).
 
-    Like the package's ``heizplan_urlaub_beenden``: the end moves to the
-    current local minute (absences have minute precision), so the absence
+    The end moves to the current local minute (absences have minute precision), so the absence
     is over at once; one that started in this minute is dropped (empty).
     """
     end = now.astimezone(tz).replace(tzinfo=None, second=0, microsecond=0)
@@ -475,10 +471,9 @@ def apply_steps(
 ) -> list[Action]:
     """Climate actions needed to reach ``target`` (empty = nothing to do).
 
-    Mirrors the YAML package: a target preset is set only if it differs and
-    the thermostat offers it. For a temperature, a preset other than "none"
-    is cleared first (if "none" is offered), then the temperature is set if
-    it differs by more than 0.05 K.
+    A target preset is set only if it differs and the thermostat offers it.
+    For a temperature, a preset other than "none" is cleared first (if "none"
+    is offered), then the temperature is set if it differs by more than 0.05 K.
     """
     preset_now = (current_preset or PRESET_NONE).lower()
     if target.preset is not None:
