@@ -10,6 +10,7 @@ from collections.abc import Iterable
 from typing import Any, cast
 
 from homeassistant.components.sensor import SensorEntity
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
@@ -131,6 +132,22 @@ async def test_room_entity_follows_its_room(
         config_entry=entry,
         suggested_object_id="stale",
     )
+    coordinator.notify(ChangeKind.ROOMS)
+    await hass.async_block_till_done()
+    assert registry.async_get(stale.entity_id) is None
+    # a late notification while the entry unloads touches nothing
+    stale = registry.async_get_or_create(
+        "sensor",
+        DOMAIN,
+        f"{entry.entry_id}_{bad.id}_probe",
+        config_entry=entry,
+        suggested_object_id="stale",
+    )
+    entry.mock_state(hass, ConfigEntryState.UNLOAD_IN_PROGRESS)
+    coordinator.notify(ChangeKind.ROOMS)
+    await hass.async_block_till_done()
+    assert registry.async_get(stale.entity_id) is not None
+    entry.mock_state(hass, ConfigEntryState.LOADED)
     coordinator.notify(ChangeKind.ROOMS)
     await hass.async_block_till_done()
     assert registry.async_get(stale.entity_id) is None

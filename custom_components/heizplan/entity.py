@@ -17,6 +17,7 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 import string
 
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device import async_entity_id_to_device
@@ -162,7 +163,14 @@ def async_setup_room_entities(
 
     @callback
     def sync(_kind: ChangeKind | None = None) -> None:
+        if entry.state not in (ConfigEntryState.SETUP_IN_PROGRESS, ConfigEntryState.LOADED):
+            return  # unloading: a late notification must not add or remove anything
         rooms = wanted()
+        # stale entries first, so a room that comes back is added fresh
+        for registry_entry in er.async_entries_for_config_entry(registry, entry.entry_id):
+            room = room_of_unique_id(entry.entry_id, registry_entry.unique_id)
+            if registry_entry.domain == domain and room is not None and room not in rooms:
+                registry.async_remove(registry_entry.entity_id)
         entities = [
             entity
             for registry_id, climate in rooms.items()
@@ -173,10 +181,6 @@ def async_setup_room_entities(
         added.update(rooms)
         if entities:
             async_add_entities(entities)
-        for registry_entry in er.async_entries_for_config_entry(registry, entry.entry_id):
-            room = room_of_unique_id(entry.entry_id, registry_entry.unique_id)
-            if registry_entry.domain == domain and room is not None and room not in rooms:
-                registry.async_remove(registry_entry.entity_id)
 
     sync()
     entry.async_on_unload(coordinator.async_add_listener(sync, ChangeKind.ROOMS))
