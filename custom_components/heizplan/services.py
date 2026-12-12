@@ -30,7 +30,7 @@ from homeassistant.util.ulid import ulid_now
 import probatio
 
 from .const import CLIMATE_DOMAIN, DOMAIN, STORAGE_MINOR_VERSION, STORAGE_VERSION
-from .coordinator import HeizplanCoordinator
+from .coordinator import HeizplanCoordinator, loaded_coordinator
 from .legacy_backup import from_legacy_backup, parse_backup_log, to_legacy_backup
 from .models import DEFAULT_ABSENCE_TEMPERATURE, Absence, HeizplanData, RoomPlan, Slot
 from .preheat import detect_direction_sensor, is_distance_sensor, sensor_exists
@@ -148,14 +148,6 @@ def _error(key: str, **placeholders: str) -> ServiceValidationError:
     )
 
 
-def _coordinator(hass: HomeAssistant) -> HeizplanCoordinator:
-    entries = hass.config_entries.async_loaded_entries(DOMAIN)
-    if not entries:
-        raise _error("not_loaded")
-    coordinator: HeizplanCoordinator = entries[0].runtime_data
-    return coordinator
-
-
 def _require_plan(coordinator: HeizplanCoordinator, entity_id: str) -> None:
     if entity_id not in coordinator.data.rooms:
         raise _error("no_plan", entity_id=entity_id)
@@ -191,20 +183,20 @@ def merge_settings(current: Settings, values: Mapping[str, Any]) -> Settings:
 
 
 async def _set_plan(call: ServiceCall) -> None:
-    coordinator = _coordinator(call.hass)
+    coordinator = loaded_coordinator(call.hass)
     plan = parse_plan(call.data[ATTR_PLAN])
     await coordinator.async_set_plan(call.data[ATTR_ENTITY_ID], plan)
 
 
 async def _delete_plan(call: ServiceCall) -> None:
-    coordinator = _coordinator(call.hass)
+    coordinator = loaded_coordinator(call.hass)
     entity_id = call.data[ATTR_ENTITY_ID]
     _require_plan(coordinator, entity_id)
     await coordinator.async_delete_plan(entity_id)
 
 
 async def _set_exception(call: ServiceCall) -> None:
-    coordinator = _coordinator(call.hass)
+    coordinator = loaded_coordinator(call.hass)
     entity_id = call.data[ATTR_ENTITY_ID]
     _require_plan(coordinator, entity_id)
     raw = call.data.get(ATTR_SLOTS)
@@ -235,7 +227,7 @@ def _check_preheat_sensor(
 
 
 async def _set_settings(call: ServiceCall) -> None:
-    coordinator = _coordinator(call.hass)
+    coordinator = loaded_coordinator(call.hass)
     values = call.data[ATTR_VALUES]
     settings = merge_settings(coordinator.data.settings, values)
     _check_preheat_sensor(call.hass, values, settings)
@@ -250,7 +242,7 @@ def _local(value: datetime) -> datetime:
 
 
 async def _set_absence(call: ServiceCall) -> ServiceResponse:
-    coordinator = _coordinator(call.hass)
+    coordinator = loaded_coordinator(call.hass)
     data = call.data
     absence_id = data.get(ATTR_ID) or ulid_now()
     current = next((a for a in coordinator.data.absences if a.id == absence_id), None)
@@ -276,7 +268,7 @@ async def _set_absence(call: ServiceCall) -> ServiceResponse:
 
 
 async def _end_absence(call: ServiceCall) -> ServiceResponse:
-    coordinator = _coordinator(call.hass)
+    coordinator = loaded_coordinator(call.hass)
     absence_id = call.data.get(ATTR_ID)
     if absence_id is not None and all(a.id != absence_id for a in coordinator.data.absences):
         raise _error("absence_not_found", id=absence_id)
@@ -287,7 +279,7 @@ async def _end_absence(call: ServiceCall) -> ServiceResponse:
 
 
 async def _boost(call: ServiceCall) -> ServiceResponse:
-    coordinator = _coordinator(call.hass)
+    coordinator = loaded_coordinator(call.hass)
     entity_id = call.data[ATTR_ENTITY_ID]
     _require_plan(coordinator, entity_id)
     if not coordinator.writer.controls:
@@ -301,7 +293,7 @@ async def _boost(call: ServiceCall) -> ServiceResponse:
 
 
 async def _reset_override(call: ServiceCall) -> ServiceResponse:
-    coordinator = _coordinator(call.hass)
+    coordinator = loaded_coordinator(call.hass)
     entity_id = call.data.get(ATTR_ENTITY_ID)
     if entity_id is not None:
         _require_plan(coordinator, entity_id)
@@ -326,7 +318,7 @@ def export_payload(data: HeizplanData) -> dict[str, Any]:
 
 
 async def _export(call: ServiceCall) -> ServiceResponse:
-    data = _coordinator(call.hass).data
+    data = loaded_coordinator(call.hass).data
     if call.data[ATTR_FORMAT] == FORMAT_LEGACY:
         return to_legacy_backup(data)
     return export_payload(data)
@@ -375,7 +367,7 @@ def _parse_import(call: ServiceCall, current: HeizplanData) -> tuple[HeizplanDat
 
 
 async def _import_data(call: ServiceCall) -> ServiceResponse:
-    coordinator = _coordinator(call.hass)
+    coordinator = loaded_coordinator(call.hass)
     data, warnings = _parse_import(call, coordinator.data)
     if not data.rooms and not call.data[ATTR_ALLOW_EMPTY]:
         raise _error("import_empty")
@@ -391,13 +383,13 @@ async def _import_data(call: ServiceCall) -> ServiceResponse:
 
 async def _backup(call: ServiceCall) -> ServiceResponse:
     """Append a backup line to the configured backup file (File notify entity)."""
-    rooms = await _coordinator(call.hass).backup.async_backup()
+    rooms = await loaded_coordinator(call.hass).backup.async_backup()
     return {"rooms": rooms}
 
 
 async def _set_order(call: ServiceCall) -> None:
     """Store the room order; unknown thermostats (no plan, no state) are dropped."""
-    coordinator = _coordinator(call.hass)
+    coordinator = loaded_coordinator(call.hass)
     known = [
         e
         for e in call.data[ATTR_ENTITY_ID]

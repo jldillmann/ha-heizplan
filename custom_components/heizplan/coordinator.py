@@ -19,10 +19,11 @@ import asyncio
 from collections.abc import Iterable
 from datetime import date, datetime, timedelta, tzinfo
 import logging
-from typing import Any
+from typing import Any, Literal, overload
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
+from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers.start import async_at_started
 from homeassistant.util import dt as dt_util
 
@@ -30,7 +31,7 @@ from . import engine
 from .absences import Absences
 from .backup import BackupWriter
 from .climate_writer import ClimateWriter
-from .const import SAVE_DELAY, Mode
+from .const import DOMAIN, SAVE_DELAY, Mode
 from .deviations import DeviationTracker
 from .engine import DecisionInputs
 from .holidays import HolidayCalendar
@@ -502,4 +503,28 @@ class HeizplanCoordinator(ChangeNotifier):
 
 type HeizplanConfigEntry = ConfigEntry[HeizplanCoordinator]
 
-__all__ = ["HeizplanConfigEntry", "HeizplanCoordinator"]
+
+@overload
+def loaded_coordinator(hass: HomeAssistant) -> HeizplanCoordinator: ...
+@overload
+def loaded_coordinator(hass: HomeAssistant, *, required: Literal[True]) -> HeizplanCoordinator: ...
+@overload
+def loaded_coordinator(
+    hass: HomeAssistant, *, required: Literal[False]
+) -> HeizplanCoordinator | None: ...
+def loaded_coordinator(hass: HomeAssistant, *, required: bool = True) -> HeizplanCoordinator | None:
+    """The coordinator of the single loaded config entry.
+
+    ``required``: raise a translated error while there is none (actions);
+    otherwise return None (websocket, repairs).
+    """
+    entries = hass.config_entries.async_loaded_entries(DOMAIN)
+    if not entries:
+        if required:
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="not_loaded")
+        return None
+    coordinator: HeizplanCoordinator = entries[0].runtime_data
+    return coordinator
+
+
+__all__ = ["HeizplanConfigEntry", "HeizplanCoordinator", "loaded_coordinator"]

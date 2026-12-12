@@ -30,7 +30,7 @@ from homeassistant.loader import async_get_loaded_integration
 import probatio
 
 from .const import DOMAIN
-from .coordinator import HeizplanCoordinator
+from .coordinator import HeizplanCoordinator, loaded_coordinator
 from .notifications import Watch
 from .runtime import ChangeKind
 
@@ -97,14 +97,6 @@ class CardStopped(TypedDict):
     stopped: bool
 
 
-def _coordinator(hass: HomeAssistant) -> HeizplanCoordinator | None:
-    entries = hass.config_entries.async_loaded_entries(DOMAIN)
-    if not entries:
-        return None
-    coordinator: HeizplanCoordinator = entries[0].runtime_data
-    return coordinator
-
-
 def _switches(hass: HomeAssistant, coordinator: HeizplanCoordinator) -> dict[str, str | None]:
     registry = er.async_get(hass)
     entry_id = coordinator.entry.entry_id
@@ -167,7 +159,7 @@ def _not_loaded(connection: ActiveConnection, msg_id: int) -> None:
 @callback
 def ws_state(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
     """Send the state once."""
-    coordinator = _coordinator(hass)
+    coordinator = loaded_coordinator(hass, required=False)
     if coordinator is None:
         _not_loaded(connection, msg["id"])
         return
@@ -244,7 +236,7 @@ class _Subscription:
 @callback
 def ws_subscribe(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
     """Send the state now and after every change."""
-    coordinator = _coordinator(hass)
+    coordinator = loaded_coordinator(hass, required=False)
     if coordinator is None:
         _not_loaded(connection, msg["id"])
         return
