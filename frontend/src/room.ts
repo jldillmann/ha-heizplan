@@ -15,7 +15,7 @@ import { renderStats } from "./stats-view";
 import { describeStatus } from "./status";
 import { addDays, DAYS, DAYS_LONG, dShort, dateForWeekday, isoDate, weekday } from "./time";
 import { renderBar, renderRuler } from "./timeline";
-import type { RoomPlan } from "./types";
+import { UNAVAILABLE_STATES, type RoomPlan } from "./types";
 
 function pill(text: string, bg: string): TemplateResult {
   return html`<span class="curpill" style="background:${bg};color:${textOn(bg)}">${text}</span>`;
@@ -24,10 +24,14 @@ function pill(text: string, bg: string): TemplateResult {
 /** The status of a room as decided by the integration (see status.ts). */
 function renderStatus(card: HeizplanCard, entityId: string): TemplateResult {
   const data = card.data;
-  if (!data || !card.hass?.states[entityId]) return html``;
+  const thermostat = card.hass?.states[entityId];
+  if (!data || !thermostat) return html``;
   const view = describeStatus(data.decisions[entityId], {
     hasPlan: !!data.rooms[entityId],
     offlineSince: data.thermostats_offline[entityId],
+    unavailableSince: UNAVAILABLE_STATES.includes(thermostat.state)
+      ? thermostat.last_changed
+      : undefined,
     now: card.now,
     presetTemps: card.presetTemps(entityId),
   });

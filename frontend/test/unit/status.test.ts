@@ -32,6 +32,20 @@ afterEach(() => {
   setTimeZone(null);
 });
 
+describe("a room without a plan", () => {
+  it('is "kein Plan", or unreachable when the thermostat is unavailable', () => {
+    const noPlan = { hasPlan: false, now: NOW, presetTemps: {} };
+    expect(describeStatus(undefined, noPlan).badge?.text).toBe("kein Plan");
+    const down = { ...noPlan, unavailableSince: "2026-12-10T10:00:00+01:00" };
+    expect(describeStatus(undefined, down).badge).toMatchObject({ kind: "offline" });
+    expect(describeStatus(decision({ status: "no_plan" }), down).badge?.text).toContain(
+      "nicht erreichbar seit",
+    );
+    // a room with a plan is judged by the integration alone
+    expect(describeStatus(decision({ status: "plan" }), down).badge).toBeUndefined();
+  });
+});
+
 describe("targets as slots", () => {
   it("maps temperature, preset and nothing", () => {
     expect(targetSlot(21)).toEqual({ t: "00:00", temp: 21 });

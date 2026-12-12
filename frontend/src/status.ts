@@ -31,6 +31,12 @@ export interface StatusContext {
   hasPlan: boolean;
   /** since when the thermostat is unreachable (ISO), if known */
   offlineSince?: string | undefined;
+  /**
+   * Since when the thermostat's own state is unavailable (ISO). The
+   * integration only tracks rooms with a plan; for a room without one this
+   * still shows that the thermostat cannot be reached.
+   */
+  unavailableSince?: string | undefined;
   now: Date;
   presetTemps: Record<string, number>;
 }
@@ -43,19 +49,21 @@ export function untilLabel(until: string | null, now: Date): string {
   return `bis ${day}${hhmmOf(until)}`;
 }
 
+function offlineView(since: string, now: Date): StatusView {
+  return { badge: { kind: "offline", text: `⚠ nicht erreichbar seit ${sinceLabel(since, now)}` } };
+}
+
 export function describeStatus(decision: Decision | undefined, ctx: StatusContext): StatusView {
   const { now, presetTemps } = ctx;
+  if ((!decision || decision.status === "no_plan") && ctx.unavailableSince) {
+    return offlineView(ctx.unavailableSince, now);
+  }
   if (!decision) {
     return ctx.hasPlan ? {} : { badge: { kind: "muted", text: "kein Plan" } };
   }
   switch (decision.status) {
     case "offline":
-      return {
-        badge: {
-          kind: "offline",
-          text: `⚠ nicht erreichbar seit ${sinceLabel(ctx.offlineSince ?? decision.timestamp, now)}`,
-        },
-      };
+      return offlineView(ctx.offlineSince ?? decision.timestamp, now);
     case "no_plan":
       return { badge: { kind: "muted", text: "kein Plan" } };
     case "paused":
