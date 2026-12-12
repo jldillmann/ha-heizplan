@@ -140,12 +140,8 @@
     }),
     'entry': dict({
       'minor_version': 1,
-      'options': dict({
-        'mode': 'observe',
-      }),
       'version': 1,
     }),
-    'mode': 'observe',
     'presence': dict({
       'changed_at': None,
       'home': None,
@@ -162,8 +158,7 @@
           'actions': list([
             'set_temperature:21.0',
           ]),
-          'can_boost': False,
-          'executed': False,
+          'can_boost': True,
           'next_at': '2026-12-10T22:00:00+01:00',
           'next_target': 'sleep',
           'reason': 'schedule',
@@ -172,7 +167,6 @@
           'target': 21.0,
           'timestamp': '2026-12-10T06:30:00+00:00',
           'until': None,
-          'would_act': True,
         }),
       }),
       'deviations': dict({
@@ -183,7 +177,7 @@
             'set_temperature:21.0',
           ]),
           'entity_id': 'climate.wohnzimmer',
-          'event': 'would_set',
+          'event': 'set',
           'reason': 'schedule',
           'target': 21.0,
           'time': '2026-12-10T06:30:00+00:00',
@@ -192,19 +186,10 @@
       ]),
       'holidays': list([
       ]),
-      'legacy_blocking': False,
-      'mode': 'observe',
       'next_change': dict({
         'at': '2026-12-10T22:00:00+01:00',
         'entity_id': 'climate.wohnzimmer',
         'target': 'sleep',
-      }),
-      'observe': dict({
-        'active': None,
-        'away': None,
-        'source': 'own_data',
-        'warnings': list([
-        ]),
       }),
       'orphaned': list([
       ]),
@@ -214,7 +199,7 @@
       }),
     }),
     'storage': dict({
-      'minor_version': 6,
+      'minor_version': 1,
       'version': 1,
     }),
   })

@@ -17,13 +17,10 @@ from pytest_homeassistant_custom_component.syrupy import HomeAssistantSnapshotEx
 from syrupy.assertion import SnapshotAssertion
 
 from custom_components.heizplan.const import (
-    CONF_MODE,
     DOMAIN,
-    LEGACY_STORAGE_ENTITY,
     STORAGE_KEY,
     STORAGE_MINOR_VERSION,
     STORAGE_VERSION,
-    Mode,
 )
 
 
@@ -60,15 +57,8 @@ def snapshot(snapshot: SnapshotAssertion) -> SnapshotAssertion:
 
 @pytest.fixture
 def mock_config_entry() -> MockConfigEntry:
-    """Return a Heizplan config entry in observe mode."""
-    return MockConfigEntry(
-        domain=DOMAIN,
-        title="Heizplan",
-        data={},
-        options={CONF_MODE: Mode.OBSERVE.value},
-        version=1,
-        minor_version=1,
-    )
+    """Return a Heizplan config entry."""
+    return MockConfigEntry(domain=DOMAIN, title="Heizplan", data={}, version=1, minor_version=1)
 
 
 @pytest.fixture
@@ -138,35 +128,6 @@ def room(*slots: dict[str, Any], enabled: bool = True) -> dict[str, Any]:
 
 
 DEFAULT_PLAN = room({"t": "06:00", "temp": 21.0}, {"t": "22:00", "preset": "sleep"})
-
-
-def legacy_plan(*slots: dict[str, Any]) -> dict[str, Any]:
-    """A plan in the YAML package's format."""
-    return {"enabled": True, "days": every_day(*slots), "ausnahmen": {}}
-
-
-LEGACY_PLAN = legacy_plan({"t": "06:00", "temp": 21.0}, {"t": "22:00", "preset": "sleep"})
-
-
-def set_legacy(
-    hass: HomeAssistant,
-    plans: dict[str, Any],
-    *,
-    einstellungen: dict[str, Any] | None = None,
-    overrides: dict[str, Any] | None = None,
-    feiertage: dict[str, str] | None = None,
-) -> None:
-    """Write the storage sensor of the YAML package (``sensor.heizplan_speicher``)."""
-    hass.states.async_set(
-        LEGACY_STORAGE_ENTITY,
-        "2026-12-10T04:00:00+00:00",
-        {
-            "plans": plans,
-            "overrides": overrides or {},
-            "einstellungen": einstellungen or {},
-            "feiertage": feiertage or {},
-        },
-    )
 
 
 def set_climate(
@@ -260,8 +221,6 @@ def setup_heizplan(
 
     async def _setup(
         rooms: dict[str, Any] | None = None,
-        *,
-        mode: Mode = Mode.CONTROL,
         **data: Any,
     ) -> MockConfigEntry:
         stored: dict[str, Any] = {
@@ -275,9 +234,7 @@ def setup_heizplan(
             "key": STORAGE_KEY,
             "data": stored,
         }
-        entry = MockConfigEntry(
-            domain=DOMAIN, title="Heizplan", data={}, options={CONF_MODE: mode.value}
-        )
+        entry = MockConfigEntry(domain=DOMAIN, title="Heizplan", data={})
         entry.add_to_hass(hass)
         assert await hass.config_entries.async_setup(entry.entry_id)
         await hass.async_block_till_done()

@@ -3,8 +3,8 @@
 * :class:`ChangeKind` - what changed when the coordinator notifies listeners
   (entities, components, the websocket API of the card).
 * :class:`Component` - a part of the runtime with its own listeners and
-  timers (``climate_writer``, ``override_watch``, ``registry_watch``,
-  ``observe``, ``presence``, ``preheat``). The coordinator starts and stops
+  timers (``override_watch``, ``registry_watch``, ``presence``,
+  ``preheat``). The coordinator starts and stops
   them. :class:`ComponentBase` does the bookkeeping (tracked unsubscribe
   callbacks, owned :class:`Timer` objects, the "Home Assistant started" hook).
 * :class:`ClimateState` - the attributes of a Better Thermostat climate
@@ -40,7 +40,6 @@ from .const import (
     DOMAIN,
     SERVICE_SET_PRESET_MODE,
     SERVICE_SET_TEMPERATURE,
-    Mode,
 )
 from .engine import Action, Outlook, Reason, RoomStatus, SetPreset, Target
 
@@ -58,7 +57,7 @@ class ChangeKind(Flag):
 
     ROOMS = auto()  # plans added, removed or renamed; rooms orphaned or restored
     SETTINGS = auto()  # settings, absences
-    STATE = auto()  # master switch, away, overrides, package lock
+    STATE = auto()  # master switch, away, overrides
     DECISIONS = auto()  # decisions, next change, deviations
     ALL = ROOMS | SETTINGS | STATE | DECISIONS
     # The runtime stopped (unload); not part of ALL, ask for it explicitly.
@@ -225,7 +224,7 @@ def service_error(key: str, **placeholders: str) -> ServiceValidationError:
 
 
 def room_name(hass: HomeAssistant, entity_id: str) -> str:
-    """Area of the thermostat (entity or device), else its name (like the package)."""
+    """Area of the thermostat (entity or device), else its name."""
     entry = er.async_get(hass).async_get(entity_id)
     area_id = entry.area_id if entry is not None else None
     if entry is not None and area_id is None and entry.device_id is not None:
@@ -290,14 +289,13 @@ class RoomDecision:
     reason: Reason  # why the room gets (or does not get) the target
     target: Target | None
     actions: tuple[str, ...]  # climate actions needed to reach the target
-    executed: bool  # False in observe mode or when nothing was to be done
     timestamp: datetime  # when the decision was made
     since: datetime  # since when the current target applies
     status: RoomStatus  # what the room is doing, for people (see engine.outlook)
     until: datetime | None  # end of a manual change, boost or planned absence
     next_at: datetime | None  # next slot change (status ``plan`` only)
     next_target: Target | None  # what applies from ``next_at``
-    can_boost: bool  # a boost can be started (control mode, plan running, no boost yet)
+    can_boost: bool  # a boost can be started (plan running, no boost yet)
 
     @classmethod
     def follow(
@@ -307,7 +305,6 @@ class RoomDecision:
         target: Target | None,
         actions: tuple[str, ...],
         *,
-        executed: bool,
         now: datetime,
         outlook: Outlook,
         can_boost: bool = False,
@@ -318,7 +315,6 @@ class RoomDecision:
             reason=reason,
             target=target,
             actions=actions,
-            executed=executed,
             timestamp=now,
             since=previous.since if previous is not None and same else now,
             status=outlook.status,
@@ -333,8 +329,6 @@ class RoomDecision:
             "reason": str(self.reason),
             "target": target_value(self.target),
             "actions": list(self.actions),
-            "would_act": bool(self.actions),
-            "executed": self.executed,
             "timestamp": self.timestamp.isoformat(),
             "since": self.since.isoformat(),
             "status": str(self.status),
@@ -414,9 +408,8 @@ class RoomSnapshot:
 class Snapshot:
     """Typed, read-only view of the runtime state."""
 
-    mode: Mode
-    active: bool  # own master switch
-    away: bool  # own away state
+    active: bool  # master switch
+    away: bool  # nobody at home
     holidays: frozenset[date]  # holidays the decisions use
     next_change: NextChange | None
     decisions: Mapping[str, RoomDecision]
@@ -424,22 +417,19 @@ class Snapshot:
     orphaned: frozenset[str]
     windows: Mapping[str, datetime]  # rooms with an open window, since when
     offline: Mapping[str, datetime]  # unreachable thermostats with a plan, since when
-    legacy_blocking: bool  # control mode waits for the YAML package
-    observe: Mapping[str, Any] | None  # observe mode: source of the decisions
     history: tuple[Mapping[str, Any], ...]
-    away_source: str | None = None  # who changed the own away state last
-    away_since: datetime | None = None  # when the own away state changed last
+    away_source: str | None = None  # who changed the away state last
+    away_since: datetime | None = None  # when the away state changed last
     away_due: datetime | None = None  # presence: away from then on unless someone returns
     backup_last: datetime | None = None  # last successful backup file write
 
     def as_dict(self, *, detail: bool = True) -> dict[str, Any]:
         """JSON-friendly form (nothing personal in it).
 
-        ``detail=False`` leaves out ``observe`` and ``history`` (the card
-        shows neither); diagnostics have both.
+        ``detail=False`` leaves out ``history`` (the card does not show it);
+        diagnostics have it.
         """
         state: dict[str, Any] = {
-            "mode": str(self.mode),
             "active": self.active,
             "away": self.away,
             "holidays": sorted(d.isoformat() for d in self.holidays),
@@ -449,10 +439,8 @@ class Snapshot:
             "orphaned": sorted(self.orphaned),
             "windows_open": {e: t.isoformat() for e, t in sorted(self.windows.items())},
             "thermostats_offline": {e: t.isoformat() for e, t in sorted(self.offline.items())},
-            "legacy_blocking": self.legacy_blocking,
         }
         if detail:
-            state["observe"] = dict(self.observe) if self.observe is not None else None
             state["history"] = [dict(h) for h in self.history]
         return {
             **state,

@@ -167,8 +167,9 @@ class RoomWatch(ComponentBase):
         if not self._started:
             return
         coordinator = self.coordinator
-        rooms = set(coordinator.data.rooms).union(coordinator.decision_inputs().data.rooms)
-        self._rooms = frozenset(rooms.difference(coordinator.registry.orphaned))
+        self._rooms = frozenset(
+            set(coordinator.data.rooms).difference(coordinator.registry.orphaned)
+        )
         wanted = self._rooms | frozenset(self._better_thermostats())
         changed = self._drop(self.windows, wanted, WatchKind.WINDOW)
         changed |= self._drop(self.offline, self._rooms, WatchKind.OFFLINE)

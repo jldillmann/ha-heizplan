@@ -1,8 +1,8 @@
 """User settings of the Heizplan integration.
 
 Pure Python, no Home Assistant imports. :meth:`Settings.coerce` is the
-single converter for settings from every source (actions, the package
-import, the observe-mode mirror); :func:`validate_setting` checks ranges.
+single converter for settings from actions; :func:`validate_setting`
+checks ranges.
 """
 
 from __future__ import annotations
@@ -66,20 +66,6 @@ ENTITY_SETTINGS: tuple[str, ...] = (
 )
 
 
-_TRUE = frozenset({"true", "on", "1"})
-_FALSE = frozenset({"false", "off", "0"})
-
-
-def _to_bool(value: Any) -> bool:
-    if isinstance(value, bool):
-        return value
-    if isinstance(value, int) and value in (0, 1):
-        return bool(value)
-    if isinstance(value, str) and value.strip().lower() in _TRUE | _FALSE:
-        return value.strip().lower() in _TRUE
-    raise ValueError("Wahrheitswert erwartet")
-
-
 def to_float(value: Any) -> float:
     """A finite number (also from numeric text); raise TypeError/ValueError."""
     if isinstance(value, bool) or not isinstance(value, (int, float, str)):
@@ -100,22 +86,14 @@ def _to_int(value: Any) -> int:
     return int(number)
 
 
-def _to_str(value: Any) -> str:
-    if value is None:
-        return ""
-    if not isinstance(value, str):
-        raise TypeError("Text erwartet")
-    return value
-
-
 def _to_str_list(value: Any) -> list[str]:
     if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
         raise TypeError("Liste von Texten erwartet")
     return list(value)
 
 
-def _check_strict_type(value: Any, default: Any) -> None:
-    """Actions: no text for numbers or booleans, no number for a boolean."""
+def _check_type(value: Any, default: Any) -> None:
+    """No text for numbers or booleans, no number for a boolean."""
     if isinstance(default, bool):
         if not isinstance(value, bool):
             raise TypeError("Wahrheitswert erwartet")
@@ -131,7 +109,7 @@ def _check_strict_type(value: Any, default: Any) -> None:
 def _convert(value: Any, default: Any) -> Any:
     """Convert ``value`` to the type of ``default``; raise TypeError/ValueError."""
     if isinstance(default, bool):
-        return _to_bool(value)
+        return value
     if isinstance(default, StrEnum):
         return type(default)(value)
     if isinstance(default, int):
@@ -139,7 +117,7 @@ def _convert(value: Any, default: Any) -> Any:
     if isinstance(default, float):
         return to_float(value)
     if isinstance(default, str):
-        return _to_str(value)
+        return value
     return _to_str_list(value)
 
 
@@ -164,7 +142,7 @@ def validate_setting(name: str, value: Any) -> None:
 
 @dataclass(slots=True)
 class Settings:
-    """User settings. Defaults match YAML package 5.5."""
+    """User settings."""
 
     # presence
     presence_auto: bool = True
@@ -215,22 +193,17 @@ class Settings:
         return obj
 
     @classmethod
-    def coerce(cls, name: str, value: Any, *, lenient: bool = False) -> Any:
+    def coerce(cls, name: str, value: Any) -> Any:
         """Convert and check one setting; raise :class:`InvalidSettingError`.
 
-        The single converter for every source of settings. Strict by default
-        (actions): booleans must be booleans, numbers numbers, texts texts.
-        ``lenient`` is for the package's data (import and observe mirror),
-        like the package itself: booleans also accept ``"on"``/``"off"``/
-        ``"true"``/``"false"``/0/1, numbers also numeric text, ``None``
-        becomes an empty text.
+        The single converter for settings from actions: booleans must be
+        booleans, numbers numbers, texts texts.
         """
         if name not in SETTING_NAMES:
             raise InvalidSettingError(name, "unbekannte Einstellung")
         default = getattr(_DEFAULTS, name)
         try:
-            if not lenient:
-                _check_strict_type(value, default)
+            _check_type(value, default)
             converted = _convert(value, default)
         except (TypeError, ValueError) as err:
             raise InvalidSettingError(name, str(err)) from err

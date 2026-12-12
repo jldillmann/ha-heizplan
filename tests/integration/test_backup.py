@@ -8,7 +8,6 @@ from typing import Any
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ServiceValidationError
-from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
 import pytest
 from pytest_homeassistant_custom_component.common import async_mock_service
@@ -16,11 +15,11 @@ from pytest_homeassistant_custom_component.common import async_mock_service
 from custom_components.heizplan.const import (
     DOMAIN,
     ISSUE_BACKUP_TARGET_MISSING,
-    ISSUE_LEGACY_BACKUP_ACTIVE,
-    Mode,
+    STORAGE_MINOR_VERSION,
+    STORAGE_VERSION,
 )
 from custom_components.heizplan.coordinator import HeizplanCoordinator
-from custom_components.heizplan.legacy_backup import from_legacy_backup, parse_backup_log
+from custom_components.heizplan.transfer import parse_import
 
 from .conftest import DEFAULT_PLAN, WOHNZIMMER, SetupHeizplan, advance, room, set_climate
 
@@ -32,21 +31,18 @@ async def setup_backup(
     setup_heizplan: SetupHeizplan,
     *,
     target_exists: bool = True,
-    mode: Mode = Mode.CONTROL,
     backup: bool = True,
     **data: Any,
 ) -> HeizplanCoordinator:
     set_climate(hass, WOHNZIMMER)
     if target_exists:
         hass.states.async_set(TARGET, "unknown")
-    entry = await setup_heizplan(
-        mode=mode, settings={"backup": backup, "backup_target": TARGET}, **data
-    )
+    entry = await setup_heizplan(settings={"backup": backup, "backup_target": TARGET}, **data)
     coordinator: HeizplanCoordinator = entry.runtime_data
     return coordinator
 
 
-async def test_action_writes_one_line_in_package_format(
+async def test_action_writes_one_line_of_the_export(
     hass: HomeAssistant, setup_heizplan: SetupHeizplan
 ) -> None:
     """The action sends one JSON line through notify.send_message; import reads it back."""
@@ -59,10 +55,10 @@ async def test_action_writes_one_line_in_package_format(
     assert sent[0].data["entity_id"] == TARGET
     message = sent[0].data["message"]
     assert "\n" not in message
-    assert json.loads(message)["heizplan_backup"] == 5
-    restored, warnings = from_legacy_backup(parse_backup_log(f"2026-12-10 {message}\n"))
-    assert warnings == []
-    assert restored.rooms == coordinator.data.rooms
+    line = json.loads(message)
+    assert (line["version"], line["minor_version"]) == (STORAGE_VERSION, STORAGE_MINOR_VERSION)
+    assert not {"overrides", "active", "away"} & line["data"].keys()
+    assert parse_import(line).rooms == coordinator.data.rooms
     assert coordinator.snapshot().backup_last is not None
     assert next(h for h in coordinator.history if h["event"] == "backup")["trigger"] == "action"
 
@@ -104,16 +100,13 @@ async def test_daily_backup_at_fixed_time(
     assert len(sent) == 2
 
 
-@pytest.mark.parametrize(("mode", "backup"), [(Mode.CONTROL, False), (Mode.OBSERVE, True)])
-async def test_no_daily_backup_when_off_or_observing(
+async def test_no_daily_backup_when_off(
     hass: HomeAssistant,
     setup_heizplan: SetupHeizplan,
     frozen: FrozenDateTimeFactory,
-    mode: Mode,
-    backup: bool,
 ) -> None:
-    """Switched off, or observe mode (the package writes its own backups)."""
-    await setup_backup(hass, setup_heizplan, mode=mode, backup=backup)
+    """Switched off: nothing is written."""
+    await setup_backup(hass, setup_heizplan, backup=False)
     sent = async_mock_service(hass, "notify", "send_message")
     await advance(hass, frozen, "2026-12-11T03:17:00+01:00")
     assert sent == []
@@ -158,44 +151,6 @@ async def test_repair_while_target_missing(
     assert registry.async_get_issue(DOMAIN, ISSUE_BACKUP_TARGET_MISSING) is None
 
 
-async def test_observe_mode_action_refuses(
-    hass: HomeAssistant, setup_heizplan: SetupHeizplan
-) -> None:
-    """In observe mode the package writes backups; the action says so."""
-    await setup_backup(hass, setup_heizplan, mode=Mode.OBSERVE)
-    sent = async_mock_service(hass, "notify", "send_message")
-    with pytest.raises(ServiceValidationError) as err:
-        await hass.services.async_call(DOMAIN, "backup", blocking=True)
-    assert err.value.translation_key == "backup_observe_mode"
-    assert sent == []
-
-
-async def test_no_repairs_in_observe_mode(
-    hass: HomeAssistant, setup_heizplan: SetupHeizplan
-) -> None:
-    """A missing target is no problem while the package does the backups."""
-    await setup_backup(hass, setup_heizplan, mode=Mode.OBSERVE, target_exists=False)
-    assert ir.async_get(hass).async_get_issue(DOMAIN, ISSUE_BACKUP_TARGET_MISSING) is None
-
-
-async def test_repair_while_package_backup_runs(
-    hass: HomeAssistant, setup_heizplan: SetupHeizplan
-) -> None:
-    """Two writers: the package's backup automation is still on."""
-    er.async_get(hass).async_get_or_create(
-        "automation", "automation", "heizplan_sicherung", suggested_object_id="heizplan_sicherung"
-    )
-    hass.states.async_set("automation.heizplan_sicherung", "on")
-    await setup_backup(hass, setup_heizplan)
-    registry = ir.async_get(hass)
-    assert registry.async_get_issue(DOMAIN, ISSUE_LEGACY_BACKUP_ACTIVE) is not None
-    hass.states.async_set("automation.heizplan_sicherung", "off")
-    await hass.services.async_call(
-        DOMAIN, "set_settings", {"values": {"away_delay_minutes": 21}}, blocking=True
-    )
-    assert registry.async_get_issue(DOMAIN, ISSUE_LEGACY_BACKUP_ACTIVE) is None
-
-
 async def edit_plan(hass: HomeAssistant, temperature: float) -> None:
     plan = room({"t": "06:00", "temp": temperature})
     await hass.services.async_call(
@@ -206,7 +161,7 @@ async def edit_plan(hass: HomeAssistant, temperature: float) -> None:
 async def test_backup_two_minutes_after_the_last_change(
     hass: HomeAssistant, setup_heizplan: SetupHeizplan, frozen: FrozenDateTimeFactory
 ) -> None:
-    """Debounced like the package: every change restarts the 2 minutes; one write."""
+    """Debounced: every change restarts the 2 minutes; one write."""
     coordinator = await setup_backup(hass, setup_heizplan)
     sent = async_mock_service(hass, "notify", "send_message")
     await edit_plan(hass, 22.0)
@@ -216,7 +171,8 @@ async def test_backup_two_minutes_after_the_last_change(
     assert sent == []
     await advance(hass, frozen, "2026-12-10T05:03:00+01:00")
     assert len(sent) == 1
-    assert json.loads(sent[0].data["message"])["plans"][WOHNZIMMER]["days"][0][0]["temp"] == 23.0
+    rooms = json.loads(sent[0].data["message"])["data"]["rooms"]
+    assert rooms[WOHNZIMMER]["days"][0][0]["temp"] == 23.0
     assert next(h for h in coordinator.history if h["event"] == "backup")["trigger"] == "quiet"
 
     # writing the backup is no content change: nothing follows, not even at 03:17
@@ -229,7 +185,7 @@ async def test_backup_two_minutes_after_the_last_change(
 async def test_no_quiet_backup_for_state_changes_or_when_off(
     hass: HomeAssistant, setup_heizplan: SetupHeizplan, frozen: FrozenDateTimeFactory
 ) -> None:
-    """Away, boosts and the like are not in the backup; off or observing: no timer."""
+    """Away, boosts and the like are not in the backup; switched off: no timer."""
     coordinator = await setup_backup(hass, setup_heizplan)
     sent = async_mock_service(hass, "notify", "send_message")
     await coordinator.async_set_away(True)

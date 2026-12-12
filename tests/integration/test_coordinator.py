@@ -1,35 +1,24 @@
-"""Runtime tests: timer, priority, observe/control mode and manual changes."""
+"""Runtime tests: timer, priority, deviations and manual changes."""
 
 from __future__ import annotations
 
 import asyncio
-from datetime import date, datetime
+from datetime import datetime
 import logging
 from typing import Any
 from unittest.mock import patch
 
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.const import STATE_UNAVAILABLE, EntityCategory
-from homeassistant.core import Context, CoreState, HomeAssistant, ServiceCall, callback
+from homeassistant.core import CoreState, HomeAssistant, ServiceCall
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import entity_registry as er
-from homeassistant.helpers import issue_registry as ir
 import pytest
 from pytest_homeassistant_custom_component.common import (
     async_fire_time_changed,
     async_mock_service,
 )
 
-from custom_components.heizplan.climate_writer import ClimateWriter
-from custom_components.heizplan.const import (
-    DOMAIN,
-    ISSUE_LEGACY_ACTIVE,
-    LEGACY_ACTIVE_ENTITY,
-    LEGACY_AWAY_ENTITY,
-    LEGACY_CONTROL_AUTOMATION,
-    LEGACY_STORAGE_ENTITY,
-    Mode,
-)
 from custom_components.heizplan.coordinator import HeizplanCoordinator
 from custom_components.heizplan.engine import Reason, RoomStatus, Target
 from custom_components.heizplan.models import Absence, Override, OverrideKind, RoomPlan
@@ -38,15 +27,12 @@ from custom_components.heizplan.runtime import ChangeKind
 from .conftest import (
     BAD,
     DEFAULT_PLAN,
-    LEGACY_PLAN,
     WOHNZIMMER,
     ClimateCalls,
     SetupHeizplan,
     advance,
-    legacy_plan,
     room,
     set_climate,
-    set_legacy,
 )
 
 
@@ -74,7 +60,6 @@ async def test_start_sets_current_target(
     assert climate_calls.all() == [(WOHNZIMMER, "preset", "sleep")]
     decision = coordinator_of(entry).decisions[WOHNZIMMER]
     assert decision.reason == "schedule"
-    assert decision.executed
     assert decision.actions
 
 
@@ -282,7 +267,6 @@ async def test_disabled_plan_and_inactive(
         RoomStatus.PAUSED,
     )
     assert decisions[WOHNZIMMER].actions == ()
-    assert not decisions[WOHNZIMMER].executed
 
     await hass.services.async_call(
         "switch", "turn_on", {"entity_id": "switch.heizplan_aktiv"}, blocking=True
@@ -429,34 +413,11 @@ async def test_climate_call_timeout(
 
 
 # ---------------------------------------------------------------------------
-# observe mode
+# deviations
 # ---------------------------------------------------------------------------
 
 
-async def test_observe_mode_records_without_acting(
-    hass: HomeAssistant,
-    setup_heizplan: SetupHeizplan,
-    climate_calls: ClimateCalls,
-    frozen: FrozenDateTimeFactory,
-) -> None:
-    """Observe mode never calls a climate action but records what it would do."""
-    set_climate(hass, WOHNZIMMER, preset_mode="none")
-    entry = await setup_heizplan(mode=Mode.OBSERVE)
-    coordinator = coordinator_of(entry)
-
-    assert climate_calls.all() == []
-    decision = coordinator.decisions[WOHNZIMMER]
-    assert decision.actions
-    assert not decision.executed
-    assert decision.actions == ("set_preset_mode:sleep",)
-    assert coordinator.history[-1]["event"] == "would_set"
-
-    await advance(hass, frozen, "2026-12-10T06:00:00+01:00")
-    assert climate_calls.all() == []
-    assert coordinator.decisions[WOHNZIMMER].target is not None
-
-
-async def test_observe_mode_deviations(
+async def test_deviations(
     hass: HomeAssistant,
     setup_heizplan: SetupHeizplan,
     climate_calls: ClimateCalls,
@@ -464,12 +425,12 @@ async def test_observe_mode_deviations(
 ) -> None:
     """A room counts as deviating once its target applied for 3 minutes."""
     set_climate(hass, WOHNZIMMER, preset_mode="sleep")
-    await setup_heizplan(mode=Mode.OBSERVE)
+    await setup_heizplan()
     sensor = "sensor.heizplan_abweichungen"
     assert hass.states.get(sensor).state == "0"  # type: ignore[union-attr]
 
     await advance(hass, frozen, "2026-12-10T06:00:00+01:00")
-    # the package has not switched yet: still within the grace period
+    # the thermostat has not followed yet: still within the grace period
     assert hass.states.get(sensor).state == "0"  # type: ignore[union-attr]
     await advance(hass, frozen, "2026-12-10T06:03:00+01:00")
     state = hass.states.get(sensor)
@@ -478,10 +439,8 @@ async def test_observe_mode_deviations(
     assert state.attributes["rooms"][0]["entity_id"] == WOHNZIMMER
     assert state.attributes["rooms"][0]["target"] == 21.0
 
-    # the package catches up
-    legacy = Context()
-    hass.states.async_set(LEGACY_CONTROL_AUTOMATION, "on", context=legacy)
-    set_climate(hass, WOHNZIMMER, preset_mode="none", temperature=21.0, context=legacy)
+    # the thermostat catches up
+    set_climate(hass, WOHNZIMMER, preset_mode="none", temperature=21.0)
     await hass.async_block_till_done()
     assert hass.states.get(sensor).state == "0"  # type: ignore[union-attr]
 
@@ -494,7 +453,7 @@ async def test_irrelevant_thermostat_updates_write_nothing(
 ) -> None:
     """Current temperature updates (every few seconds) do not touch the entities."""
     set_climate(hass, WOHNZIMMER, preset_mode="sleep", current_temperature=19.0)
-    entry = await setup_heizplan(mode=Mode.OBSERVE)
+    entry = await setup_heizplan()
     coordinator = coordinator_of(entry)
     await advance(hass, frozen, "2026-12-10T05:03:01+01:00")
     notified: list[ChangeKind] = []
@@ -518,272 +477,8 @@ async def test_irrelevant_thermostat_updates_write_nothing(
     assert list(coordinator.deviation_tracker.deviations) == [WOHNZIMMER]
 
 
-async def test_observe_mode_manual_change_is_not_stored(
-    hass: HomeAssistant,
-    setup_heizplan: SetupHeizplan,
-    hass_storage: dict[str, Any],
-    climate_calls: ClimateCalls,
-    frozen: FrozenDateTimeFactory,
-) -> None:
-    """Observe mode only logs manual changes; the package stores its own override."""
-    set_climate(hass, WOHNZIMMER, preset_mode="sleep")
-    set_legacy(hass, {WOHNZIMMER: LEGACY_PLAN})
-    entry = await setup_heizplan(mode=Mode.OBSERVE)
-    coordinator = coordinator_of(entry)
-
-    # the package's own change (context of its control automation) is no manual change
-    legacy = Context()
-    hass.states.async_set(LEGACY_CONTROL_AUTOMATION, "on", context=legacy)
-    set_climate(hass, WOHNZIMMER, preset_mode="eco", context=legacy)
-    await hass.async_block_till_done()
-    assert coordinator.history[-1]["event"] == "legacy_change"
-
-    set_climate(hass, WOHNZIMMER, preset_mode="eco", temperature=23.0)
-    await hass.async_block_till_done()
-    manual = [h for h in coordinator.history if h["event"] == "manual_change"]
-    assert manual == [
-        {
-            "time": "2026-12-10T04:00:00+00:00",
-            "entity_id": WOHNZIMMER,
-            "event": "manual_change",
-            "until": "2026-12-10T06:00:00+01:00",
-            "stored": False,
-        }
-    ]
-    assert coordinator.data.overrides == {}
-
-    # the package stores its override; the mirror takes it over
-    set_legacy(
-        hass,
-        {WOHNZIMMER: LEGACY_PLAN},
-        overrides={
-            WOHNZIMMER: {"seit": "2026-12-10T05:00:00+01:00", "bis": "2026-12-10T06:00:00+01:00"}
-        },
-    )
-    await hass.async_block_till_done()
-    assert coordinator.decisions[WOHNZIMMER].reason == "override"
-
-    await advance(hass, frozen, "2026-12-10T05:10:00+01:00")
-    stored = hass_storage.get("heizplan", {}).get("data", {})
-    assert stored.get("overrides", {}) == {}
-    assert coordinator.data.overrides == {}
-    assert climate_calls.all() == []
-    assert coordinator.deviation_tracker.deviations == {}
-
-    # the package's override expires with the next slot
-    await advance(hass, frozen, "2026-12-10T06:00:00+01:00")
-    assert coordinator.decisions[WOHNZIMMER].reason == "schedule"
-
-
-async def test_observe_mode_decides_from_package_data(
-    hass: HomeAssistant,
-    setup_heizplan: SetupHeizplan,
-    hass_storage: dict[str, Any],
-    climate_calls: ClimateCalls,
-    frozen: FrozenDateTimeFactory,
-) -> None:
-    """Plans, settings, holidays and switches come from the package, not from storage."""
-    set_climate(hass, WOHNZIMMER, preset_mode="sleep")
-    set_climate(hass, BAD, preset_mode="sleep")
-    plan = legacy_plan({"t": "04:00", "temp": 19.0})
-    set_legacy(hass, {WOHNZIMMER: plan, BAD: plan})
-    entry = await setup_heizplan(mode=Mode.OBSERVE)  # own data: DEFAULT_PLAN, Wohnzimmer only
-    coordinator = coordinator_of(entry)
-    assert coordinator.decisions[WOHNZIMMER].target == Target(temperature=19.0)
-    assert coordinator.decisions[BAD].target == Target(temperature=19.0)
-    assert coordinator.scheduler.next_change is not None
-    assert coordinator.scheduler.next_change.at == local("2026-12-11T04:00:00+01:00")
-
-    # holiday Friday: the package's holiday plan applies
-    set_legacy(
-        hass,
-        {WOHNZIMMER: plan, BAD: plan},
-        einstellungen={"feiertage": True, "feiertage_wie": 6},
-        feiertage={"2026-12-11": "Testfeiertag", "kaputt": "ignoriert"},
-    )
-    await hass.async_block_till_done()
-    assert coordinator.decision_inputs().holidays == {date(2026, 12, 11)}
-
-    # away and master switch follow the package's input_booleans
-    hass.states.async_set(LEGACY_AWAY_ENTITY, "on")
-    await hass.async_block_till_done()
-    assert coordinator.decisions[WOHNZIMMER].reason == "away"
-    assert coordinator.decisions[WOHNZIMMER].target == Target(preset="away")
-    assert coordinator.data.away is False  # own switch untouched
-    hass.states.async_set(LEGACY_ACTIVE_ENTITY, "off")
-    await hass.async_block_till_done()
-    assert coordinator.snapshot().observe is not None
-    assert coordinator.snapshot().observe["active"] is False
-    assert coordinator.snapshot().observe["away"] is True
-    assert coordinator.decision_inputs().data.active is False
-    assert coordinator.data.active is True
-    assert coordinator.deviation_tracker.deviations == {}
-
-    assert climate_calls.all() == []
-    stored = hass_storage["heizplan"]["data"]
-    assert list(stored["rooms"]) == [WOHNZIMMER]  # own data untouched
-
-
-async def test_observe_mode_without_package_uses_own_data(
-    hass: HomeAssistant,
-    setup_heizplan: SetupHeizplan,
-    climate_calls: ClimateCalls,
-) -> None:
-    """Without the package's storage sensor the own data is used, and diagnostics say so."""
-    set_climate(hass, WOHNZIMMER, preset_mode="none")
-    entry = await setup_heizplan(mode=Mode.OBSERVE)
-    coordinator = coordinator_of(entry)
-    assert coordinator.decisions[WOHNZIMMER].target == Target(preset="sleep")
-    assert coordinator.snapshot().observe == {
-        "source": "own_data",
-        "active": None,
-        "away": None,
-        "warnings": [],
-    }
-
-    # the package appears (or comes back): its data is used from now on
-    set_legacy(hass, {WOHNZIMMER: legacy_plan({"t": "04:00", "temp": 19.0}), "light.x": {}})
-    await hass.async_block_till_done()
-    assert coordinator.decisions[WOHNZIMMER].target == Target(temperature=19.0)
-    observe = coordinator.snapshot().observe
-    assert observe["source"] == "legacy"
-    assert (observe["active"], observe["away"]) == (True, False)
-    assert observe["warnings"] == ["light.x: not a climate entity, skipped"]
-
-    hass.states.async_set(LEGACY_STORAGE_ENTITY, "unavailable")
-    await hass.async_block_till_done()
-    assert coordinator.decisions[WOHNZIMMER].target == Target(preset="sleep")
-
-
 # ---------------------------------------------------------------------------
-# YAML package still active
-# ---------------------------------------------------------------------------
-
-
-async def test_control_mode_waits_while_package_automation_is_on(
-    hass: HomeAssistant,
-    issue_registry: ir.IssueRegistry,
-    setup_heizplan: SetupHeizplan,
-    climate_calls: ClimateCalls,
-    caplog: pytest.LogCaptureFixture,
-) -> None:
-    """Both controlling in parallel would fight: Heizplan waits and raises a repair."""
-    hass.states.async_set(LEGACY_CONTROL_AUTOMATION, "on")
-    set_climate(hass, WOHNZIMMER, preset_mode="none")
-    entry = await setup_heizplan()
-    coordinator = coordinator_of(entry)
-
-    assert climate_calls.all() == []
-    decision = coordinator.decisions[WOHNZIMMER]
-    assert decision.actions
-    assert not decision.executed
-    issue = issue_registry.async_get_issue(DOMAIN, ISSUE_LEGACY_ACTIVE)
-    assert issue is not None
-    assert issue.severity is ir.IssueSeverity.WARNING
-    assert issue.translation_placeholders == {"entity_id": LEGACY_CONTROL_AUTOMATION}
-
-    # boost does not touch the thermostat either; the warning is logged once
-    await coordinator.async_boost(WOHNZIMMER, 10, 23.0)
-    await coordinator.async_evaluate()
-    await coordinator.async_reset_override(WOHNZIMMER)
-    assert climate_calls.all() == []
-    warnings = [r for r in caplog.records if LEGACY_CONTROL_AUTOMATION in r.getMessage()]
-    assert len(warnings) == 1
-
-    # the package's automation is switched off: Heizplan takes over
-    hass.states.async_set(LEGACY_CONTROL_AUTOMATION, "off")
-    await hass.async_block_till_done()
-    assert issue_registry.async_get_issue(DOMAIN, ISSUE_LEGACY_ACTIVE) is None
-    assert climate_calls.all() == [(WOHNZIMMER, "preset", "sleep")]
-
-    # switched on again: the repair is back
-    hass.states.async_set(LEGACY_CONTROL_AUTOMATION, "on")
-    await hass.async_block_till_done()
-    assert issue_registry.async_get_issue(DOMAIN, ISSUE_LEGACY_ACTIVE) is not None
-    assert await hass.config_entries.async_unload(entry.entry_id)
-    assert issue_registry.async_get_issue(DOMAIN, ISSUE_LEGACY_ACTIVE) is None
-
-
-async def test_boost_requested_while_package_blocks_is_applied_later(
-    hass: HomeAssistant,
-    setup_heizplan: SetupHeizplan,
-    climate_calls: ClimateCalls,
-    frozen: FrozenDateTimeFactory,
-) -> None:
-    """A boost asked for while the package's automation is on is set once it is off."""
-    hass.states.async_set(LEGACY_CONTROL_AUTOMATION, "on")
-    set_climate(hass, WOHNZIMMER, preset_mode="sleep")
-    set_climate(hass, BAD, preset_mode="sleep")
-    entry = await setup_heizplan({WOHNZIMMER: DEFAULT_PLAN, BAD: DEFAULT_PLAN})
-    coordinator = coordinator_of(entry)
-    await coordinator.async_boost(WOHNZIMMER, 30, 23.0)
-    await coordinator.async_boost(BAD, 5, None)
-    assert climate_calls.all() == []
-
-    await advance(hass, frozen, "2026-12-10T05:10:00+01:00")  # the boost of BAD has ended
-    hass.states.async_set(LEGACY_CONTROL_AUTOMATION, "off")
-    await hass.async_block_till_done()
-    # Bad is already at its plan (sleep): only the running boost is applied
-    assert climate_calls.all() == [(WOHNZIMMER, "preset", "none"), (WOHNZIMMER, "temp", 23.0)]
-    assert coordinator.decisions[WOHNZIMMER].reason == "override"
-
-
-async def test_unblock_seen_by_an_evaluation_is_not_swallowed(
-    hass: HomeAssistant,
-    setup_heizplan: SetupHeizplan,
-    climate_calls: ClimateCalls,
-) -> None:
-    """If the writer's listener missed the switch-off, the next evaluation reports it."""
-    hass.states.async_set(LEGACY_CONTROL_AUTOMATION, "on")
-    set_climate(hass, WOHNZIMMER, preset_mode="sleep")
-    with patch.object(ClimateWriter, "_async_on_legacy_change", callback(lambda _self, _e: None)):
-        entry = await setup_heizplan()
-        coordinator = coordinator_of(entry)
-        await coordinator.async_boost(WOHNZIMMER, 30, 23.0)
-        assert climate_calls.all() == []
-
-        hass.states.async_set(LEGACY_CONTROL_AUTOMATION, "off")  # listener misses it
-        await hass.async_block_till_done()
-        assert coordinator.writer.blocking
-
-        await coordinator.async_evaluate()
-        await hass.async_block_till_done()
-    assert not coordinator.writer.blocking
-    assert climate_calls.all() == [(WOHNZIMMER, "preset", "none"), (WOHNZIMMER, "temp", 23.0)]
-
-
-async def test_package_automation_ignored_in_observe_mode(
-    hass: HomeAssistant,
-    issue_registry: ir.IssueRegistry,
-    setup_heizplan: SetupHeizplan,
-    climate_calls: ClimateCalls,
-) -> None:
-    """Observe mode runs next to the package on purpose: no repair."""
-    hass.states.async_set(LEGACY_CONTROL_AUTOMATION, "on")
-    set_climate(hass, WOHNZIMMER, preset_mode="none")
-    await setup_heizplan(mode=Mode.OBSERVE)
-    assert issue_registry.async_get_issue(DOMAIN, ISSUE_LEGACY_ACTIVE) is None
-
-
-async def test_package_change_is_never_manual_in_control_mode(
-    hass: HomeAssistant,
-    setup_heizplan: SetupHeizplan,
-    climate_calls: ClimateCalls,
-) -> None:
-    """A change made by the package's automation is no manual change in control mode too."""
-    set_climate(hass, WOHNZIMMER, preset_mode="sleep")
-    entry = await setup_heizplan()
-    legacy = Context()
-    hass.states.async_set(LEGACY_CONTROL_AUTOMATION, "off", context=legacy)
-    set_climate(hass, WOHNZIMMER, preset_mode="eco", context=legacy)
-    await hass.async_block_till_done()
-    coordinator = coordinator_of(entry)
-    assert coordinator.data.overrides == {}
-    assert any(h["event"] == "legacy_change" for h in coordinator.history)
-
-
-# ---------------------------------------------------------------------------
-# manual changes (control mode)
+# manual changes
 # ---------------------------------------------------------------------------
 
 
@@ -1043,7 +738,7 @@ async def test_sensors(
     setup_heizplan: SetupHeizplan,
     climate_calls: ClimateCalls,
 ) -> None:
-    """Next change and mode sensors."""
+    """The next change sensor."""
     set_climate(hass, WOHNZIMMER, preset_mode="sleep")
     await setup_heizplan()
     state = hass.states.get("sensor.heizplan_nachster_wechsel")
@@ -1051,10 +746,6 @@ async def test_sensors(
     assert state.state == "2026-12-10T05:00:00+00:00"
     assert state.attributes["thermostat"] == WOHNZIMMER
     assert state.attributes["target"] == 21.0
-    mode = hass.states.get("sensor.heizplan_betriebsart")
-    assert mode is not None
-    assert mode.state == "control"
-    assert mode.attributes["options"] == ["observe", "control"]
 
 
 async def test_next_change_without_plan_or_with_absence(
@@ -1088,18 +779,16 @@ async def test_diagnostic_sensors(
     setup_heizplan: SetupHeizplan,
     climate_calls: ClimateCalls,
 ) -> None:
-    """Mode and deviations are diagnostic entities; the next change is not."""
+    """Deviations are a diagnostic entity; the next change is not."""
     await setup_heizplan()
     categories = {
         entity_id: entity_registry.async_get(entity_id).entity_category  # type: ignore[union-attr]
         for entity_id in (
-            "sensor.heizplan_betriebsart",
             "sensor.heizplan_abweichungen",
             "sensor.heizplan_nachster_wechsel",
         )
     }
     assert categories == {
-        "sensor.heizplan_betriebsart": EntityCategory.DIAGNOSTIC,
         "sensor.heizplan_abweichungen": EntityCategory.DIAGNOSTIC,
         "sensor.heizplan_nachster_wechsel": None,
     }
@@ -1269,11 +958,3 @@ async def test_decisions_carry_the_status_and_whether_a_boost_is_possible(
         False,
     )
     assert offline.as_dict()["status"] == "offline"
-
-
-async def test_observe_mode_cannot_boost(
-    hass: HomeAssistant, setup_heizplan: SetupHeizplan, climate_calls: ClimateCalls
-) -> None:
-    set_climate(hass, WOHNZIMMER, preset_mode="sleep")
-    entry = await setup_heizplan(mode=Mode.OBSERVE)
-    assert not coordinator_of(entry).decisions[WOHNZIMMER].can_boost

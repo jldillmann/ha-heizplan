@@ -15,7 +15,9 @@ from pytest_homeassistant_custom_component.components.diagnostics import (
 from pytest_homeassistant_custom_component.typing import ClientSessionGenerator
 from syrupy.assertion import SnapshotAssertion
 
-from custom_components.heizplan.const import STORAGE_KEY, STORAGE_VERSION
+from custom_components.heizplan.const import STORAGE_KEY, STORAGE_MINOR_VERSION, STORAGE_VERSION
+
+from .conftest import ClimateCalls
 
 
 @pytest.fixture
@@ -35,6 +37,7 @@ async def test_diagnostics(
     hass_storage: dict[str, Any],
     mock_config_entry: MockConfigEntry,
     stored_data: dict[str, Any],
+    climate_calls: ClimateCalls,
     snapshot: SnapshotAssertion,
 ) -> None:
     """Diagnostics contain data and runtime state with personal details redacted."""
@@ -46,7 +49,7 @@ async def test_diagnostics(
     )
     hass_storage[STORAGE_KEY] = {
         "version": STORAGE_VERSION,
-        "minor_version": 2,
+        "minor_version": STORAGE_MINOR_VERSION,
         "key": STORAGE_KEY,
         "data": stored_data,
     }

@@ -11,7 +11,7 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.typing import ConfigType
 
-from .const import CONF_MODE, DEFAULT_MODE, DOMAIN, Mode
+from .const import DOMAIN
 from .coordinator import HeizplanConfigEntry, HeizplanCoordinator
 from .frontend import (
     STABLE_URL,
@@ -71,11 +71,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: HeizplanConfigEntry) -> 
             translation_placeholders={"error": str(err)},
         ) from err
 
-    coordinator = HeizplanCoordinator(
-        hass, entry, store, data, Mode(entry.options.get(CONF_MODE, DEFAULT_MODE))
-    )
+    coordinator = HeizplanCoordinator(hass, entry, store, data)
     entry.runtime_data = coordinator
-    _LOGGER.debug("Heizplan set up in mode %s with %d room(s)", coordinator.mode, len(data.rooms))
+    _LOGGER.debug("Heizplan set up with %d room(s)", len(data.rooms))
 
     # Registered first: also stops what was started if the setup fails later.
     entry.async_on_unload(coordinator.async_stop)

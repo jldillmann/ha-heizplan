@@ -8,7 +8,6 @@ license = "MIT"
 [tool.ruff]
 target-version = "py314"
 line-length = 100
-extend-exclude = ["legacy"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF", "ASYNC", "DTZ", "PT", "C4", "C90", "PL", "TRY", "N", "S"]

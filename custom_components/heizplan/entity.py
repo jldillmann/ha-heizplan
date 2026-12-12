@@ -153,7 +153,7 @@ def async_setup_room_entities(
     added: set[str] = set()  # registry ids of the thermostats whose entities were added
 
     def wanted() -> dict[str, er.RegistryEntry]:
-        rooms = set(coordinator.data.rooms) | set(coordinator.decision_inputs().data.rooms)
+        rooms = set(coordinator.data.rooms)
         found: dict[str, er.RegistryEntry] = {}
         for entity_id in rooms - coordinator.registry.orphaned:
             climate = registry.async_get(entity_id)

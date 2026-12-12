@@ -23,7 +23,7 @@ from homeassistant.helpers import issue_registry as ir
 import pytest
 from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
-from custom_components.heizplan.const import DOMAIN, Mode
+from custom_components.heizplan.const import DOMAIN
 from custom_components.heizplan.coordinator import HeizplanCoordinator
 from custom_components.heizplan.holidays import CACHE_KEY, calendar_issue_id, parse_events
 
@@ -31,10 +31,8 @@ from .conftest import (
     WOHNZIMMER,
     ClimateCalls,
     SetupHeizplan,
-    legacy_plan,
     room,
     set_climate,
-    set_legacy,
 )
 
 CALENDAR = "calendar.feiertage"
@@ -369,26 +367,6 @@ async def test_unavailable_calendar_and_errors_keep_holidays(
     hass.states.async_set(CALENDAR, "on")  # no availability change: no reload
     await settle(hass)
     assert len(calendar.calls) == 2
-
-
-async def test_observe_mode_uses_the_package_holidays(
-    hass: HomeAssistant,
-    setup_heizplan: SetupHeizplan,
-    climate_calls: ClimateCalls,
-    calendar: FakeCalendar,
-) -> None:
-    """In observe mode the package's holidays are authoritative."""
-    set_legacy(
-        hass,
-        {WOHNZIMMER: legacy_plan({"t": "04:00", "temp": 20.5})},
-        feiertage={"2026-12-24": "Heiligabend"},
-    )
-    set_climate(hass, WOHNZIMMER, temperature=18.0)
-    entry = await setup_heizplan({WOHNZIMMER: PLAN}, mode=Mode.OBSERVE, settings=SETTINGS)
-    await settle(hass)
-    coordinator = coordinator_of(entry)
-    assert coordinator.holiday_calendar.holidays == {date(2026, 12, 10): "Testtag"}
-    assert coordinator.decision_inputs().holidays == {date(2026, 12, 24)}
 
 
 async def test_unload_stops_loading(

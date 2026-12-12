@@ -1,4 +1,4 @@
-"""Presence detection: persons, delay, restart, manual switch, absences, observe mode."""
+"""Presence detection: persons, delay, restart, manual switch, absences."""
 
 from __future__ import annotations
 
@@ -10,20 +10,17 @@ from homeassistant.core import HomeAssistant
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.heizplan.const import LEGACY_AWAY_ENTITY, PRESENCE_STORAGE_KEY, Mode
+from custom_components.heizplan.const import PRESENCE_STORAGE_KEY
 from custom_components.heizplan.coordinator import HeizplanCoordinator
 from custom_components.heizplan.diagnostics import async_get_config_entry_diagnostics
 from custom_components.heizplan.models import AwaySource, Override
-from custom_components.heizplan.store import PresenceState
 
 from .conftest import (
-    LEGACY_PLAN,
     WOHNZIMMER,
     ClimateCalls,
     SetupHeizplan,
     advance,
     set_climate,
-    set_legacy,
 )
 
 JO = "person.jo"
@@ -394,38 +391,6 @@ async def test_return_keeps_absence_when_disabled(
     assert coordinator.data.absences[0].end.isoformat() == "2026-12-20T18:00:00"
 
 
-async def test_observe_mode_only_logs(
-    hass: HomeAssistant,
-    setup_heizplan: SetupHeizplan,
-    climate_calls: ClimateCalls,
-    frozen: FrozenDateTimeFactory,
-) -> None:
-    """Observe mode: the package's settings decide; own data stays untouched."""
-    set_legacy(
-        hass,
-        {WOHNZIMMER: LEGACY_PLAN},
-        einstellungen={
-            "abwesend_verzoegerung": 5,
-            "urlaube": [{**ABSENCE, "von": ABSENCE["start"], "bis": ABSENCE["end"]}],
-        },
-    )
-    hass.states.async_set(LEGACY_AWAY_ENTITY, "off")
-    coordinator = await setup_home(
-        hass, setup_heizplan, persons={JO: "home"}, mode=Mode.OBSERVE, absences=[ABSENCE]
-    )
-    hass.states.async_set(JO, "not_home")
-    await hass.async_block_till_done()
-    await advance(hass, frozen, "2026-12-10T05:05:00+01:00")  # package delay: 5 min
-    assert coordinator.data.away is False
-    assert events(coordinator, "would_set_away")[0]["away"] is True
-
-    hass.states.async_set(JO, "home")
-    await hass.async_block_till_done()
-    assert coordinator.data.absences[0].end.isoformat() == "2026-12-20T18:00:00"
-    assert events(coordinator, "would_end_absence")[0]["ids"] == ["a1"]
-    assert climate_calls.all() == []
-
-
 async def test_diagnostics_hide_presence_times(
     hass: HomeAssistant,
     setup_heizplan: SetupHeizplan,
@@ -569,30 +534,6 @@ async def test_settings_change_drops_stored_time(
     assert coordinator.presence.away_due.isoformat() == "2026-12-10T04:25:00+00:00"
 
 
-async def test_observe_mode_does_not_use_stored_change(
-    hass: HomeAssistant,
-    hass_storage: dict[str, Any],
-    setup_heizplan: SetupHeizplan,
-    climate_calls: ClimateCalls,
-) -> None:
-    """Observe mode keeps its own data untouched (also the stored time)."""
-    set_legacy(hass, {WOHNZIMMER: LEGACY_PLAN})
-    store_presence(hass_storage, False, "2026-12-09T04:00:00+00:00")
-    coordinator = await setup_home(
-        hass,
-        setup_heizplan,
-        persons={JO: "home"},
-        mode=Mode.OBSERVE,
-    )
-    # stale in observe mode: cleared, not used
-    assert coordinator.presence.state == PresenceState()
-    hass.states.async_set(JO, "not_home")
-    await hass.async_block_till_done()
-    assert coordinator.presence.state == PresenceState()
-    assert coordinator.presence.away_due is not None
-    assert coordinator.presence.away_due.isoformat() == "2026-12-10T04:20:00+00:00"
-
-
 async def test_presence_state_not_exported_nor_imported(
     hass: HomeAssistant,
     setup_heizplan: SetupHeizplan,
@@ -713,21 +654,6 @@ async def test_manual_away_keeps_overrides(
     coordinator = await setup_home(hass, setup_heizplan, persons={JO: "home"}, overrides=OVERRIDES)
     await coordinator.async_set_away(True)
     assert set(coordinator.data.overrides) == set(OVERRIDES)
-    assert not events(coordinator, "overrides_cleared")
-
-
-async def test_observe_mode_away_keeps_overrides(
-    hass: HomeAssistant,
-    setup_heizplan: SetupHeizplan,
-    climate_calls: ClimateCalls,
-) -> None:
-    """Observe mode only logs the automatic away state, overrides stay."""
-    coordinator = await setup_home(
-        hass, setup_heizplan, persons={JO: "home"}, mode=Mode.OBSERVE, overrides=OVERRIDES
-    )
-    await coordinator.async_set_away(True, AwaySource.PRESENCE)
-    assert set(coordinator.data.overrides) == set(OVERRIDES)
-    assert events(coordinator, "would_set_away")
     assert not events(coordinator, "overrides_cleared")
 
 

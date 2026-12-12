@@ -3,7 +3,6 @@
   "card_state": [
     "api_version",
     "version",
-    "mode",
     "active",
     "away",
     "holidays",
@@ -13,7 +12,6 @@
     "orphaned",
     "windows_open",
     "thermostats_offline",
-    "legacy_blocking",
     "away_source",
     "away_since",
     "away_due",
@@ -103,8 +101,6 @@
     "reason",
     "target",
     "actions",
-    "would_act",
-    "executed",
     "timestamp",
     "since",
     "status",
@@ -126,10 +122,6 @@
     "target"
   ],
   "enums": {
-    "mode": [
-      "observe",
-      "control"
-    ],
     "away_source": [
       "manual",
       "presence",

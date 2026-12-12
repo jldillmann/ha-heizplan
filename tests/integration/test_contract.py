@@ -19,7 +19,6 @@ from typing import Any, get_type_hints
 from homeassistant.core import HomeAssistant
 from pytest_homeassistant_custom_component.typing import WebSocketGenerator
 
-from custom_components.heizplan.const import Mode
 from custom_components.heizplan.engine import Outlook, Reason, RoomStatus, Target
 from custom_components.heizplan.models import (
     Absence,
@@ -64,7 +63,6 @@ def contract() -> dict[str, Any]:
         Reason.SCHEDULE,
         target,
         (),
-        executed=True,
         now=NOW,
         outlook=Outlook(RoomStatus.PLAN, next_at=NOW, next_target=target),
     )
@@ -89,7 +87,6 @@ def contract() -> dict[str, Any]:
         "deviation": _keys(deviation.as_dict()),
         "next_change": _keys(NextChange(at=NOW, entity_id=None, target=target).as_dict()),
         "enums": {
-            "mode": [m.value for m in Mode],
             "away_source": [s.value for s in AwaySource],
             "away_mode": [m.value for m in AwayMode],
             "override_mode": [m.value for m in OverrideMode],
