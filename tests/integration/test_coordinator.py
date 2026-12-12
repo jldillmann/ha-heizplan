@@ -11,7 +11,7 @@ from unittest.mock import patch
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.const import STATE_UNAVAILABLE, EntityCategory
 from homeassistant.core import Context, CoreState, HomeAssistant, ServiceCall, callback
-from homeassistant.exceptions import HomeAssistantError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
 import pytest
@@ -1223,6 +1223,10 @@ async def test_pausing_and_resuming_a_room(
 
     await coordinator.async_set_room_enabled(WOHNZIMMER, False)  # unchanged: nothing happens
     assert len(seen) == 1
+
+    with pytest.raises(ServiceValidationError) as err:
+        await coordinator.async_set_room_enabled("climate.unknown", False)
+    assert err.value.translation_key == "no_plan"
 
     set_climate(hass, WOHNZIMMER, preset_mode="eco", window_open=True)  # not manual
     await coordinator.async_set_room_enabled(WOHNZIMMER, True)

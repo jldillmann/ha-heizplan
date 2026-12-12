@@ -447,11 +447,13 @@ class HeizplanCoordinator(ChangeNotifier):
         await self.async_evaluate([entity_id], reason="plan", kind=ChangeKind.ROOMS)
 
     async def async_set_room_enabled(self, entity_id: str, enabled: bool) -> None:
-        """Pause (``False``) or resume the plan of a room (it must have a plan).
+        """Pause (``False``) or resume the plan of a room (it needs a plan, else an error).
 
         A paused room is left alone; resuming brings it to its target.
         """
-        plan = self.data.rooms[entity_id]
+        plan = self.data.rooms.get(entity_id)
+        if plan is None:
+            raise service_error("no_plan", entity_id=entity_id)
         if plan.enabled == enabled:
             return
         self.data.rooms[entity_id] = replace(plan, enabled=enabled)
