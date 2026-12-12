@@ -11,7 +11,7 @@ import { renderEditor, renderExceptionList } from "./day-editor";
 import { presetModes } from "./entities";
 import { fmt, presetName, slotLabel } from "./format";
 import { absenceOnDay, holidayName, upcomingAbsences } from "./plan";
-import { renderStats } from "./statistics";
+import { renderStats } from "./stats-view";
 import { describeStatus } from "./status";
 import { addDays, DAYS, DAYS_LONG, dShort, dateForWeekday, isoDate, weekday } from "./time";
 import { renderBar, renderRuler } from "./timeline";

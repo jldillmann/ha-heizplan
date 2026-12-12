@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { heatingPerDay, lastSevenDays, loadStats, windowStart } from "../../src/stats";
+import { heatingPerDay, lastSevenDays, loadStats, windowStart } from "../../src/stats-calc";
 import { setTimeZone } from "../../src/time";
 import type { HomeAssistant } from "../../src/hass";
 

@@ -25,12 +25,12 @@ import { renderAbsencePanel } from "./absences";
 import { renderAlerts, renderTop } from "./header";
 import { renderRoom } from "./room";
 import { renderSettings } from "./settings";
-import { ensureStats } from "./statistics";
+import { ensureStats } from "./stats-view";
 import { cardStyles } from "./styles";
 import { dateForWeekday, fromIso, isoDate, nowHA, setTimeZone } from "./time";
 import { API_VERSION } from "./types";
 import type { Absence, CardConfig, CardState, ResolvedConfig, RoomPlan, Slot } from "./types";
-import type { Stats } from "./stats";
+import type { Stats } from "./stats-calc";
 
 declare const __CARD_VERSION__: string;
 export const CARD_VERSION = typeof __CARD_VERSION__ === "string" ? __CARD_VERSION__ : "dev";

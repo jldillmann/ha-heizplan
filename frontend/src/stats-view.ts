@@ -4,7 +4,7 @@ import { html, type TemplateResult } from "lit";
 import type { HeizplanCard } from "./card";
 import { errorText } from "./api";
 import { activeColor } from "./colors";
-import { lastSevenDays, loadStats } from "./stats";
+import { lastSevenDays, loadStats } from "./stats-calc";
 import { DAYS, DAYS_LONG, dShort, fmtDur, weekday } from "./time";
 
 const REFRESH_MS = 10 * 60 * 1000;
