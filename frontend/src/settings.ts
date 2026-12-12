@@ -184,7 +184,7 @@ function preheat(card: HeizplanCard, s: Settings): TemplateResult {
   }));
   const sensor = hass?.states[s.preheat_sensor];
   // The backend detects the direction sensor of the chosen Proximity device.
-  const direction = s.preheat_sensor ? s.preheat_direction_sensor : "";
+  const direction = card.data?.preheat_direction_sensor ?? "";
   const dirState = hass?.states[direction]?.state;
   return html`
     <div class="srow">

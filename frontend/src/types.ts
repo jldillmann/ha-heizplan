@@ -166,6 +166,8 @@ export interface CardState {
   windows_open: Record<string, string>;
   /** thermostats with a plan that are unreachable: entity_id -> since (ISO) */
   thermostats_offline: Record<string, string>;
+  /** effective direction sensor of the preheat sensor (configured, detected or fallback) */
+  preheat_direction_sensor: string;
 }
 
 export type ChangeKindName = "rooms" | "settings" | "state" | "decisions";
@@ -210,6 +212,7 @@ export const CARD_STATE_KEYS = [
   "orphaned",
   "windows_open",
   "thermostats_offline",
+  "preheat_direction_sensor",
 ] as const satisfies readonly (keyof CardState)[];
 
 export const CARD_UPDATE_KEYS = [

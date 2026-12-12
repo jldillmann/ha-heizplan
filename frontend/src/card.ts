@@ -198,7 +198,11 @@ export class HeizplanCard extends LitElement {
     const s = this.data?.settings;
     if (this.showSettings && this.hass && s) {
       // persons (home dot), preheat distance/direction, outdoor temperature
-      watched.push(...persons(this.hass), s.preheat_sensor, s.preheat_direction_sensor);
+      watched.push(
+        ...persons(this.hass),
+        s.preheat_sensor,
+        this.data?.preheat_direction_sensor ?? "",
+      );
       watched.push(s.outdoor_sensor);
     }
     return watched.filter(Boolean);

@@ -23,7 +23,8 @@
     "overrides",
     "absences",
     "settings",
-    "order"
+    "order",
+    "preheat_direction_sensor"
   ],
   "card_update": [
     "kinds",

@@ -151,6 +151,7 @@ export const STATE = {
     backup_target: "",
   },
   order: [],
+  preheat_direction_sensor: "",
   holidays: { "2026-12-25": "1. Weihnachtstag", "2026-12-26": "2. Weihnachtstag" },
   next_change: { at: "2026-12-10T15:30:00+00:00", entity_id: "climate.wohnzimmer", target: 21.5 },
   decisions: {

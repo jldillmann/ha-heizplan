@@ -31,6 +31,7 @@ import probatio
 from .const import DOMAIN
 from .coordinator import HeizplanCoordinator, loaded_coordinator
 from .entity import entity_unique_id
+from .preheat import direction_sensor
 from .runtime import ChangeKind
 
 # Bump for changes that break the card (removed or renamed keys). New keys
@@ -84,6 +85,9 @@ class CardState(TypedDict):
     absences: list[Any]  # Absence.to_dict()
     settings: dict[str, Any]  # Settings.to_dict()
     order: list[str]
+    preheat_direction_sensor: (
+        str  # effective one (configured, detected or fallback); "" without preheat sensor
+    )
 
 
 class CardUpdate(TypedDict):
@@ -129,6 +133,9 @@ def card_state(hass: HomeAssistant, coordinator: HeizplanCoordinator) -> CardSta
             "absences": data["absences"],
             "settings": data["settings"],
             "order": data["order"],
+            "preheat_direction_sensor": direction_sensor(hass, coordinator.data.settings)
+            if coordinator.data.settings.preheat_sensor
+            else "",
         },
     )
 
