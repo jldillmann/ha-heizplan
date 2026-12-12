@@ -199,8 +199,12 @@
         'warnings': list([
         ]),
       }),
+      'offline': dict({
+      }),
       'orphaned': list([
       ]),
+      'windows': dict({
+      }),
     }),
     'storage': dict({
       'minor_version': 5,

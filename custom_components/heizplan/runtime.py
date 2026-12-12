@@ -10,7 +10,7 @@
 * :class:`ClimateState` - the attributes of a Better Thermostat climate
   entity that matter for a decision.
 * :class:`Snapshot` - the public, typed view of the runtime state used by
-  sensors and diagnostics.
+  the card's websocket API and diagnostics.
 """
 
 from __future__ import annotations
@@ -24,6 +24,9 @@ from typing import TYPE_CHECKING, Any, Protocol
 
 from homeassistant.const import ATTR_TEMPERATURE, STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, State, callback
+from homeassistant.helpers import area_registry as ar
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_track_point_in_utc_time
 from homeassistant.helpers.start import async_at_started
 from homeassistant.util import dt as dt_util
@@ -209,6 +212,20 @@ class ComponentBase:
         self.on_started()
 
 
+def room_name(hass: HomeAssistant, entity_id: str) -> str:
+    """Area of the thermostat (entity or device), else its name (like the package)."""
+    entry = er.async_get(hass).async_get(entity_id)
+    area_id = entry.area_id if entry is not None else None
+    if entry is not None and area_id is None and entry.device_id is not None:
+        device = dr.async_get(hass).async_get(entry.device_id)
+        area_id = device.area_id if device is not None else None
+    area = ar.async_get(hass).async_get_area(area_id) if area_id else None
+    if area is not None:
+        return area.name
+    state = hass.states.get(entity_id)
+    return str(state.attributes.get("friendly_name") or entity_id) if state else entity_id
+
+
 def target_value(target: Target | None) -> float | str | None:
     """Temperature or preset of a target (for attributes and diagnostics)."""
     if target is None:
@@ -344,6 +361,8 @@ class Snapshot:
     decisions: Mapping[str, RoomDecision]
     deviations: Mapping[str, Mapping[str, Any]]
     orphaned: frozenset[str]
+    windows: Mapping[str, datetime]  # rooms with an open window, since when
+    offline: Mapping[str, datetime]  # unreachable thermostats with a plan, since when
     legacy_blocking: bool  # control mode waits for the YAML package
     observe: Mapping[str, Any] | None  # observe mode: source of the decisions
     history: tuple[Mapping[str, Any], ...]
@@ -363,6 +382,8 @@ class Snapshot:
             "decisions": {e: d.as_dict() for e, d in sorted(self.decisions.items())},
             "deviations": dict(sorted(self.deviations.items())),
             "orphaned": sorted(self.orphaned),
+            "windows": {e: t.isoformat() for e, t in sorted(self.windows.items())},
+            "offline": {e: t.isoformat() for e, t in sorted(self.offline.items())},
             "legacy_blocking": self.legacy_blocking,
             "observe": dict(self.observe) if self.observe is not None else None,
             "history": [dict(h) for h in self.history],

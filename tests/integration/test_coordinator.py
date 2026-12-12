@@ -506,7 +506,8 @@ async def test_irrelevant_thermostat_updates_write_nothing(
     # the window opens and Better Thermostat leaves the target: a new deviation
     set_climate(hass, WOHNZIMMER, preset_mode="eco", window_open=True)
     await hass.async_block_till_done()
-    assert len(notified) == 1
+    # the open window (room watch) and the new deviation
+    assert sorted(notified, key=lambda k: k.value) == [ChangeKind.STATE, ChangeKind.DECISIONS]
     assert list(coordinator.deviation_tracker.deviations) == [WOHNZIMMER]
 
 
@@ -1116,9 +1117,12 @@ async def test_listeners_get_the_kind_of_change(
     await coordinator.async_set_plan(BAD, RoomPlan.from_dict(DEFAULT_PLAN))
     assert rooms == [ChangeKind.ROOMS | ChangeKind.DECISIONS]
 
+    # the new room has no thermostat state: the room watch reports it unreachable
+    assert everything[1:] == [ChangeKind.STATE, ChangeKind.ROOMS | ChangeKind.DECISIONS]
+
     remove()
     await coordinator.async_set_away(False)
-    assert len(everything) == 2
+    assert len(everything) == 3
 
 
 def record_notifications(

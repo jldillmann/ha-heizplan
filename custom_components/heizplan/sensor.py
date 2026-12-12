@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+from datetime import datetime
+
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, SensorStateClass
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
@@ -10,7 +13,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from .const import Mode
 from .coordinator import HeizplanConfigEntry
 from .entity import HeizplanEntity
-from .notifications import Notifications, Watch
+from .room_watch import as_attributes
 from .runtime import ChangeKind, target_value
 
 PARALLEL_UPDATES = 0
@@ -79,39 +82,33 @@ class DeviationsSensor(HeizplanEntity, SensorEntity):
         self._attr_extra_state_attributes = {"rooms": [dict(d) for d in deviations.values()]}
 
 
-class _NotificationsSensor(HeizplanEntity, SensorEntity):
-    """Count of rooms tracked by :mod:`.notifications`, with ``rooms`` and ``since``."""
+class _RoomWatchSensor(HeizplanEntity, SensorEntity):
+    """Count of rooms tracked by :mod:`.room_watch`, with ``rooms`` and ``since``."""
 
     _attr_state_class = SensorStateClass.MEASUREMENT
     _unrecorded_attributes = frozenset({"rooms", "since"})
-    _change_kinds = ChangeKind(0)  # follows the notifications component instead
+    _change_kinds = ChangeKind.STATE
 
-    def _watches(self) -> dict[str, Watch]:
+    def _since(self) -> Mapping[str, datetime]:
         raise NotImplementedError  # pragma: no cover
 
     def _update_from_coordinator(self) -> None:
-        watches = self._watches()
-        self._attr_native_value = len(watches)
-        self._attr_extra_state_attributes = Notifications.as_attributes(watches)
-
-    async def async_added_to_hass(self) -> None:
-        await super().async_added_to_hass()
-        self.async_on_remove(
-            self.coordinator.notifications.async_add_listener(self._async_on_change)
-        )
+        since = self._since()
+        self._attr_native_value = len(since)
+        self._attr_extra_state_attributes = as_attributes(since)
 
 
-class WindowOpenSensor(_NotificationsSensor):
+class WindowOpenSensor(_RoomWatchSensor):
     """Rooms whose window is open (Better Thermostat ``window_open``)."""
 
-    def _watches(self) -> dict[str, Watch]:
-        return self.coordinator.notifications.windows
+    def _since(self) -> Mapping[str, datetime]:
+        return self.coordinator.room_watch.windows
 
 
-class OfflineSensor(_NotificationsSensor):
+class OfflineSensor(_RoomWatchSensor):
     """Thermostats with a plan that are missing or unavailable."""
 
     _attr_entity_category = EntityCategory.DIAGNOSTIC
 
-    def _watches(self) -> dict[str, Watch]:
-        return self.coordinator.notifications.offline
+    def _since(self) -> Mapping[str, datetime]:
+        return self.coordinator.room_watch.offline

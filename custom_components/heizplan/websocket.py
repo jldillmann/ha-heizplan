@@ -18,6 +18,7 @@ The card's types (``frontend/src/types.ts``) mirror this module, checked by
 from __future__ import annotations
 
 from collections.abc import Mapping
+from datetime import datetime
 from typing import Any, Final, TypedDict
 
 from homeassistant.components.websocket_api import async_register_command
@@ -31,7 +32,6 @@ import probatio
 
 from .const import DOMAIN
 from .coordinator import HeizplanCoordinator, loaded_coordinator
-from .notifications import Watch
 from .runtime import ChangeKind
 
 # Bump for changes that break the card (removed or renamed keys). New keys
@@ -112,7 +112,6 @@ def card_state(hass: HomeAssistant, coordinator: HeizplanCoordinator) -> CardSta
     snapshot = coordinator.snapshot()
     data = coordinator.data.to_dict()
     names = coordinator.holiday_calendar.holidays
-    notifications = coordinator.notifications
     return {
         "api_version": API_VERSION,
         "version": str(async_get_loaded_integration(hass, DOMAIN).version or ""),
@@ -135,13 +134,13 @@ def card_state(hass: HomeAssistant, coordinator: HeizplanCoordinator) -> CardSta
         "decisions": {e: d.as_dict() for e, d in sorted(snapshot.decisions.items())},
         "deviations": {e: dict(d) for e, d in sorted(snapshot.deviations.items())},
         "orphaned": sorted(snapshot.orphaned),
-        "windows_open": _since(notifications.windows),
-        "thermostats_offline": _since(notifications.offline),
+        "windows_open": _since(snapshot.windows),
+        "thermostats_offline": _since(snapshot.offline),
     }
 
 
-def _since(watches: Mapping[str, Watch]) -> dict[str, str]:
-    return {e: watches[e].since.isoformat() for e in sorted(watches)}
+def _since(since: Mapping[str, datetime]) -> dict[str, str]:
+    return {e: since[e].isoformat() for e in sorted(since)}
 
 
 def kind_names(kind: ChangeKind) -> list[str]:
@@ -187,8 +186,6 @@ class _Subscription:
             coordinator.async_add_room_listener(
                 self._on_change, ChangeKind.ALL | ChangeKind.STOPPED
             ),
-            # open windows and unreachable thermostats
-            coordinator.notifications.async_add_room_listener(self._on_change, ChangeKind.STATE),
         ]
 
     @callback

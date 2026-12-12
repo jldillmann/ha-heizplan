@@ -8,8 +8,8 @@ The coordinator owns the data and the decisions, evaluates rooms and offers
 the mutation API used by actions and entities. Everything with its own
 listeners or timers is a component (see :mod:`.runtime`): ``scheduler``,
 ``climate_writer``, ``override_watch``, ``registry_watch``, ``observe``,
-``deviations``, ``holidays``, ``notifications``, ``presence``, ``preheat`` and
-``backup``.
+``deviations``, ``holidays``, ``notifications``, ``room_watch``, ``presence``,
+``preheat`` and ``backup``.
 Listeners are told what changed (:class:`.runtime.ChangeKind`).
 """
 
@@ -42,6 +42,7 @@ from .override_watch import OverrideWatch
 from .preheat import PreheatWatch
 from .presence import PresenceWatch
 from .registry_watch import RegistryWatch
+from .room_watch import RoomWatch
 from .runtime import (
     ChangeKind,
     ChangeNotifier,
@@ -89,6 +90,7 @@ class HeizplanCoordinator(ChangeNotifier):
         self.scheduler = Scheduler(self)
         self.absences = Absences(self)
         self.holiday_calendar = HolidayCalendar(self)
+        self.room_watch = RoomWatch(self)
         self.notifications = Notifications(self)
         self.presence = PresenceWatch(self)
         self.preheat = PreheatWatch(self)
@@ -104,7 +106,7 @@ class HeizplanCoordinator(ChangeNotifier):
         if self.mirror is not None:
             components.append(self.mirror)
         components += [self.registry, self.overrides, self.deviation_tracker, self.scheduler]
-        components += [self.holiday_calendar, self.notifications]
+        components += [self.holiday_calendar, self.notifications, self.room_watch]
         components += [self.presence, self.preheat, self.backup]
         return components
 
@@ -521,6 +523,8 @@ class HeizplanCoordinator(ChangeNotifier):
             decisions=dict(self.decisions),
             deviations=dict(self.deviation_tracker.deviations),
             orphaned=frozenset(self.registry.orphaned),
+            windows=dict(self.room_watch.windows),
+            offline=dict(self.room_watch.offline),
             legacy_blocking=self.writer.blocking,
             observe=self.mirror.as_diagnostics() if self.mirror is not None else None,
             history=tuple(self.history),
