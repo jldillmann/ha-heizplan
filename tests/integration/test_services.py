@@ -12,7 +12,7 @@ from homeassistant.exceptions import ServiceValidationError, Unauthorized
 from homeassistant.setup import async_setup_component
 import probatio
 import pytest
-from pytest_homeassistant_custom_component.common import MockUser
+from pytest_homeassistant_custom_component.common import MockUser, async_mock_service
 
 from custom_components.heizplan.const import (
     DOMAIN,
@@ -605,6 +605,7 @@ async def test_import_empty_needs_allow_empty(
         ("import", {"data": {"rooms": {}}, "allow_empty": True}),
         ("set_settings", {"values": {"boost_minutes": 10}}),
         ("delete_plan", {"entity_id": WOHNZIMMER}),
+        ("backup", {}),
     ],
 )
 async def test_admin_actions(
@@ -616,15 +617,19 @@ async def test_admin_actions(
     service: str,
     data: dict[str, Any],
 ) -> None:
-    """Import, settings and deleting a plan need an administrator."""
-    entry = await setup_heizplan()
+    """Import, backup, settings and deleting a plan need an administrator."""
+    hass.states.async_set("notify.sicherung", "unknown")
+    sent = async_mock_service(hass, "notify", "send_message")
+    entry = await setup_heizplan(settings={"backup_target": "notify.sicherung"})
     before = coordinator_of(entry).data.to_dict()
     with pytest.raises(Unauthorized):
         await call(hass, service, data, context=Context(user_id=hass_read_only_user.id))
     assert coordinator_of(entry).data.to_dict() == before
+    assert sent == []
 
     await call(hass, service, data, context=Context(user_id=hass_admin_user.id))
-    assert coordinator_of(entry).data.to_dict() != before
+    # a backup writes the file instead of changing the data
+    assert coordinator_of(entry).data.to_dict() != before or len(sent) == 1
 
 
 async def test_import_response_for_admin(
