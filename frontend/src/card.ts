@@ -7,7 +7,7 @@
  */
 
 import { LitElement, html, nothing, type PropertyValues, type TemplateResult } from "lit";
-import { HeizplanApi, errorText, isCompatible, subscribeState } from "./api";
+import { HeizplanApi, errorText, isCompatible } from "./api";
 import type { ImportPreview } from "./backup";
 import { schemeOf, type Scheme } from "./colors";
 import { persons, presetTemperatures, roomName, thermostats } from "./entities";
@@ -25,8 +25,10 @@ import { renderAbsencePanel } from "./absences";
 import { renderAlerts, renderTop } from "./header";
 import { renderRoom } from "./room";
 import { renderSettings } from "./settings";
+import { storeFor, type StoreSnapshot } from "./store";
 import { ensureStats } from "./stats-view";
 import { cardStyles } from "./styles";
+import type { TimelineContext } from "./timeline";
 import { dateForWeekday, fromIso, isoDate, nowHA, setTimeZone } from "./time";
 import { API_VERSION } from "./types";
 import type { Absence, CardConfig, CardState, ResolvedConfig, RoomPlan, Slot } from "./types";
@@ -145,19 +147,17 @@ export class HeizplanCard extends LitElement {
     this.unsubscribe = null;
   }
 
+  /** Listen to the shared state of the connection (one subscription for all cards). */
   private subscribe(): void {
     if (this.unsubscribe || !this.hass || !this.isConnected) return;
-    this.unsubscribe = subscribeState(this.hass, {
-      update: (update) => {
-        this.connectionError = null;
-        this.data = update.state;
-        if (this.localOrder && sameList(this.localOrder, update.state.order))
+    this.unsubscribe = storeFor(this.hass).subscribe((snapshot: StoreSnapshot) => {
+      this.connectionError = snapshot.error;
+      if (snapshot.state && snapshot.state !== this.data) {
+        this.data = snapshot.state;
+        if (this.localOrder && sameList(this.localOrder, snapshot.state.order))
           this.localOrder = null;
-      },
-      error: (message) => {
-        this.connectionError = message;
-        this.requestUpdate();
-      },
+      }
+      this.requestUpdate();
     });
   }
 
@@ -244,6 +244,18 @@ export class HeizplanCard extends LitElement {
 
   presetTemps(entityId: string): Record<string, number> {
     return this.hass ? presetTemperatures(this.hass, entityId) : {};
+  }
+
+  /** What the timeline bars need (see timeline.ts). */
+  get timeline(): TimelineContext {
+    return {
+      now: this.now,
+      scheme: this.scheme,
+      width: this.width,
+      holidays: this.holidays,
+      presetTemps: (e) => this.presetTemps(e),
+      absences: (e) => (this.data?.rooms[e] ? this.data.absences : null),
+    };
   }
 
   stored(entityId: string): RoomPlan | null {

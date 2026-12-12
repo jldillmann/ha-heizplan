@@ -158,7 +158,7 @@ function renderWeek(
             class="dn"
             title="${DAYS_LONG[day]}, ${dShort(date)}${exception ? " – Ausnahme" : ""}${holiday ? ` – ${holiday}` : ""}"
             >${name}<small>${date.getDate()}.</small>${exception ? "★" : holiday ? "🎉" : ""}${away ? "🧳" : ""}</span
-          >${renderBar(card, entityId, plan, date, { live: isToday, grid: true })}
+          >${renderBar(card.timeline, entityId, plan, date, { live: isToday, grid: true })}
         </div>
         ${selected ? renderEditor(card, entityId, plan) : nothing}`;
     })}
@@ -332,7 +332,7 @@ export function renderRoom(
       open
         ? renderWeek(card, entityId, plan, entities)
         : html`<div class="mini" @click=${toggle}>
-            ${renderBar(card, entityId, plan, today, { live: true, grid: false })}
+            ${renderBar(card.timeline, entityId, plan, today, { live: true, grid: false })}
           </div>`
     }
   </div>`;
