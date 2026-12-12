@@ -30,13 +30,19 @@ Die Karte `custom:heizplan-card` wird mit der Integration ausgeliefert und beim 
 
 Die Karte liest ihre Daten über die WebSocket-Befehle `heizplan/state` und `heizplan/subscribe` und schreibt über die Aktionen der Integration. Lesen dürfen alle angemeldeten Benutzer, wie bei den Zuständen der Entitäten: Pläne, Abwesenheiten und Einstellungen (darin auch die ausgewählten Personen, Sensoren und Benachrichtigungsziele) sind für alle sichtbar, die das Dashboard sehen. Einstellungen ändern, Pläne löschen und Importieren können nur Administratoren.
 
+## Sicherung und Wiederherstellung
+
+- **Einrichten (einmalig):** In `configuration.yaml` unter `homeassistant:` den Eintrag `allowlist_external_dirs: [/config]` ergänzen und Home Assistant neu starten. Dann die Integration **File** hinzufügen → **Einrichten eines Benachrichtigungsdienstes**, Dateipfad `/config/heizplan_sicherung.log`, Zeitstempel **aus**. Nie ein Verzeichnis unter `/config/www` verwenden, es wäre öffentlich erreichbar. Die Karte zeigt diese Anleitung in den Einstellungen unter **Sicherung**, solange noch keine Datei eingerichtet ist.
+- **Sichern:** Die Datei in den Heizplan-Einstellungen wählen. Mit **Automatisch in Datei sichern** schreibt Heizplan im Modus „Steuern“ täglich um 03:17 Uhr eine Zeile; mit **Jetzt sichern** in der Karte oder der Aktion `heizplan.backup` (nur Administratoren) sofort. Das Format ist das der Sicherung des YAML-Pakets (eine JSON-Zeile je Sicherung). Fehlt die Datei, erscheint ein Reparaturhinweis.
+- **Wiederherstellen:** In der Karte die Datei importieren (die neueste Zeile gilt) oder die Aktion `heizplan.import` mit dem Dateiinhalt im Feld `text` aufrufen. Ein Export im Format des Pakets liefert `heizplan.export` mit `format: legacy`.
+
 ## Entfernen
 
 Beim Entfernen der Integration bleiben Pläne, Ausnahmen, Urlaube und Einstellungen in der Speicherdatei erhalten. Wird Heizplan später wieder hinzugefügt, ist alles wieder da.
 
 ## Umstieg vom YAML-Paket
 
-Beim Einrichten erkennt die Integration ein vorhandenes Paket und übernimmt Pläne, Ausnahmen, Urlaube und Einstellungen. Sie startet im Beobachtungsmodus und schaltet erst nach deiner Freigabe selbst. Details: [docs/plan.md](docs/plan.md).
+Beim Einrichten erkennt die Integration ein vorhandenes Paket und bietet an, Pläne, Ausnahmen, Urlaube und Einstellungen zu übernehmen (Häkchen, standardmäßig an; ausgelassene Einträge meldet ein Reparaturhinweis). Alternativ lässt sich eine Sicherungsdatei des Pakets mit der Aktion `heizplan.import` einspielen. Heizplan startet im Beobachtungsmodus und schaltet erst nach deiner Freigabe selbst. Wählst du in den Optionen „Steuern“, während Automationen des Pakets noch laufen, listet ein Schritt sie auf und schaltet sie auf Wunsch aus; deine eigenen Automationen bleiben unberührt. Details: [docs/plan.md](docs/plan.md).
 
 ## Entwicklung
 
