@@ -265,7 +265,7 @@
     },
     "backup_target_missing": {
       "title": "Sicherungsdatei von Heizplan fehlt",
-      "description": "Die automatische Sicherung ist eingeschaltet, aber die gewählte Sicherungsdatei (Benachrichtigungs-Entität der File-Integration) gibt es nicht (mehr). Es wird nichts gesichert.\n\nRichte die Datei in der File-Integration ein (Dateipfad `/config/heizplan_sicherung.log`, Zeitstempel aus) und wähle sie in den Heizplan-Einstellungen unter „Sicherung“ aus, oder schalte die automatische Sicherung aus. Danach verschwindet dieser Hinweis."
+      "description": "Die automatische Sicherung ist eingeschaltet, aber die gewählte Sicherungsdatei (Benachrichtigungs-Entität der File-Integration) gibt es nicht (mehr). Es wird nichts gesichert.\n\nRichte die Datei in der File-Integration ein (Ordner `/config/heizplan_backup` unter `allowlist_external_dirs` eintragen, Dateipfad `/config/heizplan_backup/heizplan_sicherung.log`, Zeitstempel aus) und wähle sie in den Heizplan-Einstellungen unter „Sicherung“ aus, oder schalte die automatische Sicherung aus. Danach verschwindet dieser Hinweis."
     },
     "legacy_backup_active": {
       "title": "Automatische Sicherung des YAML-Pakets ist noch aktiv",

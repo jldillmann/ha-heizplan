@@ -481,7 +481,8 @@ async function doImport(card: HeizplanCard): Promise<void> {
   card.requestUpdate();
 }
 
-const BACKUP_PATH = "/config/heizplan_sicherung.log";
+const BACKUP_DIR = "/config/heizplan_backup";
+const BACKUP_PATH = `${BACKUP_DIR}/heizplan_sicherung.log`;
 
 async function backupNow(card: HeizplanCard): Promise<void> {
   try {
@@ -514,9 +515,10 @@ function backupGuide(card: HeizplanCard): TemplateResult {
     <b>Noch keine Sicherungsdatei eingerichtet.</b> So geht's (einmalig):
     <ol>
       <li>
-        In <code>configuration.yaml</code> unter <code>homeassistant:</code> eintragen und Home
-        Assistant <b>neu starten</b>:<br /><code
-          >allowlist_external_dirs:<br />&nbsp;&nbsp;- /config</code
+        In <code>configuration.yaml</code> unter <code>homeassistant:</code> eintragen (eigener
+        Ordner, nie unter <code>/config/www</code>) und Home Assistant
+        <b>neu starten</b>:<br /><code
+          >allowlist_external_dirs:<br />&nbsp;&nbsp;- ${BACKUP_DIR}</code
         >
       </li>
       <li>
