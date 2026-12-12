@@ -129,3 +129,16 @@ def test_services_are_described_and_translated() -> None:
     registered = {value for name, value in vars(services).items() if name.startswith("SERVICE_")}
     described = set(yaml.safe_load((COMPONENT / "services.yaml").read_text(encoding="utf-8")))
     assert registered == described == set(_load("strings.json")["services"])
+
+
+def test_icons_cover_the_entities_services_and_states() -> None:
+    icons = _load("icons.json")
+    strings = _load("strings.json")
+    for platform in ("sensor", "switch"):
+        assert set(icons["entity"][platform]) == set(strings["entity"][platform])
+    assert set(icons["services"]) == set(strings["services"])
+    for platform, keys in icons["entity"].items():
+        for key, icon in keys.items():
+            states = set(icon.get("state", {}))
+            translated = set(strings["entity"][platform][key].get("state", {}))
+            assert states <= translated | {"on", "off"}, f"{platform}.{key}"
