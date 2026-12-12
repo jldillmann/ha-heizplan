@@ -38,7 +38,10 @@ describe("heating statistics", () => {
 
   it("returns the last seven days and the window start", () => {
     const today = new Date(2026, 11, 10);
-    const days = lastSevenDays({ days: { "2026-12-10": 5, "2026-12-04": 3 }, rows: 2 }, today);
+    const days = lastSevenDays(
+      { days: { "2026-12-10": 5, "2026-12-04": 3 }, rows: 2, history: [] },
+      today,
+    );
     expect(days.map((d) => d.ms)).toEqual([3, 0, 0, 0, 0, 0, 5]);
     const now = Date.parse("2026-12-10T12:00:00+01:00");
     expect(new Date(windowStart(now)).toISOString()).toBe("2026-12-03T23:00:00.000Z");
@@ -48,7 +51,7 @@ describe("heating statistics", () => {
     const callWS = vi.fn().mockResolvedValue({});
     const hass = { callWS } as unknown as HomeAssistant;
     const stats = await loadStats(hass, "climate.bad", Date.parse("2026-12-10T12:00:00+01:00"));
-    expect(stats).toEqual({ days: {}, rows: 0 });
+    expect(stats).toEqual({ days: {}, rows: 0, history: [] });
     expect(callWS).toHaveBeenCalledWith(
       expect.objectContaining({
         type: "history/history_during_period",

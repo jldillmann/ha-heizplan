@@ -3,6 +3,7 @@
 import { html, type TemplateResult } from "lit";
 import type { HeizplanCard } from "./card";
 import { errorText } from "./api";
+import { icon } from "./components";
 import { activeColor } from "./colors";
 import { lastSevenDays, loadStats } from "./stats-calc";
 import { DAYS, DAYS_LONG, dShort, fmtDur, weekday } from "./time";
@@ -30,12 +31,14 @@ export function ensureStats(card: HeizplanCard, entityId: string): void {
 export function renderStats(card: HeizplanCard, entityId: string): TemplateResult {
   const entry = card.stats[entityId];
   if (entry?.error)
-    return html`<div class="stats sub">🔥 Heizdauer nicht verfügbar (${entry.error})</div>`;
+    return html`<div class="stats sub">
+      ${icon("fire")} Heizdauer nicht verfügbar (${entry.error})
+    </div>`;
   const stats = entry?.stats;
-  if (!stats) return html`<div class="stats sub">🔥 Heizdauer wird geladen …</div>`;
+  if (!stats) return html`<div class="stats sub">${icon("fire")} Heizdauer wird geladen …</div>`;
   if (!stats.rows) {
     return html`<div class="stats sub">
-      🔥 Keine Verlaufsdaten – ist der Thermostat im Recorder ausgeschlossen?
+      ${icon("fire")} Keine Verlaufsdaten – ist der Thermostat im Recorder ausgeschlossen?
     </div>`;
   }
   const days = lastSevenDays(stats, card.now);
@@ -45,7 +48,7 @@ export function renderStats(card: HeizplanCard, entityId: string): TemplateResul
   const today = days[days.length - 1]?.ms ?? 0;
   return html`<div class="stats">
     <div class="stxt">
-      🔥 Heizdauer heute <b>${fmtDur(today)}</b> · 7 Tage <b>${fmtDur(sum)}</b>
+      ${icon("fire")} Heizdauer heute <b>${fmtDur(today)}</b> · 7 Tage <b>${fmtDur(sum)}</b>
       <span class="sub">(Ø ${fmtDur(sum / 7)}/Tag)</span>
     </div>
     <div class="sbars">

@@ -105,6 +105,38 @@ test("editor: drag a boundary (snaps to 15 min), keyboard and exact input", asyn
   await expect(knob).toHaveAttribute("aria-valuetext", "07:45 Uhr");
 });
 
+test("Soll/Ist chart from the history", async ({ page }, info) => {
+  await open(page);
+  const room = page.locator('[data-room="climate.wohnzimmer"]');
+  await room.locator(".name").click();
+  await room.getByText("Verlauf Soll/Ist").click();
+  const chart = room.locator(".chart");
+  await expect(chart.locator("path.soll:not(.plan)")).toHaveAttribute("d", /^M/);
+  await expect(chart.locator("path.ist")).toHaveCount(1);
+  expect(await chart.locator("rect.heat").count()).toBeGreaterThan(0);
+  await expect(chart.locator("path.soll.plan")).toHaveAttribute("d", /^M/);
+  // 24 h: hour labels of the HA time zone; the now line sits at 10:30
+  await expect(chart.locator("text.cx")).toHaveText([
+    "0",
+    "3",
+    "6",
+    "9",
+    "12",
+    "15",
+    "18",
+    "21",
+    "24",
+  ]);
+  await expect(chart.getByRole("button", { name: "24 h" })).toHaveAttribute("aria-pressed", "true");
+  await chart.getByRole("button", { name: "7 Tage" }).click();
+  await expect(chart.locator("text.cx")).toHaveText(["Fr", "Sa", "So", "Mo", "Di", "Mi", "Do"]);
+  await chart.getByRole("button", { name: "24 h" }).click();
+  await chart.locator("svg.csvg").hover({ position: { x: 120, y: 80 } });
+  await expect(chart.locator(".ctip text")).toContainText("Do ");
+  expect(await noHorizontalScroll(page)).toBe(true);
+  await page.screenshot({ path: info.outputPath("chart.png"), fullPage: true });
+});
+
 test("exception for today", async ({ page }) => {
   await open(page);
   const room = page.locator('[data-room="climate.wohnzimmer"]');

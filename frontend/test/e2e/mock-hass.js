@@ -249,15 +249,26 @@ export function createHass(onChange) {
       if (message.type === "history/history_during_period") {
         const id = message.entity_ids[0];
         const start = Date.parse(message.start_time);
+        // a plausible week: Soll steps of the plan, Ist follows it slowly, heating after each rise
         const rows = [];
+        const sollAt = (h) => (h < 6 ? 17 : h < 8.5 ? 21 : h < 16.5 ? 18 : h < 22 ? 21.5 : 17);
+        let ist = 17.8;
         for (let d = 0; d < 7; d++) {
-          const t = start + d * 86400000 + 6 * 3600000;
-          rows.push({ s: "heat", a: { hvac_action: "heating" }, lu: t / 1000 });
-          rows.push({
-            s: "heat",
-            a: { hvac_action: "idle" },
-            lu: (t + (1 + d / 3) * 3600000) / 1000,
-          });
+          for (let half = 0; half < 48; half++) {
+            const h = half / 2;
+            const soll = sollAt(h);
+            ist += (soll - ist) * 0.18 + Math.sin(d * 7 + half) * 0.04;
+            const heating = soll - ist > 0.35;
+            rows.push({
+              s: "heat",
+              a: {
+                temperature: soll,
+                current_temperature: Math.round(ist * 10) / 10,
+                hvac_action: heating ? "heating" : "idle",
+              },
+              lu: (start + d * 86400000 + h * 3600000) / 1000,
+            });
+          }
         }
         return { [id]: rows };
       }

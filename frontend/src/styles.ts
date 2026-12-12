@@ -25,6 +25,7 @@ export const cardStyles = css`
     --hp-danger: var(--error-color, #db4437);
     --hp-disabled: var(--disabled-color, #bdbdbd);
     --hp-heat: #d9703c;
+    --hp-soll: #e3b34a;
     --hp-boost: #c0434c;
     --hp-exception: #d9a000;
     --hp-holiday: #c28a00;
@@ -1105,6 +1106,106 @@ export const cardStyles = css`
   }
   .fold .nowctl {
     border-bottom: none;
+  }
+
+  /* ---------- Soll/Ist chart ---------- */
+  .chart {
+    padding: 4px 0 6px;
+  }
+  .chead {
+    display: flex;
+    justify-content: flex-end;
+    margin-bottom: 4px;
+  }
+  .chead .seg-ctl {
+    margin: 0;
+  }
+  .chead .seg-ctl button {
+    white-space: nowrap;
+    min-height: 36px;
+    padding: 0 14px;
+  }
+  .csvg {
+    display: block;
+    width: 100%;
+    height: auto;
+    overflow: visible;
+    touch-action: pan-y;
+  }
+  .csvg .cg {
+    stroke: var(--hp-text);
+    stroke-opacity: 0.2;
+    stroke-dasharray: 3 3;
+  }
+  .csvg .cx,
+  .csvg .cy {
+    fill: var(--hp-text-2);
+    font-size: 10.5px;
+  }
+  .csvg .soll {
+    fill: none;
+    stroke: var(--hp-soll);
+    stroke-width: 2.5;
+    stroke-linejoin: round;
+  }
+  .csvg .soll.plan {
+    stroke-dasharray: 5 4;
+    stroke-opacity: 0.75;
+  }
+  .csvg .ist {
+    fill: none;
+    stroke: var(--hp-primary);
+    stroke-width: 2;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+  }
+  .csvg .heat {
+    fill: var(--hp-heat);
+  }
+  .csvg .cnow {
+    stroke: var(--hp-text);
+    stroke-width: 2;
+  }
+  .csvg .chover {
+    stroke: var(--hp-text-2);
+    stroke-width: 1;
+  }
+  .csvg .ctip rect {
+    fill: var(--hp-text);
+  }
+  .csvg .ctip text {
+    fill: var(--hp-surface);
+    font-size: 11px;
+  }
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 14px;
+    font-size: 0.78rem;
+    color: var(--hp-text-2);
+    margin-top: 2px;
+  }
+  .legend i {
+    display: inline-block;
+    width: 14px;
+    height: 3px;
+    border-radius: 2px;
+    margin-right: 5px;
+    vertical-align: middle;
+  }
+  .legend .lsoll {
+    background: var(--hp-soll);
+  }
+  .legend .list {
+    background: var(--hp-primary);
+  }
+  .legend .lheat {
+    background: var(--hp-heat);
+    height: 6px;
+    border-radius: 3px;
+  }
+  .legend .lplan {
+    background: repeating-linear-gradient(90deg, var(--hp-soll) 0 5px, transparent 5px 8px);
   }
 
   /* ---------- edit mode ---------- */

@@ -22,16 +22,21 @@ export interface Stats {
   /** ISO date -> milliseconds heating */
   days: Record<string, number>;
   rows: number;
+  /** the history rows the numbers come from (the chart draws them) */
+  history: HistoryRow[];
 }
 
-const DAY = 86400000;
+export const DAY = 86400000;
 
 const msSinceMidnight = (wall: Date): number =>
   ((wall.getHours() * 60 + wall.getMinutes()) * 60 + wall.getSeconds()) * 1000;
 
+/** Local midnight of the day of `nowMs`. */
+export const dayStart = (nowMs: number): number => nowMs - msSinceMidnight(toHA(nowMs));
+
 /** Start of the 7-day window: local midnight 6 days before `nowMs`. */
 export function windowStart(nowMs: number): number {
-  return nowMs - msSinceMidnight(toHA(nowMs)) - 6 * DAY;
+  return dayStart(nowMs) - 6 * DAY;
 }
 
 /** Heating milliseconds per local day between `startMs` and `endMs`. */
@@ -63,7 +68,7 @@ export function heatingPerDay(rows: readonly HistoryRow[], startMs: number, endM
     previousHeating = heating;
   }
   if (previous !== null && previousHeating) add(previous, endMs);
-  return { days, rows: rows.length };
+  return { days, rows: rows.length, history: [...rows] };
 }
 
 /** The last 7 local days (oldest first) and their heating time. */
