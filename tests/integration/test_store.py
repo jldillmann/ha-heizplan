@@ -145,8 +145,11 @@ async def test_switches_round_trip(hass: HomeAssistant, hass_storage: dict[str, 
     assert (loaded.active, loaded.away) == (False, True)
 
 
-async def test_migration_to_1_6_moves_presence_out_of_the_data(hass: HomeAssistant) -> None:
-    """Whether anyone is at home has its own store now (and is never exported)."""
+async def test_migration_to_1_6_drops_presence_from_the_data(hass: HomeAssistant) -> None:
+    """Whether anyone is at home has its own store now (and is never exported).
+
+    The old values are dropped, not carried over: presence is re-derived at start.
+    """
     migrated = await HeizplanStore(hass)._async_migrate_func(
         1,
         5,
