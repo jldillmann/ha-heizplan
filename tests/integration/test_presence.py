@@ -272,7 +272,7 @@ async def test_manual_switch_and_presence(
     climate_calls: ClimateCalls,
     frozen: FrozenDateTimeFactory,
 ) -> None:
-    """The switch keeps working; presence acts on the next transition (like the package)."""
+    """The switch keeps working; presence acts on the next transition."""
     coordinator = await setup_home(hass, setup_heizplan, persons={JO: "home"})
     await hass.services.async_call(
         "switch", "turn_on", {"entity_id": "switch.heizplan_abwesend"}, blocking=True
@@ -328,7 +328,7 @@ async def test_presence_auto_off_and_on(
         "heizplan", "set_settings", {"values": {"presence_auto": True}}, blocking=True
     )
     await hass.async_block_till_done()
-    # JO left an hour ago; switching on ignores the manual switch, like the package
+    # JO left an hour ago; switching on ignores the manual switch
     assert coordinator.data.away is True
     assert coordinator.data.away_source is AwaySource.PRESENCE
 
@@ -571,7 +571,7 @@ async def test_presence_auto_on_applies_at_once(
     person: str,
     away: bool,
 ) -> None:
-    """Switching presence_auto on applies the presence without delay (package: gerade_an)."""
+    """Switching presence_auto on applies the presence without delay."""
     coordinator = await setup_home(
         hass,
         setup_heizplan,

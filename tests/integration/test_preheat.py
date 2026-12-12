@@ -228,7 +228,7 @@ async def test_disabled_without_presence_auto(
     climate_calls: ClimateCalls,
     frozen: FrozenDateTimeFactory,
 ) -> None:
-    """Preheating needs presence_auto, like the package."""
+    """Preheating needs presence_auto."""
     coordinator = await setup_preheat(
         hass, setup_heizplan, away=True, settings={"presence_auto": False}
     )
@@ -321,7 +321,7 @@ async def test_proximity_sensors_are_detected(hass: HomeAssistant) -> None:
 
 
 async def test_direction_sensor_fallbacks(hass: HomeAssistant) -> None:
-    """Configured beats detected beats the package's name rule."""
+    """Configured beats detected beats the name rule."""
     add_proximity(hass)
     configured = Settings(preheat_sensor=DISTANCE, preheat_direction_sensor="sensor.x")
     assert direction_sensor(hass, configured) == "sensor.x"

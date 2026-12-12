@@ -113,7 +113,7 @@ async def test_timer_only_touches_due_rooms(
     climate_calls: ClimateCalls,
     frozen: FrozenDateTimeFactory,
 ) -> None:
-    """A slot change of one room does not re-set another room (like the package's tick)."""
+    """A slot change of one room does not re-set another room."""
     set_climate(hass, WOHNZIMMER, preset_mode="sleep")
     set_climate(hass, BAD, temperature=19.0)
     await setup_heizplan(

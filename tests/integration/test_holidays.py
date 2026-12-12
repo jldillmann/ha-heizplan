@@ -345,7 +345,7 @@ async def test_unavailable_calendar_and_errors_keep_holidays(
     frozen: FrozenDateTimeFactory,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """Unavailable calendar or a failing call: the last holidays stay (like the package)."""
+    """Unavailable calendar or a failing call: the last holidays stay."""
     set_climate(hass, WOHNZIMMER, temperature=18.0)
     entry = await setup_heizplan({WOHNZIMMER: PLAN}, settings=SETTINGS)
     await settle(hass)
@@ -448,7 +448,7 @@ async def test_no_load_or_tracking_after_stop(
     ],
 )
 async def test_parse_events(hass: HomeAssistant, start: Any, end: Any, expected: list[str]) -> None:
-    """Every local date an event covers counts (unlike the package: start only)."""
+    """Every local date an event covers counts."""
     await hass.config.async_set_time_zone("Europe/Berlin")
     response = {CALENDAR: {"events": [{"start": start, "end": end, "summary": "Tag"}, "kaputt"]}}
     assert parse_events(response, CALENDAR, WINDOW) == {
