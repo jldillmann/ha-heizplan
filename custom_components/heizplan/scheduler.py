@@ -76,7 +76,10 @@ class Scheduler(ComponentBase):
         return NextChange(at=wakeup, entity_id=entity_id, target=decision.target)
 
     def _on_timer(self, _now: datetime) -> None:
-        self.hass.async_create_task(self._async_on_timer(), "heizplan_schedule")
+        # a background task of the entry: cancelled on unload, never blocks startup
+        self.coordinator.entry.async_create_background_task(
+            self.hass, self._async_on_timer(), "heizplan_schedule"
+        )
 
     async def _async_on_timer(self) -> None:
         now = dt_util.utcnow()
