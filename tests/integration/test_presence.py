@@ -499,6 +499,8 @@ async def test_presence_change_is_stored(
         "changed_at": "2026-12-10T04:03:00+00:00",
     }
     assert "presence_home" not in hass_storage["heizplan"]["data"]
+    # written by the delayed save: nothing is pending any more
+    assert coordinator.presence._dirty is False
     hass.states.async_set(JO, "home")
     await hass.async_block_till_done()
     assert coordinator.presence.state.home is True

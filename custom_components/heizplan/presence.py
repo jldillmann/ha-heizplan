@@ -35,7 +35,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 import logging
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.const import STATE_HOME
 from homeassistant.core import (
@@ -228,13 +228,17 @@ class PresenceWatch(ComponentBase):
             return
         self.state = state
         self._dirty = True
-        self._store.async_delay_save(state.to_dict, SAVE_DELAY)
+        self._store.async_delay_save(self._data_to_save, SAVE_DELAY)
+
+    def _data_to_save(self) -> dict[str, Any]:
+        """What the store writes; the change is no longer pending afterwards."""
+        self._dirty = False
+        return self.state.to_dict()
 
     async def async_save(self) -> None:
         """Write a pending change now (on unload)."""
         if self._dirty:
-            self._dirty = False
-            await self._store.async_save(self.state.to_dict())
+            await self._store.async_save(self._data_to_save())
 
     # ------------------------------------------------------------------
     # transitions and the delay

@@ -129,13 +129,14 @@ class RoomWatch(ComponentBase):
     @callback
     def _registry_filter(self, data: er.EventEntityRegistryUpdatedData) -> bool:
         """Better Thermostats (added, renamed, removed) and thermostats already tracked."""
+        if not self._started:
+            return False
         entity_ids = {data["entity_id"], data.get("old_entity_id")}
-        if self._started and self._tracked.intersection(entity_ids):
+        if self._tracked.intersection(entity_ids):
             return True
         entry = er.async_get(self.hass).async_get(data["entity_id"])
         return (
-            self._started
-            and entry is not None
+            entry is not None
             and entry.platform == BETTER_THERMOSTAT
             and entry.domain == CLIMATE_DOMAIN
         )
