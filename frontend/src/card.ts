@@ -174,6 +174,7 @@ export class HeizplanCard extends LitElement {
   protected override willUpdate(changed: PropertyValues): void {
     if (changed.has("hass") && this.hass) {
       setTimeZone(this.hass.config.time_zone);
+      storeFor(this.hass); // hands the newest hass to the shared store
       this.subscribe();
     }
   }

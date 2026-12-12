@@ -24,10 +24,15 @@ export class HeizplanStore {
   private readonly listeners = new Set<StoreListener>();
   private close: (() => void) | null = null;
 
+  /** The latest `hass` of any consumer (it is replaced on every state change). */
+  hass: HomeAssistant;
+
   constructor(
-    private readonly hass: () => HomeAssistant,
+    hass: HomeAssistant,
     private readonly subscribeToServer: Subscribe = subscribeState,
-  ) {}
+  ) {
+    this.hass = hass;
+  }
 
   get current(): StoreSnapshot {
     return this.snapshot;
@@ -50,7 +55,7 @@ export class HeizplanStore {
 
   private connect(): void {
     if (this.close) return;
-    this.close = this.subscribeToServer(this.hass(), {
+    this.close = this.subscribeToServer(this.hass, {
       update: (update) => {
         this.publish({ state: update.state, error: null });
       },
@@ -73,12 +78,13 @@ export class HeizplanStore {
 
 const stores = new WeakMap<object, HeizplanStore>();
 
-/** The store of this connection (created on first use). */
+/** The store of this connection (created on first use); remembers the latest `hass`. */
 export function storeFor(hass: HomeAssistant): HeizplanStore {
   let store = stores.get(hass.connection);
   if (!store) {
-    store = new HeizplanStore(() => hass);
+    store = new HeizplanStore(hass);
     stores.set(hass.connection, store);
   }
+  store.hass = hass;
   return store;
 }

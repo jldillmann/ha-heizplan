@@ -20,7 +20,7 @@ function fake() {
       server.closed++;
     };
   });
-  return { server, store: new HeizplanStore(() => hass, subscribe) };
+  return { server, store: new HeizplanStore(hass, subscribe) };
 }
 
 describe("HeizplanStore", () => {
@@ -79,5 +79,15 @@ describe("storeFor", () => {
     const other = { connection: {} } as unknown as HomeAssistant;
     expect(storeFor(hass)).toBe(storeFor({ ...hass }));
     expect(storeFor(other)).not.toBe(storeFor(hass));
+  });
+
+  it("keeps the latest hass of its consumers", () => {
+    const connection = {};
+    const first = { connection } as unknown as HomeAssistant;
+    const second = { connection } as unknown as HomeAssistant;
+    const store = storeFor(first);
+    expect(store.hass).toBe(first);
+    expect(storeFor(second)).toBe(store);
+    expect(store.hass).toBe(second);
   });
 });
