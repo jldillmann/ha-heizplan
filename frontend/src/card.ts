@@ -93,6 +93,14 @@ export class HeizplanCard extends LitElement {
   showPaste = false;
   localOrder: string[] | null = null;
   stats: Record<string, StatsEntry> = {};
+  /** open state of the folds of a room ("<entity>|history", "<entity>|manual") */
+  folds: Record<string, boolean> = {};
+  /** range of the Soll/Ist chart per room */
+  chartRange: Record<string, "24h" | "7d"> = {};
+  /** the slot boundary being dragged in the editor */
+  dragging: { entityId: string; index: number } | null = null;
+  /** the last slot moved by dragging (time now / before) per room */
+  dragHint: Record<string, { t: string; before: string }> = {};
 
   readonly api = new HeizplanApi(() => this.hass as HomeAssistant);
   private unsubscribe: (() => void) | null = null;
@@ -293,6 +301,7 @@ export class HeizplanCard extends LitElement {
     this.expanded[entityId] = true;
     this.edit[entityId] = { day, date };
     this.copyTargets[entityId] = new Set();
+    delete this.dragHint[entityId];
     if (date) this.editSlots(entityId);
     this.requestUpdate();
   }
@@ -321,15 +330,17 @@ export class HeizplanCard extends LitElement {
     }
   }
 
-  async save(entityId: string, plan: RoomPlan | null): Promise<void> {
+  /** Save a plan; `finish` leaves edit mode and drops the draft. */
+  async save(entityId: string, plan: RoomPlan | null, finish = true): Promise<void> {
     const ok = await this.run(
       () =>
         plan ? this.api.setPlan(entityId, normPlan(plan, this.now)) : this.api.deletePlan(entityId),
       entityId,
     );
-    if (ok) {
+    if (ok && finish) {
       delete this.drafts[entityId];
-      if (!plan) this.edit[entityId] = null;
+      delete this.dragHint[entityId];
+      this.edit[entityId] = null;
       this.requestUpdate();
     }
   }

@@ -573,48 +573,6 @@ export const cardStyles = css`
     text-align: center;
     font-weight: 600;
   }
-  .row {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 3px 4px;
-    border-radius: 8px;
-    cursor: pointer;
-  }
-  .row:hover:not(.ruler) {
-    background: var(--hp-surface-2);
-  }
-  .row.sel {
-    background: color-mix(in srgb, var(--hp-primary) 10%, transparent);
-  }
-  .row.today .dn {
-    color: var(--hp-primary);
-    font-weight: 700;
-  }
-  .row.hasex .bar {
-    outline: 2px dashed #f9a825;
-    outline-offset: 1px;
-  }
-  .row.hol .bar {
-    outline: 2px dotted #ab47bc;
-    outline-offset: 1px;
-  }
-  .dn {
-    width: 52px;
-    font-size: 0.85rem;
-    color: var(--hp-text-2);
-    flex: none;
-    white-space: nowrap;
-  }
-  .dn small {
-    font-size: 0.7rem;
-    margin-left: 3px;
-    opacity: 0.8;
-  }
-  .ruler {
-    cursor: default;
-    padding-top: 0;
-  }
   .ticks {
     flex: 1;
     display: flex;
@@ -641,24 +599,8 @@ export const cardStyles = css`
   .ticks2 span:last-child {
     transform: translateX(-100%);
   }
-  .ruler.top {
-    padding-bottom: 0;
-  }
   .bar.big {
     height: 32px;
-  }
-  .gl {
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    width: 1px;
-    z-index: 2;
-    pointer-events: none;
-    background: repeating-linear-gradient(
-      to bottom,
-      rgba(255, 255, 255, 0.3) 0 3px,
-      transparent 3px 6px
-    );
   }
   .seg .sl {
     position: relative;
@@ -685,15 +627,11 @@ export const cardStyles = css`
     max-width: 100%;
   }
   .editor {
-    margin: 4px 0 10px 58px;
+    margin: 10px 0;
     padding: 10px 12px;
     border-left: 3px solid var(--hp-primary);
     background: var(--hp-surface-2);
     border-radius: 0 8px 8px 0;
-  }
-  .exlist + .editor,
-  .exlist ~ .editor {
-    margin-left: 0;
   }
   .editor.ex {
     border-left-color: #f9a825;
@@ -1006,6 +944,271 @@ export const cardStyles = css`
   .hint.pad {
     padding: 16px 8px;
   }
+
+  /* ---------- week view (read-only) ---------- */
+  .wk {
+    position: relative;
+    display: grid;
+    grid-template-columns: 52px 1fr;
+    column-gap: 10px;
+    row-gap: 7px;
+    align-items: center;
+    margin-top: 4px;
+  }
+  .wk .d {
+    grid-column: 1;
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    font-size: 0.88rem;
+    font-weight: 500;
+    color: var(--hp-text-2);
+    min-height: 28px;
+    white-space: nowrap;
+    cursor: default;
+    outline-offset: 2px;
+  }
+  .wk .d.today {
+    color: var(--hp-primary);
+    font-weight: 700;
+  }
+  .wk .mk {
+    display: inline-flex;
+    font-size: 0.75rem;
+  }
+  .wk .mk .ic {
+    --mdc-icon-size: 14px;
+    width: 14px;
+    height: 14px;
+    vertical-align: 0;
+  }
+  .wk .mk.hol {
+    color: var(--hp-holiday);
+  }
+  .wk .mk.exc {
+    color: var(--hp-primary);
+  }
+  .wk .mk.away {
+    color: var(--hp-text-2);
+  }
+  .wk .b {
+    grid-column: 2;
+    position: relative;
+  }
+  .wk .b.today .bar {
+    outline: 2px solid var(--hp-primary);
+    outline-offset: 1px;
+  }
+  .gridlines {
+    grid-column: 2;
+    align-self: stretch;
+    position: relative;
+    pointer-events: none;
+    z-index: 3;
+  }
+  .gridlines .gl {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    border-left: 1px dashed var(--hp-text);
+    opacity: 0.3;
+  }
+  .tickrow {
+    grid-column: 2;
+    margin-top: -2px;
+  }
+  .tip {
+    position: absolute;
+    z-index: 20;
+    left: 0;
+    top: calc(100% + 4px);
+    width: max-content;
+    max-width: min(300px, 78vw);
+    white-space: normal;
+    padding: 5px 10px;
+    border-radius: 8px;
+    background: var(--hp-text);
+    color: var(--hp-surface);
+    font-size: 0.8rem;
+    font-weight: 500;
+    line-height: 1.3;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+    display: none;
+    pointer-events: none;
+  }
+  .wk .d:hover .tip,
+  .wk .d:focus .tip,
+  .wk .d:focus-visible .tip {
+    display: block;
+  }
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: var(--hp-touch);
+    padding: 0 16px;
+    border-radius: 20px;
+    border: 1px solid var(--hp-divider);
+    background: var(--hp-surface);
+    color: var(--hp-text);
+    font-weight: 500;
+    white-space: nowrap;
+  }
+  .btn:hover:not(:disabled) {
+    background: var(--hp-surface-2);
+  }
+  .btn .ic {
+    --mdc-icon-size: 18px;
+    width: 18px;
+    height: 18px;
+    vertical-align: 0;
+  }
+  .btn.primary {
+    background: var(--hp-primary);
+    border-color: var(--hp-primary);
+    color: var(--hp-on-primary);
+    font-weight: 600;
+  }
+  .btn.primary:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--hp-primary) 88%, var(--hp-text));
+  }
+  .btn.danger {
+    color: var(--hp-danger);
+  }
+  .week .actions {
+    margin-top: 14px;
+  }
+  .fold {
+    margin-top: 10px;
+    border-top: 1px solid var(--hp-divider);
+  }
+  .fold summary {
+    list-style: none;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: var(--hp-touch);
+    cursor: pointer;
+    color: var(--hp-text-2);
+    font-weight: 500;
+  }
+  .fold summary::-webkit-details-marker {
+    display: none;
+  }
+  .fold summary .fchev {
+    margin-left: auto;
+    transition: transform 0.2s;
+  }
+  .fold[open] summary .fchev {
+    transform: rotate(180deg);
+  }
+  .fold .nowctl {
+    border-bottom: none;
+  }
+
+  /* ---------- edit mode ---------- */
+  .tabs {
+    display: inline-flex;
+    border: 1px solid var(--hp-divider);
+    border-radius: 10px;
+    overflow: hidden;
+    background: var(--hp-surface);
+    margin: 4px 0 16px;
+    max-width: 100%;
+  }
+  .tab {
+    min-width: 44px;
+    min-height: var(--hp-touch);
+    padding: 0 8px;
+    font-weight: 500;
+  }
+  .tab.on {
+    background: var(--hp-primary);
+    color: var(--hp-on-primary);
+  }
+  .daybar {
+    margin: 22px 0 8px;
+  }
+  .daybar .track {
+    position: relative;
+  }
+  .daybar .ticks2 {
+    margin-top: 4px;
+  }
+  .knob {
+    position: absolute;
+    top: -8px;
+    bottom: -8px;
+    width: var(--hp-touch);
+    margin-left: calc(var(--hp-touch) / -2);
+    cursor: ew-resize;
+    touch-action: none;
+    z-index: 5;
+    outline: none;
+  }
+  .knob::before {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 0;
+    bottom: 0;
+    width: 8px;
+    margin-left: -4px;
+    border-radius: 4px;
+    background: var(--hp-surface);
+    border: 2px solid var(--hp-text);
+    box-sizing: border-box;
+    transition: transform 0.15s;
+  }
+  .knob:hover::before,
+  .knob.drag::before {
+    transform: scaleX(1.25);
+  }
+  .knob:focus-visible::before {
+    outline: 2px solid var(--hp-primary);
+    outline-offset: 2px;
+  }
+  .knob.drag {
+    z-index: 6;
+  }
+  .tip.live {
+    top: auto;
+    bottom: calc(100% + 2px);
+    left: 50%;
+    transform: translateX(-50%);
+    white-space: nowrap;
+    padding: 3px 8px;
+  }
+  .knob:hover .tip.live,
+  .knob:focus-visible .tip.live,
+  .knob.drag .tip.live {
+    display: block;
+  }
+  .snap {
+    position: absolute;
+    top: 100%;
+    margin-top: 2px;
+    width: 1px;
+    height: 6px;
+    background: var(--hp-text-2);
+    opacity: 0.7;
+    z-index: 2;
+  }
+  .dhint {
+    font-size: 0.8rem;
+    color: var(--hp-text-2);
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .dhint .ic {
+    --mdc-icon-size: 14px;
+    width: 14px;
+    height: 14px;
+    vertical-align: 0;
+  }
+
   /* ---------- schmale Karten / Handy ---------- */
   @container (max-width: 560px) {
     ha-card {
@@ -1039,14 +1242,6 @@ export const cardStyles = css`
     .settings {
       grid-template-columns: 1fr;
     }
-    .dn {
-      width: 40px;
-      font-size: 0.8rem;
-    }
-    .row {
-      gap: 6px;
-      padding: 4px 2px;
-    }
     .bar {
       height: 28px;
     }
@@ -1057,7 +1252,7 @@ export const cardStyles = css`
       display: none;
     }
     .editor {
-      margin: 4px 0 10px 0;
+      margin: 10px 0;
       padding: 8px 10px;
       border-radius: 0 8px 8px 0;
     }

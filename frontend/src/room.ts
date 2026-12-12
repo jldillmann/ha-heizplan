@@ -7,17 +7,17 @@
 import { html, nothing, type TemplateResult } from "lit";
 import type { HeizplanCard } from "./card";
 import { activeColor, textOn } from "./colors";
-import { renderEditor, renderExceptionList } from "./day-editor";
-import { presetModes } from "./entities";
-import { fmt, presetName, slotLabel } from "./format";
-import { absenceOnDay, holidayName, upcomingAbsences } from "./plan";
-import { renderStats } from "./stats-view";
+import { renderEditView } from "./edit-view";
+import { fmt, presetName } from "./format";
+import { canBoost } from "./manual";
+import { holidayName } from "./plan";
 import { describeStatus } from "./status";
-import { addDays, DAYS, DAYS_LONG, dShort, dateForWeekday, isoDate, weekday } from "./time";
+import { isoDate } from "./time";
+import { renderWeekView } from "./week";
 import { icon, renderSwitch } from "./components";
 import { heatDemand, renderRing } from "./ring";
 import { renderBar, renderTicks } from "./timeline";
-import { UNAVAILABLE_STATES, type RoomPlan } from "./types";
+import { UNAVAILABLE_STATES } from "./types";
 
 function pill(text: string, bg: string): TemplateResult {
   return html`<span class="curpill" style="background:${bg};color:${textOn(bg)}">${text}</span>`;
@@ -54,201 +54,6 @@ function renderStatus(card: HeizplanCard, entityId: string): TemplateResult {
   }${reset}${
     view.current ? pill(view.current.label, activeColor(view.current.slot, card.scheme)) : nothing
   }${view.next ? html`<span class="sub">${view.next}</span>` : nothing}`;
-}
-
-const canBoost = (card: HeizplanCard, entityId: string): boolean =>
-  card.data?.decisions[entityId]?.can_boost ?? false;
-
-function renderManual(card: HeizplanCard, entityId: string): TemplateResult {
-  const state = card.hass?.states[entityId];
-  const presets = presetModes(card.hass as NonNullable<HeizplanCard["hass"]>, entityId);
-  const temps = card.presetTemps(entityId);
-  const current = state?.attributes.preset_mode ?? "none";
-  const boostMinutes = card.data?.settings.boost_minutes ?? 30;
-  const step = (delta: number): void => {
-    const t = Number(state?.attributes.temperature);
-    if (Number.isNaN(t)) return;
-    const v = Math.max(
-      card.config.min_temp,
-      Math.min(card.config.max_temp, Math.round((t + delta) * 10) / 10),
-    );
-    void card.run(() => card.api.setTemperature(entityId, v));
-  };
-  return html`<div class="nowctl">
-    <span class="lbl">Jetzt manuell:</span>
-    <div class="stepper">
-      <button
-        aria-label="kälter"
-        @click=${() => {
-          step(-card.config.step);
-        }}
-      >
-        −
-      </button>
-      <span class="tnow"
-        ><span class="live-tgt">${fmt(state?.attributes.temperature)}</span> °C</span
-      >
-      <button
-        aria-label="wärmer"
-        @click=${() => {
-          step(card.config.step);
-        }}
-      >
-        +
-      </button>
-    </div>
-    ${
-      presets.length
-        ? html`<select
-            aria-label="Preset"
-            @change=${(e: Event) => {
-              const el = e.target as HTMLSelectElement;
-              el.blur();
-              void card.run(() => card.api.setPreset(entityId, el.value));
-            }}
-          >
-            ${["none", ...presets].map(
-              (p) =>
-                html`<option value=${p} ?selected=${current === p}>
-                  ${p === "none" ? presetName(p) : slotLabel({ t: "", preset: p }, temps)}
-                </option>`,
-            )}
-          </select>`
-        : nothing
-    }
-    ${
-      canBoost(card, entityId)
-        ? html`<button
-            class="chip"
-            @click=${() => void card.run(() => card.api.boost(entityId), entityId)}
-          >
-            ${icon("rocket-launch")} Boost ${boostMinutes.toFixed(0)} min
-          </button>`
-        : nothing
-    }
-  </div>`;
-}
-
-function renderWeek(
-  card: HeizplanCard,
-  entityId: string,
-  plan: RoomPlan,
-  entities: string[],
-): TemplateResult {
-  const today = card.now;
-  const target = card.edit[entityId];
-  const stored = card.data?.rooms[entityId];
-  const dirty = !!card.drafts[entityId];
-  const absences = stored ? upcomingAbsences(card.data?.absences ?? [], today) : [];
-  const tomorrow = addDays(today, 1);
-  const busy = card.busy[entityId] ?? false;
-  return html`<div class="week">
-    ${renderStats(card, entityId)} ${renderManual(card, entityId)}
-    ${DAYS.map((name, day) => {
-      const date = dateForWeekday(day, today);
-      const key = isoDate(date);
-      const isToday = day === weekday(today);
-      const exception = plan.exceptions[key] !== undefined;
-      const holiday = holidayName(date, card.holidays);
-      const selected =
-        !!target && target.day === day && (target.date === null || target.date === key);
-      const away = absences.some((a) => absenceOnDay(a, date));
-      return html`<div
-          class="row ${isToday ? "today" : ""} ${selected ? "sel" : ""} ${exception ? "hasex" : ""} ${
-            holiday && !exception ? "hol" : ""
-          }"
-          @click=${() => {
-            if (selected) {
-              card.edit[entityId] = null;
-              card.requestUpdate();
-            } else {
-              card.openEdit(entityId, day, exception ? key : null);
-            }
-          }}
-        >
-          <span
-            class="dn"
-            title="${DAYS_LONG[day]}, ${dShort(date)}${exception ? " – Ausnahme" : ""}${holiday ? ` – ${holiday}` : ""}"
-            >${name}<small>${date.getDate()}.</small>${exception ? icon("pencil") : holiday ? icon("calendar-star") : nothing}${away ? icon("bag-suitcase") : nothing}</span
-          >${renderBar(card.timeline, entityId, plan, date, { live: isToday, big: true })}
-        </div>
-        ${selected ? renderEditor(card, entityId, plan) : nothing}`;
-    })}
-    ${renderExceptionList(card, entityId, plan)}
-    <div class="actions">
-      <button
-        class="ghost"
-        @click=${() => {
-          card.openEdit(entityId, weekday(today), isoDate(today));
-        }}
-      >
-        Nur heute anpassen
-      </button>
-      <button
-        class="ghost"
-        @click=${() => {
-          card.openEdit(entityId, weekday(tomorrow), isoDate(tomorrow));
-        }}
-      >
-        Nur morgen anpassen
-      </button>
-      <select
-        aria-label="Wochenplan übernehmen"
-        @change=${(e: Event) => {
-          const el = e.target as HTMLSelectElement;
-          if (el.value) card.draft(entityId).days = structuredClone(card.plan(el.value).days);
-          el.value = "";
-          card.requestUpdate();
-        }}
-      >
-        <option value="">Wochenplan übernehmen von …</option>
-        ${entities
-          .filter((e) => e !== entityId)
-          .map((e) => html`<option value=${e}>${card.name(e)}</option>`)}
-      </select>
-      <span class="spacer"></span>
-      ${
-        stored && card.isAdmin
-          ? html`<button
-              class="ghost danger"
-              @click=${() => {
-                if (
-                  confirm(
-                    `Plan für ${card.name(entityId)} wirklich löschen? Das Thermostat wird dann nicht mehr automatisch gesteuert.`,
-                  )
-                ) {
-                  delete card.drafts[entityId];
-                  void card.save(entityId, null);
-                }
-              }}
-            >
-              Plan löschen
-            </button>`
-          : nothing
-      }
-      ${
-        dirty
-          ? html`<button
-              class="ghost"
-              @click=${() => {
-                delete card.drafts[entityId];
-                card.edit[entityId] = null;
-                card.requestUpdate();
-              }}
-            >
-              Verwerfen
-            </button>`
-          : nothing
-      }
-      <button
-        class="primary savebtn"
-        ?disabled=${!(dirty || !stored) || busy}
-        @click=${() => void card.save(entityId, card.drafts[entityId] ?? plan)}
-      >
-        ${busy ? "Speichert …" : stored ? "Speichern" : "Plan anlegen"}
-      </button>
-    </div>
-  </div>`;
 }
 
 export function renderRoom(
@@ -333,7 +138,7 @@ export function renderRoom(
           base.enabled = !base.enabled;
           const draft = card.drafts[entityId];
           if (draft) draft.enabled = base.enabled;
-          void card.save(entityId, base);
+          void card.save(entityId, base, false);
         },
       })}
       <button
@@ -347,7 +152,9 @@ export function renderRoom(
     </div>
     ${
       open
-        ? renderWeek(card, entityId, plan, entities)
+        ? card.edit[entityId]
+          ? renderEditView(card, entityId, plan, entities)
+          : renderWeekView(card, entityId, plan)
         : html`<div class="mini" @click=${toggle}>
             ${renderBar(card.timeline, entityId, plan, today, { live: true, big: false })}
             ${renderTicks()}

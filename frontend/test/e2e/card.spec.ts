@@ -38,21 +38,29 @@ test("overview: rooms, status and timeline", async ({ page }, info) => {
   await page.screenshot({ path: info.outputPath("overview.png"), fullPage: true });
 });
 
-test("week view, day editor and saving", async ({ page }, info) => {
+test("week view, edit mode and saving", async ({ page }, info) => {
   await open(page);
   const room = page.locator('[data-room="climate.wohnzimmer"]');
   await room.locator(".name").click();
-  await expect(room.locator(".row:not(.ruler)")).toHaveCount(7);
+  // read-only: seven rows Mo..So, no handles, no editor
+  await expect(room.locator(".wk .d")).toHaveCount(7);
+  await expect(room.locator(".wk .d").first()).toContainText("Mo");
+  await expect(room.locator(".wk .d").last()).toContainText("So");
+  await expect(room.locator(".gridlines .gl")).toHaveCount(7);
+  await expect(room.locator(".knob")).toHaveCount(0);
+  await expect(room.locator(".editor")).toHaveCount(0);
+  await room.getByText("Verlauf Soll/Ist").click();
   await expect(room.getByText("Heizdauer heute")).toBeVisible();
-  // Christmas Eve is outside this week: holiday 25.12. too
-  await room.locator(".row.today").click();
+  await room.getByRole("button", { name: "Wochenplan bearbeiten" }).click();
   await expect(room.locator(".editor")).toBeVisible();
+  await expect(room.locator(".knob").first()).toBeVisible();
   await room.locator(".editor").getByRole("button", { name: "wärmer" }).first().click();
   await expect(room.getByText("ungespeichert")).toBeVisible();
   expect(await noHorizontalScroll(page)).toBe(true);
   await page.screenshot({ path: info.outputPath("week-editor.png"), fullPage: true });
   await room.getByRole("button", { name: "Speichern" }).click();
   await expect(room.getByText("ungespeichert")).toHaveCount(0);
+  await expect(room.locator(".editor")).toHaveCount(0);
   const calls = await page.evaluate(
     () => (window as unknown as { hass: { calls: unknown[] } }).hass.calls,
   );
@@ -61,11 +69,47 @@ test("week view, day editor and saving", async ({ page }, info) => {
   );
 });
 
+test("editor: drag a boundary (snaps to 15 min), keyboard and exact input", async ({ page }) => {
+  await open(page);
+  const room = page.locator('[data-room="climate.wohnzimmer"]');
+  await room.locator(".name").click();
+  await room.getByRole("button", { name: "Wochenplan bearbeiten" }).click();
+  const knob = room.locator(".knob").first(); // Do 06:00
+  await expect(knob).toHaveAttribute("aria-valuenow", "360");
+  const track = await room.locator(".daybar .track").boundingBox();
+  const handle = await knob.boundingBox();
+  if (!track || !handle) throw new Error("no layout");
+  const y = handle.y + handle.height / 2;
+  const minuteX = (m: number): number => track.x + (m / 1440) * track.width;
+  await page.mouse.move(minuteX(360), y);
+  await page.mouse.down();
+  // 06:20 snaps to 06:15
+  await page.mouse.move(minuteX(380), y, { steps: 4 });
+  await expect(knob.locator(".tip")).toHaveText("06:15 · 21,0°");
+  await page.mouse.up();
+  await expect(knob).toHaveAttribute("aria-valuenow", "375");
+  await expect(room.getByText("per Ziehen geändert (vorher 06:00)")).toBeVisible();
+  await expect(room.getByLabel("Stunde").first()).toHaveValue("06");
+  await expect(room.getByLabel("Minute").first()).toHaveValue("15");
+  // a boundary cannot cross its neighbour (08:30): stops 15 min before
+  await page.mouse.move(minuteX(375), y);
+  await page.mouse.down();
+  await page.mouse.move(minuteX(700), y, { steps: 4 });
+  await page.mouse.up();
+  await expect(knob).toHaveAttribute("aria-valuenow", "495");
+  // keyboard: arrow keys move by 15 minutes
+  await knob.focus();
+  await page.keyboard.press("ArrowLeft");
+  await expect(knob).toHaveAttribute("aria-valuenow", "480");
+  await page.keyboard.press("ArrowLeft");
+  await expect(knob).toHaveAttribute("aria-valuetext", "07:45 Uhr");
+});
+
 test("exception for today", async ({ page }) => {
   await open(page);
   const room = page.locator('[data-room="climate.wohnzimmer"]');
   await room.locator(".name").click();
-  await room.getByRole("button", { name: "Nur heute anpassen" }).click();
+  await room.getByRole("button", { name: "Nur heute ändern" }).click();
   await expect(room.locator(".editor.ex")).toBeVisible();
   await expect(room.getByText("Gilt nur am Donnerstag, 10.12.")).toBeVisible();
 });
