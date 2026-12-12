@@ -25,6 +25,7 @@ from typing import TYPE_CHECKING, Any, Protocol
 
 from homeassistant.const import ATTR_TEMPERATURE, STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, State, callback
+from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
@@ -36,6 +37,7 @@ from . import engine
 from .const import (
     ATTR_PRESET_MODE,
     ATTR_PRESET_MODES,
+    DOMAIN,
     SERVICE_SET_PRESET_MODE,
     SERVICE_SET_TEMPERATURE,
     Mode,
@@ -211,6 +213,15 @@ class ComponentBase:
     @callback
     def _async_on_ha_started(self, _hass: HomeAssistant) -> None:
         self.on_started()
+
+
+def service_error(key: str, **placeholders: str) -> ServiceValidationError:
+    """A translated validation error (``exceptions`` of ``strings.json``)."""
+    return ServiceValidationError(
+        translation_domain=DOMAIN,
+        translation_key=key,
+        translation_placeholders=placeholders or None,
+    )
 
 
 def room_name(hass: HomeAssistant, entity_id: str) -> str:

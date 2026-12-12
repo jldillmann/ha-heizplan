@@ -28,7 +28,7 @@ import logging
 from typing import TYPE_CHECKING
 
 from homeassistant.core import callback
-from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_track_time_change
 from homeassistant.util import dt as dt_util
@@ -42,7 +42,7 @@ from .const import (
 from .issues import set_issue
 from .legacy_automations import active_legacy_automations
 from .legacy_backup import to_legacy_backup
-from .runtime import ChangeKind, ComponentBase
+from .runtime import ChangeKind, ComponentBase, service_error
 
 if TYPE_CHECKING:
     from .coordinator import HeizplanCoordinator
@@ -55,10 +55,6 @@ QUIET_SECONDS = 120  # like the package: 2 minutes without change
 NOTIFY_TIMEOUT = 30  # seconds
 # Changes of what the backup contains (not: switches, away state, overrides).
 CONTENT_CHANGES = ChangeKind.ROOMS | ChangeKind.SETTINGS
-
-
-def _error(key: str) -> ServiceValidationError:
-    return ServiceValidationError(translation_domain=DOMAIN, translation_key=key)
 
 
 class BackupWriter(ComponentBase):
@@ -177,13 +173,13 @@ class BackupWriter(ComponentBase):
         coordinator = self.coordinator
         data = coordinator.data
         if not coordinator.writer.controls:
-            raise _error("backup_observe_mode")
+            raise service_error("backup_observe_mode")
         target = data.settings.backup_target
         self.check()
         if not self._target_exists(target):
-            raise _error("backup_no_target")
+            raise service_error("backup_no_target")
         if not data.rooms:
-            raise _error("backup_no_plans")
+            raise service_error("backup_no_plans")
         content = self._content()
         line = json.dumps(
             to_legacy_backup(data, dt_util.now()), ensure_ascii=False, separators=(",", ":")

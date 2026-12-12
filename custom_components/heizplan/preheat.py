@@ -27,11 +27,11 @@ A configured distance sensor that disappears is reported as a repair issue.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 import logging
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.const import ATTR_UNIT_OF_MEASUREMENT, UnitOfLength
 from homeassistant.core import (
@@ -50,7 +50,7 @@ from .const import ISSUE_PREHEAT_SENSOR_MISSING
 from .issues import set_issue
 from .models import AwaySource
 from .presence import anyone_home, person_states
-from .runtime import ChangeKind, ComponentBase, Timer
+from .runtime import ChangeKind, ComponentBase, Timer, service_error
 from .settings import Settings, to_float
 
 if TYPE_CHECKING:
@@ -154,6 +154,28 @@ def sensor_exists(hass: HomeAssistant, entity_id: str) -> bool:
     return er.async_get(hass).async_get(entity_id) is not None or (
         hass.states.get(entity_id) is not None
     )
+
+
+def check_preheat_settings(
+    hass: HomeAssistant, values: Mapping[str, Any], settings: Settings
+) -> None:
+    """Validate the preheat sensors of changed settings (``set_settings``).
+
+    A new distance sensor must report a distance; its direction sensor is
+    detected unless given. Proximity distance sensors are recognised by their
+    translation key (language-independent), other sensors by a length unit. A
+    direction sensor given explicitly must exist. Raises a translated error.
+    """
+    direction = settings.preheat_direction_sensor
+    if "preheat_direction_sensor" in values and direction and not sensor_exists(hass, direction):
+        raise service_error("invalid_preheat_direction_sensor", entity_id=direction)
+    sensor = settings.preheat_sensor
+    if "preheat_sensor" not in values or not sensor:
+        return
+    if not is_distance_sensor(hass, sensor):
+        raise service_error("invalid_preheat_sensor", entity_id=sensor)
+    if "preheat_direction_sensor" not in values:
+        settings.preheat_direction_sensor = detect_direction_sensor(hass, sensor) or ""
 
 
 # ---------------------------------------------------------------------------

@@ -24,7 +24,6 @@ from typing import Any, Literal, overload
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
-from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers.start import async_at_started
 from homeassistant.util import dt as dt_util
 
@@ -54,6 +53,7 @@ from .runtime import (
     RoomSnapshot,
     Snapshot,
     describe,
+    service_error,
     target_value,
 )
 from .scheduler import Scheduler
@@ -593,7 +593,7 @@ def loaded_coordinator(hass: HomeAssistant, *, required: bool = True) -> Heizpla
     entries = hass.config_entries.async_loaded_entries(DOMAIN)
     if not entries:
         if required:
-            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="not_loaded")
+            raise service_error("not_loaded")
         return None
     coordinator: HeizplanCoordinator = entries[0].runtime_data
     return coordinator
