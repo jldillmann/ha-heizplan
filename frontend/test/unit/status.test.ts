@@ -75,9 +75,13 @@ describe("status of a room", () => {
       ...ctx,
       offlineSince: "2026-12-10T08:15:00+01:00",
     });
-    expect(offline.badge).toEqual({ kind: "offline", text: "⚠ nicht erreichbar seit 08:15" });
+    expect(offline.badge).toEqual({
+      kind: "offline",
+      icon: "alert",
+      text: "nicht erreichbar seit 08:15",
+    });
     expect(describeStatus(decision({ status: "offline" }), ctx).badge?.text).toBe(
-      "⚠ nicht erreichbar seit 11:00",
+      "nicht erreichbar seit 11:00",
     );
   });
 
@@ -86,10 +90,14 @@ describe("status of a room", () => {
       decision({ status: "boost", until: "2026-12-10T12:30:00+01:00" }),
       ctx,
     );
-    expect(boost.badge).toEqual({ kind: "boost", text: "🚀 Boost bis 12:30" });
+    expect(boost.badge).toEqual({ kind: "boost", icon: "rocket-launch", text: "Boost bis 12:30" });
     expect(boost.reset).toBe("Beenden");
     const manual = describeStatus(decision({ status: "manual", until: null }), ctx);
-    expect(manual.badge).toEqual({ kind: "hand", text: "✋ Manuell bis Zurücksetzen" });
+    expect(manual.badge).toEqual({
+      kind: "hand",
+      icon: "hand-back-right",
+      text: "Manuell bis Zurücksetzen",
+    });
     expect(manual.reset).toBe("Zurück zum Plan");
   });
 
@@ -98,7 +106,11 @@ describe("status of a room", () => {
       decision({ status: "absence", target: 16, until: "2026-12-12T18:00:00+01:00" }),
       ctx,
     );
-    expect(view.badge).toEqual({ kind: "away", text: "🧳 bis Sa 12.12. 18:00" });
+    expect(view.badge).toEqual({
+      kind: "away",
+      icon: "bag-suitcase",
+      text: "bis Sa 12.12. 18:00",
+    });
     expect(view.current).toEqual({ slot: { t: "00:00", temp: 16 }, label: "16,0°" });
     expect(describeStatus(decision({ status: "away" }), ctx).badge?.text).toBe("Abwesend");
   });

@@ -14,7 +14,9 @@ import { absenceOnDay, holidayName, upcomingAbsences } from "./plan";
 import { renderStats } from "./stats-view";
 import { describeStatus } from "./status";
 import { addDays, DAYS, DAYS_LONG, dShort, dateForWeekday, isoDate, weekday } from "./time";
-import { renderBar, renderRuler } from "./timeline";
+import { icon, renderSwitch } from "./components";
+import { heatDemand, renderRing } from "./ring";
+import { renderBar, renderTicks } from "./timeline";
 import { UNAVAILABLE_STATES, type RoomPlan } from "./types";
 
 function pill(text: string, bg: string): TemplateResult {
@@ -43,7 +45,13 @@ function renderStatus(card: HeizplanCard, entityId: string): TemplateResult {
         ${view.reset}
       </button>`
     : nothing;
-  return html`${view.badge ? html`<span class="badge ${view.badge.kind}">${view.badge.text}</span>` : nothing}${reset}${
+  return html`${
+    view.badge
+      ? html`<span class="badge ${view.badge.kind}"
+          >${view.badge.icon ? icon(view.badge.icon) : nothing}${view.badge.text}</span
+        >`
+      : nothing
+  }${reset}${
     view.current ? pill(view.current.label, activeColor(view.current.slot, card.scheme)) : nothing
   }${view.next ? html`<span class="sub">${view.next}</span>` : nothing}`;
 }
@@ -114,7 +122,7 @@ function renderManual(card: HeizplanCard, entityId: string): TemplateResult {
             class="chip"
             @click=${() => void card.run(() => card.api.boost(entityId), entityId)}
           >
-            🚀 Boost ${boostMinutes.toFixed(0)} min
+            ${icon("rocket-launch")} Boost ${boostMinutes.toFixed(0)} min
           </button>`
         : nothing
     }
@@ -135,7 +143,7 @@ function renderWeek(
   const tomorrow = addDays(today, 1);
   const busy = card.busy[entityId] ?? false;
   return html`<div class="week">
-    ${renderStats(card, entityId)} ${renderManual(card, entityId)} ${renderRuler(true)}
+    ${renderStats(card, entityId)} ${renderManual(card, entityId)}
     ${DAYS.map((name, day) => {
       const date = dateForWeekday(day, today);
       const key = isoDate(date);
@@ -161,12 +169,12 @@ function renderWeek(
           <span
             class="dn"
             title="${DAYS_LONG[day]}, ${dShort(date)}${exception ? " – Ausnahme" : ""}${holiday ? ` – ${holiday}` : ""}"
-            >${name}<small>${date.getDate()}.</small>${exception ? "★" : holiday ? "🎉" : ""}${away ? "🧳" : ""}</span
-          >${renderBar(card.timeline, entityId, plan, date, { live: isToday, grid: true })}
+            >${name}<small>${date.getDate()}.</small>${exception ? icon("pencil") : holiday ? icon("calendar-star") : nothing}${away ? icon("bag-suitcase") : nothing}</span
+          >${renderBar(card.timeline, entityId, plan, date, { live: isToday, big: true })}
         </div>
         ${selected ? renderEditor(card, entityId, plan) : nothing}`;
     })}
-    ${renderRuler(false)} ${renderExceptionList(card, entityId, plan)}
+    ${renderExceptionList(card, entityId, plan)}
     <div class="actions">
       <button
         class="ghost"
@@ -174,7 +182,7 @@ function renderWeek(
           card.openEdit(entityId, weekday(today), isoDate(today));
         }}
       >
-        ${plan.exceptions[isoDate(today)] ? "★ " : ""}Nur heute anpassen
+        Nur heute anpassen
       </button>
       <button
         class="ghost"
@@ -182,7 +190,7 @@ function renderWeek(
           card.openEdit(entityId, weekday(tomorrow), isoDate(tomorrow));
         }}
       >
-        ${plan.exceptions[isoDate(tomorrow)] ? "★ " : ""}Nur morgen anpassen
+        Nur morgen anpassen
       </button>
       <select
         aria-label="Wochenplan übernehmen"
@@ -271,18 +279,22 @@ export function renderRoom(
   >
     <div class="head">
       <div class="title" @click=${toggle}>
-        <span class="act ${heating ? "heating" : ""}">🔥</span>
+        ${renderRing(
+          heatDemand(state.attributes.current_temperature, state.attributes.temperature),
+          activeColor({ t: "00:00", temp: state.attributes.temperature ?? 20 }, card.scheme),
+          heating,
+        )}
         <div class="tt">
           <div class="name">
             ${card.name(entityId)}${dirty ? html` <span class="badge warn">ungespeichert</span>` : nothing}${
               exceptionToday
-                ? html` <span class="badge ex">★ heute geändert</span>`
+                ? html` <span class="badge ex">${icon("pencil")}heute geändert</span>`
                 : holidayToday && stored
-                  ? html` <span class="badge ex">🎉 ${holidayToday}</span>`
+                  ? html` <span class="badge ex">${icon("calendar-star")}${holidayToday}</span>`
                   : nothing
             }${
               state.attributes.window_open
-                ? html` <span class="badge win">🪟 Fenster offen</span>`
+                ? html` <span class="badge win">${icon("window-open-variant")}Fenster offen</span>`
                 : nothing
             }
           </div>
@@ -306,37 +318,39 @@ export function renderRoom(
               aria-label="Boost"
               @click=${() => void card.run(() => card.api.boost(entityId), entityId)}
             >
-              🚀
+              ${icon("rocket-launch")}
             </button>`
           : nothing
       }
-      <button
-        class="switch ${enabled ? "on" : ""}"
-        role="switch"
-        aria-checked=${enabled ? "true" : "false"}
-        aria-label="Plan aktiv"
-        ?disabled=${!stored}
-        title=${stored ? (enabled ? "Plan pausieren" : "Plan aktivieren") : "Erst Plan anlegen"}
-        @click=${() => {
+      ${renderSwitch({
+        checked: enabled,
+        label: "Plan aktiv",
+        title: stored ? (enabled ? "Plan pausieren" : "Plan aktivieren") : "Erst Plan anlegen",
+        disabled: !stored,
+        onChange: () => {
           const base = card.stored(entityId);
           if (!base) return;
           base.enabled = !base.enabled;
           const draft = card.drafts[entityId];
           if (draft) draft.enabled = base.enabled;
           void card.save(entityId, base);
-        }}
+        },
+      })}
+      <button
+        class="icon chev"
+        aria-label=${open ? "zuklappen" : "aufklappen"}
+        aria-expanded=${open ? "true" : "false"}
+        @click=${toggle}
       >
-        <span></span>
-      </button>
-      <button class="icon chev" aria-label=${open ? "zuklappen" : "aufklappen"} @click=${toggle}>
-        ${open ? "▴" : "▾"}
+        ${icon(open ? "chevron-up" : "chevron-down")}
       </button>
     </div>
     ${
       open
         ? renderWeek(card, entityId, plan, entities)
         : html`<div class="mini" @click=${toggle}>
-            ${renderBar(card.timeline, entityId, plan, today, { live: true, grid: false })}
+            ${renderBar(card.timeline, entityId, plan, today, { live: true, big: false })}
+            ${renderTicks()}
           </div>`
     }
   </div>`;

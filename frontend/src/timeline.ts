@@ -1,18 +1,19 @@
 /**
  * 24 h timeline of a day: coloured segments (active one saturated), planned
- * absences on top, a dashed 3 h grid and the "now" line.
+ * absences on top and the "now" line. The dashed 3 h grid of the week view is
+ * drawn once over all rows (week.ts), not per bar.
  */
 
 import { html, nothing, type TemplateResult } from "lit";
 import { styleMap } from "lit/directives/style-map.js";
 import { activeColor, slotColor, textOn, type Scheme } from "./colors";
+import { icon } from "./components";
 import { fits, fmt, isPreset, labelVariants, slotLabel } from "./format";
 import { absenceOnDay, absenceTemp, segments, upcomingAbsences, type HolidayRule } from "./plan";
-import { fromMin, localStamp, minutesOf, pad } from "./time";
+import { fromMin, localStamp, minutesOf } from "./time";
 import type { Absence, RoomPlan } from "./types";
 
 const pct = (minutes: number): string => `${(minutes / 1440) * 100}%`;
-const GRID_HOURS = [3, 6, 9, 12, 15, 18, 21];
 
 /** Pixel width of the bar (labels are chosen to fit). */
 export const barWidth = (cardWidth: number): number =>
@@ -21,8 +22,8 @@ export const barWidth = (cardWidth: number): number =>
 export interface BarOptions {
   /** today's bar: mark the active segment and draw the now line */
   live: boolean;
-  /** big bar of the week view (times and grid) */
-  grid: boolean;
+  /** taller bar of the week view (segment labels, no hour ruler of its own) */
+  big: boolean;
 }
 
 /**
@@ -46,7 +47,7 @@ export function renderBar(
   entityId: string,
   plan: RoomPlan,
   date: Date,
-  { live, grid }: BarOptions,
+  { live, big }: BarOptions,
 ): TemplateResult {
   const now = ctx.now;
   const nowMin = minutesOf(now);
@@ -63,7 +64,6 @@ export function renderBar(
     const label = slotLabel(seg.slot, temps);
     const current = live && !absenceNow && nowMin >= seg.from && nowMin < seg.to;
     const text = labelVariants(seg.slot, temps).find((t) => fits(t, segPx)) ?? "";
-    const time = seg.from > 0 && grid && fits("00:00", segPx, 5.6) ? fromMin(seg.from) : "";
     const bg = current && seg.slot ? activeColor(seg.slot, scheme) : slotColor(seg.slot, scheme);
     const fg = textOn(bg);
     const classes = [
@@ -79,13 +79,7 @@ export function renderBar(
       style=${styleMap({ left: pct(seg.from), width: `${widthPct}%`, background: bg, color: fg })}
       title="${fromMin(seg.from)}–${to} · ${label}${current ? " (jetzt)" : ""}"
     >
-      ${
-        text
-          ? html`<span class="sl"
-              >${time ? html`<small>${time}</small>` : nothing}<b>${text}</b></span
-            >`
-          : nothing
-      }
+      ${text ? html`<span class="sl"><b>${text}</b></span>` : nothing}
     </div>`;
   });
 
@@ -102,37 +96,25 @@ export function renderBar(
     return html`<div
       class="seg uov ${fg === "#fff" ? "" : "dark"} ${active ? "cur" : ""}"
       style=${styleMap({ left: pct(part.from), width: `${widthPct}%`, backgroundColor: bg, color: fg })}
-      title="🧳 ${absence.name || "Abwesenheit"} · ${fmt(t)} °C"
+      title="${absence.name || "Abwesenheit"} · ${fmt(t)} °C"
     >
-      ${widthPct > 9 ? html`<span>🧳 ${fmt(t)}°</span>` : nothing}
+      ${widthPct > 9 ? html`<span>${icon("bag-suitcase")} ${fmt(t)}°</span>` : nothing}
     </div>`;
   });
 
-  return html`<div class="bar ${live ? "live" : ""} ${grid ? "big" : ""}">
-    ${segs}${overlays}
-    ${
-      grid
-        ? GRID_HOURS.map(
-            (h) => html`<i class="gl ${h % 6 ? "" : "maj"}" style="left:${(h / 24) * 100}%"></i>`,
-          )
-        : nothing
-    }
+  return html`<div class="bar ${live ? "live" : ""} ${big ? "big" : ""}">
+    <div class="segs">${segs}${overlays}</div>
     ${live ? html`<div class="now" style="left:${pct(nowMin)}"></div>` : nothing}
   </div>`;
 }
 
-/** Hour ruler above and below the week (every 3 h, odd ones hidden on phones). */
-export function renderRuler(top: boolean): TemplateResult {
-  return html`<div class="row ruler ${top ? "top" : ""}">
-    <span class="dn"></span>
-    <div class="ticks2">
-      ${Array.from(
-        { length: 9 },
-        (_, i) =>
-          html`<span class="${i % 2 ? "minor" : ""}" style="left:${(i / 8) * 100}%"
-            >${pad(i * 3)}</span
-          >`,
-      )}
-    </div>
+/** Hour ruler (every 3 h; the odd labels are hidden on phones). */
+export function renderTicks(): TemplateResult {
+  return html`<div class="ticks2" aria-hidden="true">
+    ${Array.from(
+      { length: 9 },
+      (_, i) =>
+        html`<span class="${i % 2 ? "minor" : ""}" style="left:${(i / 8) * 100}%">${i * 3}</span>`,
+    )}
   </div>`;
 }

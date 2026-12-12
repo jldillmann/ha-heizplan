@@ -27,9 +27,9 @@ test("overview: rooms, status and timeline", async ({ page }, info) => {
   );
   await expect(card.locator(".room .name").first()).toContainText("Arbeitszimmer");
   // boost until 10:00 UTC = 11:00 in Berlin
-  await expect(card.getByText("🚀 Boost bis 11:00")).toBeVisible();
+  await expect(card.getByText("Boost bis 11:00")).toBeVisible();
   await expect(card.getByText("pausiert")).toBeVisible();
-  await expect(card.getByText("🪟 Fenster offen")).toBeVisible();
+  await expect(card.getByText("Fenster offen")).toBeVisible();
   // Wohnzimmer: 08:30–16:30 18 °C is the active segment
   const wohnzimmer = card.locator('[data-room="climate.wohnzimmer"]');
   await expect(wohnzimmer.locator(".curpill")).toHaveText("18,0°");
@@ -44,7 +44,6 @@ test("week view, day editor and saving", async ({ page }, info) => {
   await room.locator(".name").click();
   await expect(room.locator(".row:not(.ruler)")).toHaveCount(7);
   await expect(room.getByText("Heizdauer heute")).toBeVisible();
-  await expect(room.locator(".gl")).toHaveCount(7 * 7);
   // Christmas Eve is outside this week: holiday 25.12. too
   await room.locator(".row.today").click();
   await expect(room.locator(".editor")).toBeVisible();

@@ -11,7 +11,7 @@ import type { Decision, Slot } from "./types";
 export type BadgeKind = "offline" | "muted" | "boost" | "hand" | "away";
 
 export interface StatusView {
-  badge?: { kind: BadgeKind; text: string };
+  badge?: { kind: BadgeKind; text: string; /** mdi icon name */ icon?: string };
   /** label of the button that ends the manual change or boost */
   reset?: string;
   /** the target that applies now (plan, planned absence) */
@@ -50,7 +50,13 @@ export function untilLabel(until: string | null, now: Date): string {
 }
 
 function offlineView(since: string, now: Date): StatusView {
-  return { badge: { kind: "offline", text: `⚠ nicht erreichbar seit ${sinceLabel(since, now)}` } };
+  return {
+    badge: {
+      kind: "offline",
+      icon: "alert",
+      text: `nicht erreichbar seit ${sinceLabel(since, now)}`,
+    },
+  };
 }
 
 export function describeStatus(decision: Decision | undefined, ctx: StatusContext): StatusView {
@@ -70,18 +76,30 @@ export function describeStatus(decision: Decision | undefined, ctx: StatusContex
       return { badge: { kind: "muted", text: "pausiert" } };
     case "boost":
       return {
-        badge: { kind: "boost", text: `🚀 Boost bis ${hhmmOf(decision.until ?? "")}` },
+        badge: {
+          kind: "boost",
+          icon: "rocket-launch",
+          text: `Boost bis ${hhmmOf(decision.until ?? "")}`,
+        },
         reset: "Beenden",
       };
     case "manual":
       return {
-        badge: { kind: "hand", text: `✋ Manuell ${untilLabel(decision.until, now)}` },
+        badge: {
+          kind: "hand",
+          icon: "hand-back-right",
+          text: `Manuell ${untilLabel(decision.until, now)}`,
+        },
         reset: "Zurück zum Plan",
       };
     case "absence": {
       const slot = targetSlot(decision.target);
       return {
-        badge: { kind: "away", text: `🧳 bis ${instantLabel(decision.until ?? "")}` },
+        badge: {
+          kind: "away",
+          icon: "bag-suitcase",
+          text: `bis ${instantLabel(decision.until ?? "")}`,
+        },
         current: { slot, label: `${fmt(decision.target)}°` },
       };
     }

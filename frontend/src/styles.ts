@@ -6,9 +6,29 @@
 import { css } from "lit";
 
 export const cardStyles = css`
+  /*
+   * Token layer: every colour of the card comes from a --hp-* token that
+   * defaults to the Home Assistant theme, so light and dark follow the theme.
+   * A dashboard can override single tokens with card_mod. The Nordisch scheme
+   * (inactive soft, active saturated) stays in the segment colours (colors.ts).
+   */
   :host {
     display: block;
     --hp-radius: var(--ha-card-border-radius, 12px);
+    --hp-text: var(--primary-text-color, #212121);
+    --hp-text-2: var(--secondary-text-color, #727272);
+    --hp-surface: var(--ha-card-background, var(--card-background-color, #fff));
+    --hp-surface-2: var(--secondary-background-color, #f4f5f7);
+    --hp-divider: var(--divider-color, rgba(0, 0, 0, 0.12));
+    --hp-primary: var(--primary-color, #03a9f4);
+    --hp-on-primary: var(--text-primary-color, #fff);
+    --hp-danger: var(--error-color, #db4437);
+    --hp-disabled: var(--disabled-color, #bdbdbd);
+    --hp-heat: #d9703c;
+    --hp-boost: #c0434c;
+    --hp-exception: #d9a000;
+    --hp-holiday: #c28a00;
+    --hp-touch: 40px;
   }
   .settings .wide {
     grid-column: 1 / -1;
@@ -39,23 +59,23 @@ export const cardStyles = css`
     font-size: 1.15rem;
   }
   .gear.on {
-    background: rgba(var(--rgb-primary-color, 3, 169, 244), 0.15);
-    color: var(--primary-color);
+    background: color-mix(in srgb, var(--hp-primary) 15%, transparent);
+    color: var(--hp-primary);
   }
   .pill {
     padding: 5px 12px;
     border-radius: 16px;
-    border: 1px solid var(--divider-color);
+    border: 1px solid var(--hp-divider);
     font-size: 0.85rem;
-    background: var(--card-background-color);
+    background: var(--hp-surface);
   }
   .pill.away {
     background: rgba(120, 144, 156, 0.18);
     border-color: #78909c;
   }
   .alert {
-    background: rgba(var(--rgb-error-color, 219, 68, 55), 0.12);
-    color: var(--primary-text-color);
+    background: color-mix(in srgb, var(--hp-danger) 12%, transparent);
+    color: var(--hp-text);
     border-radius: 8px;
     padding: 8px 12px;
     margin: 0 4px 10px;
@@ -66,7 +86,7 @@ export const cardStyles = css`
     justify-content: space-between;
   }
   .alert.info {
-    background: rgba(var(--rgb-primary-color, 3, 169, 244), 0.12);
+    background: color-mix(in srgb, var(--hp-primary) 12%, transparent);
   }
   .alert.ok {
     background: rgba(67, 160, 71, 0.14);
@@ -81,10 +101,10 @@ export const cardStyles = css`
     margin: 0 0 12px;
   }
   .sgroup {
-    border: 1px solid var(--divider-color);
+    border: 1px solid var(--hp-divider);
     border-radius: var(--hp-radius);
     padding: 10px 12px;
-    background: var(--secondary-background-color);
+    background: var(--hp-surface-2);
     display: flex;
     flex-direction: column;
     gap: 8px;
@@ -103,11 +123,11 @@ export const cardStyles = css`
     margin-left: auto;
     font-weight: 400;
     font-size: 0.8rem;
-    color: var(--secondary-text-color);
+    color: var(--hp-text-2);
   }
   .gchev {
     transition: transform 0.2s;
-    color: var(--secondary-text-color);
+    color: var(--hp-text-2);
   }
   .sgroup.closed .gchev {
     transform: rotate(-90deg);
@@ -138,11 +158,11 @@ export const cardStyles = css`
     color: #e65100;
   }
   .room {
-    border: 1px solid var(--divider-color);
+    border: 1px solid var(--hp-divider);
     border-radius: var(--hp-radius);
     margin-bottom: 10px;
     padding: 10px 12px;
-    background: var(--card-background-color);
+    background: var(--hp-surface);
     transition: box-shadow 0.2s;
   }
   .room.open {
@@ -182,7 +202,7 @@ export const cardStyles = css`
     margin-top: 2px;
   }
   .sub {
-    color: var(--secondary-text-color);
+    color: var(--hp-text-2);
     font-size: 0.82rem;
   }
   .temps {
@@ -197,23 +217,61 @@ export const cardStyles = css`
     font-size: 1.35rem;
     font-weight: 600;
   }
-  .act {
-    font-size: 1.1rem;
-    width: 34px;
-    height: 34px;
-    border-radius: 50%;
+  .ic {
+    --mdc-icon-size: 1.2em;
+    width: 1.2em;
+    height: 1.2em;
+    fill: currentColor;
+    flex: none;
+    vertical-align: -0.2em;
+    display: inline-block;
+  }
+  .badge .ic,
+  .curpill .ic {
+    --mdc-icon-size: 1.05em;
+    width: 1.05em;
+    height: 1.05em;
+    margin-right: 3px;
+    vertical-align: -0.17em;
+  }
+  .ring {
+    position: relative;
+    width: 40px;
+    height: 40px;
+    flex: none;
+    display: inline-block;
+  }
+  .ring svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+  .ring circle {
+    fill: none;
+    stroke-width: 3;
+  }
+  .ring .track {
+    stroke: var(--hp-divider);
+  }
+  .ring .arc {
+    stroke-linecap: round;
+    transition:
+      stroke-dasharray 0.6s ease,
+      stroke 0.4s;
+  }
+  .ring .flame {
+    position: absolute;
+    inset: 0;
     display: flex;
     align-items: center;
     justify-content: center;
-    background: var(--secondary-background-color);
-    filter: grayscale(1);
-    opacity: 0.45;
-    flex: none;
+    color: var(--hp-text-2);
+    font-size: 1.1rem;
+    transition: color 0.4s;
   }
-  .act.heating {
-    filter: none;
-    opacity: 1;
-    background: rgba(255, 111, 0, 0.15);
+  .ring .flame .ic {
+    vertical-align: 0;
   }
   .badge {
     font-size: 0.72rem;
@@ -224,32 +282,32 @@ export const cardStyles = css`
     white-space: nowrap;
   }
   .badge.warn {
-    background: rgba(255, 152, 0, 0.18);
-    color: #e65100;
+    background: color-mix(in srgb, #ff9800 20%, transparent);
+    color: color-mix(in srgb, #e65100 70%, var(--hp-text));
   }
   .badge.muted {
-    background: var(--secondary-background-color);
-    color: var(--secondary-text-color);
+    background: var(--hp-surface-2);
+    color: var(--hp-text-2);
   }
   .badge.hand {
-    background: rgba(156, 39, 176, 0.14);
-    color: #8e24aa;
+    background: color-mix(in srgb, #9c27b0 20%, transparent);
+    color: color-mix(in srgb, #8e24aa 70%, var(--hp-text));
   }
   .badge.away {
-    background: rgba(120, 144, 156, 0.2);
-    color: #546e7a;
+    background: color-mix(in srgb, #78909c 20%, transparent);
+    color: color-mix(in srgb, #546e7a 70%, var(--hp-text));
   }
   .badge.ex {
-    background: rgba(253, 216, 53, 0.3);
-    color: #8d6e00;
+    background: color-mix(in srgb, #fdd835 20%, transparent);
+    color: color-mix(in srgb, #8d6e00 70%, var(--hp-text));
   }
   .badge.boost {
-    background: rgba(229, 57, 53, 0.14);
-    color: #c62828;
+    background: color-mix(in srgb, #e53935 20%, transparent);
+    color: color-mix(in srgb, #c62828 70%, var(--hp-text));
   }
   .badge.offline {
-    background: rgba(219, 68, 55, 0.15);
-    color: var(--error-color, #c62828);
+    background: color-mix(in srgb, #db4437 20%, transparent);
+    color: color-mix(in srgb, #c62828 70%, var(--hp-text));
   }
   .sub2 {
     font-weight: 600;
@@ -292,12 +350,12 @@ export const cardStyles = css`
   }
   .sbar span {
     font-size: 0.6rem;
-    color: var(--secondary-text-color);
+    color: var(--hp-text-2);
     line-height: 1;
   }
   .badge.win {
-    background: rgba(3, 169, 244, 0.15);
-    color: #0277bd;
+    background: color-mix(in srgb, #03a9f4 20%, transparent);
+    color: color-mix(in srgb, #0277bd 70%, var(--hp-text));
   }
   button {
     font: inherit;
@@ -311,32 +369,51 @@ export const cardStyles = css`
     opacity: 0.4;
   }
   .link {
-    color: var(--primary-color);
+    color: var(--hp-primary);
     font-size: 0.8rem;
     font-weight: 600;
     padding: 0 2px;
   }
   .icon {
-    width: 32px;
-    height: 32px;
+    width: var(--hp-touch);
+    height: var(--hp-touch);
     border-radius: 50%;
     font-size: 1rem;
-    color: var(--secondary-text-color);
+    color: var(--hp-text-2);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+  }
+  .icon .ic {
+    --mdc-icon-size: 22px;
+    width: 22px;
+    height: 22px;
+    vertical-align: 0;
   }
   .icon:hover {
-    background: var(--secondary-background-color);
-  }
-  .boostbtn {
-    font-size: 1.05rem;
+    background: var(--hp-surface-2);
   }
   .boostbtn:hover {
-    background: rgba(229, 57, 53, 0.12);
+    background: color-mix(in srgb, var(--hp-boost) 12%, transparent);
+    color: var(--hp-boost);
+  }
+  .swwrap {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: var(--hp-touch);
+    min-height: var(--hp-touch);
+    flex: none;
+  }
+  .swwrap ha-switch {
+    --switch-checked-color: var(--hp-primary);
   }
   .switch {
     width: 40px;
     height: 22px;
     border-radius: 11px;
-    background: var(--disabled-color, #bdbdbd);
+    background: var(--hp-disabled);
     position: relative;
     flex: none;
     transition: background 0.2s;
@@ -353,25 +430,39 @@ export const cardStyles = css`
     box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
   }
   .switch.on {
-    background: var(--primary-color);
+    background: var(--hp-primary);
   }
   .switch.on span {
     left: 21px;
   }
+  .swwrap .switch::after {
+    content: "";
+    position: absolute;
+    inset: -10px -4px;
+  }
   .big-switch {
-    transform: scale(1.15);
+    transform: scale(1.1);
   }
   .mini {
     margin-top: 10px;
     cursor: pointer;
   }
+  .mini .ticks2 {
+    margin-top: 3px;
+    height: 12px;
+  }
   .bar {
     position: relative;
     height: 24px;
     border-radius: 6px;
-    overflow: hidden;
-    background: var(--secondary-background-color);
+    background: var(--hp-surface-2);
     flex: 1;
+  }
+  .segs {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    overflow: hidden;
   }
   .mini .bar {
     height: 10px;
@@ -392,6 +483,9 @@ export const cardStyles = css`
     text-shadow: 0 1px 1px rgba(0, 0, 0, 0.25);
     white-space: nowrap;
     overflow: hidden;
+    transition:
+      background-color 0.5s ease,
+      box-shadow 0.3s;
   }
   .seg.pre {
     background-image: repeating-linear-gradient(
@@ -403,8 +497,8 @@ export const cardStyles = css`
   .seg.none {
     background: repeating-linear-gradient(
       45deg,
-      var(--divider-color),
-      var(--divider-color) 4px,
+      var(--hp-divider),
+      var(--hp-divider) 4px,
       transparent 4px,
       transparent 8px
     ) !important;
@@ -448,8 +542,19 @@ export const cardStyles = css`
     top: -2px;
     bottom: -2px;
     width: 2px;
-    background: var(--primary-text-color);
-    box-shadow: 0 0 0 1px var(--card-background-color);
+    margin-left: -1px;
+    border-radius: 1px;
+    background: var(--hp-text);
+    box-shadow: 0 0 0 1.5px var(--hp-surface);
+    z-index: 4;
+    transition: left 0.8s ease;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .now,
+    .seg,
+    .ring .arc {
+      transition: none;
+    }
   }
   .week {
     margin-top: 12px;
@@ -461,7 +566,7 @@ export const cardStyles = css`
     flex-wrap: wrap;
     padding: 6px 8px 10px;
     margin-bottom: 6px;
-    border-bottom: 1px solid var(--divider-color);
+    border-bottom: 1px solid var(--hp-divider);
   }
   .tnow {
     min-width: 64px;
@@ -477,13 +582,13 @@ export const cardStyles = css`
     cursor: pointer;
   }
   .row:hover:not(.ruler) {
-    background: var(--secondary-background-color);
+    background: var(--hp-surface-2);
   }
   .row.sel {
-    background: rgba(var(--rgb-primary-color, 3, 169, 244), 0.1);
+    background: color-mix(in srgb, var(--hp-primary) 10%, transparent);
   }
   .row.today .dn {
-    color: var(--primary-color);
+    color: var(--hp-primary);
     font-weight: 700;
   }
   .row.hasex .bar {
@@ -497,7 +602,7 @@ export const cardStyles = css`
   .dn {
     width: 52px;
     font-size: 0.85rem;
-    color: var(--secondary-text-color);
+    color: var(--hp-text-2);
     flex: none;
     white-space: nowrap;
   }
@@ -515,14 +620,14 @@ export const cardStyles = css`
     display: flex;
     justify-content: space-between;
     font-size: 0.7rem;
-    color: var(--secondary-text-color);
+    color: var(--hp-text-2);
   }
   .ticks2 {
     flex: 1;
     position: relative;
     height: 14px;
     font-size: 0.68rem;
-    color: var(--secondary-text-color);
+    color: var(--hp-text-2);
     font-variant-numeric: tabular-nums;
   }
   .ticks2 span {
@@ -582,8 +687,8 @@ export const cardStyles = css`
   .editor {
     margin: 4px 0 10px 58px;
     padding: 10px 12px;
-    border-left: 3px solid var(--primary-color);
-    background: var(--secondary-background-color);
+    border-left: 3px solid var(--hp-primary);
+    background: var(--hp-surface-2);
     border-radius: 0 8px 8px 0;
   }
   .exlist + .editor,
@@ -602,19 +707,19 @@ export const cardStyles = css`
   }
   .seg-ctl {
     display: inline-flex;
-    border: 1px solid var(--divider-color);
+    border: 1px solid var(--hp-divider);
     border-radius: 8px;
     overflow: hidden;
     margin-bottom: 8px;
-    background: var(--card-background-color);
+    background: var(--hp-surface);
   }
   .seg-ctl button {
     padding: 5px 12px;
     font-size: 0.85rem;
   }
   .seg-ctl button.on {
-    background: var(--primary-color);
-    color: var(--text-primary-color, #fff);
+    background: var(--hp-primary);
+    color: var(--hp-on-primary);
     font-weight: 600;
   }
   .editor.ex .seg-ctl button.on {
@@ -630,14 +735,14 @@ export const cardStyles = css`
     overflow: visible;
   }
   .seg-ctl.wrap button {
-    border: 1px solid var(--divider-color);
+    border: 1px solid var(--hp-divider);
     border-radius: 14px;
-    background: var(--card-background-color);
+    background: var(--hp-surface);
   }
   .seg-ctl.wrap button.on {
-    border-color: var(--primary-color);
-    background: var(--primary-color);
-    color: var(--text-primary-color, #fff);
+    border-color: var(--hp-primary);
+    background: var(--hp-primary);
+    color: var(--hp-on-primary);
   }
   .slot {
     display: flex;
@@ -655,9 +760,9 @@ export const cardStyles = css`
   select,
   .tval {
     font: inherit;
-    color: var(--primary-text-color);
-    background: var(--card-background-color);
-    border: 1px solid var(--divider-color);
+    color: var(--hp-text);
+    background: var(--hp-surface);
+    border: 1px solid var(--hp-divider);
     border-radius: 8px;
     padding: 6px 8px;
   }
@@ -681,7 +786,7 @@ export const cardStyles = css`
   }
   .uhr {
     font-size: 0.8rem;
-    color: var(--secondary-text-color);
+    color: var(--hp-text-2);
     margin-left: 4px;
   }
   select.kind {
@@ -701,8 +806,8 @@ export const cardStyles = css`
     width: 30px;
     height: 30px;
     border-radius: 8px;
-    background: var(--card-background-color);
-    border: 1px solid var(--divider-color);
+    background: var(--hp-surface);
+    border: 1px solid var(--hp-divider);
     font-size: 1.1rem;
   }
   .tval {
@@ -712,7 +817,7 @@ export const cardStyles = css`
   }
   .unit {
     font-size: 0.8rem;
-    color: var(--secondary-text-color);
+    color: var(--hp-text-2);
     margin-right: 2px;
   }
   .del {
@@ -721,20 +826,20 @@ export const cardStyles = css`
   .ghost {
     padding: 6px 12px;
     border-radius: 8px;
-    color: var(--primary-color);
+    color: var(--hp-primary);
     font-weight: 500;
   }
   .ghost:hover {
-    background: rgba(var(--rgb-primary-color, 3, 169, 244), 0.1);
+    background: color-mix(in srgb, var(--hp-primary) 10%, transparent);
   }
   .ghost.danger {
-    color: var(--error-color, #db4437);
+    color: var(--hp-danger);
   }
   .primary {
     padding: 7px 16px;
     border-radius: 8px;
-    background: var(--primary-color);
-    color: var(--text-primary-color, #fff);
+    background: var(--hp-primary);
+    color: var(--hp-on-primary);
     font-weight: 600;
   }
   .primary.small {
@@ -744,11 +849,11 @@ export const cardStyles = css`
   .copy {
     margin-top: 8px;
     padding-top: 8px;
-    border-top: 1px dashed var(--divider-color);
+    border-top: 1px dashed var(--hp-divider);
   }
   .lbl {
     font-size: 0.8rem;
-    color: var(--secondary-text-color);
+    color: var(--hp-text-2);
   }
   .chips {
     display: flex;
@@ -760,18 +865,18 @@ export const cardStyles = css`
   .chip {
     padding: 4px 10px;
     border-radius: 14px;
-    border: 1px solid var(--divider-color);
-    background: var(--card-background-color);
+    border: 1px solid var(--hp-divider);
+    background: var(--hp-surface);
     font-size: 0.82rem;
   }
   .chip.on {
-    background: var(--primary-color);
-    color: var(--text-primary-color, #fff);
-    border-color: var(--primary-color);
+    background: var(--hp-primary);
+    color: var(--hp-on-primary);
+    border-color: var(--hp-primary);
   }
   .chip.missing {
     border-style: dashed;
-    color: var(--secondary-text-color);
+    color: var(--hp-text-2);
   }
   .chip.person {
     display: inline-flex;
@@ -782,7 +887,7 @@ export const cardStyles = css`
     width: 8px;
     height: 8px;
     border-radius: 50%;
-    background: var(--disabled-color, #bdbdbd);
+    background: var(--hp-disabled);
   }
   .pdot.home {
     background: #43a047;
@@ -823,12 +928,12 @@ export const cardStyles = css`
     gap: 4px;
     padding: 2px 4px 2px 8px;
     border-radius: 8px;
-    background: var(--card-background-color);
-    border: 1px solid var(--divider-color);
+    background: var(--hp-surface);
+    border: 1px solid var(--hp-divider);
   }
   .orow .onr {
     width: 20px;
-    color: var(--secondary-text-color);
+    color: var(--hp-text-2);
     font-size: 0.8rem;
     font-variant-numeric: tabular-nums;
   }
@@ -840,8 +945,8 @@ export const cardStyles = css`
     text-overflow: ellipsis;
   }
   .setup {
-    background: var(--card-background-color);
-    border: 1px dashed var(--divider-color);
+    background: var(--hp-surface);
+    border: 1px dashed var(--hp-divider);
     border-radius: 8px;
     padding: 8px 10px;
     font-size: 0.85rem;
@@ -865,20 +970,20 @@ export const cardStyles = css`
     box-sizing: border-box;
     font: 0.8rem monospace;
     margin-top: 6px;
-    border: 1px solid var(--divider-color);
+    border: 1px solid var(--hp-divider);
     border-radius: 8px;
     padding: 6px;
-    background: var(--card-background-color);
-    color: var(--primary-text-color);
+    background: var(--hp-surface);
+    color: var(--hp-text);
   }
   details summary {
     cursor: pointer;
   }
   .imp {
-    border: 1px solid var(--primary-color);
+    border: 1px solid var(--hp-primary);
     border-radius: 8px;
     padding: 8px 10px;
-    background: var(--card-background-color);
+    background: var(--hp-surface);
     display: flex;
     flex-direction: column;
     gap: 6px;
@@ -894,7 +999,7 @@ export const cardStyles = css`
     flex: 1;
   }
   .hint {
-    color: var(--secondary-text-color);
+    color: var(--hp-text-2);
     font-size: 0.85rem;
     padding: 4px 0;
   }
@@ -908,9 +1013,6 @@ export const cardStyles = css`
     }
     .room {
       padding: 10px;
-    }
-    .act {
-      display: none;
     }
     .head {
       gap: 6px;
@@ -971,7 +1073,7 @@ export const cardStyles = css`
       grid-template-columns: 12px auto 1fr 36px;
       gap: 6px 8px;
       padding: 6px 0;
-      border-bottom: 1px solid var(--divider-color);
+      border-bottom: 1px solid var(--hp-divider);
     }
     .slot .del {
       grid-column: 4;
@@ -1046,8 +1148,8 @@ export const cardStyles = css`
     min-width: 15px;
     height: 15px;
     border-radius: 8px;
-    background: var(--primary-color);
-    color: var(--text-primary-color, #fff);
+    background: var(--hp-primary);
+    color: var(--hp-on-primary);
     font-size: 0.62rem;
     font-weight: 700;
     line-height: 15px;
@@ -1056,11 +1158,11 @@ export const cardStyles = css`
     box-sizing: border-box;
   }
   .upanel {
-    border: 1px solid var(--divider-color);
+    border: 1px solid var(--hp-divider);
     border-radius: var(--hp-radius);
     padding: 10px 12px;
     margin: 0 0 12px;
-    background: var(--secondary-background-color);
+    background: var(--hp-surface-2);
     display: flex;
     flex-direction: column;
     gap: 8px;
@@ -1083,8 +1185,8 @@ export const cardStyles = css`
     gap: 8px;
     padding: 8px 10px;
     border-radius: 8px;
-    background: var(--card-background-color);
-    border: 1px solid var(--divider-color);
+    background: var(--hp-surface);
+    border: 1px solid var(--hp-divider);
     flex-wrap: wrap;
   }
   .urow.aktiv {
@@ -1097,19 +1199,19 @@ export const cardStyles = css`
     margin-left: auto;
   }
   .ueditor {
-    border: 1px solid var(--primary-color);
+    border: 1px solid var(--hp-primary);
     border-radius: 8px;
     padding: 10px 12px;
-    background: var(--card-background-color);
+    background: var(--hp-surface);
     display: flex;
     flex-direction: column;
     gap: 8px;
   }
   .utext {
     font: inherit;
-    color: var(--primary-text-color);
-    background: var(--card-background-color);
-    border: 1px solid var(--divider-color);
+    color: var(--hp-text);
+    background: var(--hp-surface);
+    border: 1px solid var(--hp-divider);
     border-radius: 8px;
     padding: 7px 8px;
     width: 100%;
@@ -1123,9 +1225,9 @@ export const cardStyles = css`
   }
   .dtsel input[type="date"] {
     font: inherit;
-    color: var(--primary-text-color);
-    background: var(--card-background-color);
-    border: 1px solid var(--divider-color);
+    color: var(--hp-text);
+    background: var(--hp-surface);
+    border: 1px solid var(--hp-divider);
     border-radius: 8px;
     padding: 5px 8px;
     color-scheme: light dark;
@@ -1143,7 +1245,7 @@ export const cardStyles = css`
     gap: 4px;
   }
   .stepper.inherit .tnow {
-    color: var(--secondary-text-color);
+    color: var(--hp-text-2);
     font-weight: 500;
   }
   .seg.uov {
@@ -1166,7 +1268,7 @@ export const cardStyles = css`
   .foot {
     text-align: right;
     font-size: 0.65rem;
-    color: var(--secondary-text-color);
+    color: var(--hp-text-2);
     opacity: 0.6;
     padding: 2px 4px;
   }

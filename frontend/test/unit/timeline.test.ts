@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { SCHEMES } from "../../src/colors";
 import { NO_HOLIDAYS } from "../../src/plan";
-import { barWidth, renderBar, renderRuler, type TimelineContext } from "../../src/timeline";
+import { barWidth, renderBar, renderTicks, type TimelineContext } from "../../src/timeline";
 import type { Absence, RoomPlan } from "../../src/types";
 import { flatten } from "./render";
 
@@ -50,7 +50,7 @@ describe("bar width", () => {
 describe("renderBar", () => {
   it("draws the carried-over night and the slots of the day", () => {
     const html = flatten(
-      renderBar(context(), ROOM, plan(), THURSDAY_NOON, { live: false, grid: false }),
+      renderBar(context(), ROOM, plan(), THURSDAY_NOON, { live: false, big: false }),
     );
     expect(html).toContain("00:00–06:00");
     expect(html).toContain("06:00–22:00");
@@ -61,50 +61,50 @@ describe("renderBar", () => {
 
   it("marks the active segment and the now line on today's bar", () => {
     const html = flatten(
-      renderBar(context(), ROOM, plan(), THURSDAY_NOON, { live: true, grid: false }),
+      renderBar(context(), ROOM, plan(), THURSDAY_NOON, { live: true, big: false }),
     );
     expect(html).toContain("06:00–22:00 · 21,0° (jetzt)");
     expect(html).toContain("left:50%");
   });
 
-  it("draws the grid only on the big bar", () => {
+  it("marks the taller bar of the week view", () => {
     const big = flatten(
-      renderBar(context(), ROOM, plan(), THURSDAY_NOON, { live: false, grid: true }),
+      renderBar(context(), ROOM, plan(), THURSDAY_NOON, { live: false, big: true }),
     );
     const small = flatten(
-      renderBar(context(), ROOM, plan(), THURSDAY_NOON, { live: false, grid: false }),
+      renderBar(context(), ROOM, plan(), THURSDAY_NOON, { live: false, big: false }),
     );
-    expect(big.match(/class="gl /g)).toHaveLength(7);
-    expect(small).not.toContain('class="gl');
+    expect(big).toContain("bar  big");
+    expect(small).not.toContain("big");
+    // the grid is drawn once over all rows, not per bar
+    expect(big).not.toContain('class="gl');
   });
 
   it("overlays a planned absence and takes over the active mark", () => {
     const ctx = context({ absences: () => [ABSENCE] });
-    const html = flatten(renderBar(ctx, ROOM, plan(), THURSDAY_NOON, { live: true, grid: false }));
-    expect(html).toContain("🧳 Urlaub · 16,0 °C");
+    const html = flatten(renderBar(ctx, ROOM, plan(), THURSDAY_NOON, { live: true, big: false }));
+    expect(html).toContain("Urlaub · 16,0 °C");
     expect(html).not.toContain("(jetzt)");
   });
 
   it("ignores absences of rooms without a stored plan", () => {
     const ctx = context({ absences: () => null });
-    const html = flatten(renderBar(ctx, ROOM, plan(), THURSDAY_NOON, { live: true, grid: false }));
-    expect(html).not.toContain("🧳");
+    const html = flatten(renderBar(ctx, ROOM, plan(), THURSDAY_NOON, { live: true, big: false }));
+    expect(html).not.toContain("Urlaub");
   });
 
   it("works without a card", () => {
     // the context is a plain object: no hass, no element
     expect(() =>
-      renderBar(context({ width: 320 }), ROOM, plan(), THURSDAY_NOON, { live: true, grid: false }),
+      renderBar(context({ width: 320 }), ROOM, plan(), THURSDAY_NOON, { live: true, big: false }),
     ).not.toThrow();
   });
 });
 
-describe("renderRuler", () => {
+describe("renderTicks", () => {
   it("shows every third hour and hides the odd ones on phones", () => {
-    const html = flatten(renderRuler(true));
-    expect(html).toContain("ruler top");
-    for (const hour of ["00", "03", "06", "12", "21", "24"]) expect(html).toContain(`>${hour}<`);
+    const html = flatten(renderTicks());
+    for (const hour of ["0", "3", "6", "12", "21", "24"]) expect(html).toContain(`>${hour}<`);
     expect(html.match(/class="minor"/g)).toHaveLength(4);
-    expect(flatten(renderRuler(false))).not.toContain("ruler top");
   });
 });
