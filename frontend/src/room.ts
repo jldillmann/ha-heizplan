@@ -46,7 +46,7 @@ function renderStatus(
           >${view.badge.icon ? icon(view.badge.icon) : nothing}${view.badge.text}</span
         >`
       : nothing
-  }${reset}${
+  }${reset}${view.note ? html`<span class="sub">${view.note}</span>` : nothing}${
     view.current ? pill(view.current.label, activeColor(view.current.slot, card.scheme)) : nothing
   }${view.next ? html`<span class="sub">→ ${view.next}</span>` : nothing}`;
 }

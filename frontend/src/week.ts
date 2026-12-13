@@ -10,8 +10,7 @@ import { icon } from "./components";
 import { renderHistory } from "./history-view";
 import { canBoost, renderManual } from "./manual";
 import { minutesAt } from "./drag";
-import { absenceOnDay, upcomingAbsences } from "./plan";
-import { describeDay, renderBar, renderTicks } from "./timeline";
+import { describeDay, effectiveAbsences, renderBar, renderTicks } from "./timeline";
 import { addDays, DAYS, DAYS_LONG, isoDate, weekday } from "./time";
 import type { RoomPlan } from "./types";
 import { rowTooltip, segmentInfo, weekRows } from "./week-rows";
@@ -53,15 +52,15 @@ export function renderWeekView(
   const today = card.now;
   const stored = card.data?.rooms[entityId];
   const rows = weekRows(today, plan, card.holidays);
-  // a paused plan is not lowered during an absence (engine.resolve), so it shows none
-  const absences = stored?.enabled ? upcomingAbsences(card.data?.absences ?? [], today) : [];
   const tomorrow = addDays(today, 1);
   const boostMinutes = card.data?.settings.boost_minutes ?? 30;
   return html`<div class="week">
     <div class="wk">
       ${rows.map((row, i) => {
         const tip = rowTooltip(row, card.holidays);
-        const away = absences.some((a) => absenceOnDay(a, row.date));
+        // what really applies: none for a paused room, none while a boost or manual change holds it
+        const dayAbsences = effectiveAbsences(card.timeline, entityId, row.date);
+        const away = dayAbsences.length > 0;
         const picked =
           card.weekPick?.entityId === entityId && card.weekPick.day === row.day
             ? card.weekPick
@@ -74,10 +73,9 @@ export function renderWeekView(
                 plan,
                 card.holidays,
                 card.presetTemps(entityId),
-                card.timeline.absences(entityId) ?? [],
+                dayAbsences,
                 entityId,
                 picked.minute,
-                today,
               )
             : null;
         // the pointer position as a fraction: the tip is aligned to it and stays inside the bar

@@ -155,6 +155,7 @@ describe("statusName", () => {
 describe("statusContext", () => {
   const data = {
     rooms: { "climate.bad": {} },
+    absences: [],
     thermostats_offline: { "climate.bad": "2026-12-10T08:15:00+01:00" },
   } as unknown as CardState;
   const thermostat = (state: string): HassEntity => ({
@@ -177,5 +178,31 @@ describe("statusContext", () => {
     const gone = statusContext(data, thermostat("unavailable"), "climate.bad", NOW, {});
     expect(gone.unavailableSince).toBe("2026-12-10T09:00:00+01:00");
     expect(statusContext(data, thermostat("heat"), "climate.keller", NOW, {}).hasPlan).toBe(false);
+  });
+});
+
+describe("a running absence behind a boost or manual change", () => {
+  const absenceCtx = { hasPlan: true, now: NOW, presetTemps: {}, absenceEnd: "2026-12-14T18:00" };
+
+  it("says when the absence applies again", () => {
+    const boost = describeStatus(
+      decision({ status: "boost", until: "2026-12-10T12:30:00+01:00" }),
+      absenceCtx,
+    );
+    expect(boost.note).toBe("danach Abwesenheit bis Mo 18:00");
+    const manual = describeStatus(
+      decision({ status: "manual", until: "2026-12-10T14:00:00+01:00" }),
+      absenceCtx,
+    );
+    expect(manual.note).toBe("danach Abwesenheit bis Mo 18:00");
+  });
+
+  it("warns that an unlimited manual change keeps the absence waiting", () => {
+    const manual = describeStatus(decision({ status: "manual", until: null }), absenceCtx);
+    expect(manual.note).toBe("Abwesenheit gilt erst nach „Manuell beenden“");
+  });
+
+  it("has no note without a running absence", () => {
+    expect(describeStatus(decision({ status: "manual", until: null }), ctx).note).toBeUndefined();
   });
 });

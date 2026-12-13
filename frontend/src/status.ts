@@ -5,7 +5,8 @@
  */
 
 import { fmt, slotLabel } from "./format";
-import { dayDiff, DAYS, hhmmOf, isoDate, sinceLabel, toHA, weekday } from "./time";
+import { runningAbsence } from "./plan";
+import { dayDiff, DAYS, hhmmOf, isoDate, parseStamp, sinceLabel, toHA, weekday } from "./time";
 import type { HassEntity } from "./hass";
 import { UNAVAILABLE_STATES, type CardState, type Decision, type Slot } from "./types";
 
@@ -26,6 +27,8 @@ export interface StatusView {
   current?: { slot: Slot | null; label: string };
   /** what comes next (plan only), e.g. "ab 22:00 17,0°" */
   next?: string;
+  /** a note below the badge, e.g. that a running absence waits behind a manual change */
+  note?: string;
 }
 
 /** A target of the integration (a temperature or a preset) as a slot. */
@@ -45,6 +48,8 @@ export interface StatusContext {
    * still shows that the thermostat cannot be reached.
    */
   unavailableSince?: string | undefined;
+  /** end of the planned absence that is running now (local stamp), if any */
+  absenceEnd?: string | undefined;
   now: Date;
   presetTemps: Record<string, number>;
 }
@@ -63,6 +68,7 @@ export function statusContext(
     unavailableSince: UNAVAILABLE_STATES.includes(thermostat.state)
       ? thermostat.last_changed
       : undefined,
+    absenceEnd: runningAbsence(data.absences, now)?.end,
     now,
     presetTemps,
   };
@@ -86,6 +92,24 @@ function offlineView(since: string, now: Date): StatusView {
   };
 }
 
+/** "bis Mo 18:00" or "bis 18:00" of a local stamp (a planned absence's end). */
+function stampUntil(stamp: string, now: Date): string {
+  const end = parseStamp(stamp);
+  const day = isoDate(end) === isoDate(now) ? "" : `${DAYS[weekday(end)]} `;
+  return `bis ${day}${stamp.slice(11, 16)}`;
+}
+
+/**
+ * A boost or manual change ranks above a planned absence: while one is running
+ * the room does not follow it. Say when it applies again.
+ */
+function absenceNote(until: string | null, ctx: StatusContext): string | undefined {
+  if (!ctx.absenceEnd) return undefined;
+  return until === null
+    ? "Abwesenheit gilt erst nach „Manuell beenden“"
+    : `danach Abwesenheit ${stampUntil(ctx.absenceEnd, ctx.now)}`;
+}
+
 export function describeStatus(decision: Decision | undefined, ctx: StatusContext): StatusView {
   const { now, presetTemps } = ctx;
   if ((!decision || decision.status === "no_plan") && ctx.unavailableSince) {
@@ -103,6 +127,7 @@ export function describeStatus(decision: Decision | undefined, ctx: StatusContex
       return { badge: { kind: "muted", text: "pausiert" } };
     case "boost":
       return {
+        note: absenceNote(decision.until, ctx),
         badge: {
           kind: "boost",
           icon: "rocket-launch",
@@ -112,6 +137,7 @@ export function describeStatus(decision: Decision | undefined, ctx: StatusContex
       };
     case "manual":
       return {
+        note: absenceNote(decision.until, ctx),
         badge: {
           kind: "hand",
           icon: "hand-back-right",

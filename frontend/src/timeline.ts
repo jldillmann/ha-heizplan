@@ -20,9 +20,11 @@ import {
   type LabelPart,
 } from "./format";
 import { absenceOnDay, absenceTemp, segments, upcomingAbsences, type HolidayRule } from "./plan";
-import { fromMin, localStamp, minutesOf } from "./time";
+import { fromMin, localStamp, minutesOf, toHA } from "./time";
 import type { Absence, RoomPlan } from "./types";
 
+/** later than any stamp */
+const NEVER = "9999-12-31T23:59";
 const pct = (minutes: number): string => `${(minutes / 1440) * 100}%`;
 
 /** Pixel width of the bar (labels are chosen to fit). */
@@ -50,8 +52,10 @@ export interface TimelineContext {
   holidays: HolidayRule;
   /** preset name -> temperature of a room */
   presetTemps(entityId: string): Record<string, number>;
-  /** planned absences, null for a room without a stored plan */
+  /** planned absences, null for a room without a plan or with a paused plan */
   absences(entityId: string): Absence[] | null;
+  /** a boost or manual change that holds the room above planned absences (end as ISO, null: no end) */
+  override?(entityId: string): { until: string | null } | null;
 }
 
 interface Span {
@@ -83,15 +87,32 @@ function merge(spans: readonly Span[]): Span[] {
   return out;
 }
 
-/** Planned absences that reach `date`, with the part of the day they cover. */
-function dayAbsences(
+/**
+ * Planned absences that reach `date`, with the part of the day they cover, as
+ * they really apply: while a boost or manual change holds the room (it ranks
+ * above an absence in the integration), the time from now until its end is cut
+ * out (all of the future when it has no end). The returned absences are
+ * the remaining pieces, so a part before the override still shows.
+ */
+export function effectiveAbsences(
   ctx: TimelineContext,
   entityId: string,
   date: Date,
 ): { absence: Absence; part: Span }[] {
+  const override = ctx.override?.(entityId) ?? null;
+  const from = localStamp(ctx.now);
+  const to = override ? (override.until ? localStamp(toHA(override.until)) : NEVER) : "";
   return upcomingAbsences(ctx.absences(entityId) ?? [], ctx.now).flatMap((absence) => {
-    const part = absenceOnDay(absence, date);
-    return part ? [{ absence, part }] : [];
+    const pieces = override
+      ? [
+          { ...absence, end: absence.end < from ? absence.end : from },
+          { ...absence, start: absence.start > to ? absence.start : to },
+        ].filter((p) => p.start < p.end)
+      : [absence];
+    return pieces.flatMap((piece) => {
+      const part = absenceOnDay(piece, date);
+      return part ? [{ absence: piece, part }] : [];
+    });
   });
 }
 
@@ -121,7 +142,7 @@ export function describeDay(
       ? `ab ${fromMin(seg.from)} ${what}`
       : `bis ${seg.to === 1440 ? "24:00" : fromMin(seg.to)} ${what}`;
   });
-  const away = dayAbsences(ctx, entityId, date).map(
+  const away = effectiveAbsences(ctx, entityId, date).map(
     ({ absence, part }) =>
       `geplante Abwesenheit${absence.name ? ` ${absence.name}` : ""} von ${fromMin(part.from)} bis ${part.to === 1440 ? "24:00" : fromMin(part.to)}, ${degrees(absenceTemp(absence, entityId))}`,
   );
@@ -144,14 +165,11 @@ export function renderBar(
   const scheme = ctx.scheme;
   const temps = ctx.presetTemps(entityId);
   const px = barWidth(ctx.width);
-  const absences = dayAbsences(ctx, entityId, date);
+  const absences = effectiveAbsences(ctx, entityId, date);
   const covers = merge(absences.map((a) => a.part));
   const stamp = localStamp(now);
   const absenceNow =
-    live &&
-    upcomingAbsences(ctx.absences(entityId) ?? [], now).some(
-      (a) => a.start <= stamp && stamp < a.end,
-    );
+    live && absences.some((a) => a.absence.start <= stamp && stamp < a.absence.end);
 
   const segs = segments(plan, date, ctx.holidays).map((seg) => {
     const widthPct = ((seg.to - seg.from) / 1440) * 100;

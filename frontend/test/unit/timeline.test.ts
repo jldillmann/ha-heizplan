@@ -8,6 +8,7 @@ import {
   renderBar,
   renderTicks,
   uncovered,
+  effectiveAbsences,
   type TimelineContext,
 } from "../../src/timeline";
 import type { Absence, RoomPlan } from "../../src/types";
@@ -203,5 +204,43 @@ describe("describeDay", () => {
       "Donnerstag",
     );
     expect(text).toContain("geplante Abwesenheit Urlaub von 08:00 bis 20:00, 16 Grad");
+  });
+});
+
+describe("absences under a boost or manual change", () => {
+  const LONG: Absence = {
+    ...ABSENCE,
+    start: "2026-12-10T08:00",
+    end: "2026-12-12T18:00",
+  };
+  const withOverride = (until: string | null): TimelineContext =>
+    context({ absences: () => [LONG], override: () => ({ until }) });
+  const parts = (ctx: TimelineContext, date: Date) =>
+    effectiveAbsences(ctx, ROOM, date).map((a) => a.part);
+
+  it("keeps the whole absence without an override", () => {
+    expect(parts(context({ absences: () => [LONG] }), THURSDAY_NOON)).toEqual([
+      { from: 480, to: 1440 },
+    ]);
+  });
+
+  it("cuts out the time from now until the end of a boost", () => {
+    // now 12:00, boost until 13:00: 08:00-12:00 stays (past), 13:00 on stays
+    expect(parts(withOverride("2026-12-10T13:00:00+01:00"), THURSDAY_NOON)).toEqual([
+      { from: 480, to: 720 },
+      { from: 780, to: 1440 },
+    ]);
+  });
+
+  it("cuts out all of the future for a manual change without end", () => {
+    expect(parts(withOverride(null), THURSDAY_NOON)).toEqual([{ from: 480, to: 720 }]);
+    expect(parts(withOverride(null), new Date(2026, 11, 11, 12, 0))).toEqual([]);
+  });
+
+  it("draws no active overlay and keeps the active mark of the plan while overridden", () => {
+    const html = flatten(
+      renderBar(withOverride(null), ROOM, plan(), THURSDAY_NOON, { live: true, big: false }),
+    );
+    expect(html).toContain("(jetzt)");
   });
 });

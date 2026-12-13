@@ -259,6 +259,32 @@ test.describe("states", () => {
     await expect(wohnzimmer.locator(".wk .mk.away").first()).toBeVisible();
   });
 
+  test("a boost or manual change holds the room above a running absence: no overlay, a note", async ({
+    page,
+  }) => {
+    await open(page, "absence-boost");
+    const bad = page.locator('[data-room="climate.bad"]');
+    const wohnzimmer = page.locator(WOHNZIMMER);
+    // only the time before now (and after the boost) is drawn, never the span that is held
+    await expect(bad.locator(".seg.uov")).toHaveCount(2);
+    await expect(bad.locator(".seg.uov.cur")).toHaveCount(0);
+    await expect(wohnzimmer.locator(".seg.uov")).toHaveCount(1);
+    await expect(wohnzimmer.locator(".seg.uov.cur")).toHaveCount(0);
+    await expect(bad.locator(".status")).toContainText("danach Abwesenheit bis Mo 18:00");
+    await expect(wohnzimmer.locator(".status")).toContainText(
+      "Abwesenheit gilt erst nach „Manuell beenden“",
+    );
+    // the plan is drawn as it is, with its active segment, and the week has no suitcase markers
+    await expect(wohnzimmer.locator(".seg.cur")).toHaveCount(1);
+    await wohnzimmer.locator(".name").click();
+    // without an end the manual change holds all of the future: only today's past part is marked
+    await expect(wohnzimmer.locator(".wk .mk.away")).toHaveCount(1);
+    await expect(wohnzimmer.locator(".wk .b:not(.today) .seg.uov")).toHaveCount(0);
+    // a boost has an end: the absence applies again after it (Thursday, Friday to Monday)
+    await bad.locator(".name").click();
+    await expect(bad.locator(".wk .mk.away")).toHaveCount(5);
+  });
+
   test("the absence is reported once while its panel is open", async ({ page }) => {
     await open(page, "absence");
     const card = page.locator("heizplan-card");

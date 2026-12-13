@@ -31,5 +31,12 @@ export function timelineContext(
     presetTemps: (e) => (hass ? presetTemperatures(hass, e) : {}),
     // a room without a plan or with a paused plan is never lowered (engine.resolve)
     absences: (e) => (data?.rooms[e]?.enabled ? data.absences : null),
+    // boost and manual changes rank above a planned absence (engine.resolve)
+    override: (e) => {
+      const decision = data?.decisions[e];
+      return decision?.status === "boost" || decision?.status === "manual"
+        ? { until: decision.until }
+        : null;
+    },
   };
 }

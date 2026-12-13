@@ -59,21 +59,20 @@ export function rowTooltip(row: WeekRow, holidays: HolidayRule): string {
 
 /**
  * What is planned at `minute` of the row's day: "06:00–08:30 · 21,0°" or, under
- * a planned absence, "Skiurlaub · 16,0 °C (geplante Abwesenheit)".
+ * a planned absence, "Skiurlaub · 16,0 °C (geplante Abwesenheit)". `absences`:
+ * the absences that really apply on the day (see `effectiveAbsences`).
  */
 export function segmentInfo(
   row: WeekRow,
   plan: RoomPlan,
   holidays: HolidayRule,
   presetTemps: Record<string, number>,
-  absences: readonly Absence[],
+  absences: readonly { absence: Absence; part: { from: number; to: number } }[],
   entityId: string,
   minute: number,
-  now: Date,
 ): string | null {
-  for (const absence of upcomingAbsences(absences, now)) {
-    const part = absenceOnDay(absence, row.date);
-    if (part && minute >= part.from && minute < part.to)
+  for (const { absence, part } of absences) {
+    if (minute >= part.from && minute < part.to)
       return `${absence.name || "Abwesenheit"} · ${fmt(absenceTemp(absence, entityId))} °C (geplante Abwesenheit)`;
   }
   const seg = segments(plan, row.date, holidays).find((s) => minute >= s.from && minute < s.to);

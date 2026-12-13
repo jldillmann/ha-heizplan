@@ -90,6 +90,10 @@ for (const theme of ["light", "dark"] as const) {
       await expect(wohnzimmer.locator(".tip.rowtip")).toBeVisible();
       await shot("ux-absence-week");
 
+      await open(page, "index.html", "absence-boost");
+      await expect(card.locator(".room .status", { hasText: "danach Abwesenheit" })).toBeVisible();
+      await shot("ux-absence-boost");
+
       await open(page, "index.html", "offline");
       await expect(card.locator(".room.offline")).toHaveCount(1);
       await shot("ux-offline");

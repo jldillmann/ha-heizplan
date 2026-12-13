@@ -19,6 +19,50 @@ function addRoom(hass, STATE, id, name, extra = {}, dec = {}) {
     call_for_heat: false,
   };
 }
+/** A running absence (Skiurlaub until Mon 18:00): Badezimmer 18 °C, Wohnzimmer 16 °C, both lowered. */
+function absenceFixture(hass, STATE) {
+  STATE.absences = [
+    {
+      id: "a1",
+      name: "Skiurlaub",
+      start: "2026-12-10T08:00",
+      end: "2026-12-14T18:00",
+      temp: 16,
+      temps: { "climate.bad": 18 },
+    },
+    {
+      id: "a2",
+      name: "Weihnachten bei Oma",
+      start: "2026-12-23T10:00",
+      end: "2026-12-27T16:00",
+      temp: 15,
+      temps: {},
+    },
+  ];
+  STATE.overrides = {};
+  for (const [id, temp] of [
+    ["climate.wohnzimmer", 16],
+    ["climate.bad", 18],
+  ]) {
+    STATE.decisions[id] = {
+      ...STATE.decisions[id],
+      status: "absence",
+      reason: "absence",
+      target: temp,
+      until: "2026-12-14T17:00:00+00:00",
+      next_at: null,
+    };
+    // what the thermostat reports once the absence temperature is set
+    hass.states[id].attributes.temperature = temp;
+    hass.states[id].attributes.preset_mode = "none";
+    STATE.heat[id] = {
+      ...STATE.heat[id],
+      target_temperature: temp,
+      demand: 0,
+      call_for_heat: false,
+    };
+  }
+}
 export function scenario(s, hass, STATE) {
   switch (s) {
     case "empty":
@@ -91,34 +135,48 @@ export function scenario(s, hass, STATE) {
       hass.states["climate.wohnzimmer"].attributes.preset_mode = "away";
       break;
     case "absence":
-      STATE.absences = [
-        {
-          id: "a1",
-          name: "Skiurlaub",
-          start: "2026-12-10T08:00",
-          end: "2026-12-14T18:00",
-          temp: 16,
-          temps: { "climate.bad": 18 },
+      absenceFixture(hass, STATE);
+      break;
+    case "absence-boost":
+      // a running absence, but Badezimmer is in a boost and Wohnzimmer set by hand without an end:
+      // both rank above the absence, so the card must not draw it for them
+      absenceFixture(hass, STATE);
+      STATE.overrides = {
+        "climate.bad": {
+          since: "2026-12-10T09:00:00+00:00",
+          until: "2026-12-10T10:00:00+00:00",
+          kind: "boost",
+          temperature: null,
         },
-        {
-          id: "a2",
-          name: "Weihnachten bei Oma",
-          start: "2026-12-23T10:00",
-          end: "2026-12-27T16:00",
-          temp: 15,
-          temps: {},
+        "climate.wohnzimmer": {
+          since: "2026-12-10T09:00:00+00:00",
+          until: null,
+          kind: "manual",
+          temperature: 23,
         },
-      ];
-      STATE.overrides = {};
-      for (const id of ["climate.wohnzimmer", "climate.bad"])
-        STATE.decisions[id] = {
-          ...STATE.decisions[id],
-          status: "absence",
-          reason: "absence",
-          target: id === "climate.bad" ? 18 : 16,
-          until: "2026-12-14T17:00:00+00:00",
-          next_at: null,
-        };
+      };
+      STATE.decisions["climate.bad"] = {
+        ...STATE.decisions["climate.bad"],
+        status: "boost",
+        reason: "override",
+        target: 24,
+        until: "2026-12-10T10:00:00+00:00",
+      };
+      STATE.decisions["climate.wohnzimmer"] = {
+        ...STATE.decisions["climate.wohnzimmer"],
+        status: "manual",
+        reason: "override",
+        target: 23,
+        until: null,
+      };
+      hass.states["climate.bad"].attributes.temperature = 24;
+      hass.states["climate.bad"].attributes.preset_mode = "boost";
+      hass.states["climate.wohnzimmer"].attributes.temperature = 23;
+      STATE.heat["climate.bad"] = { ...STATE.heat["climate.bad"], target_temperature: 24 };
+      STATE.heat["climate.wohnzimmer"] = {
+        ...STATE.heat["climate.wohnzimmer"],
+        target_temperature: 23,
+      };
       break;
     case "holiday":
       STATE.absences = [];

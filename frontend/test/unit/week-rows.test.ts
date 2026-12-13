@@ -100,8 +100,9 @@ describe("segmentInfo", () => {
   };
   const monday = weekRows(THURSDAY, plan, HOLIDAYS)[0];
   if (!monday) throw new Error("no row");
-  const info = (minute: number, absences = [absence]): string | null =>
-    segmentInfo(monday, plan, HOLIDAYS, { sleep: 17 }, absences, "climate.a", minute, THURSDAY);
+  const parts = [{ absence, part: { from: 8 * 60, to: 18 * 60 } }];
+  const info = (minute: number, absences = parts): string | null =>
+    segmentInfo(monday, plan, HOLIDAYS, { sleep: 17 }, absences, "climate.a", minute);
 
   it("names the segment under the pointer", () => {
     expect(info(60 * 6 + 30, [])).toBe("06:00–22:00 · 21,0°");
