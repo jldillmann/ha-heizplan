@@ -102,8 +102,10 @@ async def test_diagnostics_runtime_details(
     stored_data: dict[str, Any],
     climate_calls: ClimateCalls,
 ) -> None:
-    """History times of absences are redacted; failing rooms, issues and holidays are listed."""
+    """Times of absences are redacted; failing rooms, issues and holidays are listed."""
     await hass.config.async_set_time_zone("Europe/Berlin")
+    running = {"id": "a0", "start": "2026-12-09T08:00", "end": "2026-12-12T18:00", "temp": 16.0}
+    stored_data["absences"].append(running)
     hass.states.async_set("calendar.feiertage", "off")
     hass.states.async_set(
         "climate.wohnzimmer",
@@ -140,8 +142,13 @@ async def test_diagnostics_runtime_details(
     runtime = diag["runtime"]
     entries = {h["event"]: h for h in runtime["history"]}
     for event in ("absence_set", "absence_started"):
-        assert entries[event]["start"] == entries[event]["end"] == REDACTED
-        assert entries[event]["id"] == "a1"
+        assert entries[event] == {"event": event, "id": "a1", "time": REDACTED}
+    # the running absence: when it began and ends shows neither in decisions nor history
+    decision = runtime["decisions"]["climate.wohnzimmer"]
+    assert decision["reason"] == "absence"
+    assert decision["since"] == decision["until"] == REDACTED
+    assert entries["set"]["reason"] == "absence"
+    assert entries["set"]["time"] == REDACTED
     assert entries["something"]["due"] == REDACTED
     assert entries["something"]["until"] == "2027-02-01T09:00"  # not about being away
     assert runtime["climate_failing"] == ["climate.wohnzimmer"]

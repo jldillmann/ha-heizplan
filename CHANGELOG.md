@@ -38,9 +38,11 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 
 ### Behoben
 
-- Die Diagnose verrät nicht mehr über den Ereignisverlauf, wann eine geplante
-  Abwesenheit beginnt und endet: `start`, `end` und `due` werden in jedem Eintrag
-  geschwärzt.
+- Die Diagnose verrät nicht mehr, wann eine geplante Abwesenheit beginnt und endet oder
+  wann niemand zu Hause ist: Verlaufseinträge zu geplanten Abwesenheiten enthalten nur
+  noch Ereignis und ID, `start`, `end` und `due` werden in jedem Eintrag geschwärzt, und
+  bei Entscheidungen wegen geplanter Abwesenheit oder Abwesend fehlen „seit“ und „bis“
+  (auch die Zeit der zugehörigen Verlaufseinträge).
 
 ### Intern
 
