@@ -14,6 +14,15 @@ import type { HistoryRow } from "../../src/stats-calc";
 import type { RoomPlan } from "../../src/types";
 
 const H = 3600000;
+
+// The card only knows the Home Assistant time zone (setTimeZone from hass.config.time_zone),
+// never the system zone: the fixtures below are Berlin wall-clock times.
+beforeEach(() => {
+  setTimeZone("Europe/Berlin");
+});
+afterEach(() => {
+  setTimeZone(null);
+});
 const T0 = Date.parse("2026-12-10T00:00:00+01:00");
 const at = (hours: number): number => T0 + hours * H;
 const row = (hours: number, state: string, a: Record<string, unknown>): HistoryRow => ({
@@ -144,12 +153,6 @@ describe("chartData, axis and lookups", () => {
 });
 
 describe("DST (Europe/Berlin)", () => {
-  beforeEach(() => {
-    setTimeZone("Europe/Berlin");
-  });
-  afterEach(() => {
-    setTimeZone(null);
-  });
   const iso = (ms: number): string => new Date(ms).toISOString();
 
   it("the day of the spring change (last Sunday of March) is 23 h long", () => {
