@@ -132,7 +132,7 @@ export function renderAlerts(card: HeizplanCard, data: CardState): TemplateResul
       offline.length > 1 || offline.some((e) => !card.entities.includes(e))
         ? html`<div class="alert">
             <span
-              >${icon("alert")} offline:
+              >${icon("alert")} Thermostate offline:
               ${offline.map(
                 (e, i) =>
                   html`${i ? ", " : ""}<b>${card.name(e)}</b> (seit

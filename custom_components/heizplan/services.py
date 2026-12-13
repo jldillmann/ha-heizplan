@@ -87,6 +87,9 @@ _TEMPERATURE = probatio.All(
     probatio.Coerce(float), probatio.Range(min=MIN_TEMPERATURE, max=MAX_TEMPERATURE)
 )
 SET_SETTINGS_SCHEMA = probatio.Schema({probatio.Required(ATTR_VALUES): dict})
+# Wider than the settings boost_minutes/boost_temperature (SETTING_BOUNDS) on purpose: an
+# automation may boost for one call outside what the card offers as default (1.x action
+# contract, documented in the field descriptions).
 BOOST_SCHEMA = probatio.Schema(
     {
         probatio.Required(ATTR_ENTITY_ID): _CLIMATE,

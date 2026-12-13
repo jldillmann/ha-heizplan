@@ -183,7 +183,7 @@ const STATUS_NAMES: Record<string, string> = {
   boost: "Boost",
   absence: "Geplante Abwesenheit",
   away: "Abwesend",
-  offline: "offline",
+  offline: "Offline",
   paused: "Pausiert",
   no_plan: "Kein Plan",
 };
