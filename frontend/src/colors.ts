@@ -77,7 +77,7 @@ export const SCHEMES: Record<string, Scheme> = {
     presets: {
       eco: "#43a047",
       away: "#78909c",
-      boost: "#e53935",
+      boost: "#dc3431",
       comfort: "#fb8c00",
       home: "#26a69a",
       sleep: "#5c6bc0",
@@ -114,12 +114,12 @@ export const SCHEMES: Record<string, Scheme> = {
       [19.5, "#78c2b5"],
       [21, "#e9d8a6"],
       [22.5, "#ee9b6b"],
-      [24, "#d1495b"],
+      [24, "#c93f52"],
     ],
     presets: {
       eco: "#5fa777",
       away: "#94a3ab",
-      boost: "#d1495b",
+      boost: "#c93f52",
       comfort: "#ee9b6b",
       home: "#2f8f9d",
       sleep: "#4a5a8c",
@@ -251,7 +251,7 @@ export function activeColor(slot: Slot | null | undefined, scheme: Scheme): stri
 }
 
 const LIGHT_TEXT = "#ffffff";
-const DARK_TEXT = "#0f1216";
+const DARK_TEXT = "#000000";
 
 function luminance(hex: string): number {
   const [r, g, b] = hex2rgb(hex).map((v0) => {

@@ -77,7 +77,7 @@ describe("colours", () => {
     const rainbow = schemeOf("regenbogen");
     expect(activeColor({ t: "06:00", temp: 21 }, rainbow)).toBe(vivid(tempColor(21, rainbow)));
     expect(schemeOf("unbekannt").name).toBe("Nordisch");
-    expect(textOn("#ffffff")).toBe("#0f1216");
+    expect(textOn("#ffffff")).toBe("#000000");
     expect(textOn("#000000")).toBe("#ffffff");
     expect(textOn("var(--x)")).toBe("#ffffff");
     expect(vivid("var(--x)")).toBe("var(--x)");
