@@ -270,13 +270,16 @@ class ComponentBase:
     ) -> None:
         """Call ``action`` on every state change of the planned thermostats.
 
-        ``extra`` adds more entities to follow. The subscription follows
-        ``ChangeKind.ROOMS`` (call :meth:`retrack_rooms` when ``extra`` changes
-        for other reasons) and is released on stop.
+        ``extra`` adds more entities to follow. On ``ChangeKind.ROOMS``
+        :meth:`on_rooms_changed` runs (default: re-subscribe); call
+        :meth:`retrack_rooms` when ``extra`` changes for other reasons. The
+        subscription is released on stop.
         """
         self._room_action = action
         self._room_extra = extra
-        self.track(self.coordinator.async_add_listener(self._async_on_rooms, ChangeKind.ROOMS))
+        self.track(
+            self.coordinator.async_add_listener(self._async_retrack_on_rooms, ChangeKind.ROOMS)
+        )
         self.track(self._release_rooms)
         self.retrack_rooms()
 
@@ -296,9 +299,16 @@ class ComponentBase:
                 self.hass, sorted(wanted), self._room_action
             )
 
-    @callback
-    def _async_on_rooms(self, _kind: ChangeKind) -> None:
+    def on_rooms_changed(self) -> None:
+        """Hook: the rooms changed (after :meth:`track_rooms`); re-subscribes by default.
+
+        An override must call :meth:`retrack_rooms` itself.
+        """
         self.retrack_rooms()
+
+    @callback
+    def _async_retrack_on_rooms(self, _kind: ChangeKind) -> None:
+        self.on_rooms_changed()
 
     @callback
     def _release_rooms(self) -> None:

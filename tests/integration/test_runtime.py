@@ -12,6 +12,8 @@ from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
 from custom_components.heizplan.runtime import ChangeKind, ChangeNotifier, ComponentBase, Timer
 
+from .conftest import WOHNZIMMER, ClimateCalls, SetupHeizplan, set_climate
+
 
 async def test_timer_fires_once_and_can_be_rearmed(
     hass: HomeAssistant, freezer: FrozenDateTimeFactory
@@ -138,3 +140,17 @@ async def test_track_rooms_follows_planned_thermostats(hass: HomeAssistant) -> N
     hass.states.async_set("climate.a", "heat")
     await hass.async_block_till_done()
     assert sorted(seen) == ["climate.a", "climate.b"]
+
+
+async def test_room_watch_refreshes_once_per_rooms_change(
+    hass: HomeAssistant, setup_heizplan: SetupHeizplan, climate_calls: ClimateCalls
+) -> None:
+    """``track_rooms`` and the room watch share one ROOMS listener (no double refresh)."""
+    set_climate(hass, WOHNZIMMER)
+    entry = await setup_heizplan()
+    room_watch = entry.runtime_data.room_watch
+    refresh = MagicMock(wraps=room_watch._refresh)
+    room_watch._refresh = refresh
+    entry.runtime_data.notify(ChangeKind.ROOMS)
+    assert refresh.call_count == 1
+    assert room_watch.tracked_rooms == {WOHNZIMMER}

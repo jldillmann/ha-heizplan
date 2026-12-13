@@ -93,8 +93,7 @@ class RoomWatch(ComponentBase):
         return remove
 
     def on_start(self) -> None:
-        """Follow the plans and the registry; the thermostats once Home Assistant runs."""
-        self.track(self.coordinator.async_add_listener(self._async_on_rooms, ChangeKind.ROOMS))
+        """Follow the registry; the plans and thermostats once Home Assistant runs."""
         self.track(
             self.hass.bus.async_listen(
                 er.EVENT_ENTITY_REGISTRY_UPDATED,
@@ -117,8 +116,8 @@ class RoomWatch(ComponentBase):
     # listeners
     # ------------------------------------------------------------------
 
-    @callback
-    def _async_on_rooms(self, _kind: ChangeKind) -> None:
+    def on_rooms_changed(self) -> None:
+        """Plans added, removed or renamed: drop, update and re-subscribe."""
         self._refresh()
 
     @callback
