@@ -28,6 +28,7 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
   Änderung am Gerät als manuelle Änderung mit der eingestellten Dauer. Schnelle Klicks
   werden zusammengefasst, Grenzen des Thermostats (min/max) gelten; ausgeblendet, solange
   das Thermostat offline ist.
+- Eigenes Icon der Integration (Heizkörper mit Uhr), mitgeliefert in `brand/`.
 
 ### Geändert
 
@@ -40,9 +41,6 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
   übernimmt die angezeigte Vorlage als Plan und aktiviert ihn.
 - Karte: Die Falte „Jetzt manuell steuern“ heißt „Preset jetzt wählen“ und enthält nur
   noch die Preset-Auswahl.
-
-### Geändert
-
 - Raum-Entitäten heißen jetzt „Heizplan Soll“, „Heizplan Status“, „Heizplan Wärmebedarf“
   und „Heizplan aktiv“, damit sie auf der Geräteseite des Thermostats eindeutig sind.
   Bestehende Installationen behalten ihre Entitäts-IDs, neue bekommen z. B.
@@ -60,9 +58,9 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 ### Entfernt
 
 - Reste des früheren YAML-Pakets und des Beobachtungsmodus: Reparaturhinweis „Alte
-  Heizplan-Karte entfernen“, Migration der Option „Betriebsart“, Entfernen des alten Sensors
-  „Betriebsart“, Aufräumen eines alten Import-Hinweises sowie die zugehörigen Hinweise in README, Dokumentation und
-  Einrichtungsdialog.
+  Heizplan-Karte entfernen“, Migration der Option „Betriebsart“, Entfernen des alten
+  Sensors „Betriebsart“, Aufräumen eines alten Import-Hinweises sowie die zugehörigen
+  Hinweise in README, Dokumentation und Einrichtungsdialog.
 
 ## [0.9.0-beta.1] – 2026-12-13
 
