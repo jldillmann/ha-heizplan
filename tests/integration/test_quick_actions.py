@@ -202,3 +202,16 @@ async def test_set_today_is_not_effective_while_something_takes_precedence(
     await coordinator.async_set_room_enabled(WOHNZIMMER, True)
     hass.states.async_set(WOHNZIMMER, "unavailable")
     assert (await call(hass, "set_today", data, return_response=True))["effective"] is False
+
+
+async def test_boost_until_next_change_is_at_most_a_day(
+    hass: HomeAssistant, setup_heizplan: SetupHeizplan, climate_calls: ClimateCalls
+) -> None:
+    """A plan that switches on Mondays only: the next change is days away."""
+    set_climate(hass, WOHNZIMMER, preset_mode="sleep")
+    monday = [[{"t": "06:00", "temp": 21.0}], [], [], [], [], [], []]
+    await setup_heizplan({WOHNZIMMER: {"enabled": True, "days": monday, "exceptions": {}}})
+    response = await call(
+        hass, "boost", {"entity_id": WOHNZIMMER, "until_next_change": True}, return_response=True
+    )
+    assert response == {"until": "2026-12-11T04:00:00+00:00"}

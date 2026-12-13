@@ -367,7 +367,7 @@
         },
         "until_next_change": {
           "name": "Bis zum nächsten Wechsel",
-          "description": "Der Boost endet, wenn das nächste Zeitfenster des Plans beginnt. Nicht zusammen mit der Dauer nutzbar; hat der Plan keinen nächsten Wechsel, gilt die Dauer."
+          "description": "Der Boost endet, wenn das nächste Zeitfenster des Plans beginnt, spätestens nach 24 Stunden. Nicht zusammen mit der Dauer nutzbar; hat der Plan keinen nächsten Wechsel, gilt die Dauer."
         }
       }
     },

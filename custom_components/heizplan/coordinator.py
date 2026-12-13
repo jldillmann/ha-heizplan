@@ -62,6 +62,8 @@ from .store import HeizplanStore
 
 _LOGGER = logging.getLogger(__name__)
 
+MAX_BOOST = timedelta(hours=24)  # longest boost until the next change
+
 # statuses of a room that a boost can be started in
 BOOSTABLE = frozenset({RoomStatus.PLAN, RoomStatus.MANUAL, RoomStatus.ABSENCE, RoomStatus.AWAY})
 
@@ -517,19 +519,19 @@ class HeizplanCoordinator(ChangeNotifier):
         """Boost a room; returns the end of the boost.
 
         ``until_next_change``: the boost ends when the next slot of the plan starts
-        (``minutes`` do not apply); a plan without a next slot takes the duration.
+        (``minutes`` do not apply), at most 24 hours; a plan without a next slot takes the
+        duration.
         """
         now = dt_util.utcnow()
         duration = minutes if minutes is not None else self.data.settings.boost_minutes
         until = now + timedelta(minutes=duration)
         if until_next_change:
             inputs = self.decision_inputs()
-            until = (
-                engine.next_slot_change(
-                    self.data.rooms[entity_id], now, self.tz, inputs.holidays, inputs.data.settings
-                )
-                or until
+            following = engine.next_slot_change(
+                self.data.rooms[entity_id], now, self.tz, inputs.holidays, inputs.data.settings
             )
+            # never longer than a day (a plan may switch rarely)
+            until = min(following, now + MAX_BOOST) if following is not None else until
         # Set the override first, so our own change is never taken as manual.
         self.data.overrides[entity_id] = Override(
             since=now, until=until, kind=OverrideKind.BOOST, temperature=temperature
