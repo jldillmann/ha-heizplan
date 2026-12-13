@@ -2,6 +2,7 @@
 
 import { html, nothing, type TemplateResult } from "lit";
 import type { HeizplanCard } from "./card";
+import { icon } from "./components";
 import { fmt } from "./format";
 import { absenceTemp, upcomingAbsences } from "./plan";
 import { renderSwitch } from "./settings-controls";
@@ -225,7 +226,7 @@ export function renderAbsencePanel(card: HeizplanCard, data: CardState): Templat
     return html`<div class="urow ${running ? "aktiv" : ""}">
       <div class="uinfo">
         <div>
-          <b>🧳 ${absence.name || "Abwesenheit"}</b>
+          <b>${icon("bag-suitcase")} ${absence.name || "Abwesenheit"}</b>
           <span class="badge ${running ? "away" : "muted"}">${running ? "läuft" : "geplant"}</span>
         </div>
         <div class="sub">

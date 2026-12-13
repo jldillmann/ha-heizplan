@@ -24,6 +24,21 @@
         background: #fafafa;
         color: var(--primary-text-color);
       }
+      /* dark theme of Home Assistant (?dark) */
+      :root.dark {
+        --primary-color: #4fc3f7;
+        --rgb-primary-color: 79, 195, 247;
+        --primary-text-color: #e6e6e6;
+        --secondary-text-color: #9aa0a6;
+        --divider-color: #30343c;
+        --card-background-color: #1c1f26;
+        --secondary-background-color: #262a33;
+        --disabled-color: #5f6368;
+        color-scheme: dark;
+      }
+      :root.dark body {
+        background: #111318;
+      }
       ha-card {
         display: block;
         background: var(--card-background-color);
@@ -35,6 +50,7 @@
   <body>
     <div id="root"></div>
     <script type="module">
+      if (location.search.includes("dark")) document.documentElement.classList.add("dark");
       import { createHass } from "./mock-hass.js";
       await import("../../../custom_components/heizplan/www/heizplan-card.js");
       const card = document.createElement("heizplan-card");

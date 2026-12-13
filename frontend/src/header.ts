@@ -2,6 +2,7 @@
 
 import { html, nothing, type TemplateResult } from "lit";
 import type { HeizplanCard } from "./card";
+import { icon, renderSwitch } from "./components";
 import { runningAbsence, upcomingAbsences } from "./plan";
 import { sinceLabel, stampLabel } from "./time";
 import type { CardState } from "./types";
@@ -27,7 +28,7 @@ export function renderTop(card: HeizplanCard): TemplateResult {
                   card.requestUpdate();
                 }}
               >
-                🧳${upcoming.length ? html`<span class="cnt">${upcoming.length}</span>` : nothing}
+                ${icon("bag-suitcase")}${upcoming.length ? html`<span class="cnt">${upcoming.length}</span>` : nothing}
               </button>
               <button
                 class="icon gear ${card.showSettings ? "on" : ""}"
@@ -38,7 +39,7 @@ export function renderTop(card: HeizplanCard): TemplateResult {
                   card.requestUpdate();
                 }}
               >
-                ⚙
+                ${icon("cog")}
               </button>`
           : nothing
       }
@@ -51,22 +52,19 @@ export function renderTop(card: HeizplanCard): TemplateResult {
               aria-pressed=${data.away ? "true" : "false"}
               @click=${() => void card.run(() => card.api.toggle(awaySwitch))}
             >
-              ${data.away ? "🚪 Abwesend" : "🏠 Zuhause"}
+              ${icon(data.away ? "home-export-outline" : "home")}${data.away ? "Abwesend" : "Zuhause"}
             </button>`
           : nothing
       }
       ${
         data && activeSwitch
-          ? html`<button
-              class="switch big-switch ${data.active ? "on" : ""}"
-              role="switch"
-              aria-checked=${data.active ? "true" : "false"}
-              aria-label="Heizplan aktiv"
-              title="Heizplan global ${data.active ? "aus" : "ein"}schalten"
-              @click=${() => void card.run(() => card.api.toggle(activeSwitch))}
-            >
-              <span></span>
-            </button>`
+          ? renderSwitch({
+              checked: data.active,
+              label: "Heizplan aktiv",
+              title: `Heizplan global ${data.active ? "aus" : "ein"}schalten`,
+              cls: "big-switch",
+              onChange: () => void card.run(() => card.api.toggle(activeSwitch)),
+            })
           : nothing
       }
     </div>
@@ -76,7 +74,7 @@ export function renderTop(card: HeizplanCard): TemplateResult {
 function closable(text: string, onClose: () => void, kind = ""): TemplateResult {
   return html`<div class="alert ${kind}">
     <span>${text}</span>
-    <button class="icon" aria-label="Schließen" @click=${onClose}>✕</button>
+    <button class="icon" aria-label="Schließen" @click=${onClose}>${icon("close")}</button>
   </div>`;
 }
 
@@ -126,7 +124,7 @@ export function renderAlerts(card: HeizplanCard, data: CardState): TemplateResul
       offline.length
         ? html`<div class="alert">
             <span
-              >⚠ Nicht erreichbar:
+              >${icon("alert")} Nicht erreichbar:
               ${offline.map(
                 (e, i) =>
                   html`${i ? ", " : ""}<b>${card.name(e)}</b> (seit
@@ -141,8 +139,8 @@ export function renderAlerts(card: HeizplanCard, data: CardState): TemplateResul
     ${
       data.orphaned.length
         ? html`<div class="alert">
-            ⚠ Thermostat fehlt: ${data.orphaned.join(", ")} – siehe Reparaturen in den
-            Einstellungen.
+            ${icon("alert")} Thermostat fehlt: ${data.orphaned.join(", ")} – siehe Reparaturen in
+            den Einstellungen.
           </div>`
         : nothing
     }
@@ -157,8 +155,9 @@ export function renderAlerts(card: HeizplanCard, data: CardState): TemplateResul
       running
         ? html`<div class="alert info">
             <span
-              >🧳 Geplante Abwesenheit${running.name ? ` „${running.name}“` : ""} bis
-              ${stampLabel(running.end)} – Räume mit Plan auf Abwesenheitstemperatur.</span
+              >${icon("bag-suitcase")} Geplante
+              Abwesenheit${running.name ? ` „${running.name}“` : ""} bis ${stampLabel(running.end)}
+              – Räume mit Plan auf Abwesenheitstemperatur.</span
             >
             <button
               class="ghost"

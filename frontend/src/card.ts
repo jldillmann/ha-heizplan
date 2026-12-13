@@ -12,27 +12,20 @@ import type { ImportPreview } from "./backup";
 import { schemeOf, type Scheme } from "./colors";
 import { persons, presetTemperatures, roomName, thermostats } from "./entities";
 import type { HomeAssistant, LovelaceCardEditor } from "./hass";
-import {
-  baseSlots,
-  clone,
-  defaultPlan,
-  NO_HOLIDAYS,
-  normPlan,
-  sortByOrder,
-  type HolidayRule,
-} from "./plan";
+import { baseSlots, clone, defaultPlan, normPlan, sortByOrder, type HolidayRule } from "./plan";
 import { renderAbsencePanel } from "./absences";
 import { renderAlerts, renderTop } from "./header";
 import { renderRoom } from "./room";
+import { holidayRule, timelineContext } from "./room-context";
 import { renderSettings } from "./settings";
 import { storeFor, type StoreSnapshot } from "./store";
 import { ensureStats } from "./stats-view";
 import { cardStyles } from "./styles";
 import type { TimelineContext } from "./timeline";
-import { dateForWeekday, fromIso, isoDate, nowHA, setTimeZone } from "./time";
+import { dateForWeekday, everyMinute, fromIso, isoDate, nowHA, setTimeZone } from "./time";
 import { API_VERSION } from "./types";
 import type { Absence, CardConfig, CardState, ResolvedConfig, RoomPlan, Slot } from "./types";
-import type { Stats } from "./stats-calc";
+import type { HistoryRow, Stats } from "./stats-calc";
 
 declare const __CARD_VERSION__: string;
 export const CARD_VERSION = typeof __CARD_VERSION__ === "string" ? __CARD_VERSION__ : "dev";
@@ -50,6 +43,9 @@ export interface StatsEntry {
   loading: boolean;
   at: number;
   stats?: Stats;
+  /** slim history rows (chart) and what they cover */
+  history?: HistoryRow[];
+  range?: "today" | "7d";
   error?: string;
 }
 
@@ -93,10 +89,22 @@ export class HeizplanCard extends LitElement {
   showPaste = false;
   localOrder: string[] | null = null;
   stats: Record<string, StatsEntry> = {};
+  /** open state of the folds of a room ("<entity>|history", "<entity>|manual") */
+  folds: Record<string, boolean> = {};
+  /** range of the Soll/Ist chart per room */
+  chartRange: Record<string, "today" | "7d"> = {};
+  /** target set with +/- in "Jetzt manuell" that is not sent yet */
+  manualPending: Record<string, number> = {};
+  /** room order while a row is dragged in the settings */
+  orderDrag: { entityId: string; list: string[] } | null = null;
+  /** the slot boundary being dragged in the editor */
+  dragging: { entityId: string; index: number } | null = null;
+  /** the last slot moved by dragging (time now / before) per room */
+  dragHint: Record<string, { t: string; before: string }> = {};
 
   readonly api = new HeizplanApi(() => this.hass as HomeAssistant);
   private unsubscribe: (() => void) | null = null;
-  private timer: ReturnType<typeof setInterval> | undefined;
+  private stopClock: (() => void) | undefined;
   private resizeObserver: ResizeObserver | undefined;
   private signature: unknown[] = [];
 
@@ -121,16 +129,17 @@ export class HeizplanCard extends LitElement {
   }
 
   getGridOptions(): Record<string, unknown> {
-    return { columns: "full", min_columns: 6 };
+    // sections view: full width (the week bars need room), height follows the content
+    return { columns: "full", min_columns: 6, rows: "auto" };
   }
 
   /* ---------- lifecycle ---------- */
 
   override connectedCallback(): void {
     super.connectedCallback();
-    this.timer = setInterval(() => {
+    this.stopClock = everyMinute(() => {
       this.requestUpdate();
-    }, 60000);
+    });
     this.resizeObserver = new ResizeObserver((entries) => {
       const w = entries[0]?.contentRect.width;
       if (w && Math.abs(w - this.width) > 1) this.width = w;
@@ -141,7 +150,7 @@ export class HeizplanCard extends LitElement {
 
   override disconnectedCallback(): void {
     super.disconnectedCallback();
-    clearInterval(this.timer);
+    this.stopClock?.();
     this.resizeObserver?.disconnect();
     this.unsubscribe?.();
     this.unsubscribe = null;
@@ -188,7 +197,8 @@ export class HeizplanCard extends LitElement {
     this.signature = this.currentSignature();
     // statistics of opened rooms are loaded after rendering, not during it
     for (const entityId of this.entities) {
-      if (this.expanded[entityId]) ensureStats(this, entityId);
+      // the history is only fetched while its fold is open
+      if (this.expanded[entityId] && this.folds[`${entityId}|history`]) ensureStats(this, entityId);
     }
   }
 
@@ -224,12 +234,7 @@ export class HeizplanCard extends LitElement {
   }
 
   get holidays(): HolidayRule {
-    const s = this.data?.settings;
-    if (!s?.holidays) return NO_HOLIDAYS;
-    return {
-      dates: new Map(Object.entries(this.data?.holidays ?? {})),
-      weekday: s.holiday_weekday,
-    };
+    return holidayRule(this.data);
   }
 
   get order(): string[] {
@@ -253,14 +258,7 @@ export class HeizplanCard extends LitElement {
 
   /** What the timeline bars need (see timeline.ts). */
   get timeline(): TimelineContext {
-    return {
-      now: this.now,
-      scheme: this.scheme,
-      width: this.width,
-      holidays: this.holidays,
-      presetTemps: (e) => this.presetTemps(e),
-      absences: (e) => (this.data?.rooms[e] ? this.data.absences : null),
-    };
+    return timelineContext(this.hass, this.data, this.scheme, this.width);
   }
 
   stored(entityId: string): RoomPlan | null {
@@ -293,6 +291,7 @@ export class HeizplanCard extends LitElement {
     this.expanded[entityId] = true;
     this.edit[entityId] = { day, date };
     this.copyTargets[entityId] = new Set();
+    delete this.dragHint[entityId];
     if (date) this.editSlots(entityId);
     this.requestUpdate();
   }
@@ -321,15 +320,17 @@ export class HeizplanCard extends LitElement {
     }
   }
 
-  async save(entityId: string, plan: RoomPlan | null): Promise<void> {
+  /** Save a plan; `finish` leaves edit mode and drops the draft. */
+  async save(entityId: string, plan: RoomPlan | null, finish = true): Promise<void> {
     const ok = await this.run(
       () =>
         plan ? this.api.setPlan(entityId, normPlan(plan, this.now)) : this.api.deletePlan(entityId),
       entityId,
     );
-    if (ok) {
+    if (ok && finish) {
       delete this.drafts[entityId];
-      if (!plan) this.edit[entityId] = null;
+      delete this.dragHint[entityId];
+      this.edit[entityId] = null;
       this.requestUpdate();
     }
   }
