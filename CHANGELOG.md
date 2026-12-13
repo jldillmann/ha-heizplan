@@ -7,6 +7,15 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 
 ## [Unreleased]
 
+### Dokumentation
+
+- README: Status auf Beta aktualisiert, Übersicht der Entitäten und Aktionen, Abschnitt
+  „Fehlersuche“ (Debug-Protokoll, Diagnose mit Hinweis zum Datenschutz, Reparaturhinweise,
+  Karte erscheint nicht), „Vollständig entfernen“ und „Kompatibilität ab 1.0“.
+- Plan: Entitätstabelle vollständig (`sensor.heizplan_nachster_wechsel`,
+  `sensor.heizplan_abweichungen`), falsche Angabe zur Versionsprüfung zur Laufzeit entfernt,
+  einheitliche Begriffe („Geplante Abwesenheit“, „Abwesend“, „offline“).
+
 ## [0.9.0-beta.2] – 2026-12-13
 
 Zweite Vorabversion mit den Rückmeldungen aus dem ersten Test.
