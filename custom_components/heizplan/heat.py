@@ -1,7 +1,9 @@
 """Heat demand of the rooms.
 
-:class:`HeatWatch` keeps the heat demand of every room with a plan (planned target
-from the decision, the rest from the state of its Better Thermostat) in a cache that
+:class:`HeatWatch` keeps the heat demand of every room with a plan and of every enabled
+Better Thermostat without one (planned target from the decision; without a plan or with a
+paused one the thermostat's own setpoint; the rest from the state of its thermostat) in a
+cache that
 the room and house sensors, the card and diagnostics read: nobody recomputes it.
 
 The cache is refreshed in two places. The coordinator calls :meth:`HeatWatch.refresh`
@@ -29,7 +31,7 @@ from homeassistant.core import (
 from homeassistant.helpers import entity_registry as er
 
 from . import engine
-from .runtime import ChangeKind, ClimateState, ComponentBase, parse_temperature
+from .runtime import ChangeKind, ClimateState, ComponentBase, better_thermostats, parse_temperature
 
 if TYPE_CHECKING:
     from .coordinator import HeizplanCoordinator
@@ -116,26 +118,33 @@ class HeatWatch(ComponentBase):
         self._demands: dict[str, engine.HeatDemand] = {}
         self._needing: set[str] = set()  # rooms that need heat (with hysteresis)
         self._numbers: dict[str, str] = {}  # number entity on a room's device -> room
+        self._bts: frozenset[str] = frozenset()  # enabled Better Thermostats (re-read on re-track)
 
     def on_start(self) -> None:
         """Follow the rooms and the number entities on their devices (preset temperatures)."""
-        self.track_rooms(self._async_on_state_change, extra=self._device_numbers)
-        # a number entity added to or removed from a device
+        self.track_rooms(self._async_on_state_change, extra=self._followed)
+        # a number entity or a Better Thermostat added, removed or renamed
         self.track(
             self.hass.bus.async_listen(
                 er.EVENT_ENTITY_REGISTRY_UPDATED,
                 self._async_on_registry_updated,
-                event_filter=_is_number,
+                event_filter=_is_number_or_climate,
             )
         )
 
-    def _device_numbers(self) -> list[str]:
+    def _followed(self) -> list[str]:
+        """Besides the planned rooms: Better Thermostats without a plan (they heat too)
+        and the number entities on the devices of all of them (preset temperatures).
+
+        Re-reads the Better Thermostats and rebuilds :attr:`_numbers` (number entity -> room)
+        on every re-track, so :meth:`_rooms` never scans the registry.
+        """
+        self._bts = frozenset(better_thermostats(self.hass))
+        rooms = self._rooms()
         self._numbers = {
-            number.entity_id: room
-            for room in self.planned_rooms()
-            for number in device_numbers(self.hass, room)
+            number.entity_id: room for room in rooms for number in device_numbers(self.hass, room)
         }
-        return list(self._numbers)
+        return [*rooms, *self._numbers]
 
     # ------------------------------------------------------------------
     # reading
@@ -146,7 +155,8 @@ class HeatWatch(ComponentBase):
         return self._demands.get(entity_id) or self._compute(entity_id)
 
     def demands(self) -> dict[str, engine.HeatDemand]:
-        """Heat demand of every room with a plan whose thermostat exists, in room order."""
+        """Heat demand of every room in room order: thermostats with a plan that exist
+        and Better Thermostats without one (their own setpoint counts)."""
         return {entity_id: self.demand(entity_id) for entity_id in self._rooms()}
 
     def needing(self) -> list[str]:
@@ -167,8 +177,7 @@ class HeatWatch(ComponentBase):
             self._store(entity_id)
 
     def _rooms(self) -> list[str]:
-        coordinator = self.coordinator
-        return coordinator.data.ordered(set(coordinator.data.rooms) - coordinator.registry.orphaned)
+        return self.coordinator.data.ordered(self.planned_rooms() | self._bts)
 
     def _compute(self, entity_id: str) -> engine.HeatDemand:
         decision = self.coordinator.decisions.get(entity_id)
@@ -205,7 +214,13 @@ class HeatWatch(ComponentBase):
 
     @callback
     def _async_on_registry_updated(self, _event: Event[er.EventEntityRegistryUpdatedData]) -> None:
+        before = self._bts
         self.retrack_rooms()
+        if changed := before ^ self._bts:
+            # a Better Thermostat added, removed or disabled: the house sensors follow now,
+            # not only at the next state change
+            self.refresh()
+            self.coordinator.notify(ChangeKind.HEAT, changed)
 
     @callback
     def _async_on_state_change(self, event: Event[EventStateChangedData]) -> None:
@@ -214,7 +229,8 @@ class HeatWatch(ComponentBase):
         if room is not None:  # a preset number of a room's device
             if self._store(room):
                 self.coordinator.notify(ChangeKind.HEAT, {room})
-                self.coordinator.thermostat_traits_changed(room)
+                if room in self.coordinator.data.rooms:  # next rise: planned rooms only
+                    self.coordinator.thermostat_traits_changed(room)
             return
         if self._store(entity_id):
             self.coordinator.notify(ChangeKind.HEAT, {entity_id})
@@ -222,13 +238,14 @@ class HeatWatch(ComponentBase):
         overridden = entity_id in self.coordinator.data.overrides
         old = _rise_traits(ClimateState.from_state(event.data["old_state"]), overridden)
         new = _rise_traits(ClimateState.from_state(event.data["new_state"]), overridden)
-        if old != new:
+        if old != new and entity_id in self.coordinator.data.rooms:
             self.coordinator.thermostat_traits_changed(entity_id)
 
 
 @callback
-def _is_number(data: er.EventEntityRegistryUpdatedData) -> bool:
-    return data["entity_id"].startswith("number.")
+def _is_number_or_climate(data: er.EventEntityRegistryUpdatedData) -> bool:
+    """Preset number entities and thermostats (a Better Thermostat added or removed)."""
+    return data["entity_id"].startswith(("number.", "climate."))
 
 
 def _rise_traits(climate: ClimateState | None, overridden: bool) -> tuple[object, ...] | None:

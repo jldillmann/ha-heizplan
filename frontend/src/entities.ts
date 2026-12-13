@@ -36,7 +36,8 @@ export function presetModes(hass: HomeAssistant, entityId: string): string[] {
 // Reading preset temperatures, the same rules as the integration (runtime.parse_temperature,
 // parse_preset_temperatures, heat.number_preset_temperatures), checked by the shared vectors
 // in test/fixtures/contract.json. The integration sends the result for every room with a plan
-// (`heat[room].preset_temperatures`); the card reads them itself only for the other rooms.
+// and every Better Thermostat (`heat[room].preset_temperatures`); the card reads them itself
+// only for other climate entities.
 
 const PRESET_WORDS: Record<string, string[]> = {
   eco: ["eco"],
@@ -149,7 +150,7 @@ export function presetTemperatures(hass: HomeAssistant, entityId: string): Recor
   return { ...numberPresetTemperatures(numbers), ...attribute };
 }
 
-/** Preset temperatures of a room: the integration's for rooms with a plan, else read here. */
+/** Preset temperatures of a room: the integration's (rooms with a plan, Better Thermostats), else read here. */
 export function roomPresetTemperatures(
   hass: HomeAssistant | undefined,
   data: CardState | undefined,

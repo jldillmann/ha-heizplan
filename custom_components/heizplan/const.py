@@ -17,6 +17,7 @@ SAVE_DELAY: Final = 2.0  # seconds
 # Better Thermostat climate entities (string constants instead of importing the
 # climate integration, which Heizplan does not depend on).
 CLIMATE_DOMAIN: Final = "climate"
+BETTER_THERMOSTAT: Final = "better_thermostat"  # platform of Better Thermostat entities
 SERVICE_SET_PRESET_MODE: Final = "set_preset_mode"
 SERVICE_SET_TEMPERATURE: Final = "set_temperature"
 ATTR_PRESET_MODE: Final = "preset_mode"

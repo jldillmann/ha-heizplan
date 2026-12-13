@@ -7,6 +7,13 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 
 ## [Unreleased]
 
+### Behoben
+
+- Wärmebedarf, „Räume heizen“ und Heizbedarf zählen jetzt alle Better-Thermostat-Thermostate,
+  auch Räume ohne Plan (mit ihrem eigenen Sollwert). Vorher blieb ein heizender Raum ohne
+  Plan unberücksichtigt, obwohl die Karte bei ihm die Flamme zeigte. Auch später angelegte
+  Better Thermostats werden ohne Neuladen erfasst.
+
 ## [1.0.0] – 2026-12-13
 
 Erste stabile Version; ab hier gilt die Kompatibilitätszusage für 1.x (siehe README).

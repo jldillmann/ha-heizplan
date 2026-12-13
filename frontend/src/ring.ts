@@ -35,9 +35,9 @@ export interface HeatView {
 }
 
 /**
- * What the ring and the flame show. A room with a plan comes from the
- * integration (`data.heat`: demand, heating, blocked by); for other rooms the
- * card falls back to the climate attributes of the thermostat, by the same rule
+ * What the ring and the flame show. Rooms with a plan and all Better Thermostats
+ * come from the integration (`data.heat`: demand, heating, blocked by); for other
+ * climate entities the card falls back to the climate attributes of the thermostat, by the same rule
  * as `engine.heat_demand`: the flame only by `hvac_action` (`call_for_heat` is
  * shared by all rooms and only the summer-mode flag); neither flame nor demand in
  * summer mode, with an open window, switched off (`hvacOff`) or whenever Better
