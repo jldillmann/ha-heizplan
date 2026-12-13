@@ -4,10 +4,10 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
   schedule:
     - cron: "17 3 * * 1"
   workflow_dispatch:
+  workflow_call:  # gate in release.yml
 
 permissions:
   contents: read
@@ -15,14 +15,17 @@ permissions:
 jobs:
   hassfest:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
       - uses: home-assistant/actions/hassfest@9e9565e68f5a70d874202871f4c4064d23814235  # master, pinned
 
   hacs:
     # The HACS action can only validate public repositories; skipped while private.
+    # Also a release gate: a release HACS rejects could not be installed through it.
     if: ${{ !github.event.repository.private }}
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: hacs/action@d556e736723344f83838d08488c983a15381059a  # 22.5.0
         with:
