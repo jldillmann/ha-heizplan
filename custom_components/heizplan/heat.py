@@ -31,14 +31,14 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_track_state_change_event
 
 from . import engine
-from .runtime import ChangeKind, ClimateState, ComponentBase
+from .runtime import ChangeKind, ClimateState, ComponentBase, parse_temperature
 
 if TYPE_CHECKING:
     from .coordinator import HeizplanCoordinator
 
 
 # Words in the name of a Better Thermostat number entity that tell which preset it sets
-# (the same table as the card's ``presetTemperatures``).
+# (the same table as the card's ``PRESET_WORDS``).
 PRESET_WORDS = {
     "eco": ("eco",),
     "away": ("away", "abwesend"),
@@ -51,34 +51,47 @@ PRESET_WORDS = {
 }
 
 
-def device_preset_temperatures(hass: HomeAssistant, entity_id: str) -> dict[str, float]:
-    """Preset temperatures from the number entities on the device of a thermostat.
+def number_text(entity_id: str, translation_key: str | None, name: str | None) -> str:
+    """What the preset of a number entity is read from (lower case)."""
+    return f"{entity_id} {translation_key or ''} {name or ''}".lower()
 
-    For Better Thermostat versions that do not tell ``bt_preset_temperatures``: number
-    entities of the same device whose name says "preset" (or "Voreinstellung") and a
-    preset word.
+
+def number_preset_temperatures(numbers: Iterable[tuple[str, str]]) -> dict[str, float]:
+    """Preset temperatures from number entities, each as (:func:`number_text`, state).
+
+    A number counts if its text says "preset" (or "Voreinstellung") and a preset word;
+    the first number of a preset wins. The same rule as ``numberPresetTemperatures`` in
+    the card, checked by the shared vectors in ``tests/integration/test_contract.py``.
     """
-    registry = er.async_get(hass)
-    entry = registry.async_get(entity_id)
-    if entry is None or entry.device_id is None:
-        return {}
     found: dict[str, float] = {}
-    for number in er.async_entries_for_device(registry, entry.device_id):
-        state = hass.states.get(number.entity_id)
-        if number.domain != "number" or state is None:
-            continue
-        name = state.attributes.get("friendly_name") or ""
-        text = f"{number.entity_id} {number.translation_key or ''} {name}".lower()
+    for text, state in numbers:
         if "preset" not in text and "voreinstellung" not in text:
             continue
-        try:
-            value = float(state.state)
-        except ValueError:
+        value = parse_temperature(state)
+        if value is None:
             continue
         for preset, words in PRESET_WORDS.items():
             if preset not in found and any(word in text for word in words):
                 found[preset] = value
     return found
+
+
+def device_preset_temperatures(hass: HomeAssistant, entity_id: str) -> dict[str, float]:
+    """Preset temperatures from the number entities on the device of a thermostat.
+
+    For Better Thermostat versions that do not tell ``bt_preset_temperatures``.
+    """
+    registry = er.async_get(hass)
+    entry = registry.async_get(entity_id)
+    if entry is None or entry.device_id is None:
+        return {}
+    numbers: list[tuple[str, str]] = []
+    for number in er.async_entries_for_device(registry, entry.device_id):
+        if number.domain != "number" or (state := hass.states.get(number.entity_id)) is None:
+            continue
+        name = state.attributes.get("friendly_name")
+        numbers.append((number_text(number.entity_id, number.translation_key, name), state.state))
+    return number_preset_temperatures(numbers)
 
 
 def preset_temperatures(
@@ -149,15 +162,11 @@ class HeatWatch(ComponentBase):
         climate = ClimateState.from_state(self.hass.states.get(entity_id))
         if climate is None:
             return engine.heat_demand(target, online=False)
-        if (
-            target is not None
-            and target.preset is not None
-            and target.preset.lower() not in climate.preset_temperatures
-        ):
-            # Better Thermostat does not tell it: the number entities of the device may
-            climate = replace(
-                climate, preset_temperatures=preset_temperatures(self.hass, entity_id, climate)
-            )
+        # what Better Thermostat does not tell, the number entities of the device may (the
+        # card shows these temperatures for the presets of the plan)
+        climate = replace(
+            climate, preset_temperatures=preset_temperatures(self.hass, entity_id, climate)
+        )
         return climate.heat(target)
 
     def _store(self, entity_id: str) -> bool:

@@ -10,7 +10,7 @@ import { LitElement, html, nothing, type PropertyValues, type TemplateResult } f
 import { HeizplanApi, errorText, isCompatible } from "./api";
 import type { ImportPreview } from "./backup";
 import { schemeOf, type Scheme } from "./colors";
-import { persons, presetTemperatures, roomName, thermostats } from "./entities";
+import { persons, roomName, roomPresetTemperatures, thermostats } from "./entities";
 import type { HomeAssistant, LovelaceCardEditor } from "./hass";
 import { baseSlots, clone, defaultPlan, normPlan, sortByOrder, type HolidayRule } from "./plan";
 import { renderAbsencePanel } from "./absences";
@@ -272,7 +272,7 @@ export class HeizplanCard extends LitElement {
   }
 
   presetTemps(entityId: string): Record<string, number> {
-    return this.hass ? presetTemperatures(this.hass, entityId) : {};
+    return roomPresetTemperatures(this.hass, this.data, entityId);
   }
 
   /** What the timeline bars need (see timeline.ts). */

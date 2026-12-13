@@ -150,6 +150,8 @@ export interface RoomHeat {
   demand: number;
   /** Better Thermostat calls for heat */
   call_for_heat: boolean;
+  /** preset (lower case) -> °C, as far as the thermostat tells (resolved by the integration) */
+  preset_temperatures: Record<string, number>;
 }
 
 export interface CardState {
@@ -318,6 +320,7 @@ export const HEAT_KEYS = [
   "target_temperature",
   "demand",
   "call_for_heat",
+  "preset_temperatures",
 ] as const satisfies readonly (keyof RoomHeat)[];
 export const CARD_STOPPED_KEYS = ["stopped"] as const satisfies readonly (keyof CardStopped)[];
 /** switches of the service device the card toggles (`entities` of the state) */

@@ -34,12 +34,17 @@ def test_demand_is_target_minus_current() -> None:
         "target_temperature": 21.0,
         "demand": 1.8,
         "call_for_heat": True,
+        "preset_temperatures": {},
     }
 
 
 def test_demand_of_a_preset() -> None:
     demand = heat_demand(Target(preset="eco"), current=16.0, preset_temperatures=PRESETS)
     assert (demand.target_temperature, demand.kelvin) == (18.0, 2.0)
+    # the card shows the temperatures of the other presets of the plan with them
+    assert demand.as_dict()["preset_temperatures"] == {"eco": 18.0, "sleep": 17.0}
+    offline = heat_demand(Target(preset="eco"), online=False, preset_temperatures=PRESETS)
+    assert offline.preset_temperatures == PRESETS
 
 
 def test_demand_is_never_negative() -> None:

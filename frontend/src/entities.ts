@@ -1,7 +1,7 @@
 /** Reading Home Assistant entities: thermostats, names, presets, sensors. */
 
 import type { HomeAssistant } from "./hass";
-import type { CardConfig } from "./types";
+import type { CardConfig, CardState } from "./types";
 
 const BT_PLATFORM = "better_thermostat";
 
@@ -33,6 +33,11 @@ export function presetModes(hass: HomeAssistant, entityId: string): string[] {
   return (hass.states[entityId]?.attributes.preset_modes ?? []).filter((p) => p && p !== "none");
 }
 
+// Reading preset temperatures, the same rules as the integration (runtime.parse_temperature,
+// parse_preset_temperatures, heat.number_preset_temperatures), checked by the shared vectors
+// in test/fixtures/contract.json. The integration sends the result for every room with a plan
+// (`heat[room].preset_temperatures`); the card reads them itself only for the other rooms.
+
 const PRESET_WORDS: Record<string, string[]> = {
   eco: ["eco"],
   away: ["away", "abwesend"],
@@ -44,40 +49,115 @@ const PRESET_WORDS: Record<string, string[]> = {
   baby: ["baby"],
 };
 
-/**
- * Temperatures of the Better Thermostat presets: attribute
- * `bt_preset_temperatures`, otherwise number entities of the same device.
- */
-export function presetTemperatures(hass: HomeAssistant, entityId: string): Record<string, number> {
-  const out: Record<string, number> = {};
-  let raw = hass.states[entityId]?.attributes.bt_preset_temperatures;
+const NUMBER = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/;
+
+/** A finite number, or text that is one (" 21.5 "); null otherwise. */
+export function parseTemperature(value: unknown): number | null {
+  let result: number;
+  if (typeof value === "number") result = value;
+  else if (typeof value === "string" && NUMBER.test(value.trim())) result = Number(value.trim());
+  else return null;
+  return Number.isFinite(result) ? result : null;
+}
+
+/** `bt_preset_temperatures`: a mapping, or JSON text of one (older Better Thermostat). */
+export function btPresetTemperatures(value: unknown): Record<string, number> {
+  let raw = value;
   if (typeof raw === "string") {
     try {
       raw = JSON.parse(raw);
     } catch {
-      raw = null;
+      return {};
     }
   }
-  if (typeof raw === "object" && raw !== null) {
-    for (const [k, v] of Object.entries(raw)) {
-      if (!Number.isNaN(Number(v))) out[k.toLowerCase()] = Number(v);
-    }
-  }
-  const device = hass.entities[entityId]?.device_id;
-  if (!device) return out;
-  for (const [e, state] of Object.entries(hass.states)) {
-    const entry = hass.entities[e];
-    if (!state || !e.startsWith("number.") || entry?.device_id !== device) continue;
-    const text =
-      `${e} ${entry.translation_key ?? ""} ${state.attributes.friendly_name ?? ""}`.toLowerCase();
-    if (!text.includes("preset") && !text.includes("voreinstellung")) continue;
-    const value = Number(state.state);
-    if (Number.isNaN(value)) continue;
-    for (const [preset, words] of Object.entries(PRESET_WORDS)) {
-      if (out[preset] === undefined && words.some((w) => text.includes(w))) out[preset] = value;
-    }
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return {};
+  const out: Record<string, number> = {};
+  for (const [k, v] of Object.entries(raw)) {
+    const t = parseTemperature(v);
+    if (t !== null) out[k.toLowerCase()] = t;
   }
   return out;
+}
+
+/** What the preset of a number entity is read from (lower case). */
+export const numberText = (
+  entityId: string,
+  translationKey: string | null | undefined,
+  name: string | null | undefined,
+): string => `${entityId} ${translationKey ?? ""} ${name ?? ""}`.toLowerCase();
+
+/**
+ * Preset temperatures from number entities, each as [numberText, state]: a number counts if
+ * its text says "preset" (or "Voreinstellung") and a preset word; the first one wins.
+ */
+export function numberPresetTemperatures(
+  numbers: Iterable<readonly [string, string]>,
+): Record<string, number> {
+  const found: Record<string, number> = {};
+  for (const [text, state] of numbers) {
+    if (!text.includes("preset") && !text.includes("voreinstellung")) continue;
+    const value = parseTemperature(state);
+    if (value === null) continue;
+    for (const [preset, words] of Object.entries(PRESET_WORDS)) {
+      if (found[preset] === undefined && words.some((w) => text.includes(w))) {
+        found[preset] = value;
+      }
+    }
+  }
+  return found;
+}
+
+// number entities per device, built once per entity registry (hass.entities is replaced
+// when the registry changes), so a render does not scan every entity
+const numbersByDevice = new WeakMap<HomeAssistant["entities"], Map<string, string[]>>();
+
+function deviceNumbers(hass: HomeAssistant, device: string): string[] {
+  let index = numbersByDevice.get(hass.entities);
+  if (!index) {
+    index = new Map();
+    for (const [e, entry] of Object.entries(hass.entities)) {
+      const device = entry?.device_id;
+      if (!e.startsWith("number.") || !device) continue;
+      const list = index.get(device) ?? [];
+      list.push(e);
+      index.set(device, list);
+    }
+    numbersByDevice.set(hass.entities, index);
+  }
+  return index.get(device) ?? [];
+}
+
+/**
+ * Temperatures of the Better Thermostat presets of a thermostat: attribute
+ * `bt_preset_temperatures`, completed by number entities of the same device. For rooms
+ * without a plan; for the others the integration sends them (see `presetTemps` of the card).
+ */
+export function presetTemperatures(hass: HomeAssistant, entityId: string): Record<string, number> {
+  const attribute = btPresetTemperatures(hass.states[entityId]?.attributes.bt_preset_temperatures);
+  const device = hass.entities[entityId]?.device_id;
+  if (!device) return attribute;
+  const numbers: [string, string][] = [];
+  for (const e of deviceNumbers(hass, device)) {
+    const state = hass.states[e];
+    if (state) {
+      numbers.push([
+        numberText(e, hass.entities[e]?.translation_key, state.attributes.friendly_name),
+        state.state,
+      ]);
+    }
+  }
+  return { ...numberPresetTemperatures(numbers), ...attribute };
+}
+
+/** Preset temperatures of a room: the integration's for rooms with a plan, else read here. */
+export function roomPresetTemperatures(
+  hass: HomeAssistant | undefined,
+  data: CardState | undefined,
+  entityId: string,
+): Record<string, number> {
+  const heat = data?.heat[entityId];
+  if (heat) return heat.preset_temperatures;
+  return hass ? presetTemperatures(hass, entityId) : {};
 }
 
 export interface Option {
