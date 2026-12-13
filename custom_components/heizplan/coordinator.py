@@ -33,7 +33,8 @@ from .backup import BackupWriter
 from .climate_writer import ClimateWriter
 from .const import DOMAIN, SAVE_DELAY
 from .deviations import DeviationTracker
-from .engine import DecisionInputs, Reason, RoomStatus
+from .engine import DecisionInputs, Reason, RoomStatus, Target
+from .heat import HeatWatch
 from .holidays import HolidayCalendar
 from .models import AwaySource, HeizplanData, Override, OverrideKind, RoomPlan, Slot
 from .notifications import Notifications
@@ -61,6 +62,8 @@ from .store import HeizplanStore
 
 _LOGGER = logging.getLogger(__name__)
 
+MAX_BOOST = timedelta(hours=24)  # longest boost until the next change
+
 # statuses of a room that a boost can be started in
 BOOSTABLE = frozenset({RoomStatus.PLAN, RoomStatus.MANUAL, RoomStatus.ABSENCE, RoomStatus.AWAY})
 
@@ -81,7 +84,7 @@ class HeizplanCoordinator(ChangeNotifier):
         self.store = store
         self.data = data
         self.decisions: dict[str, RoomDecision] = {}
-        self.history = EventLog()
+        self.history = EventLog(hass)
         self.writer = ClimateWriter(hass, self.history)
         self.registry = RegistryWatch(self)
         self.overrides = OverrideWatch(self)
@@ -90,6 +93,7 @@ class HeizplanCoordinator(ChangeNotifier):
         self.absences = Absences(self)
         self.holiday_calendar = HolidayCalendar(self)
         self.room_watch = RoomWatch(self)
+        self.heat_watch = HeatWatch(self)
         self.notifications = Notifications(self)
         self.presence = PresenceWatch(self)
         self.preheat = PreheatWatch(self)
@@ -97,6 +101,7 @@ class HeizplanCoordinator(ChangeNotifier):
         self._lock = asyncio.Lock()
         self._unsub_started: CALLBACK_TYPE | None = None
         self._stopped = False  # after async_stop nothing may re-arm timers
+        self._quick: dict[str, set[date]] = {}  # days held by set_today/set_tomorrow, per room
 
     @property
     def components(self) -> list[Component]:
@@ -107,7 +112,7 @@ class HeizplanCoordinator(ChangeNotifier):
             self.deviation_tracker,
             self.scheduler,
         ]
-        components += [self.holiday_calendar, self.notifications, self.room_watch]
+        components += [self.holiday_calendar, self.notifications, self.room_watch, self.heat_watch]
         components += [self.presence, self.preheat, self.backup]
         return components
 
@@ -194,6 +199,7 @@ class HeizplanCoordinator(ChangeNotifier):
             now = dt_util.utcnow()
             try:
                 expired = self._clear_expired(now)
+                self.absences.track(now)
                 inputs = self.decision_inputs()
                 data = inputs.data
                 rooms = data.rooms if rooms_changed is None else rooms_changed
@@ -251,22 +257,44 @@ class HeizplanCoordinator(ChangeNotifier):
             outlook=outlook,
             can_boost=outlook.status in BOOSTABLE,
         )
+        context = self.writer.new_context() if actions else None
         if actions:
             self.history.add(
                 entity_id,
                 "set",
+                context=context,
                 trigger=reason,
                 reason=str(decision.reason),
+                source=self._schedule_source(entity_id, now),
                 target=target_value(decision.target),
                 actions=list(described),
             )
-        await self.writer.async_apply(entity_id, actions)
+        await self.writer.async_apply(entity_id, actions, context)
+
+    def _following(self, now: datetime) -> str:
+        """What applies to a room once its override is over: absence, away or the plan."""
+        if engine.active_absences(self.data.absences, now, self.tz):
+            return "absence"
+        return "away" if self.data.away else "plan"
+
+    def _schedule_source(self, entity_id: str, now: datetime) -> str:
+        """Where a scheduled target comes from: the plan, an exception or a quick action."""
+        if not engine.exception_applies(self.data.rooms[entity_id], now, self.tz):
+            return "plan"
+        today = now.astimezone(self.tz).date()
+        return "quick" if today in self._quick.get(entity_id, ()) else "exception"
 
     def _clear_expired(self, now: datetime) -> list[str]:
         """End the overrides that ran out; return their rooms."""
+        kinds = {entity_id: override.kind for entity_id, override in self.data.overrides.items()}
         expired = self.data.expire_overrides(now)
         for entity_id in expired:
-            self.history.add(entity_id, "override_expired")
+            self.history.add(
+                entity_id,
+                "override_expired",
+                kind=str(kinds[entity_id]),
+                following=self._following(now),
+            )
         if expired:
             self.save()
         return expired
@@ -284,6 +312,7 @@ class HeizplanCoordinator(ChangeNotifier):
         self.scheduler.replan(now)
         deviating = self.deviation_tracker.update(now)
         rooms = None if entity_ids is None else {*entity_ids, *deviating}
+        self.heat_watch.refresh(rooms)  # before the entities read it
         self.notify(kind | ChangeKind.DECISIONS, rooms)
 
     @callback
@@ -392,6 +421,7 @@ class HeizplanCoordinator(ChangeNotifier):
         """Delete the plan, override and order entry of a room."""
         self.data.remove_room(entity_id)
         self.decisions.pop(entity_id, None)
+        self._quick.pop(entity_id, None)
         self.save()
         self.registry.clear(entity_id)
         # the room has no plan any more: evaluating it only tells the listeners
@@ -408,6 +438,7 @@ class HeizplanCoordinator(ChangeNotifier):
         if plan.enabled == enabled:
             return
         self.data.rooms[entity_id] = replace(plan, enabled=enabled)
+        self.history.add(entity_id, "room_resumed" if enabled else "room_paused")
         self.save()
         await self.async_evaluate([entity_id], reason="enabled", kind=ChangeKind.ROOMS)
 
@@ -416,8 +447,60 @@ class HeizplanCoordinator(ChangeNotifier):
     ) -> None:
         """Set (or with ``None`` remove) the exception of a room for a date."""
         self.data.rooms[entity_id] = self.data.rooms[entity_id].with_exception(day, slots)
+        self._quick.get(entity_id, set()).discard(day)  # replaced by hand
+        self.history.add(
+            entity_id, "exception_set", via="exception", day=day.isoformat(), removed=slots is None
+        )
         self.save()
         await self.async_evaluate([entity_id], reason="exception", kind=ChangeKind.ROOMS)
+
+    async def async_set_today(
+        self, entity_id: str, target: Target, *, tomorrow: bool = False
+    ) -> tuple[date, bool]:
+        """Hold ``target`` for the rest of today (or all of tomorrow) as a date exception.
+
+        Today it replaces a running manual change or boost of the room. The plan
+        takes over again with the evening setback (see :func:`.engine.quick_exception`).
+        Returns the day of the exception and whether the target applies to the room
+        now (not for tomorrow; not while a paused plan, an absence, away or an offline
+        thermostat takes precedence).
+        """
+        now = dt_util.utcnow()
+        day = now.astimezone(self.tz).date() + timedelta(days=int(tomorrow))
+        inputs = self.decision_inputs()
+        slots = engine.quick_exception(
+            self.data.rooms[entity_id],
+            day,
+            target,
+            now=now,
+            tz=self.tz,
+            holidays=inputs.holidays,
+            settings=inputs.data.settings,
+            from_now=not tomorrow,
+        )
+        if slots is None:
+            raise service_error("nothing_left_today")
+        self.data.rooms[entity_id] = self.data.rooms[entity_id].with_exception(day, slots)
+        if not tomorrow and (override := self.data.overrides.pop(entity_id, None)) is not None:
+            self.history.add(entity_id, "override_reset", kind=str(override.kind))
+        self._quick.setdefault(entity_id, set()).add(day)
+        self.history.add(
+            entity_id,
+            "exception_set",
+            via="tomorrow" if tomorrow else "today",
+            day=day.isoformat(),
+            target=target_value(target),
+        )
+        self.save()
+        await self.async_evaluate([entity_id], reason="quick", kind=ChangeKind.ROOMS)
+        decision = self.decisions.get(entity_id)
+        effective = (
+            not tomorrow
+            and decision is not None
+            and decision.reason is Reason.SCHEDULE
+            and decision.target == target
+        )
+        return day, effective
 
     async def async_set_settings(self, settings: Settings) -> None:
         """Replace the settings; all rooms are re-evaluated."""
@@ -426,22 +509,40 @@ class HeizplanCoordinator(ChangeNotifier):
         await self.async_evaluate(reason="settings", kind=ChangeKind.SETTINGS)
 
     async def async_boost(
-        self, entity_id: str, minutes: int | None, temperature: float | None
+        self,
+        entity_id: str,
+        minutes: int | None,
+        temperature: float | None,
+        *,
+        until_next_change: bool = False,
     ) -> datetime:
-        """Boost a room; returns the end of the boost."""
+        """Boost a room; returns the end of the boost.
+
+        ``until_next_change``: the boost ends when the next slot of the plan starts
+        (``minutes`` do not apply), at most 24 hours; a plan without a next slot takes the
+        duration.
+        """
         now = dt_util.utcnow()
         duration = minutes if minutes is not None else self.data.settings.boost_minutes
         until = now + timedelta(minutes=duration)
+        if until_next_change:
+            inputs = self.decision_inputs()
+            following = engine.next_slot_change(
+                self.data.rooms[entity_id], now, self.tz, inputs.holidays, inputs.data.settings
+            )
+            # never longer than a day (a plan may switch rarely)
+            until = min(following, now + MAX_BOOST) if following is not None else until
         # Set the override first, so our own change is never taken as manual.
         self.data.overrides[entity_id] = Override(
             since=now, until=until, kind=OverrideKind.BOOST, temperature=temperature
         )
         self.save()
-        self.history.add(entity_id, "boost", until=until.isoformat())
+        context = self.writer.new_context()
+        self.history.add(entity_id, "boost", context=context, until=until.isoformat())
         climate = ClimateState.from_state(self.hass.states.get(entity_id))
         if self.data.active and climate is not None:
             target = engine.boost_target(self.data.settings, climate.preset_modes, temperature)
-            await self.writer.async_apply(entity_id, climate.steps(target))
+            await self.writer.async_apply(entity_id, climate.steps(target), context)
         await self.async_evaluate([entity_id], reason="boost", kind=ChangeKind.STATE)
         return until
 
@@ -450,8 +551,8 @@ class HeizplanCoordinator(ChangeNotifier):
         rooms = sorted(self.data.overrides) if entity_id is None else [entity_id]
         stored = False
         for room in rooms:
-            if self.data.overrides.pop(room, None) is not None:
-                self.history.add(room, "override_reset")
+            if (override := self.data.overrides.pop(room, None)) is not None:
+                self.history.add(room, "override_reset", kind=str(override.kind))
                 stored = True
         if stored:
             self.save()
@@ -468,6 +569,7 @@ class HeizplanCoordinator(ChangeNotifier):
         """Replace all data."""
         self.data = data
         self.decisions.clear()
+        self._quick.clear()
         self.save()
         self.registry.check_orphans()
         await self.async_evaluate(reason="import", kind=ChangeKind.ALL)
@@ -478,6 +580,7 @@ class HeizplanCoordinator(ChangeNotifier):
 
     def room_snapshot(self, entity_id: str) -> RoomSnapshot:
         """Typed, read-only view of one room (cheap; for room entities)."""
+        plan = self.data.rooms.get(entity_id)
         return RoomSnapshot(
             entity_id=entity_id,
             decision=self.decisions.get(entity_id),
@@ -485,6 +588,8 @@ class HeizplanCoordinator(ChangeNotifier):
             orphaned=entity_id in self.registry.orphaned,
             window_open_since=self.room_watch.windows.get(entity_id),
             offline_since=self.room_watch.offline.get(entity_id),
+            enabled=plan is not None and plan.enabled,
+            heat=self.heat_watch.demand(entity_id),
         )
 
     def snapshot(self) -> Snapshot:
@@ -504,6 +609,7 @@ class HeizplanCoordinator(ChangeNotifier):
             away_since=self.data.away_since,
             away_due=self.presence.away_due,
             backup_last=self.backup.last,
+            heat=self.heat_watch.demands(),
         )
 
 

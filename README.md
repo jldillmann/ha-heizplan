@@ -35,6 +35,10 @@ Die Karte `custom:heizplan-card` wird mit der Integration ausgeliefert und beim 
 
 Die Karte liest ihre Daten über die WebSocket-Befehle `heizplan/state` und `heizplan/subscribe` und schreibt über die Aktionen der Integration. Lesen dürfen alle angemeldeten Benutzer, wie bei den Zuständen der Entitäten: Pläne, Abwesenheiten und Einstellungen (darin auch die ausgewählten Personen, Sensoren und Benachrichtigungsziele) sind für alle sichtbar, die das Dashboard sehen. Einstellungen ändern, Pläne löschen und Importieren können nur Administratoren.
 
+## Entitäten je Raum
+
+Für jeden Raum mit Plan legt Heizplan Entitäten am Gerät des Better Thermostats an: Soll, Status, Wärmebedarf und den Schalter „Plan aktiv“. **Löschst du den Plan eines Raums, werden diese Entitäten entfernt**; Dashboards und Automationen, die sie verwenden, laufen dann ins Leere. Hausweit gibt es Wärmebedarf, Räume heizen und Heizbedarf (für Wärmeerzeuger), dazu Logbuch-Einträge und die Aktionen `set_today` und `set_tomorrow`.
+
 ## Sicherung und Wiederherstellung
 
 - **Einrichten (einmalig):** In `configuration.yaml` unter `homeassistant:` den eigenen Ordner freigeben (`allowlist_external_dirs: [/config/heizplan_backup]`) und Home Assistant neu starten. Dann die Integration **File** hinzufügen → **Einrichten eines Benachrichtigungsdienstes**, Dateipfad `/config/heizplan_backup/heizplan_sicherung.log`, Zeitstempel **aus**. Nie ein Verzeichnis unter `/config/www` verwenden, es wäre öffentlich erreichbar. Die Karte zeigt diese Anleitung in den Einstellungen unter **Sicherung**, solange noch keine Datei eingerichtet ist.

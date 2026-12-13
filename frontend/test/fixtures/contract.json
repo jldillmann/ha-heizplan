@@ -12,6 +12,7 @@
     "orphaned",
     "windows_open",
     "thermostats_offline",
+    "heat",
     "away_source",
     "away_since",
     "away_due",
@@ -116,6 +117,12 @@
     "temperature",
     "since"
   ],
+  "heat": [
+    "current_temperature",
+    "target_temperature",
+    "demand",
+    "call_for_heat"
+  ],
   "next_change": [
     "at",
     "entity_id",
@@ -165,7 +172,8 @@
       "rooms",
       "settings",
       "state",
-      "decisions"
+      "decisions",
+      "heat"
     ]
   }
 }

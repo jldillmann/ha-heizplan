@@ -18,13 +18,13 @@ from __future__ import annotations
 
 from collections import deque
 from collections.abc import Callable, Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from enum import Flag, auto
 from typing import TYPE_CHECKING, Any, Protocol
 
 from homeassistant.const import ATTR_TEMPERATURE, STATE_UNAVAILABLE, STATE_UNKNOWN
-from homeassistant.core import CALLBACK_TYPE, HomeAssistant, State, callback
+from homeassistant.core import CALLBACK_TYPE, Context, HomeAssistant, State, callback
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import device_registry as dr
@@ -35,19 +35,44 @@ from homeassistant.util import dt as dt_util
 
 from . import engine
 from .const import (
+    ATTR_BT_PRESET_TEMPERATURES,
+    ATTR_CALL_FOR_HEAT,
+    ATTR_CURRENT_TEMPERATURE,
     ATTR_PRESET_MODE,
     ATTR_PRESET_MODES,
+    ATTR_WINDOW_OPEN,
     DOMAIN,
+    EVENT_HEIZPLAN,
+    HVAC_OFF,
     SERVICE_SET_PRESET_MODE,
     SERVICE_SET_TEMPERATURE,
 )
-from .engine import Action, Outlook, Reason, RoomStatus, SetPreset, Target
+from .engine import Action, HeatDemand, Outlook, Reason, RoomStatus, SetPreset, Target
 
 if TYPE_CHECKING:
     from .coordinator import HeizplanCoordinator
 
 UNAVAILABLE_STATES = frozenset({STATE_UNAVAILABLE, STATE_UNKNOWN})
 HISTORY = 50  # entries of the event log kept for diagnostics
+# Events of the log that also go on the event bus (``heizplan_event``) for the logbook.
+LOGBOOK_EVENTS = frozenset(
+    {
+        "set",  # target set at a room
+        "manual_change",  # manual change detected
+        "override_expired",  # manual change or boost ended by itself
+        "override_reset",  # manual change or boost ended by an action
+        "boost",  # boost started
+        "away",  # away switched on or off
+        "overrides_cleared",  # manual changes and boosts ended by an automatic away
+        "absence_set",  # absence planned
+        "absence_started",  # a planned absence begins
+        "absence_ended",  # absence ended (by itself, by an action) or deleted
+        "room_paused",  # plan of a room paused
+        "room_resumed",  # plan of a room resumed
+        "exception_set",  # exception of a day set or removed (action, quick action)
+        "backup",  # backup file written
+    }
+)
 
 
 class ChangeKind(Flag):
@@ -59,7 +84,8 @@ class ChangeKind(Flag):
     SETTINGS = auto()  # settings, absences
     STATE = auto()  # master switch, away, overrides
     DECISIONS = auto()  # decisions, next change, deviations
-    ALL = ROOMS | SETTINGS | STATE | DECISIONS
+    HEAT = auto()  # heat demand only: current temperature, window, call for heat
+    ALL = ROOMS | SETTINGS | STATE | DECISIONS | HEAT
     # The runtime stopped (unload); not part of ALL, ask for it explicitly.
     STOPPED = auto()
 
@@ -258,6 +284,13 @@ def _as_float(value: Any) -> float | None:
         return None
 
 
+def _preset_temperatures(value: Any) -> dict[str, float]:
+    """``bt_preset_temperatures`` (preset in lower case -> °C), without unusable entries."""
+    if not isinstance(value, Mapping):
+        return {}
+    return {str(k).lower(): t for k, v in value.items() if (t := _as_float(v)) is not None}
+
+
 @dataclass(frozen=True, slots=True)
 class ClimateState:
     """What a decision needs to know about a climate entity."""
@@ -265,21 +298,45 @@ class ClimateState:
     preset: str | None
     temperature: float | None
     preset_modes: list[str]
+    current_temperature: float | None = None  # measured by the thermostat
+    call_for_heat: bool | None = None  # Better Thermostat calls for heat
+    window_open: bool = False  # Better Thermostat window detection
+    hvac_on: bool = True  # the thermostat is not switched off
+    preset_temperatures: Mapping[str, float] = field(default_factory=dict)  # BT: preset -> °C
 
     @classmethod
     def from_state(cls, state: State | None) -> ClimateState | None:
         """Read a state; None while the entity is missing or unavailable."""
         if state is None or state.state in UNAVAILABLE_STATES:
             return None
+        attributes = state.attributes
+        call_for_heat = attributes.get(ATTR_CALL_FOR_HEAT)
         return cls(
-            preset=state.attributes.get(ATTR_PRESET_MODE),
-            temperature=_as_float(state.attributes.get(ATTR_TEMPERATURE)),
-            preset_modes=list(state.attributes.get(ATTR_PRESET_MODES) or []),
+            preset=attributes.get(ATTR_PRESET_MODE),
+            temperature=_as_float(attributes.get(ATTR_TEMPERATURE)),
+            preset_modes=list(attributes.get(ATTR_PRESET_MODES) or []),
+            current_temperature=_as_float(attributes.get(ATTR_CURRENT_TEMPERATURE)),
+            call_for_heat=None if call_for_heat is None else bool(call_for_heat),
+            window_open=bool(attributes.get(ATTR_WINDOW_OPEN)),
+            hvac_on=state.state != HVAC_OFF,
+            preset_temperatures=_preset_temperatures(attributes.get(ATTR_BT_PRESET_TEMPERATURES)),
         )
 
     def steps(self, target: Target) -> list[Action]:
         """Climate actions needed to reach ``target`` from this state."""
         return engine.apply_steps(target, self.preset, self.temperature, self.preset_modes)
+
+    def heat(self, target: Target | None) -> HeatDemand:
+        """Heat demand of the room when ``target`` applies."""
+        return engine.heat_demand(
+            target,
+            current=self.current_temperature,
+            setpoint=self.temperature,
+            preset_temperatures=self.preset_temperatures,
+            hvac_on=self.hvac_on,
+            window_open=self.window_open,
+            call_for_heat=self.call_for_heat,
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -376,20 +433,30 @@ class NextChange:
 
 
 class EventLog(deque[dict[str, Any]]):
-    """The last :data:`HISTORY` runtime events (diagnostics)."""
+    """The last :data:`HISTORY` runtime events (diagnostics).
 
-    def __init__(self) -> None:
+    With ``hass`` the events of :data:`LOGBOOK_EVENTS` are also fired on the
+    event bus as ``heizplan_event`` (see :mod:`.logbook`), in the ``context`` of
+    whoever caused them (the climate call of Heizplan, the user who changed a
+    thermostat).
+    """
+
+    def __init__(self, hass: HomeAssistant | None = None) -> None:
         super().__init__(maxlen=HISTORY)
+        self.hass = hass
 
-    def add(self, entity_id: str | None, event: str, **details: Any) -> None:
-        self.append(
-            {
-                "time": dt_util.utcnow().isoformat(),
-                "entity_id": entity_id,
-                "event": event,
-                **details,
-            }
-        )
+    def add(
+        self, entity_id: str | None, event: str, *, context: Context | None = None, **details: Any
+    ) -> None:
+        entry = {
+            "time": dt_util.utcnow().isoformat(),
+            "entity_id": entity_id,
+            "event": event,
+            **details,
+        }
+        self.append(entry)
+        if self.hass is not None and event in LOGBOOK_EVENTS:
+            self.hass.bus.async_fire(EVENT_HEIZPLAN, entry, context=context)
 
 
 @dataclass(frozen=True, slots=True)
@@ -402,6 +469,8 @@ class RoomSnapshot:
     orphaned: bool
     window_open_since: datetime | None
     offline_since: datetime | None
+    enabled: bool  # plan of the room runs (False: paused or no plan)
+    heat: HeatDemand  # planned and current temperature, demand, call for heat
 
 
 @dataclass(frozen=True, slots=True)
@@ -422,6 +491,7 @@ class Snapshot:
     away_since: datetime | None = None  # when the away state changed last
     away_due: datetime | None = None  # presence: away from then on unless someone returns
     backup_last: datetime | None = None  # last successful backup file write
+    heat: Mapping[str, HeatDemand] = field(default_factory=dict)  # per room with a plan
 
     def as_dict(self, *, detail: bool = True) -> dict[str, Any]:
         """JSON-friendly form (nothing personal in it).
@@ -439,6 +509,7 @@ class Snapshot:
             "orphaned": sorted(self.orphaned),
             "windows_open": {e: t.isoformat() for e, t in sorted(self.windows.items())},
             "thermostats_offline": {e: t.isoformat() for e, t in sorted(self.offline.items())},
+            "heat": {e: h.as_dict() for e, h in sorted(self.heat.items())},
         }
         if detail:
             state["history"] = [dict(h) for h in self.history]

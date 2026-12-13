@@ -451,29 +451,44 @@ async def test_irrelevant_thermostat_updates_write_nothing(
     climate_calls: ClimateCalls,
     frozen: FrozenDateTimeFactory,
 ) -> None:
-    """Current temperature updates (every few seconds) do not touch the entities."""
+    """Current temperature updates (every few seconds) tell only ``HEAT`` of that room."""
     set_climate(hass, WOHNZIMMER, preset_mode="sleep", current_temperature=19.0)
     entry = await setup_heizplan()
     coordinator = coordinator_of(entry)
     await advance(hass, frozen, "2026-12-10T05:03:01+01:00")
-    notified: list[ChangeKind] = []
-    coordinator.async_add_listener(notified.append)
+    notified: list[tuple[ChangeKind, frozenset[str] | None]] = []
+    coordinator.async_add_room_listener(lambda kind, rooms: notified.append((kind, rooms)))
+    next_change = hass.states.get("sensor.heizplan_nachster_wechsel")
+    assert next_change is not None
 
-    for value in (19.1, 19.2, 19.3):
+    # a changed current temperature changes the demand of that room only
+    for value in (19.1, 19.2):
         set_climate(hass, WOHNZIMMER, preset_mode="sleep", current_temperature=value)
         await hass.async_block_till_done()
+    assert notified == [(ChangeKind.HEAT, frozenset({WOHNZIMMER}))] * 2  # no DECISIONS
+    # the same value again, and values that do not change anything: nothing
+    notified.clear()
+    set_climate(hass, WOHNZIMMER, preset_mode="sleep", current_temperature=19.2)
+    set_climate(hass, WOHNZIMMER, preset_mode="sleep", current_temperature=19.2, other="x")
+    await hass.async_block_till_done()
     assert notified == []
+    # the entities that do not depend on it are not written
+    assert hass.states.get("sensor.heizplan_nachster_wechsel") == next_change
 
     # relevant, but the deviation result stays the same: no update either
-    set_climate(hass, WOHNZIMMER, preset_mode="sleep", call_for_heat=False)
+    set_climate(
+        hass, WOHNZIMMER, preset_mode="sleep", current_temperature=19.2, call_for_heat=False
+    )
     await hass.async_block_till_done()
-    assert notified == []
+    assert [kind for kind, _ in notified] == [ChangeKind.HEAT]  # no call for heat any more
+    notified.clear()
 
     # the window opens and Better Thermostat leaves the target: a new deviation
-    set_climate(hass, WOHNZIMMER, preset_mode="eco", window_open=True)
+    set_climate(hass, WOHNZIMMER, preset_mode="eco", window_open=True, current_temperature=19.2)
     await hass.async_block_till_done()
-    # the open window (room watch) and the new deviation
-    assert sorted(notified, key=lambda k: k.value) == [ChangeKind.STATE, ChangeKind.DECISIONS]
+    # the open window (room watch), the new deviation and the heat demand
+    kinds = {kind for kind, _ in notified}
+    assert kinds == {ChangeKind.STATE, ChangeKind.DECISIONS, ChangeKind.HEAT}
     assert list(coordinator.deviation_tracker.deviations) == [WOHNZIMMER]
 
 

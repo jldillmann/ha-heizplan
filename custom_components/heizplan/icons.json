@@ -12,6 +12,12 @@
         "state": {
           "on": "mdi:home-export-outline"
         }
+      },
+      "plan_enabled": {
+        "default": "mdi:calendar-check",
+        "state": {
+          "off": "mdi:calendar-remove"
+        }
       }
     },
     "sensor": {
@@ -26,6 +32,39 @@
       },
       "thermostats_offline": {
         "default": "mdi:thermostat-off"
+      },
+      "heat_demand": {
+        "default": "mdi:thermometer-chevron-up"
+      },
+      "rooms_heating": {
+        "default": "mdi:radiator"
+      },
+      "target": {
+        "default": "mdi:thermostat"
+      },
+      "status": {
+        "default": "mdi:calendar-clock",
+        "state": {
+          "plan": "mdi:calendar-clock",
+          "manual": "mdi:hand-back-right",
+          "boost": "mdi:fire",
+          "absence": "mdi:airplane",
+          "away": "mdi:home-export-outline",
+          "offline": "mdi:thermostat-off",
+          "paused": "mdi:pause-circle-outline",
+          "no_plan": "mdi:calendar-blank"
+        }
+      },
+      "room_heat_demand": {
+        "default": "mdi:thermometer-chevron-up"
+      }
+    },
+    "binary_sensor": {
+      "heat_needed": {
+        "default": "mdi:radiator-off",
+        "state": {
+          "on": "mdi:radiator"
+        }
       }
     }
   },
@@ -33,6 +72,8 @@
     "set_plan": { "service": "mdi:calendar-edit" },
     "delete_plan": { "service": "mdi:calendar-remove" },
     "set_exception": { "service": "mdi:calendar-star" },
+    "set_today": { "service": "mdi:calendar-today" },
+    "set_tomorrow": { "service": "mdi:calendar-arrow-right" },
     "set_settings": { "service": "mdi:cog" },
     "boost": { "service": "mdi:fire" },
     "reset_override": { "service": "mdi:undo-variant" },

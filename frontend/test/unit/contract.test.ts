@@ -15,6 +15,7 @@ import {
   DEVIATION_KEYS,
   ENTITY_KEYS,
   ENUMS,
+  HEAT_KEYS,
   KEY_CHECKS,
   NEXT_CHANGE_KEYS,
   OVERRIDE_KEYS,
@@ -39,6 +40,7 @@ describe("types.ts mirrors models.py, settings.py and websocket.py", () => {
     ["absence", ABSENCE_KEYS],
     ["decision", DECISION_KEYS],
     ["deviation", DEVIATION_KEYS],
+    ["heat", HEAT_KEYS],
     ["next_change", NEXT_CHANGE_KEYS],
   ] as const)("%s", (name, keys) => {
     expect([...keys].sort()).toEqual([...contract[name]].sort());

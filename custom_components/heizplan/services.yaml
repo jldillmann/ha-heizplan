@@ -35,6 +35,47 @@ set_exception:
       selector:
         object:
 
+# Holds a temperature or preset as an exception of the day: from now on until the start of
+# the day's last plan slot (keeps the evening setback); without a later slot until 23:59,
+# then the plan again. Replaces a running manual change or boost. From 23:59 nothing is left.
+set_today:
+  fields:
+    entity_id:
+      required: true
+      selector:
+        entity:
+          domain: climate
+    temperature:
+      selector:
+        number:
+          min: 5
+          max: 30
+          step: 0.5
+          unit_of_measurement: °C
+    preset:
+      selector:
+        text:
+
+# Like set_today for tomorrow, from the first plan slot of that day (what comes before is the
+# evening of today) until the start of the last plan slot, or 23:59 without a later slot.
+set_tomorrow:
+  fields:
+    entity_id:
+      required: true
+      selector:
+        entity:
+          domain: climate
+    temperature:
+      selector:
+        number:
+          min: 5
+          max: 30
+          step: 0.5
+          unit_of_measurement: °C
+    preset:
+      selector:
+        text:
+
 set_settings:
   fields:
     values:
@@ -64,6 +105,10 @@ boost:
           max: 30
           step: 0.5
           unit_of_measurement: °C
+    until_next_change:
+      default: false
+      selector:
+        boolean:
 
 reset_override:
   fields:
