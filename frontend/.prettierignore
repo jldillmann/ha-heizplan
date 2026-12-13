@@ -2,5 +2,6 @@ node_modules
 dist
 playwright-report
 test-results
-# written by tests/integration/test_contract.py (json.dumps)
+# written by tests/integration/test_contract.py and tests/engine/test_plan_vectors.py (json.dumps)
 test/fixtures/contract.json
+test/fixtures/plan-vectors.json
