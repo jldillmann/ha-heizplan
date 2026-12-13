@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { heatingPerDay, lastSevenDays, loadStats, windowStart } from "../../src/stats-calc";
+import { heatingPerDay, lastSevenDays, loadHistory, windowStart } from "../../src/stats-calc";
 import { setTimeZone } from "../../src/time";
 import type { HomeAssistant } from "../../src/hass";
 
@@ -38,25 +38,57 @@ describe("heating statistics", () => {
 
   it("returns the last seven days and the window start", () => {
     const today = new Date(2026, 11, 10);
-    const days = lastSevenDays(
-      { days: { "2026-12-10": 5, "2026-12-04": 3 }, rows: 2, history: [] },
-      today,
-    );
+    const days = lastSevenDays({ days: { "2026-12-10": 5, "2026-12-04": 3 }, rows: 2 }, today);
     expect(days.map((d) => d.ms)).toEqual([3, 0, 0, 0, 0, 0, 5]);
     const now = Date.parse("2026-12-10T12:00:00+01:00");
     expect(new Date(windowStart(now)).toISOString()).toBe("2026-12-03T23:00:00.000Z");
   });
 
-  it("loads the history over the websocket", async () => {
+  it("loads only today for the 24 h view and 7 days for the 7-day view", async () => {
     const callWS = vi.fn().mockResolvedValue({});
     const hass = { callWS } as unknown as HomeAssistant;
-    const stats = await loadStats(hass, "climate.bad", Date.parse("2026-12-10T12:00:00+01:00"));
-    expect(stats).toEqual({ days: {}, rows: 0, history: [] });
-    expect(callWS).toHaveBeenCalledWith(
+    const now = Date.parse("2026-12-10T12:00:00+01:00");
+    const today = await loadHistory(hass, "climate.bad", now, "24h");
+    expect(today.rows).toEqual([]);
+    expect(callWS).toHaveBeenLastCalledWith(
       expect.objectContaining({
         type: "history/history_during_period",
         entity_ids: ["climate.bad"],
+        start_time: "2026-12-09T23:00:00.000Z",
       }),
     );
+    await loadHistory(hass, "climate.bad", now, "7d");
+    expect(callWS).toHaveBeenLastCalledWith(
+      expect.objectContaining({ start_time: "2026-12-03T23:00:00.000Z" }),
+    );
+  });
+
+  it("keeps only time, state and the three attributes of the rows", async () => {
+    const callWS = vi.fn().mockResolvedValue({
+      "climate.bad": [
+        {
+          s: "heat",
+          lu: 1000,
+          a: {
+            temperature: 21,
+            current_temperature: 19.5,
+            hvac_action: "heating",
+            preset_modes: ["eco", "boost"],
+            friendly_name: "Bad",
+          },
+        },
+        { state: "off", last_updated: "1970-01-01T00:00:02+00:00", attributes: { temperature: 5 } },
+      ],
+    });
+    const hass = { callWS } as unknown as HomeAssistant;
+    const { rows } = await loadHistory(hass, "climate.bad", Date.now(), "24h");
+    expect(rows).toEqual([
+      {
+        lu: 1000,
+        s: "heat",
+        a: { temperature: 21, current_temperature: 19.5, hvac_action: "heating" },
+      },
+      { lu: 2, s: "off", a: { temperature: 5 } },
+    ]);
   });
 });

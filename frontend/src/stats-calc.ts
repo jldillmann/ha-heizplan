@@ -22,8 +22,6 @@ export interface Stats {
   /** ISO date -> milliseconds heating */
   days: Record<string, number>;
   rows: number;
-  /** the history rows the numbers come from (the chart draws them) */
-  history: HistoryRow[];
 }
 
 export const DAY = 86400000;
@@ -99,7 +97,7 @@ export function heatingPerDay(rows: readonly HistoryRow[], startMs: number, endM
     previousHeating = heating;
   }
   if (previous !== null && previousHeating) add(previous, endMs);
-  return { days, rows: rows.length, history: [...rows] };
+  return { days, rows: rows.length };
 }
 
 /** The last 7 local days (oldest first) and their heating time. */
@@ -110,12 +108,30 @@ export function lastSevenDays(stats: Stats, today: Date): { date: Date; ms: numb
   });
 }
 
-export async function loadStats(
+const KEPT_ATTRIBUTES = ["temperature", "current_temperature", "hvac_action"] as const;
+
+/**
+ * Keep what the statistics and the chart read: time, state and the three
+ * attributes (the raw rows carry every attribute of the thermostat).
+ */
+export function slimRows(raw: readonly HistoryRow[]): HistoryRow[] {
+  return raw.map((row) => {
+    const source = row.a ?? row.attributes ?? {};
+    const a: Record<string, unknown> = {};
+    for (const key of KEPT_ATTRIBUTES) if (key in source) a[key] = source[key];
+    const lu = row.lu ?? Date.parse(row.last_updated ?? row.last_changed ?? "") / 1000;
+    return { lu, s: row.s ?? row.state ?? "", a };
+  });
+}
+
+/** The history of one climate entity: today ("24h") or the last 7 days, slimmed. */
+export async function loadHistory(
   hass: HomeAssistant,
   entityId: string,
   nowMs: number,
-): Promise<Stats> {
-  const start = windowStart(nowMs);
+  range: "24h" | "7d",
+): Promise<{ rows: HistoryRow[]; start: number }> {
+  const start = range === "7d" ? windowStart(nowMs) : dayStart(nowMs);
   const result = await hass.callWS<Record<string, HistoryRow[] | undefined>>({
     type: "history/history_during_period",
     start_time: new Date(start).toISOString(),
@@ -125,5 +141,5 @@ export async function loadStats(
     no_attributes: false,
     significant_changes_only: false,
   });
-  return heatingPerDay(result[entityId] ?? [], start, nowMs);
+  return { rows: slimRows(result[entityId] ?? []), start };
 }

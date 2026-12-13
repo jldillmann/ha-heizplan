@@ -109,8 +109,19 @@ test("Soll/Ist chart from the history", async ({ page }, info) => {
   await open(page);
   const room = page.locator('[data-room="climate.wohnzimmer"]');
   await room.locator(".name").click();
+  const historyCalls = (): Promise<number> =>
+    page.evaluate(
+      () =>
+        (window as unknown as { hass: { calls: { type?: string }[] } }).hass.calls.filter(
+          (c) => c.type === "history/history_during_period",
+        ).length,
+    );
+  // nothing is fetched while the fold is closed
+  expect(await historyCalls()).toBe(0);
   await room.getByText("Verlauf Soll/Ist").click();
   const chart = room.locator(".chart");
+  await expect(chart.locator("path.ist")).toHaveCount(1);
+  expect(await historyCalls()).toBe(1); // today only
   await expect(chart.locator("path.soll:not(.plan)")).toHaveAttribute("d", /^M/);
   await expect(chart.locator("path.ist")).toHaveCount(1);
   expect(await chart.locator("rect.heat").count()).toBeGreaterThan(0);
@@ -129,6 +140,7 @@ test("Soll/Ist chart from the history", async ({ page }, info) => {
   ]);
   await expect(chart.getByRole("button", { name: "24 h" })).toHaveAttribute("aria-pressed", "true");
   await chart.getByRole("button", { name: "7 Tage" }).click();
+  await expect.poll(historyCalls).toBe(2); // 7 days are fetched when that range is chosen
   await expect(chart.locator("text.cx")).toHaveText(["Fr", "Sa", "So", "Mo", "Di", "Mi", "Do"]);
   await chart.getByRole("button", { name: "24 h" }).click();
   await chart.locator("svg.csvg").hover({ position: { x: 120, y: 80 } });

@@ -25,7 +25,7 @@ import type { TimelineContext } from "./timeline";
 import { dateForWeekday, fromIso, isoDate, nowHA, setTimeZone } from "./time";
 import { API_VERSION } from "./types";
 import type { Absence, CardConfig, CardState, ResolvedConfig, RoomPlan, Slot } from "./types";
-import type { Stats } from "./stats-calc";
+import type { HistoryRow, Stats } from "./stats-calc";
 
 declare const __CARD_VERSION__: string;
 export const CARD_VERSION = typeof __CARD_VERSION__ === "string" ? __CARD_VERSION__ : "dev";
@@ -43,6 +43,9 @@ export interface StatsEntry {
   loading: boolean;
   at: number;
   stats?: Stats;
+  /** slim history rows (chart) and what they cover */
+  history?: HistoryRow[];
+  range?: "24h" | "7d";
   error?: string;
 }
 
@@ -192,7 +195,8 @@ export class HeizplanCard extends LitElement {
     this.signature = this.currentSignature();
     // statistics of opened rooms are loaded after rendering, not during it
     for (const entityId of this.entities) {
-      if (this.expanded[entityId]) ensureStats(this, entityId);
+      // the history is only fetched while its fold is open
+      if (this.expanded[entityId] && this.folds[`${entityId}|history`]) ensureStats(this, entityId);
     }
   }
 

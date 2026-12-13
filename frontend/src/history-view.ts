@@ -14,7 +14,7 @@ export function renderHistory(card: HeizplanCard, entityId: string): TemplateRes
     Verlauf wird geladen …
   </div>`;
   if (entry?.error) chart = nothing;
-  else if (entry?.stats) {
+  else if (entry?.stats && entry.history) {
     const planned = plannedSpans(
       card.stored(entityId),
       card.now,
@@ -25,7 +25,7 @@ export function renderHistory(card: HeizplanCard, entityId: string): TemplateRes
       Number.MAX_SAFE_INTEGER,
     );
     chart = html`<heizplan-chart
-      .history=${entry.stats.history}
+      .history=${entry.history}
       .range=${card.chartRange[entityId] ?? "24h"}
       .planned=${planned}
       .width=${card.width - 52}
