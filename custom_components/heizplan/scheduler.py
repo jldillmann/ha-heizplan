@@ -11,7 +11,6 @@ start or end evaluates all rooms.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
 from datetime import datetime
 from typing import TYPE_CHECKING
 
@@ -79,22 +78,24 @@ class Scheduler(ComponentBase):
         )
         return NextChange(at=wakeup, entity_id=entity_id, target=decision.target)
 
+    def update_next_rise(self) -> bool:
+        """Find the next rise again (a thermostat's traits changed); whether it changed."""
+        rise = self._next_rise(self.coordinator.decision_inputs(), dt_util.utcnow())
+        changed = rise != self.next_rise
+        self.next_rise = rise
+        return changed
+
     def _next_rise(self, inputs: DecisionInputs, now: datetime) -> engine.Rise | None:
-        modes: dict[str, list[str]] = {}
-        temperatures: dict[str, Mapping[str, float]] = {}
+        rooms: dict[str, engine.RoomTraits] = {}
         for entity_id in inputs.data.rooms:
             climate = ClimateState.from_state(self.hass.states.get(entity_id))
             if climate is not None:
-                modes[entity_id] = climate.preset_modes
-                temperatures[entity_id] = preset_temperatures(self.hass, entity_id, climate)
-        return engine.next_rise(
-            inputs.data,
-            now,
-            self.coordinator.tz,
-            inputs.holidays,
-            preset_modes=modes,
-            preset_temperatures=temperatures,
-        )
+                rooms[entity_id] = engine.RoomTraits(
+                    preset_modes=climate.preset_modes,
+                    preset_temperatures=preset_temperatures(self.hass, entity_id, climate),
+                    setpoint=climate.temperature,
+                )
+        return engine.next_rise(inputs.data, now, self.coordinator.tz, inputs.holidays, rooms)
 
     def _on_timer(self, _now: datetime) -> None:
         # a background task of the entry: cancelled on unload, never blocks startup

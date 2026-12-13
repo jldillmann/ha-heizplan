@@ -16,7 +16,7 @@ A change of the decision alone never ends up as ``HEAT``.
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
@@ -83,11 +83,9 @@ def device_preset_temperatures(hass: HomeAssistant, entity_id: str) -> dict[str,
 
 def preset_temperatures(
     hass: HomeAssistant, entity_id: str, climate: ClimateState
-) -> Mapping[str, float]:
-    """Preset temperatures of a thermostat: Better Thermostat's, else its number entities."""
-    if climate.preset_temperatures:
-        return climate.preset_temperatures
-    return device_preset_temperatures(hass, entity_id)
+) -> dict[str, float]:
+    """Preset temperatures of a thermostat: Better Thermostat's, plus its number entities'."""
+    return {**device_preset_temperatures(hass, entity_id), **climate.preset_temperatures}
 
 
 class HeatWatch(ComponentBase):
@@ -157,8 +155,9 @@ class HeatWatch(ComponentBase):
             and target.preset.lower() not in climate.preset_temperatures
         ):
             # Better Thermostat does not tell it: the number entities of the device may
-            extra = device_preset_temperatures(self.hass, entity_id)
-            climate = replace(climate, preset_temperatures={**extra, **climate.preset_temperatures})
+            climate = replace(
+                climate, preset_temperatures=preset_temperatures(self.hass, entity_id, climate)
+            )
         return climate.heat(target)
 
     def _store(self, entity_id: str) -> bool:
@@ -196,3 +195,14 @@ class HeatWatch(ComponentBase):
         entity_id = event.data["entity_id"]
         if self._store(entity_id):
             self.coordinator.notify(ChangeKind.HEAT, {entity_id})
+        old = ClimateState.from_state(event.data["old_state"])
+        new = ClimateState.from_state(event.data["new_state"])
+        if _rise_traits(old) != _rise_traits(new) and self.coordinator.scheduler.update_next_rise():
+            self.coordinator.notify(ChangeKind.DECISIONS, {entity_id})
+
+
+def _rise_traits(climate: ClimateState | None) -> tuple[object, ...] | None:
+    """What of a thermostat the next rise depends on (see ``Scheduler.update_next_rise``)."""
+    if climate is None:
+        return None
+    return (climate.preset_modes, dict(climate.preset_temperatures), climate.temperature)

@@ -27,7 +27,7 @@ Holidays:
 from __future__ import annotations
 
 from collections.abc import Iterator, Mapping, Sequence, Set
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, time, timedelta, tzinfo
 from enum import StrEnum
 
@@ -476,15 +476,23 @@ def due_times(data: HeizplanData, now: datetime, tz: tzinfo, holidays: Holidays)
     )
 
 
+@dataclass(frozen=True, slots=True)
+class RoomTraits:
+    """What :func:`next_rise` needs to know about a thermostat."""
+
+    preset_modes: Sequence[str] = ()
+    preset_temperatures: Mapping[str, float] = field(default_factory=dict)  # lower case -> °C
+    setpoint: float | None = None  # held now; the temperature of a manual change or boost
+
+
 def _temperature_at(
-    entity_id: str,
-    inputs: DecisionInputs,
-    at: datetime,
-    tz: tzinfo,
-    traits: tuple[Mapping[str, Sequence[str]], Mapping[str, Mapping[str, float]]],
+    entity_id: str, inputs: DecisionInputs, at: datetime, tz: tzinfo, traits: RoomTraits
 ) -> float | None:
-    """Temperature :func:`resolve` decides for a room at ``at`` (None: none or unknown)."""
-    preset_modes, preset_temperatures = traits
+    """Temperature a room has at ``at`` (None: none or unknown).
+
+    What :func:`resolve` decides; while a manual change or boost applies, the setpoint the
+    thermostat holds now.
+    """
     decision = resolve(
         entity_id,
         inputs.data,
@@ -492,9 +500,11 @@ def _temperature_at(
         tz,
         inputs.holidays,
         away=inputs.data.away,
-        preset_modes=preset_modes.get(entity_id, ()),
+        preset_modes=traits.preset_modes,
     )
-    return target_temperature(decision.target, preset_temperatures.get(entity_id, {}))
+    if decision.reason is Reason.OVERRIDE:
+        return traits.setpoint
+    return target_temperature(decision.target, traits.preset_temperatures)
 
 
 @dataclass(frozen=True, slots=True)
@@ -504,7 +514,7 @@ class Rise:
     at: datetime  # in ``tz``
     entity_id: str
     temperature: float  # target from ``at`` on
-    delta: float  # K above the target just before ``at``
+    delta: float  # K above the temperature before ``at``
 
     def as_dict(self) -> dict[str, str | float]:
         return {
@@ -520,42 +530,55 @@ def next_rise(
     now: datetime,
     tz: tzinfo,
     holidays: Holidays,
-    *,
-    preset_modes: Mapping[str, Sequence[str]],
-    preset_temperatures: Mapping[str, Mapping[str, float]],
+    rooms: Mapping[str, RoomTraits],
 ) -> Rise | None:
-    """The earliest instant after ``now`` at which a room's target temperature goes up.
+    """The earliest instant after ``now`` at which a room's temperature goes up.
 
-    Looks at the slot starts of the coming days and the ends of manual changes and planned
-    absences, and compares what :func:`resolve` decides at that instant with what it decides
-    just before (the away state stays as it is now). A preset counts with its temperature in
-    ``preset_temperatures`` (per room, preset in lower case); a change from or to a target
-    whose temperature is unknown (a preset without temperature, a manual change) is no rise.
-    On the same instant the first room in the room order wins.
+    Candidates are the slot starts of today and the following 7 days, the ends of manual
+    changes and boosts, and the starts and ends of planned absences. At each, the
+    temperature from then on is compared with the one before (see :func:`_temperature_at`;
+    ``rooms`` holds the traits of each thermostat, a missing one counts as unknown).
+
+    - A preset counts with its temperature in ``RoomTraits.preset_temperatures``; a change
+      from or to a temperature that is unknown is no rise.
+    - The away state stays as it is now: while away there is no rise (presence and
+      preheat switching it off are not foreseen).
+    - Absence bounds beyond the holiday window are judged without holidays.
+    - On the same instant the first room in the room order wins.
     """
-    traits = (preset_modes, preset_temperatures)
     inputs = DecisionInputs(data, holidays)
     now_utc = now.astimezone(UTC)
+    # up to here every change of the schedule is a slot start, so the temperature after
+    # one candidate is the temperature before the next
+    horizon = localize(
+        datetime.combine(now.astimezone(tz).date() + timedelta(days=LOOKAHEAD_DAYS), time()), tz
+    ).astimezone(UTC)
     absence_bounds = [
         instant for a in data.absences for instant in _absence_bounds(a, tz) if instant > now_utc
     ]
     best: Rise | None = None
     for entity_id in data.ordered(data.rooms):
-        plan = data.rooms[entity_id]
-        if not plan.enabled:
+        if not data.rooms[entity_id].enabled:
             continue
-        instants = [*_slot_starts(plan, now, tz, holidays, data.settings), *absence_bounds]
+        traits = rooms.get(entity_id, RoomTraits())
+        instants = [
+            *_slot_starts(data.rooms[entity_id], now, tz, holidays, data.settings),
+            *absence_bounds,
+        ]
         override = data.overrides.get(entity_id)
         if override is not None and override.until is not None and override.until > now_utc:
             instants.append(override.until.astimezone(UTC))
+        before = _temperature_at(entity_id, inputs, now_utc, tz, traits)
         for instant in sorted(set(instants)):
             if best is not None and instant >= best.at:
                 break
+            if instant > horizon:
+                before = _temperature_at(entity_id, inputs, instant - _JUST_BEFORE, tz, traits)
             after = _temperature_at(entity_id, inputs, instant, tz, traits)
-            before = _temperature_at(entity_id, inputs, instant - _JUST_BEFORE, tz, traits)
             if after is not None and before is not None and after - before > TEMPERATURE_TOLERANCE:
                 best = Rise(instant.astimezone(tz), entity_id, after, round(after - before, 1))
                 break
+            before = after
     return best
 
 
@@ -725,6 +748,7 @@ __all__ = [
     "Reason",
     "Rise",
     "RoomStatus",
+    "RoomTraits",
     "SetPreset",
     "SetTemperature",
     "Target",

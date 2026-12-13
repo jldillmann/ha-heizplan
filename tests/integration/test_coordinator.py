@@ -770,13 +770,14 @@ async def test_next_rise_sensor(
 ) -> None:
     """The night preset counts with the temperature Better Thermostat tells for it."""
     set_climate(hass, WOHNZIMMER, preset_mode="sleep")
-    entry = await setup_heizplan()
+    await setup_heizplan()
     state = hass.states.get("sensor.heizplan_nachster_anstieg")
     assert state is not None
     assert state.state == "unknown"  # temperature of "sleep" unknown: no rise to tell
 
+    # Better Thermostat tells the preset temperature later: found without a re-plan
     set_climate(hass, WOHNZIMMER, preset_mode="sleep", bt_preset_temperatures={"Sleep": 17})
-    await coordinator_of(entry).async_evaluate()
+    await hass.async_block_till_done()
     state = hass.states.get("sensor.heizplan_nachster_anstieg")
     assert state is not None
     assert state.state == "2026-12-10T05:00:00+00:00"
