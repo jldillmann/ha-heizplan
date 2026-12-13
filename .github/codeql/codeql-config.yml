@@ -6,4 +6,3 @@ name: Heizplan CodeQL config
 # reads templates written in our own source code.
 paths-ignore:
   - custom_components/heizplan/www/heizplan-card.js
-  - frontend/node_modules

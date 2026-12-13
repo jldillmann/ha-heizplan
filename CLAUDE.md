@@ -69,14 +69,15 @@ document: `docs/plan.md`.
 - Security (`.github/workflows/security.yml`, on every PR, weekly and as a
   release gate): ruff `S` (bandit) rules, `pip-audit` on `manifest.json`
   requirements, `npm audit --omit=dev --audit-level=high` on the frontend,
-  gitleaks secret scan. CodeQL (`.github/workflows/codeql.yml`, advanced setup;
-  the generated card bundle is excluded in `.github/codeql/codeql-config.yml`,
-  its TypeScript sources are analysed). Test tooling is audited informationally only (it is
+  gitleaks secret scan. Test tooling is audited informationally only (it is
   never installed on users' systems). A release is only created when the
   security job is green.
   Bypass for a new advisory that blocks a release but does not affect us:
   `pip-audit --ignore-vuln <ID>` (with a comment why) or, for an already
   rotated old leak, an entry in `.gitleaksignore` – never disable the job.
+- CodeQL (`.github/workflows/codeql.yml`, advanced setup, on every PR and
+  weekly; not a release gate). The generated card bundle is excluded in
+  `.github/codeql/codeql-config.yml`; its TypeScript sources are analysed.
 
 ### Recurring structural reviews
 
