@@ -93,9 +93,12 @@
     <div id="root"></div>
     <script type="module">
       if (location.search.includes("dark")) document.documentElement.classList.add("dark");
-      import { createHass } from "./mock-hass.js";
+      import { createHass, STATE } from "./mock-hass.js";
+      import { scenario } from "./scenarios.js";
       await import("../../../custom_components/heizplan/www/heizplan-card.js");
       const hass = createHass(() => {});
+      // ?s=<scenario> changes the mock data (see scenarios.js)
+      scenario(new URLSearchParams(location.search).get("s") ?? "base", hass, STATE);
       window.hass = hass;
       const feature = window.customCardFeatures.find((f) => f.type === "heizplan-timeline");
       const root = document.getElementById("root");

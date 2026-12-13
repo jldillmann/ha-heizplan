@@ -21,12 +21,12 @@ export interface Scheme extends Palette {
 
 const NORD_SOFT: Palette = {
   stops: [
-    [16, "#5e81ac"],
+    [16, "#55769f"],
     [18, "#81a1c1"],
     [19.5, "#a3c4bc"],
     [21, "#ebcb8b"],
     [22.5, "#d08770"],
-    [24, "#bf616a"],
+    [24, "#b5555f"],
   ],
   presets: {
     eco: "#a3be8c",
@@ -34,7 +34,7 @@ const NORD_SOFT: Palette = {
     boost: "#bf616a",
     comfort: "#d08770",
     home: "#8fbcbb",
-    sleep: "#6d7fa3",
+    sleep: "#62749a",
     activity: "#ebcb8b",
     baby: "#b48ead",
   },
@@ -47,7 +47,7 @@ const NORD_STRONG: Palette = {
     [19.5, "#5fae9f"],
     [21, "#e3b34a"],
     [22.5, "#d9703c"],
-    [24, "#c0434c"],
+    [24, "#b93a44"],
   ],
   presets: {
     eco: "#78ad5e",
@@ -77,7 +77,7 @@ export const SCHEMES: Record<string, Scheme> = {
     presets: {
       eco: "#43a047",
       away: "#78909c",
-      boost: "#e53935",
+      boost: "#dc3431",
       comfort: "#fb8c00",
       home: "#26a69a",
       sleep: "#5c6bc0",
@@ -114,12 +114,12 @@ export const SCHEMES: Record<string, Scheme> = {
       [19.5, "#78c2b5"],
       [21, "#e9d8a6"],
       [22.5, "#ee9b6b"],
-      [24, "#d1495b"],
+      [24, "#c93f52"],
     ],
     presets: {
       eco: "#5fa777",
       away: "#94a3ab",
-      boost: "#d1495b",
+      boost: "#c93f52",
       comfort: "#ee9b6b",
       home: "#2f8f9d",
       sleep: "#4a5a8c",
@@ -250,12 +250,28 @@ export function activeColor(slot: Slot | null | undefined, scheme: Scheme): stri
   return scheme.active ? slotColor(slot, scheme.active) : vivid(slotColor(slot, scheme));
 }
 
-/** Readable text colour (dark or white) on `bg`. */
-export function textOn(bg: string): string {
-  if (!bg.startsWith("#")) return "#fff";
-  const [r, g, b] = hex2rgb(bg).map((v0) => {
+const LIGHT_TEXT = "#ffffff";
+const DARK_TEXT = "#000000";
+
+function luminance(hex: string): number {
+  const [r, g, b] = hex2rgb(hex).map((v0) => {
     const v = v0 / 255;
     return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
   }) as [number, number, number];
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.42 ? "#2b2b2b" : "#fff";
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
+
+/** WCAG contrast ratio of two "#rrggbb" colours (1 to 21). */
+export function contrastRatio(a: string, b: string): number {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x) as [number, number];
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+/** Readable text colour on `bg`: of white and near-black the one with the higher contrast. */
+export function textOn(bg: string): string {
+  if (!bg.startsWith("#")) return LIGHT_TEXT;
+  return contrastRatio(bg, LIGHT_TEXT) >= contrastRatio(bg, DARK_TEXT) ? LIGHT_TEXT : DARK_TEXT;
+}
+
+/** Whether `textOn` returned the light text colour. */
+export const isLightText = (fg: string): boolean => fg === LIGHT_TEXT;

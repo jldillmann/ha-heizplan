@@ -7,7 +7,7 @@
 import { html, nothing, type TemplateResult } from "lit";
 import type { HeizplanCard } from "./card";
 import { boundaryLimits, dragBoundary, minutesAt, nudgeBoundary, SNAP_MINUTES } from "./drag";
-import { fmt, isPreset, slotLabel } from "./format";
+import { slotLabel } from "./format";
 import { renderBar, renderTicks, type TimelineContext } from "./timeline";
 import { fromMin, toMin } from "./time";
 import type { RoomPlan, Slot } from "./types";
@@ -23,9 +23,9 @@ const KEY_STEPS: Record<string, number> = {
 
 const pct = (minutes: number): string => `${(minutes / 1440) * 100}%`;
 
-/** "06:15 · 21,0°" (preset slots: the preset's name and temperature). */
+/** "06:15 · 21°" (preset slots: the preset's name and temperature). */
 export function handleLabel(slot: Slot, temps: Record<string, number>): string {
-  return `${slot.t} · ${isPreset(slot) ? slotLabel(slot, temps) : `${fmt(slot.temp)}°`}`;
+  return `${slot.t} · ${slotLabel(slot, temps)}`;
 }
 
 /** Move the start of slot `i` of the edited day to `minutes` and remember the old time. */

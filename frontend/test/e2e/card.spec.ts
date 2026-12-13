@@ -12,7 +12,7 @@ async function open(page: Page): Promise<void> {
 }
 
 const noHorizontalScroll = (page: Page): Promise<boolean> =>
-  page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+  page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
 
 test("overview: rooms, status and timeline", async ({ page }, info) => {
   await open(page);
@@ -33,7 +33,7 @@ test("overview: rooms, status and timeline", async ({ page }, info) => {
   await expect(card.getByText("Fenster offen")).toBeVisible();
   // Wohnzimmer: 08:30–16:30 18 °C is the active segment
   const wohnzimmer = card.locator('[data-room="climate.wohnzimmer"]');
-  await expect(wohnzimmer.locator(".curpill")).toHaveText("18,0°");
+  await expect(wohnzimmer.locator(".curpill")).toHaveText("18°");
   await expect(wohnzimmer.locator(".seg.cur")).toHaveCount(1);
   // the flame follows the call for heat of the integration, not the hvac action of the thermostat
   await expect(wohnzimmer.locator(".ring")).not.toHaveClass(/heating/);
@@ -89,10 +89,10 @@ test("editor: drag a boundary (snaps to 15 min), keyboard and exact input", asyn
   await page.mouse.down();
   // 06:20 snaps to 06:15
   await page.mouse.move(minuteX(380), y, { steps: 4 });
-  await expect(knob.locator(".tip")).toHaveText("06:15 · 21,0°");
+  await expect(knob.locator(".tip")).toHaveText("06:15 · 21°");
   await page.mouse.up();
   await expect(knob).toHaveAttribute("aria-valuenow", "375");
-  await expect(room.getByText("per Ziehen geändert (vorher 06:00)")).toBeVisible();
+  await expect(room.getByText("gezogen, vorher 06:00")).toBeVisible();
   await expect(room.getByLabel("Stunde").first()).toHaveValue("06");
   await expect(room.getByLabel("Minute").first()).toHaveValue("15");
   // a boundary cannot cross its neighbour (08:30): stops 15 min before
@@ -161,6 +161,7 @@ test("deleting a plan asks in a native dialog first", async ({ page }) => {
   const room = page.locator(WOHNZIMMER_ROOM);
   await room.locator(".name").click();
   await room.getByRole("button", { name: "Wochenplan bearbeiten" }).click();
+  await room.getByText("Mehr", { exact: true }).click(); // rare actions
   await room.getByRole("button", { name: "Plan löschen" }).click();
   const dialog = page.locator("heizplan-card dialog.hpdialog");
   await expect(dialog).toBeVisible();
@@ -281,6 +282,9 @@ test("absences and settings", async ({ page }, info) => {
   if ((await backup.getAttribute("aria-expanded")) === "false") await backup.click();
   await expect(card.getByText("Automatisch in Datei sichern")).toBeVisible();
   // no File notify entity yet: set-up guide with the path, "Jetzt sichern" waits for a target
+  const guide = card.locator("details.setup");
+  await expect(guide).not.toHaveAttribute("open", ""); // folded until needed
+  await guide.locator("summary").click();
   await expect(card.getByText("Noch keine Sicherungsdatei eingerichtet.")).toBeVisible();
   await expect(card.getByText("/config/heizplan_backup/heizplan_sicherung.log")).toBeVisible();
   await expect(card.getByRole("button", { name: "Jetzt sichern" })).toBeDisabled();
@@ -299,6 +303,7 @@ test("room order: drag only in the settings, up/down for the keyboard", async ({
   const names = (): Promise<string[]> => card.locator(".orow .oname").allTextContents();
   expect(await names()).toEqual(["Arbeitszimmer", "Badezimmer", "Wohnzimmer"]);
   // drag Arbeitszimmer below Wohnzimmer
+  await card.locator(".olist").scrollIntoViewIfNeeded();
   const first = await card.locator(".orow .ohandle").first().boundingBox();
   const last = await card.locator(".orow").last().boundingBox();
   if (!first || !last) throw new Error("no layout");

@@ -14,22 +14,29 @@ export function renderTop(card: HeizplanCard): TemplateResult {
   const running = data ? runningAbsence(data.absences, now) : null;
   const activeSwitch = data?.entities.active;
   const awaySwitch = data?.entities.away;
+  // without any room there is nothing to switch: only the settings stay
+  const hasRooms = card.entities.length > 0;
   return html`<div class="top">
     <div class="h1">${card.config.title}</div>
     <div class="topctl">
       ${
         data
-          ? html`<button
-                class="icon gear suit ${card.showAbsences ? "on" : ""} ${running ? "active" : ""}"
-                title="Abwesenheit planen"
-                aria-label="Abwesenheit planen"
-                @click=${() => {
-                  card.showAbsences = !card.showAbsences;
-                  card.requestUpdate();
-                }}
-              >
-                ${icon("bag-suitcase")}${upcoming.length ? html`<span class="cnt">${upcoming.length}</span>` : nothing}
-              </button>
+          ? html`${
+                hasRooms
+                  ? html`<button
+                      class="icon gear suit ${card.showAbsences ? "on" : ""} ${running ? "active" : ""}"
+                      title="Abwesenheit planen"
+                      aria-label="Abwesenheit planen${running ? " (läuft gerade)" : upcoming.length ? ` (${upcoming.length} geplant)` : ""}"
+                      aria-expanded=${card.showAbsences ? "true" : "false"}
+                      @click=${() => {
+                        card.showAbsences = !card.showAbsences;
+                        card.requestUpdate();
+                      }}
+                    >
+                      ${icon("bag-suitcase")}${running ? html`<span class="dot" aria-hidden="true"></span>` : nothing}
+                    </button>`
+                  : nothing
+              }
               <button
                 class="icon gear ${card.showSettings ? "on" : ""}"
                 title="Einstellungen"
@@ -44,7 +51,7 @@ export function renderTop(card: HeizplanCard): TemplateResult {
           : nothing
       }
       ${
-        data && awaySwitch
+        data && awaySwitch && hasRooms
           ? html`<button
               class="pill ${data.away ? "on away" : ""}"
               title="Abwesenheit manuell umschalten"
@@ -52,12 +59,12 @@ export function renderTop(card: HeizplanCard): TemplateResult {
               aria-pressed=${data.away ? "true" : "false"}
               @click=${() => void card.run(() => card.api.toggle(awaySwitch))}
             >
-              ${icon(data.away ? "home-export-outline" : "home")}${data.away ? "Abwesend" : "Zuhause"}
+              ${icon(data.away ? "home-export-outline" : "home-outline")}${data.away ? "Abwesend" : "Zuhause"}
             </button>`
           : nothing
       }
       ${
-        data && activeSwitch
+        data && activeSwitch && hasRooms
           ? renderSwitch({
               checked: data.active,
               label: "Heizplan aktiv",
@@ -121,7 +128,8 @@ export function renderAlerts(card: HeizplanCard, data: CardState): TemplateResul
         : nothing
     }
     ${
-      offline.length
+      // one offline room says so in its own head (badge, grey ring); the banner is for several
+      offline.length > 1 || offline.some((e) => !card.entities.includes(e))
         ? html`<div class="alert">
             <span
               >${icon("alert")} Nicht erreichbar:
@@ -130,8 +138,7 @@ export function renderAlerts(card: HeizplanCard, data: CardState): TemplateResul
                   html`${i ? ", " : ""}<b>${card.name(e)}</b> (seit
                     ${sinceLabel(data.thermostats_offline[e] ?? "", now)})`,
               )}
-              – Batterie/Funk prüfen. Der Plan wird nachgeholt, sobald das Thermostat wieder da
-              ist.</span
+              – Batterie und Funk prüfen. Der Plan wird nachgeholt, sobald sie wieder da sind.</span
             >
           </div>`
         : nothing
@@ -152,18 +159,19 @@ export function renderAlerts(card: HeizplanCard, data: CardState): TemplateResul
         : nothing
     }
     ${
-      running
+      // while the absence panel is open it already lists the same absence
+      running && !card.showAbsences
         ? html`<div class="alert info">
             <span
               >${icon("bag-suitcase")} Geplante
               Abwesenheit${running.name ? ` „${running.name}“` : ""} bis ${stampLabel(running.end)}
-              – Räume mit Plan auf Abwesenheitstemperatur.</span
+              – Räume mit aktivem Plan auf Abwesenheitstemperatur.</span
             >
             <button
               class="ghost"
               @click=${() => void card.run(() => card.api.endAbsence(running.id))}
             >
-              Jetzt beenden
+              Abwesenheit beenden
             </button>
           </div>`
         : nothing
@@ -171,7 +179,7 @@ export function renderAlerts(card: HeizplanCard, data: CardState): TemplateResul
     ${
       data.away && !running
         ? html`<div class="alert info">
-            ${awayText(data, now)} – alle Räume mit Plan sind abgesenkt. Sobald jemand
+            ${awayText(data, now)} – alle Räume mit aktivem Plan sind abgesenkt. Sobald jemand
             heimkommt${data.settings.preheat ? " oder sich nähert" : ""}, gilt wieder der Plan.
           </div>`
         : nothing

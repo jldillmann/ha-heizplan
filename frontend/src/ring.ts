@@ -49,8 +49,17 @@ export function heatView(heat: RoomHeat | undefined, attributes: HassEntityAttri
   };
 }
 
-export function renderRing(demand: number, color: string, flame: boolean): TemplateResult {
-  return html`<span class="ring ${flame ? "heating" : ""}" aria-hidden="true">
+/** `offline`: grey ring without the target colour, the symbol of a missing connection instead of the flame. */
+export function renderRing(
+  demand: number,
+  color: string,
+  flame: boolean,
+  offline = false,
+): TemplateResult {
+  return html`<span
+    class="ring ${flame ? "heating" : ""} ${offline ? "off" : ""}"
+    aria-hidden="true"
+  >
     <svg viewBox="0 0 40 40">
       <circle class="track" cx="20" cy="20" r=${RADIUS} />
       <circle
@@ -59,11 +68,13 @@ export function renderRing(demand: number, color: string, flame: boolean): Templ
         cy="20"
         r=${RADIUS}
         stroke=${color}
-        opacity=${demand > 0 ? 1 : 0}
+        opacity=${demand > 0 && !offline ? 1 : 0}
         stroke-dasharray="${CIRCUMFERENCE * demand} ${CIRCUMFERENCE}"
         transform="rotate(-90 20 20)"
       />
     </svg>
-    <span class="flame" style=${flame ? `color:${color}` : ""}>${icon("fire")}</span>
+    <span class="flame" style=${flame ? `color:${color}` : ""}
+      >${icon(offline ? "wifi-off" : "fire")}</span
+    >
   </span>`;
 }

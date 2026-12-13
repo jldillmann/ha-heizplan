@@ -257,7 +257,7 @@ export function renderAbsencePanel(card: HeizplanCard, data: CardState): Templat
             }
           }}
         >
-          ${running ? "Beenden" : "Löschen"}
+          ${running ? "Abwesenheit beenden" : "Löschen"}
         </button>
       </div>
     </div>`;

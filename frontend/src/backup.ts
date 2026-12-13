@@ -143,8 +143,10 @@ function addFileIntegration(): void {
 
 /** One-time set-up of the backup file (File integration); shown while no target exists. */
 function backupGuide(card: HeizplanCard): TemplateResult {
-  return html`<div class="setup">
-    <b>Noch keine Sicherungsdatei eingerichtet.</b> So geht's (einmalig):
+  return html`<details class="setup">
+    <summary>
+      <b>Noch keine Sicherungsdatei eingerichtet.</b> Anleitung zum einmaligen Einrichten
+    </summary>
     <ol>
       <li>
         In <code>configuration.yaml</code> unter <code>homeassistant:</code> eintragen (eigener
@@ -174,7 +176,7 @@ function backupGuide(card: HeizplanCard): TemplateResult {
       Meldung „Zugriff auf den Dateipfad ist nicht zulässig“? Dann fehlt Schritt 1 oder der Neustart
       danach.
     </div>
-  </div>`;
+  </details>`;
 }
 
 function lastBackup(iso: string | null): string {

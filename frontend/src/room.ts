@@ -11,7 +11,7 @@ import { renderEditView } from "./edit-view";
 import { fmt, presetName } from "./format";
 import { canBoost } from "./manual";
 import { holidayName } from "./plan";
-import { describeStatus, statusContext } from "./status";
+import { describeStatus, statusContext, type StatusView } from "./status";
 import { isoDate } from "./time";
 import { renderWeekView } from "./week";
 import { icon, renderSwitch } from "./components";
@@ -22,30 +22,31 @@ function pill(text: string, bg: string): TemplateResult {
   return html`<span class="curpill" style="background:${bg};color:${textOn(bg)}">${text}</span>`;
 }
 
-/** The status of a room as decided by the integration (see status.ts). */
-function renderStatus(card: HeizplanCard, entityId: string): TemplateResult {
-  const data = card.data;
-  const thermostat = card.hass?.states[entityId];
-  if (!data || !thermostat) return html``;
-  const view = describeStatus(
-    data.decisions[entityId],
-    statusContext(data, thermostat, entityId, card.now, card.presetTemps(entityId)),
-  );
+/** Badges and the status of a room as decided by the integration (see status.ts). */
+function renderStatus(
+  card: HeizplanCard,
+  entityId: string,
+  view: StatusView,
+  extra: TemplateResult,
+): TemplateResult {
   const reset = view.reset
     ? html`<button
         class="link"
-        @click=${() => void card.run(() => card.api.resetOverride(entityId), entityId)}
+        @click=${(e: Event) => {
+          e.stopPropagation();
+          void card.run(() => card.api.resetOverride(entityId), entityId);
+        }}
       >
         ${view.reset}
       </button>`
     : nothing;
-  return html`${
+  return html`${extra}${
     view.badge
-      ? html`<span class="badge ${view.badge.kind}"
+      ? html`<span class="badge ${view.badge.kind}" title=${view.badge.hint ?? nothing}
           >${view.badge.icon ? icon(view.badge.icon) : nothing}${view.badge.text}</span
         >`
       : nothing
-  }${reset}${
+  }${reset}${view.note ? html`<span class="sub">${view.note}</span>` : nothing}${
     view.current ? pill(view.current.label, activeColor(view.current.slot, card.scheme)) : nothing
   }${view.next ? html`<span class="sub">→ ${view.next}</span>` : nothing}`;
 }
@@ -72,77 +73,84 @@ export function renderRoom(
     card.expanded[entityId] = !open;
     card.requestUpdate();
   };
+  const view = describeStatus(
+    card.data.decisions[entityId],
+    statusContext(card.data, state, entityId, card.now, card.presetTemps(entityId)),
+  );
+  const offline = view.badge?.kind === "offline";
+  const badges = html`${dirty ? html`<span class="badge warn">ungespeichert</span>` : nothing}${
+    exceptionToday
+      ? html`<span class="badge ex">${icon("pencil")}heute geändert</span>`
+      : holidayToday && stored
+        ? html`<span class="badge ex">${icon("calendar-star")}${holidayToday}</span>`
+        : nothing
+  }${
+    state.attributes.window_open
+      ? html`<span class="badge win">${icon("window-open-variant")}Fenster offen</span>`
+      : nothing
+  }`;
+  const name = card.name(entityId);
   return html`<div
-    class="room ${open ? "open" : ""} ${stored && !enabled ? "paused" : ""}"
+    class="room ${open ? "open" : ""} ${stored && !enabled ? "paused" : ""} ${offline ? "offline" : ""}"
     data-room=${entityId}
   >
     <div class="head">
-      <div class="title" @click=${toggle}>
+      <div class="ringcell" @click=${toggle}>
         ${renderRing(
           heat.demand,
           activeColor({ t: "00:00", temp: heat.target ?? 20 }, card.scheme),
-          heat.flame,
+          heat.flame && !offline,
+          offline,
         )}
-        <div class="tt">
-          <div class="name">
-            ${card.name(entityId)}${dirty ? html` <span class="badge warn">ungespeichert</span>` : nothing}${
-              exceptionToday
-                ? html` <span class="badge ex">${icon("pencil")}heute geändert</span>`
-                : holidayToday && stored
-                  ? html` <span class="badge ex">${icon("calendar-star")}${holidayToday}</span>`
-                  : nothing
-            }${
-              state.attributes.window_open
-                ? html` <span class="badge win">${icon("window-open-variant")}Fenster offen</span>`
-                : nothing
-            }
-          </div>
-          <div class="status">${renderStatus(card, entityId)}</div>
-        </div>
+      </div>
+      <div class="tt" @click=${toggle}>
+        <div class="name" title=${name}>${name}</div>
       </div>
       <div class="temps" @click=${toggle}>
         <span class="big">${fmt(state.attributes.current_temperature)}°</span>
         <span class="sub"
-          >Soll
-          ${fmt(state.attributes.temperature)}°${
-            currentPreset !== "none" ? ` · ${presetName(currentPreset)}` : ""
+          >${offline ? "zuletzt " : "Soll "}${fmt(state.attributes.temperature)}°${
+            currentPreset !== "none" && !offline ? ` · ${presetName(currentPreset)}` : ""
           }</span
         >
       </div>
-      ${
-        canBoost(card, entityId)
-          ? html`<button
-              class="icon boostbtn head-only"
-              title="Boost für ${boostMinutes.toFixed(0)} min"
-              aria-label="Boost"
-              @click=${() => void card.run(() => card.api.boost(entityId), entityId)}
-            >
-              ${icon("rocket-launch")}
-            </button>`
-          : nothing
-      }
-      ${renderSwitch({
-        checked: enabled,
-        label: "Plan aktiv",
-        title: stored ? (enabled ? "Plan pausieren" : "Plan aktivieren") : "Erst Plan anlegen",
-        disabled: !stored,
-        onChange: () => {
-          const base = card.stored(entityId);
-          if (!base) return;
-          base.enabled = !base.enabled;
-          const draft = card.drafts[entityId];
-          if (draft) draft.enabled = base.enabled;
-          void card.save(entityId, base, false);
-        },
-      })}
-      <button
-        class="icon chev"
-        aria-label=${open ? "zuklappen" : "aufklappen"}
-        aria-expanded=${open ? "true" : "false"}
-        @click=${toggle}
-      >
-        ${icon(open ? "chevron-up" : "chevron-down")}
-      </button>
+      <div class="status" @click=${toggle}>${renderStatus(card, entityId, view, badges)}</div>
+      <div class="ctl">
+        ${
+          canBoost(card, entityId)
+            ? html`<button
+                class="icon boostbtn head-only"
+                title="Boost für ${boostMinutes.toFixed(0)} min"
+                aria-label="Boost für ${name}"
+                @click=${() => void card.run(() => card.api.boost(entityId), entityId)}
+              >
+                ${icon("rocket-launch")}
+              </button>`
+            : nothing
+        }
+        ${renderSwitch({
+          checked: enabled,
+          label: `Plan aktiv: ${name}`,
+          title: stored ? (enabled ? "Plan pausieren" : "Plan aktivieren") : "Erst Plan anlegen",
+          disabled: !stored,
+          onChange: () => {
+            const base = card.stored(entityId);
+            if (!base) return;
+            base.enabled = !base.enabled;
+            const draft = card.drafts[entityId];
+            if (draft) draft.enabled = base.enabled;
+            void card.save(entityId, base, false);
+          },
+        })}
+        <button
+          class="icon chev"
+          aria-label="${name} ${open ? "zuklappen" : "aufklappen"}"
+          aria-expanded=${open ? "true" : "false"}
+          @click=${toggle}
+        >
+          ${icon(open ? "chevron-up" : "chevron-down")}
+        </button>
+      </div>
     </div>
     ${
       open
