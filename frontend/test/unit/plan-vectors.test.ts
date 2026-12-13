@@ -1,7 +1,8 @@
 /**
  * The card's slot rules (plan.ts) answer like the engine: test/fixtures/plan-vectors.json
  * is written by tests/engine/test_plan_vectors.py with the engine's active slot at local
- * times (holiday, exceptions, carry-over across midnight, both DST days).
+ * times (holiday, exceptions, carry-over across midnight, both DST days, slot starts and
+ * one second before them).
  */
 import { describe, expect, it } from "vitest";
 import vectors from "../fixtures/plan-vectors.json";
@@ -22,7 +23,7 @@ const target = (slot: Slot | null): { preset: string } | { temp: number } | null
 
 describe("segments() match the engine's active slot", () => {
   it.each(vectors.probes.map((p) => [p.date, p.time, p] as const))("%s %s", (_d, _t, probe) => {
-    const minute = toMin(probe.time);
+    const minute = toMin(probe.time.slice(0, 5)); // the card draws whole minutes
     const seg = segments(plan, fromIso(probe.date), holidays).find(
       (s) => s.from <= minute && minute < s.to,
     );

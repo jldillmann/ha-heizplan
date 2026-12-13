@@ -52,8 +52,17 @@ DAYS = [
     date(2026, 3, 29),  # DST starts: 02:30 does not exist
     date(2026, 10, 25),  # DST ends: 02:00-03:00 twice
 ]
-# local wall times, none in the skipped or repeated hour
-TIMES = ["00:00", "01:30", "03:30", "05:30", "06:15", "07:30", "12:00", "22:15", "23:30"]
+# local wall times, none in the skipped or repeated hour: between slots, exactly at the
+# slot starts of the plan and one second before them
+STARTS = ["05:00", "06:00", "06:30", "07:00", "08:00", "09:00", "21:00", "22:00", "22:30", "23:00"]
+TIMES = sorted(
+    {"00:00", "01:30", "03:30", "05:30", "06:15", "07:30", "12:00", "22:15", "23:30"}
+    | set(STARTS)
+    | {
+        f"{int(t[:2]) - 1:02d}:59:59" if t[3:] == "00" else f"{t[:2]}:{int(t[3:]) - 1:02d}:59"
+        for t in STARTS
+    }
+)
 
 
 def vectors() -> dict[str, Any]:
@@ -99,3 +108,5 @@ def test_plan_vectors_cover_the_rules() -> None:
     # empty exception, Wednesday without slots before it: Tuesday carries over
     assert probes["2026-12-31", "12:00"] == {"preset": "eco"}
     assert probes["2026-03-29", "03:30"] == {"temp": 18.0}  # slot in the skipped hour
+    assert probes["2026-12-07", "05:59:59"] == {"temp": 16.0}  # Sunday's last slot
+    assert probes["2026-12-07", "06:00"] == {"temp": 21.0}  # a slot applies from its start
