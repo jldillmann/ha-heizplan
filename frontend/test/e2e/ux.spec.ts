@@ -162,6 +162,16 @@ test.describe("editor", () => {
     await room.locator(".editor").getByRole("button", { name: "wärmer" }).first().click();
     await expect(footer.getByRole("button", { name: "Abbrechen" })).toBeVisible();
     await expect(room.getByRole("button", { name: "Verwerfen" })).toHaveCount(0);
+    // cancelling with changes asks first; "Abbrechen" in the dialog keeps the editor
+    await footer.getByRole("button", { name: "Abbrechen" }).click();
+    const dialog = page.locator("heizplan-card dialog.hpdialog");
+    await expect(dialog).toContainText("verwerfen?");
+    await dialog.getByRole("button", { name: "Abbrechen" }).click();
+    await expect(room.locator(".editor")).toBeVisible();
+    await footer.getByRole("button", { name: "Abbrechen" }).click();
+    await dialog.getByRole("button", { name: "Änderungen verwerfen" }).click();
+    await expect(room.locator(".editor")).toHaveCount(0);
+    await expect(room.getByText("ungespeichert")).toHaveCount(0);
   });
 });
 

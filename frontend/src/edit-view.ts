@@ -38,6 +38,20 @@ export function renderEditView(
     delete card.dragHint[entityId];
     card.requestUpdate();
   };
+  // unsaved changes are only dropped after asking
+  const cancel = (): void => {
+    if (!dirty) {
+      leave();
+      return;
+    }
+    void confirmAction(
+      card,
+      `Änderungen am Plan für ${card.name(entityId)} verwerfen?`,
+      "Änderungen verwerfen",
+    ).then((yes) => {
+      if (yes) leave();
+    });
+  };
   return html`<div class="week editing">
     <div class="tabs" role="tablist" aria-label="Wochentag">
       ${DAYS.map(
@@ -99,7 +113,7 @@ export function renderEditView(
       </div>
     </details>
     <div class="footbar">
-      <button class="btn" @click=${leave}>Abbrechen</button>
+      <button class="btn" @click=${cancel}>Abbrechen</button>
       <button
         class="btn primary savebtn"
         ?disabled=${!(dirty || !stored) || busy}

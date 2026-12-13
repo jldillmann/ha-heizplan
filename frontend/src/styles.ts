@@ -816,6 +816,11 @@ export const cardStyles = css`
   .colon {
     font-weight: 600;
   }
+  .uhr {
+    font-size: var(--hp-fs-s);
+    color: var(--hp-text-2);
+    margin-left: 4px;
+  }
   select.kind {
     width: 100%;
   }
@@ -1075,16 +1080,10 @@ export const cardStyles = css`
     margin-top: 10px;
     flex-wrap: wrap;
   }
-  .spacer {
-    flex: 1;
-  }
   .hint {
     color: var(--hp-text-2);
     font-size: var(--hp-fs-m);
     padding: 4px 0;
-  }
-  .hint.pad {
-    padding: 16px 8px;
   }
   /* nothing to show yet: say what to do */
   .empty {

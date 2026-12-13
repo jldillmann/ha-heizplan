@@ -6,14 +6,7 @@
  */
 
 import { fmt, slotLabel } from "./format";
-import {
-  absenceOnDay,
-  absenceTemp,
-  holidayName,
-  segments,
-  upcomingAbsences,
-  type HolidayRule,
-} from "./plan";
+import { absenceTemp, holidayName, segments, type HolidayRule } from "./plan";
 import { DAYS, DAYS_LONG, dShort, dateForWeekday, fromMin, isoDate, weekday } from "./time";
 import type { Absence, RoomPlan } from "./types";
 
