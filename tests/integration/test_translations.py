@@ -12,8 +12,10 @@ import pytest
 import yaml
 
 from custom_components.heizplan import const, services
+from custom_components.heizplan.engine import RoomStatus
 
 from .conftest import WOHNZIMMER, ClimateCalls, SetupHeizplan, set_climate
+from .test_room_entities import fixture
 
 COMPONENT = Path(__file__).parents[2] / "custom_components" / "heizplan"
 FILES = ["strings.json", "translations/de.json", "translations/en.json"]
@@ -22,6 +24,8 @@ SENSORS = {
     "deviations": "sensor.heizplan_abweichungen",
     "window_open": "sensor.heizplan_fenster_offen",
     "thermostats_offline": "sensor.heizplan_thermostate_offline",
+    "heat_demand": "sensor.heizplan_warmebedarf",
+    "rooms_heating": "sensor.heizplan_raume_heizen",
 }
 # set by Home Assistant itself, not translated by the integration
 BUILT_IN = {"device_class", "friendly_name", "state_class", "options", "unit_of_measurement"}
@@ -48,6 +52,30 @@ async def test_state_attributes_are_translated(
         assert state is not None
         attributes = set(state.attributes) - BUILT_IN
         assert set(sensors[key].get("state_attributes", {})) == attributes, key
+
+
+@pytest.mark.parametrize("name", FILES)
+async def test_room_entity_attributes_are_translated(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    climate_calls: ClimateCalls,
+    name: str,
+) -> None:
+    """The attributes of the binary sensor and the room entities have translations."""
+    f = await fixture(hass, setup_heizplan)
+    entity = _load(name)["entity"]
+    checks = {
+        ("binary_sensor", "heat_needed"): hass.states.get("binary_sensor.heizplan_heizbedarf"),
+        ("sensor", "target"): f.state("sensor", "target"),
+        ("sensor", "status"): f.state("sensor", "status"),
+        ("sensor", "room_heat_demand"): f.state("sensor", "room_heat_demand"),
+    }
+    for (platform, key), state in checks.items():
+        assert state is not None
+        attributes = set(state.attributes) - BUILT_IN
+        assert set(entity[platform][key].get("state_attributes", {})) == attributes, key
+    # every state of the status sensor has a name
+    assert set(entity["sensor"]["status"]["state"]) == set(map(str, RoomStatus))
 
 
 def test_translation_files_are_identical() -> None:
@@ -95,14 +123,17 @@ def _exception_keys() -> set[str]:
 
 
 def _entity_keys(platform: str) -> set[str]:
-    """Keys given to the entities of a platform: ``SomeEntity(entry, "key")``."""
+    """Keys given to the entities of a platform.
+
+    ``SomeEntity(entry, "key")`` (house-wide) and ``SomeEntity(entry, climate, "key")`` (per room).
+    """
     return {
         key
         for call in _calls(f"{platform}.py")
-        if len(call.args) == 2
+        if call.args
         and isinstance(call.args[0], ast.Name)
         and call.args[0].id == "entry"
-        and (key := _constant(call.args[1]))
+        and (key := _constant(call.args[-1]))
     }
 
 
@@ -120,7 +151,7 @@ def test_every_issue_has_text_and_every_text_an_issue() -> None:
     assert issue_ids == set(_load("strings.json")["issues"])
 
 
-@pytest.mark.parametrize("platform", ["sensor", "switch"])
+@pytest.mark.parametrize("platform", ["binary_sensor", "sensor", "switch"])
 def test_entity_translations_match_the_entities(platform: str) -> None:
     assert _entity_keys(platform) == set(_load("strings.json")["entity"][platform])
 
@@ -147,7 +178,7 @@ def test_config_flow_has_only_the_user_step() -> None:
 def test_icons_cover_the_entities_services_and_states() -> None:
     icons = _load("icons.json")
     strings = _load("strings.json")
-    for platform in ("sensor", "switch"):
+    for platform in ("binary_sensor", "sensor", "switch"):
         assert set(icons["entity"][platform]) == set(strings["entity"][platform])
     assert set(icons["services"]) == set(strings["services"])
     for platform, keys in icons["entity"].items():

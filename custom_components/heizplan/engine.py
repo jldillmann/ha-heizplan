@@ -28,7 +28,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence, Set
 from dataclasses import dataclass, replace
-from datetime import UTC, date, datetime, timedelta, tzinfo
+from datetime import UTC, date, datetime, time, timedelta, tzinfo
 from enum import StrEnum
 
 from .models import Absence, HeizplanData, OverrideKind, RoomPlan, Slot
@@ -40,6 +40,11 @@ LOOKBACK_DAYS = 7  # how far back to look for the last slot
 LOOKAHEAD_DAYS = 8  # how many days (today included) to search for the next slot
 TEMPERATURE_TOLERANCE = 0.05
 PRESET_NONE = "none"
+# A room needs heat from this difference (K) between target and current temperature on
+# (or while Better Thermostat calls for heat) and no longer below the lower one: the gap
+# keeps the house-wide "needs heat" from flickering around the thermostat's own hysteresis.
+HEAT_ON_THRESHOLD = 0.5
+HEAT_OFF_THRESHOLD = 0.2
 
 
 class Reason(StrEnum):
@@ -277,6 +282,13 @@ def scheduled_target(
     return None
 
 
+def exception_applies(plan: RoomPlan, now: datetime, tz: tzinfo) -> bool:
+    """Whether the exception of today (if any) has a slot that has started at ``now``."""
+    local = now.astimezone(tz)
+    slots = plan.exceptions.get(local.date())
+    return slots is not None and len(slots) > 0 and slots[0].start <= local.time()
+
+
 def next_slot_change(
     plan: RoomPlan, now: datetime, tz: tzinfo, holidays: Holidays, settings: Settings
 ) -> datetime | None:
@@ -458,6 +470,46 @@ def due_times(data: HeizplanData, now: datetime, tz: tzinfo, holidays: Holidays)
     )
 
 
+def quick_exception(
+    plan: RoomPlan,
+    day: date,
+    target: Target,
+    *,
+    now: datetime,
+    tz: tzinfo,
+    holidays: Holidays,
+    settings: Settings,
+    from_now: bool,
+) -> tuple[Slot, ...] | None:
+    """Slots of an exception that holds ``target`` on ``day`` (quick action).
+
+    The target applies from now on (``from_now``, today: the slots of the day before
+    this minute stay) or from the first slot of the plan of that day (a later day: what
+    comes before it is the evening of the day before). It holds until the start of the
+    day's last plan slot, which keeps the setback of the evening and night. A day
+    without a later slot hands back to the plan at 23:59, with what it has then.
+    None: nothing is left of today (from 23:59).
+    """
+    base = day_slots(plan.with_exception(day, None), day, holidays, settings)
+    end = time(23, 59)
+    if from_now:
+        start = now.astimezone(tz).time().replace(second=0, microsecond=0)
+        if start >= end:
+            return None
+        kept = tuple(s for s in day_slots(plan, day, holidays, settings) if s.start < start)
+    else:
+        start = base[0].start if base else time(0, 0)
+        kept = ()
+    slots = (*kept, Slot(start, temperature=target.temperature, preset=target.preset))
+    if base and base[-1].start > start:
+        return (*slots, base[-1])  # the plan's last slot of the day takes over
+    at_end = localize(datetime.combine(day, end), tz)
+    resume = scheduled_target(plan.with_exception(day, None), at_end, tz, holidays, settings)
+    if resume is not None and resume != target:
+        slots = (*slots, Slot(end, temperature=resume.temperature, preset=resume.preset))
+    return slots
+
+
 # ---------------------------------------------------------------------------
 # climate actions
 # ---------------------------------------------------------------------------
@@ -492,12 +544,93 @@ def apply_steps(
     return actions
 
 
+# ---------------------------------------------------------------------------
+# heat demand
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class HeatDemand:
+    """How much a room needs heat. See :func:`heat_demand`."""
+
+    current_temperature: float | None  # measured by the thermostat
+    target_temperature: float | None  # planned target in °C (None: unknown, e.g. unknown preset)
+    goal: float | None  # effective target: the planned one, the setpoint without a plan target
+    kelvin: float  # target - current, 0 if it is not heating, a window is open or it is offline
+    call_for_heat: bool  # Better Thermostat calls for heat (and may heat at all)
+    online: bool = True  # the thermostat is reachable
+
+    def as_dict(self) -> dict[str, float | bool | None]:
+        return {
+            "current_temperature": self.current_temperature,
+            "target_temperature": self.target_temperature,
+            "demand": self.kelvin,
+            "call_for_heat": self.call_for_heat,
+        }
+
+
+def needs_heat(demand: HeatDemand, was_needed: bool) -> bool:
+    """Whether a room needs heat, with hysteresis: on from ``HEAT_ON_THRESHOLD`` K or a call
+    for heat, off again below ``HEAT_OFF_THRESHOLD`` K without one (``was_needed``: before)."""
+    if demand.call_for_heat or demand.kelvin >= HEAT_ON_THRESHOLD:
+        return True
+    return was_needed and demand.kelvin >= HEAT_OFF_THRESHOLD
+
+
+def target_temperature(
+    target: Target | None, preset_temperatures: Mapping[str, float]
+) -> float | None:
+    """Temperature of a target: its own, or that of its preset if the thermostat tells it."""
+    if target is None:
+        return None
+    if target.temperature is not None:
+        return target.temperature
+    assert target.preset is not None  # noqa: S101 - type narrowing, guaranteed by Target
+    return preset_temperatures.get(target.preset.lower())
+
+
+def heat_demand(
+    target: Target | None,
+    *,
+    current: float | None = None,
+    setpoint: float | None = None,
+    preset_temperatures: Mapping[str, float] | None = None,
+    hvac_on: bool = True,
+    window_open: bool = False,
+    online: bool = True,
+    call_for_heat: bool | None = None,
+) -> HeatDemand:
+    """Heat demand of a room: target minus current temperature, in K (never negative).
+
+    The target is the planned one (``target``; a preset has the temperature in
+    ``preset_temperatures``). Without a planned target (manual change, boost, paused
+    room, no slot) the thermostat's ``setpoint`` is the ``goal``; a preset whose
+    temperature is unknown has none (the demand then uses the setpoint). The demand is 0
+    while the thermostat is off, a window is open, it is offline or a temperature is
+    unknown. ``call_for_heat`` is Better Thermostat's own request, false in the same
+    cases.
+    """
+    planned = target_temperature(target, preset_temperatures or {})
+    if not online:
+        return HeatDemand(None, planned, None, 0.0, False, online=False)
+    goal = setpoint if target is None else planned
+    heating = hvac_on and not window_open
+    reference = goal if goal is not None else setpoint
+    kelvin = 0.0
+    if heating and reference is not None and current is not None:
+        kelvin = round(max(0.0, reference - current), 1)
+    return HeatDemand(current, planned, goal, kelvin, heating and bool(call_for_heat))
+
+
 __all__ = [
+    "HEAT_OFF_THRESHOLD",
+    "HEAT_ON_THRESHOLD",
     "AbsenceEnd",
     "Action",
     "Decision",
     "DecisionInputs",
     "DueTimes",
+    "HeatDemand",
     "Holidays",
     "Outlook",
     "Reason",
@@ -512,10 +645,15 @@ __all__ = [
     "due_times",
     "end_absences",
     "ended_absences",
+    "exception_applies",
+    "heat_demand",
     "localize",
+    "needs_heat",
     "next_slot_change",
     "outlook",
     "override_until",
+    "quick_exception",
     "resolve",
     "scheduled_target",
+    "target_temperature",
 ]

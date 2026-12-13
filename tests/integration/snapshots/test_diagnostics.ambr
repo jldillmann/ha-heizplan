@@ -171,6 +171,14 @@
       }),
       'deviations': dict({
       }),
+      'heat': dict({
+        'climate.wohnzimmer': dict({
+          'call_for_heat': False,
+          'current_temperature': None,
+          'demand': 0.0,
+          'target_temperature': 21.0,
+        }),
+      }),
       'history': list([
         dict({
           'actions': list([
@@ -179,6 +187,7 @@
           'entity_id': 'climate.wohnzimmer',
           'event': 'set',
           'reason': 'schedule',
+          'source': 'plan',
           'target': 21.0,
           'time': '2026-12-10T06:30:00+00:00',
           'trigger': 'start',

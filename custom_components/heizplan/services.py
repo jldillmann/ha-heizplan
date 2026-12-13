@@ -30,15 +30,18 @@ import probatio
 
 from .const import CLIMATE_DOMAIN, DOMAIN
 from .coordinator import HeizplanCoordinator, loaded_coordinator
+from .engine import Target
 from .models import DEFAULT_ABSENCE_TEMPERATURE, Absence, RoomPlan, Slot
 from .preheat import check_preheat_settings
-from .runtime import service_error
+from .runtime import ClimateState, service_error
 from .settings import MAX_TEMPERATURE, MIN_TEMPERATURE, SETTING_NAMES, InvalidSettingError, Settings
 from .transfer import export_payload, parse_import
 
 SERVICE_SET_PLAN = "set_plan"
 SERVICE_DELETE_PLAN = "delete_plan"
 SERVICE_SET_EXCEPTION = "set_exception"
+SERVICE_SET_TODAY = "set_today"
+SERVICE_SET_TOMORROW = "set_tomorrow"
 SERVICE_SET_SETTINGS = "set_settings"
 SERVICE_BOOST = "boost"
 SERVICE_RESET_OVERRIDE = "reset_override"
@@ -54,6 +57,8 @@ ATTR_DATE = "date"
 ATTR_SLOTS = "slots"
 ATTR_VALUES = "values"
 ATTR_MINUTES = "minutes"
+ATTR_UNTIL_NEXT_CHANGE = "until_next_change"
+ATTR_PRESET = "preset"
 ATTR_TEMPERATURE = "temperature"
 ATTR_DATA = "data"
 ATTR_ALLOW_EMPTY = "allow_empty"
@@ -88,6 +93,16 @@ BOOST_SCHEMA = probatio.Schema(
         probatio.Optional(ATTR_TEMPERATURE): probatio.All(
             probatio.Coerce(float), probatio.Range(min=MIN_TEMPERATURE, max=MAX_TEMPERATURE)
         ),
+        probatio.Optional(ATTR_UNTIL_NEXT_CHANGE, default=False): cv.boolean,
+    }
+)
+QUICK_SCHEMA = probatio.Schema(
+    {
+        probatio.Required(ATTR_ENTITY_ID): _CLIMATE,
+        probatio.Optional(ATTR_TEMPERATURE): probatio.All(
+            probatio.Coerce(float), probatio.Range(min=MIN_TEMPERATURE, max=MAX_TEMPERATURE)
+        ),
+        probatio.Optional(ATTR_PRESET): cv.string,
     }
 )
 _ABSENCE_TEMPERATURE = probatio.All(
@@ -175,6 +190,38 @@ async def _set_exception(call: ServiceCall) -> None:
     await coordinator.async_set_exception(entity_id, day, slots)
 
 
+def _quick_target(call: ServiceCall, entity_id: str) -> Target:
+    """Target of ``set_today``/``set_tomorrow``: a temperature or a preset of the thermostat."""
+    temperature = call.data.get(ATTR_TEMPERATURE)
+    preset: str | None = call.data.get(ATTR_PRESET)
+    if (temperature is None) == (preset is None):
+        raise service_error("temperature_or_preset")
+    if temperature is not None:
+        return Target(temperature=temperature)
+    climate = ClimateState.from_state(call.hass.states.get(entity_id))
+    assert preset is not None  # noqa: S101 - type narrowing, checked above
+    if climate is not None and preset not in climate.preset_modes:
+        raise service_error("unknown_preset", entity_id=entity_id, preset=preset)
+    return Target(preset=preset)
+
+
+async def _set_day(call: ServiceCall, *, tomorrow: bool) -> ServiceResponse:
+    coordinator = loaded_coordinator(call.hass)
+    entity_id = call.data[ATTR_ENTITY_ID]
+    _require_plan(coordinator, entity_id)
+    target = _quick_target(call, entity_id)
+    day, effective = await coordinator.async_set_today(entity_id, target, tomorrow=tomorrow)
+    return {"date": day.isoformat(), "effective": effective}
+
+
+async def _set_today(call: ServiceCall) -> ServiceResponse:
+    return await _set_day(call, tomorrow=False)
+
+
+async def _set_tomorrow(call: ServiceCall) -> ServiceResponse:
+    return await _set_day(call, tomorrow=True)
+
+
 async def _set_settings(call: ServiceCall) -> None:
     coordinator = loaded_coordinator(call.hass)
     values = call.data[ATTR_VALUES]
@@ -231,8 +278,13 @@ async def _boost(call: ServiceCall) -> ServiceResponse:
     coordinator = loaded_coordinator(call.hass)
     entity_id = call.data[ATTR_ENTITY_ID]
     _require_plan(coordinator, entity_id)
+    if call.data[ATTR_UNTIL_NEXT_CHANGE] and ATTR_MINUTES in call.data:
+        raise service_error("boost_duration_conflict")
     until = await coordinator.async_boost(
-        entity_id, call.data.get(ATTR_MINUTES), call.data.get(ATTR_TEMPERATURE)
+        entity_id,
+        call.data.get(ATTR_MINUTES),
+        call.data.get(ATTR_TEMPERATURE),
+        until_next_change=call.data[ATTR_UNTIL_NEXT_CHANGE],
     )
     return {"until": until.isoformat()}
 
@@ -292,6 +344,14 @@ def async_setup_services(hass: HomeAssistant) -> None:
         hass, DOMAIN, SERVICE_DELETE_PLAN, _delete_plan, schema=ENTITY_SCHEMA
     )
     register(DOMAIN, SERVICE_SET_EXCEPTION, _set_exception, schema=SET_EXCEPTION_SCHEMA)
+    for name, handler in ((SERVICE_SET_TODAY, _set_today), (SERVICE_SET_TOMORROW, _set_tomorrow)):
+        register(
+            DOMAIN,
+            name,
+            handler,
+            schema=QUICK_SCHEMA,
+            supports_response=SupportsResponse.OPTIONAL,
+        )
     async_register_admin_service(
         hass, DOMAIN, SERVICE_SET_SETTINGS, _set_settings, schema=SET_SETTINGS_SCHEMA
     )
