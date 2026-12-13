@@ -41,6 +41,29 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 - Karte: Die Falte „Jetzt manuell steuern“ heißt „Preset jetzt wählen“ und enthält nur
   noch die Preset-Auswahl.
 
+### Geändert
+
+- Raum-Entitäten heißen jetzt „Heizplan Soll“, „Heizplan Status“, „Heizplan Wärmebedarf“
+  und „Heizplan aktiv“, damit sie auf der Geräteseite des Thermostats eindeutig sind.
+  Bestehende Installationen behalten ihre Entitäts-IDs, neue bekommen z. B.
+  `sensor.<thermostat>_heizplan_soll`. Hausweite Entitäten bleiben unverändert.
+- Der Marketplace bietet nur noch Releases an (`hide_default_branch`), damit die Version
+  statt eines Commit-Hashs angezeigt wird. README: Vorabversionen anzeigen und nach
+  Installation und jedem Update Home Assistant neu starten.
+
+### Behoben
+
+- Nach dem Neuladen der Integration wird eine geänderte Karte ohne Neustart ausgeliefert
+  (kein „Custom element doesn't exist“ mehr). Nach einem Update bleibt ein Neustart von
+  Home Assistant nötig.
+
+### Entfernt
+
+- Reste des früheren YAML-Pakets und des Beobachtungsmodus: Reparaturhinweis „Alte
+  Heizplan-Karte entfernen“, Migration der Option „Betriebsart“, Entfernen des alten Sensors
+  „Betriebsart“, Aufräumen eines alten Import-Hinweises sowie die zugehörigen Hinweise in README, Dokumentation und
+  Einrichtungsdialog.
+
 ## [0.9.0-beta.1] – 2026-12-13
 
 Erste Vorabversion zum Testen in einer echten Installation (Neueinrichtung, keine Übernahme aus dem YAML-Paket).
