@@ -214,8 +214,14 @@ export const cardStyles = css`
    * lines), temperatures; row 2 the badges (they wrap) and the controls.
    */
   .head {
+    /*
+     * Fixed columns on the right, the same in every row: the temperatures sit at
+     * the same place whether a room has −/+, a boost button or a long target line.
+     */
+    --hp-temps-w: 116px;
+    --hp-step-w: 68px;
     display: grid;
-    grid-template-columns: 40px minmax(0, 1fr) auto auto auto;
+    grid-template-columns: 40px minmax(0, 1fr) var(--hp-temps-w) var(--hp-step-w) auto;
     grid-template-areas:
       "ring tt temps step ctl"
       "ring status temps step ctl";
@@ -269,9 +275,15 @@ export const cardStyles = css`
     display: flex;
     flex-direction: column;
     align-items: flex-end;
+    min-width: 0;
     cursor: pointer;
     line-height: 1.15;
     text-align: right;
+  }
+  /* a long target line ("Soll 24,0° · Boost") wraps inside the column */
+  .temps .sub {
+    max-width: 100%;
+    overflow-wrap: anywhere;
   }
   .big {
     font-size: var(--hp-fs-xl);
@@ -529,6 +541,9 @@ export const cardStyles = css`
     height: var(--hp-touch);
   }
   @media (pointer: coarse) {
+    .head {
+      --hp-step-w: 84px;
+    }
     .qbtn {
       width: var(--hp-touch);
       height: var(--hp-touch);
@@ -559,6 +574,9 @@ export const cardStyles = css`
   }
   .icon:hover {
     background: var(--hp-surface-2);
+  }
+  .slot-ph {
+    visibility: hidden;
   }
   .boostbtn:hover {
     background: color-mix(in srgb, var(--hp-boost) 12%, transparent);
@@ -1705,7 +1723,7 @@ export const cardStyles = css`
   /* medium: −/+ is not in the head, so no column (and no gap) for it */
   @container (min-width: 441px) and (max-width: 560px) {
     .head {
-      grid-template-columns: 40px minmax(0, 1fr) auto auto;
+      grid-template-columns: 40px minmax(0, 1fr) var(--hp-temps-w) auto;
       grid-template-areas:
         "ring tt temps ctl"
         "ring status temps ctl";
@@ -1713,7 +1731,8 @@ export const cardStyles = css`
   }
   @container (max-width: 440px) {
     .head {
-      grid-template-columns: 40px minmax(0, 1fr) auto;
+      --hp-temps-w: 96px;
+      grid-template-columns: 40px minmax(0, 1fr) var(--hp-temps-w);
       /* no column for −/+: it moves on top of the opened room */
       grid-template-areas:
         "ring tt temps"

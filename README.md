@@ -26,7 +26,7 @@ Die Karte `custom:heizplan-card` wird mit der Integration ausgeliefert und beim 
 
 ### Dashboard „Heizung“ ohne YAML (empfohlen)
 
-**Einstellungen → Dashboards → Dashboard hinzufügen → Heizplan** (unter den Community-Dashboards). Heizplan baut das Dashboard selbst: Überschrift mit den Badges „Aktiv“, „Abwesend“, „Fenster offen“ und „Offline“ (die beiden letzten nur, wenn etwas zu melden ist), die Heizplan-Karte und je Raum mit Plan eine Thermostat-Kachel mit Solltemperatur, Heizplan-Zeitstrahl und Presets – in der Raumreihenfolge aus den Heizplan-Einstellungen. Neue Räume erscheinen beim nächsten Öffnen von selbst; Entitäts-IDs musst du nirgends eintragen.
+**Einstellungen → Dashboards → Dashboard hinzufügen → Heizplan** (unter den Community-Dashboards). „Heizplan“ erscheint dort erst, wenn die Integration eingerichtet ist und die Seite danach einmal neu geladen wurde. Heizplan baut das Dashboard selbst: Überschrift mit den Badges „Aktiv“, „Abwesend“, „Fenster offen“ und „Offline“ (die beiden letzten nur, wenn etwas zu melden ist), die Heizplan-Karte und je Raum mit Plan eine Thermostat-Kachel mit Solltemperatur, Heizplan-Zeitstrahl und Presets – in der Raumreihenfolge aus den Heizplan-Einstellungen. Neue Räume erscheinen beim nächsten Öffnen von selbst; Entitäts-IDs musst du nirgends eintragen.
 
 Im Raw-Konfigurationseditor eines Dashboards geht dasselbe mit:
 
@@ -36,7 +36,7 @@ strategy:
   # show_rooms: false   # ohne die Raumkacheln
 ```
 
-Ist Heizplan nicht eingerichtet, zeigt das Dashboard einen Hinweis mit dem Weg zur Einrichtung. Wer das Dashboard selbst gestalten will, nimmt die Vorlage in [`examples/dashboard.yaml`](examples/dashboard.yaml) (Raum-Entitäten an den mit „ANPASSEN“ markierten Stellen ersetzen).
+Wer das Dashboard selbst gestalten will, nimmt die Vorlage in [`examples/dashboard.yaml`](examples/dashboard.yaml) (Raum-Entitäten an den mit „ANPASSEN“ markierten Stellen ersetzen).
 
 ### Karte
 

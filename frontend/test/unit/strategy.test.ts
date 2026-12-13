@@ -79,10 +79,12 @@ describe("dashboard strategy", () => {
     expect(cards(sections(d)[0])[0]?.badges).toEqual([]);
   });
 
-  it("explains how to set up Heizplan when it is not loaded", () => {
+  it("says that Heizplan is not set up or not loaded", () => {
     const d = buildDashboard(null, registry, rooms);
     const markdown = cards(sections(d)[0])[0];
     expect(markdown?.type).toBe("markdown");
-    expect(String(markdown?.content)).toContain("Heizplan ist nicht eingerichtet");
+    expect(String(markdown?.content)).toContain(
+      "Heizplan ist nicht eingerichtet oder nicht geladen",
+    );
   });
 });

@@ -1,8 +1,9 @@
 # Dashboard „Heizung“
 #
 # Empfohlen – ohne YAML: Einstellungen → Dashboards → Dashboard hinzufügen → unter
-# den Community-Dashboards „Heizplan“ wählen. Heizplan baut das Dashboard selbst
-# zusammen (Überschrift mit Badges, Heizplan-Karte, je Raum mit Plan eine Kachel)
+# den Community-Dashboards „Heizplan“ wählen. Der Eintrag erscheint erst, wenn die
+# Integration eingerichtet ist und die Seite danach neu geladen wurde. Heizplan baut
+# das Dashboard selbst zusammen (Überschrift mit Badges, Heizplan-Karte, je Raum mit Plan eine Kachel)
 # und ergänzt neue Räume beim nächsten Öffnen von allein.
 #
 # Dasselbe im Raw-Konfigurationseditor eines Dashboards (⋮ → „Raw-Konfigurationseditor“):

@@ -5,6 +5,7 @@
  */
 
 import { html, nothing, type TemplateResult } from "lit";
+import { live } from "lit/directives/live.js";
 import { ICON_PATHS } from "./icon-paths";
 
 const defined = (tag: string): boolean => customElements.get(tag) !== undefined;
@@ -30,7 +31,10 @@ export interface SwitchOptions {
   onChange(checked: boolean): void;
 }
 
-/** A switch (`ha-switch` when available) with a touch target of at least 40 px. */
+/**
+ * A switch (`ha-switch` when available) with a touch target of at least 40 px.
+ * `live`: the switch toggles itself on a click; a write that fails sets it back.
+ */
 export function renderSwitch(o: SwitchOptions): TemplateResult {
   if (defined("ha-switch")) {
     return html`<span
@@ -40,7 +44,7 @@ export function renderSwitch(o: SwitchOptions): TemplateResult {
         if (e.target === e.currentTarget && !o.disabled) o.onChange(!o.checked);
       }}
       ><ha-switch
-        .checked=${o.checked}
+        .checked=${live(o.checked)}
         ?disabled=${o.disabled}
         aria-label=${o.label}
         title=${o.title ?? nothing}

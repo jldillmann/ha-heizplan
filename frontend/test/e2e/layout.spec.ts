@@ -7,6 +7,7 @@ const NOW = new Date("2026-12-10T10:30:00+01:00");
 const WOHNZIMMER = '[data-room="climate.wohnzimmer"]';
 const KUECHE = '[data-room="climate.kueche"]';
 const TOLERANCE = 1;
+const DEBOUNCE_MS = 600; // src/manual.ts
 
 interface Box {
   x: number;
@@ -55,6 +56,51 @@ function textBox(el: Locator): Promise<Box> {
     return { x: r.x, y: r.y, width: r.width, height: r.height };
   });
 }
+
+type Win = Window & {
+  hass: {
+    calls: { service?: string; data?: { temperature?: number } }[];
+    callWS: (message: { type: string; service?: string }) => Promise<unknown>;
+  };
+  card: { hass: unknown };
+  release?: () => void;
+};
+
+/** set_temperature calls are recorded but only answered on `window.release()`. */
+async function holdTemperatureCalls(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const w = window as unknown as Win;
+    const original = w.hass.callWS.bind(w.hass);
+    w.hass.callWS = (message) => {
+      if (message.service !== "set_temperature") return original(message);
+      void original(message); // records the call
+      return new Promise((resolve) => {
+        w.release = () => {
+          resolve({ context: {}, response: null });
+        };
+      });
+    };
+    w.card.hass = { ...w.hass };
+  });
+}
+
+/** Calls of `service` fail (and are not recorded). */
+async function failCalls(page: Page, service: string): Promise<void> {
+  await page.evaluate((name) => {
+    const w = window as unknown as Win;
+    const original = w.hass.callWS.bind(w.hass);
+    w.hass.callWS = (message) =>
+      message.service === name ? Promise.reject(new Error("Testfehler")) : original(message);
+    w.card.hass = { ...w.hass };
+  }, service);
+}
+
+const sentTemperatures = (page: Page): Promise<(number | undefined)[]> =>
+  page.evaluate(() =>
+    (window as unknown as Win).hass.calls
+      .filter((c) => c.service === "set_temperature")
+      .map((c) => c.data?.temperature),
+  );
 
 async function boxOf(locator: Locator): Promise<Box> {
   const box = await locator.boundingBox();
@@ -185,7 +231,8 @@ test.describe("−/+ of the target at the room", () => {
     const room = page.locator(WOHNZIMMER);
     await room.locator(".name").click();
     const warmer = room.getByRole("button", { name: "Wohnzimmer wärmer" });
-    for (let i = 0; i < 4; i++) await warmer.click();
+    await warmer.click();
+    await warmer.click(); // 18 → 18.5 → 19: the maximum
     await expect(room.locator(".temps .sub")).toContainText("Soll 19,0°");
     await expect(warmer).toBeDisabled(); // at the thermostat's maximum
     const sent = (): Promise<unknown[]> =>
@@ -197,6 +244,40 @@ test.describe("−/+ of the target at the room", () => {
           .map((c) => c.data),
       );
     await expect.poll(sent).toEqual([{ entity_id: "climate.wohnzimmer", temperature: 19 }]);
+    // nothing follows once the presses stopped
+    await page.waitForTimeout(DEBOUNCE_MS + 400);
+    expect(await sent()).toHaveLength(1);
+  });
+
+  test("a press while a call is in flight continues from the pending value", async ({ page }) => {
+    await open(page);
+    await holdTemperatureCalls(page);
+    const room = page.locator(WOHNZIMMER);
+    await room.locator(".name").click();
+    const warmer = room.getByRole("button", { name: "Wohnzimmer wärmer" });
+    await warmer.click(); // 18 → 18.5
+    await expect.poll(() => sentTemperatures(page)).toEqual([18.5]);
+    await warmer.click(); // in flight: continues from 18.5, not from the thermostat's 18
+    await expect(room.locator(".temps .sub")).toContainText("Soll 19,0°");
+    await page.evaluate(() => {
+      (window as unknown as { release: () => void }).release();
+    });
+    // the first call returned without the state changing: the display does not jump back
+    await expect(room.locator(".temps .sub")).toContainText("Soll 19,0°");
+    await expect.poll(() => sentTemperatures(page)).toEqual([18.5, 19]);
+  });
+
+  test("a failed call reports the error and shows the thermostat's target again", async ({
+    page,
+  }) => {
+    await open(page);
+    await failCalls(page, "set_temperature");
+    const room = page.locator(WOHNZIMMER);
+    await room.locator(".name").click();
+    await room.getByRole("button", { name: "Wohnzimmer wärmer" }).click();
+    await expect(room.locator(".temps .sub")).toContainText("Soll 18,5°");
+    await expect(page.locator("heizplan-card .alert")).toContainText("Fehlgeschlagen");
+    await expect(room.locator(".temps .sub")).toContainText("Soll 18,0°");
   });
 
   test("hidden while the thermostat is offline", async ({ page }) => {
@@ -205,6 +286,50 @@ test.describe("−/+ of the target at the room", () => {
     await expect(room.locator(".qstep")).toHaveCount(0);
     await room.locator(".name").click();
     await expect(room.locator(".qstep")).toHaveCount(0);
+  });
+});
+
+test.describe("room rows: the temperatures stay in one column", () => {
+  // base: boost button on one row only, a boost and a paused room; absence-boost: boost and
+  // manual with long target lines; offline: no −/+; noplan: a room without plan
+  for (const scenario of ["base", "absence-boost", "offline", "noplan", "many"]) {
+    test(`same left and right edge in every row (${scenario})`, async ({ page }) => {
+      await open(page, scenario);
+      const temps = await page.locator("heizplan-card .room .temps").all();
+      expect(temps.length).toBeGreaterThan(2);
+      const boxes = await Promise.all(temps.map((t) => boxOf(t)));
+      const first = boxes[0] as Box;
+      for (const b of boxes) {
+        expect(Math.abs(b.x - first.x), "left edge").toBeLessThanOrEqual(0.5);
+        expect(Math.abs(b.x + b.width - (first.x + first.width)), "right edge").toBeLessThanOrEqual(
+          0.5,
+        );
+      }
+      // current over target, both inside the block
+      for (const t of temps) {
+        const block = await boxOf(t);
+        const big = await boxOf(t.locator(".big"));
+        const sub = await boxOf(t.locator(".sub"));
+        expect(sub.y).toBeGreaterThanOrEqual(big.y + big.height - 1);
+        expect(sub.x).toBeGreaterThanOrEqual(block.x - 0.5);
+        expect(sub.x + sub.width).toBeLessThanOrEqual(block.x + block.width + 0.5);
+      }
+    });
+  }
+});
+
+test.describe("desktop room rows", () => {
+  test("−/+, switch and chevron line up across rooms with and without boost", async ({
+    page,
+  }, info) => {
+    test.skip(info.project.name !== "desktop", "a wide card only");
+    await open(page, "noplan");
+    for (const part of [".qstep.head", ".ctl .swwrap", ".ctl .chev"]) {
+      const xs = new Set<number>();
+      for (const el of await page.locator(`heizplan-card .room ${part}`).all())
+        xs.add(Math.round((await boxOf(el)).x));
+      expect([...xs], part).toHaveLength(1);
+    }
   });
 });
 
@@ -240,5 +365,40 @@ test.describe("room without a stored plan", () => {
     await expect(page.locator("heizplan-card .alert.ok")).toContainText("Standardplan");
     await expect(room).not.toHaveClass(/template/);
     await expect(toggle).toHaveAttribute("aria-checked", "true");
+  });
+
+  test("adopting while the editor is open saves the draft and leaves nothing unsaved", async ({
+    page,
+  }) => {
+    await open(page, "noplan");
+    const room = page.locator(KUECHE);
+    await room.locator(".name").click();
+    await room.getByRole("button", { name: "Plan anlegen" }).click();
+    await room.locator(".editor").getByRole("button", { name: "wärmer" }).first().click();
+    await expect(room.getByText("ungespeichert")).toBeVisible();
+    await room.getByRole("switch", { name: "Plan aktiv: Küche" }).click();
+    await expect(page.locator("heizplan-card .alert.ok")).toContainText("Plan für Küche");
+    await expect(room.getByText("ungespeichert")).toHaveCount(0);
+    await expect(room.locator(".editor")).toBeVisible(); // the editor stays open
+    const plan = await page.evaluate(
+      () =>
+        (
+          window as unknown as {
+            hass: { calls: { service?: string; data?: { plan?: { enabled?: boolean } } }[] };
+          }
+        ).hass.calls.find((c) => c.service === "set_plan")?.data?.plan,
+    );
+    expect(plan?.enabled).toBe(true);
+  });
+
+  test("a failed adoption leaves the switch off and the template inactive", async ({ page }) => {
+    await open(page, "noplan");
+    await failCalls(page, "set_plan");
+    const room = page.locator(KUECHE);
+    const toggle = room.getByRole("switch", { name: "Plan aktiv: Küche" });
+    await toggle.click();
+    await expect(page.locator("heizplan-card .alert")).toContainText("Fehlgeschlagen");
+    await expect(toggle).toHaveAttribute("aria-checked", "false");
+    await expect(room).toHaveClass(/template/);
   });
 });

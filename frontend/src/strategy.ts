@@ -79,10 +79,10 @@ function notLoadedView(): Lovelace {
           {
             type: "markdown",
             content:
-              "## Heizplan ist nicht eingerichtet\n\n" +
-              "Dieses Dashboard braucht die Integration **Heizplan**. Richte sie unter " +
-              "**Einstellungen → Geräte & Dienste → Integration hinzufügen → Heizplan** ein " +
-              "([direkt öffnen](/config/integrations/dashboard/add?domain=heizplan)) und lade " +
+              "## Heizplan ist nicht eingerichtet oder nicht geladen\n\n" +
+              "Dieses Dashboard braucht die Integration **Heizplan**. Prüfe unter " +
+              "**Einstellungen → Geräte & Dienste → Heizplan**, ob sie eingerichtet und geladen " +
+              "ist ([Integration öffnen](/config/integrations/integration/heizplan)), und lade " +
               "diese Seite danach neu.",
           },
         ],

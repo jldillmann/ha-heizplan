@@ -9,7 +9,7 @@ import type { HeizplanCard } from "./card";
 import { activeColor, textOn } from "./colors";
 import { renderEditView } from "./edit-view";
 import { fmt, presetName } from "./format";
-import { canBoost, renderQuickStep, shownTarget } from "./manual";
+import { canBoost, renderQuickStep } from "./manual";
 import { clone, holidayName } from "./plan";
 import type { RoomPlan } from "./types";
 import { describeStatus, statusContext, type StatusView } from "./status";
@@ -35,7 +35,7 @@ function renderStatus(
     ? html`<button
         class="endbtn"
         title=${view.reset}
-        aria-label=${view.reset}
+        aria-label="${view.reset}: ${card.name(entityId)}"
         @click=${(e: Event) => {
           e.stopPropagation();
           void card.run(() => card.api.resetOverride(entityId), entityId);
@@ -61,11 +61,16 @@ function renderStatus(
  */
 async function adoptPlan(card: HeizplanCard, entityId: string): Promise<void> {
   const draft = card.drafts[entityId];
+  const wasEnabled = draft?.enabled;
   const plan: RoomPlan = { ...clone(card.plan(entityId)), enabled: true };
   if (draft) draft.enabled = true;
-  // while the editor is open its draft stays; otherwise the draft is done
+  // while the editor is open its draft stays (it equals the saved plan, so it is
+  // not "ungespeichert" any more); otherwise the draft is done
   await card.save(entityId, plan, !card.edit[entityId]);
-  if (!card.error) {
+  if (card.error) {
+    if (draft && wasEnabled !== undefined) draft.enabled = wasEnabled;
+    card.requestUpdate();
+  } else {
     card.info = draft
       ? `Plan für ${card.name(entityId)} übernommen und aktiviert.`
       : `Standardplan für ${card.name(entityId)} übernommen und aktiviert. Anpassen mit „Wochenplan bearbeiten“.`;
@@ -82,7 +87,7 @@ export function renderRoom(
   if (!state || !card.data) return html``;
   const stored = card.data.rooms[entityId];
   const plan = card.plan(entityId);
-  const dirty = !!card.drafts[entityId];
+  const dirty = card.isDirty(entityId);
   const open = !!card.expanded[entityId];
   const today = card.now;
   const enabled = stored?.enabled ?? false;
@@ -101,7 +106,7 @@ export function renderRoom(
   );
   const offline = view.badge?.kind === "offline";
   // −/+ needs a reachable thermostat with a target temperature
-  const adjustable = !offline && shownTarget(card, entityId) !== undefined;
+  const adjustable = !offline && card.manual.shown(entityId) !== undefined;
   const badges = html`${dirty ? html`<span class="badge warn">ungespeichert</span>` : nothing}${
     exceptionToday
       ? html`<span class="badge ex">${icon("pencil")}heute geändert</span>`
@@ -133,7 +138,7 @@ export function renderRoom(
       <div class="temps" @click=${toggle}>
         <span class="big">${fmt(state.attributes.current_temperature)}°</span>
         <span class="sub"
-          >${offline ? "zuletzt " : "Soll "}${fmt(offline ? state.attributes.temperature : shownTarget(card, entityId))}°${
+          >${offline ? "zuletzt " : "Soll "}${fmt(offline ? state.attributes.temperature : card.manual.shown(entityId))}°${
             currentPreset !== "none" && !offline ? ` · ${presetName(currentPreset)}` : ""
           }</span
         >
@@ -151,7 +156,8 @@ export function renderRoom(
               >
                 ${icon("rocket-launch")}
               </button>`
-            : nothing
+            : // keeps the slot, so that −/+, switch and chevron line up across the rooms
+              html`<span class="icon head-only slot-ph" aria-hidden="true"></span>`
         }
         ${renderSwitch({
           checked: enabled,
