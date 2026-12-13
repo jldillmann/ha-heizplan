@@ -103,7 +103,7 @@ async def test_set_today_holds_a_temperature_until_the_end_of_the_day(
     response = await call(
         hass, "set_today", {"entity_id": WOHNZIMMER, "temperature": 22.5}, return_response=True
     )
-    assert response == {"date": "2026-12-10"}
+    assert response == {"date": "2026-12-10", "effective": True}
     # from now (05:00): no slot before it, 22.5 from now, the evening setback (22:00) stays
     exception = coordinator.data.rooms[WOHNZIMMER].exceptions[date(2026, 12, 10)]
     assert [(s.start.strftime("%H:%M"), s.temperature, s.preset) for s in exception] == [
@@ -143,7 +143,7 @@ async def test_set_tomorrow_holds_from_the_first_slot(
     response = await call(
         hass, "set_tomorrow", {"entity_id": WOHNZIMMER, "temperature": 19.0}, return_response=True
     )
-    assert response == {"date": "2026-12-11"}
+    assert response == {"date": "2026-12-11", "effective": False}  # tomorrow
     exception = coordinator.data.rooms[WOHNZIMMER].exceptions[date(2026, 12, 11)]
     assert [(s.start.strftime("%H:%M"), s.temperature, s.preset) for s in exception] == [
         ("06:00", 19.0, None),  # the first slot of the plan
@@ -186,3 +186,19 @@ async def test_set_today_with_nothing_left_of_today(
     assert date(2026, 12, 10) not in coordinator.data.rooms[WOHNZIMMER].exceptions
     # tomorrow still works
     await call(hass, "set_tomorrow", {"entity_id": WOHNZIMMER, "temperature": 22.0})
+
+
+async def test_set_today_is_not_effective_while_something_takes_precedence(
+    hass: HomeAssistant, setup_heizplan: SetupHeizplan, climate_calls: ClimateCalls
+) -> None:
+    coordinator = await setup(hass, setup_heizplan)
+    data = {"entity_id": WOHNZIMMER, "temperature": 22.0}
+    await coordinator.async_set_away(True)
+    assert (await call(hass, "set_today", data, return_response=True))["effective"] is False
+    await coordinator.async_set_away(False)
+    assert (await call(hass, "set_today", data, return_response=True))["effective"] is True
+    await coordinator.async_set_room_enabled(WOHNZIMMER, False)
+    assert (await call(hass, "set_today", data, return_response=True))["effective"] is False
+    await coordinator.async_set_room_enabled(WOHNZIMMER, True)
+    hass.states.async_set(WOHNZIMMER, "unavailable")
+    assert (await call(hass, "set_today", data, return_response=True))["effective"] is False

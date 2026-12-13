@@ -454,12 +454,14 @@ class HeizplanCoordinator(ChangeNotifier):
 
     async def async_set_today(
         self, entity_id: str, target: Target, *, tomorrow: bool = False
-    ) -> date:
+    ) -> tuple[date, bool]:
         """Hold ``target`` for the rest of today (or all of tomorrow) as a date exception.
 
         Today it replaces a running manual change or boost of the room. The plan
-        takes over again at the end of the day (see :func:`.engine.quick_exception`).
-        Returns the day of the exception.
+        takes over again with the evening setback (see :func:`.engine.quick_exception`).
+        Returns the day of the exception and whether the target applies to the room
+        now (not for tomorrow; not while a paused plan, an absence, away or an offline
+        thermostat takes precedence).
         """
         now = dt_util.utcnow()
         day = now.astimezone(self.tz).date() + timedelta(days=int(tomorrow))
@@ -489,7 +491,14 @@ class HeizplanCoordinator(ChangeNotifier):
         )
         self.save()
         await self.async_evaluate([entity_id], reason="quick", kind=ChangeKind.ROOMS)
-        return day
+        decision = self.decisions.get(entity_id)
+        effective = (
+            not tomorrow
+            and decision is not None
+            and decision.reason is Reason.SCHEDULE
+            and decision.target == target
+        )
+        return day, effective
 
     async def async_set_settings(self, settings: Settings) -> None:
         """Replace the settings; all rooms are re-evaluated."""

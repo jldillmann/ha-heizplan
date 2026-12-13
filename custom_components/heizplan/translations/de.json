@@ -305,7 +305,7 @@
     },
     "set_today": {
       "name": "Heute setzen",
-      "description": "Hält eine Temperatur oder ein Preset ab jetzt bis zum Beginn des letzten Zeitfensters von heute, sodass die Abend- und Nachtabsenkung des Plans bleibt. Hat der Tag kein späteres Zeitfenster, endet es um 23:59 Uhr. Das ist eine Ausnahme für heute und ersetzt eine laufende manuelle Änderung oder einen Boost des Raums; ab 23:59 Uhr ist nichts mehr übrig.",
+      "description": "Hält eine Temperatur oder ein Preset ab jetzt bis zum Beginn des letzten Zeitfensters von heute, sodass die Abend- und Nachtabsenkung des Plans bleibt. Hat der Tag kein späteres Zeitfenster, endet es um 23:59 Uhr. Das ist eine Ausnahme für heute und ersetzt eine laufende manuelle Änderung oder einen Boost des Raums; ab 23:59 Uhr ist nichts mehr übrig. Die Antwort enthält das Datum und „effective“: ob die Vorgabe jetzt für den Raum gilt (nicht bei pausiertem Plan, Urlaub, Abwesend, offline und nicht für morgen).",
       "fields": {
         "entity_id": {
           "name": "Thermostat",
@@ -323,7 +323,7 @@
     },
     "set_tomorrow": {
       "name": "Morgen setzen",
-      "description": "Hält eine Temperatur oder ein Preset morgen ab dem ersten Zeitfenster des Plans bis zum Beginn des letzten Zeitfensters, sodass die Abend- und Nachtabsenkung bleibt. Hat der Tag kein späteres Zeitfenster, endet es um 23:59 Uhr. Das ist eine Ausnahme für morgen (eine vorhandene wird ersetzt).",
+      "description": "Hält eine Temperatur oder ein Preset morgen ab dem ersten Zeitfenster des Plans bis zum Beginn des letzten Zeitfensters, sodass die Abend- und Nachtabsenkung bleibt. Hat der Tag kein späteres Zeitfenster, endet es um 23:59 Uhr. Das ist eine Ausnahme für morgen (eine vorhandene wird ersetzt). Die Antwort enthält das Datum und „effective“: ob die Vorgabe jetzt für den Raum gilt (nicht bei pausiertem Plan, Urlaub, Abwesend, offline und nicht für morgen).",
       "fields": {
         "entity_id": {
           "name": "Thermostat",

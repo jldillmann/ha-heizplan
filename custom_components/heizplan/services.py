@@ -210,8 +210,8 @@ async def _set_day(call: ServiceCall, *, tomorrow: bool) -> ServiceResponse:
     entity_id = call.data[ATTR_ENTITY_ID]
     _require_plan(coordinator, entity_id)
     target = _quick_target(call, entity_id)
-    day = await coordinator.async_set_today(entity_id, target, tomorrow=tomorrow)
-    return {"date": day.isoformat()}
+    day, effective = await coordinator.async_set_today(entity_id, target, tomorrow=tomorrow)
+    return {"date": day.isoformat(), "effective": effective}
 
 
 async def _set_today(call: ServiceCall) -> ServiceResponse:
