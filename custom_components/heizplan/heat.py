@@ -195,14 +195,17 @@ class HeatWatch(ComponentBase):
         entity_id = event.data["entity_id"]
         if self._store(entity_id):
             self.coordinator.notify(ChangeKind.HEAT, {entity_id})
-        old = ClimateState.from_state(event.data["old_state"])
-        new = ClimateState.from_state(event.data["new_state"])
-        if _rise_traits(old) != _rise_traits(new) and self.coordinator.scheduler.update_next_rise():
-            self.coordinator.notify(ChangeKind.DECISIONS, {entity_id})
+        # the setpoint only counts while a manual change or boost holds it
+        overridden = entity_id in self.coordinator.data.overrides
+        old = _rise_traits(ClimateState.from_state(event.data["old_state"]), overridden)
+        new = _rise_traits(ClimateState.from_state(event.data["new_state"]), overridden)
+        if old != new:
+            self.coordinator.thermostat_traits_changed(entity_id)
 
 
-def _rise_traits(climate: ClimateState | None) -> tuple[object, ...] | None:
-    """What of a thermostat the next rise depends on (see ``Scheduler.update_next_rise``)."""
+def _rise_traits(climate: ClimateState | None, overridden: bool) -> tuple[object, ...] | None:
+    """What of a thermostat the next rise depends on (see ``engine.RoomTraits``)."""
     if climate is None:
         return None
-    return (climate.preset_modes, dict(climate.preset_temperatures), climate.temperature)
+    setpoint = climate.temperature if overridden else None
+    return (climate.preset_modes, dict(climate.preset_temperatures), setpoint)
