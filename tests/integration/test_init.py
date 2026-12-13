@@ -8,7 +8,6 @@ from unittest.mock import patch
 
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
@@ -215,57 +214,3 @@ async def test_remove_entry_deletes_issues_keeps_storage(
     assert not any(d == DOMAIN for d, _ in issue_registry.issues)
     assert ("other", "keep") in issue_registry.issues
     assert STORAGE_KEY in hass_storage
-
-
-@pytest.mark.parametrize(
-    ("options", "active"),
-    [({"mode": "observe"}, False), ({}, False), ({"mode": "control"}, True)],
-)
-async def test_migration_drops_the_mode_option(
-    hass: HomeAssistant,
-    hass_storage: dict[str, Any],
-    stored_data: dict[str, Any],
-    caplog: pytest.LogCaptureFixture,
-    options: dict[str, Any],
-    active: bool,
-) -> None:
-    """Entry 1.1 loses the mode; one that only observed starts with the master switch off."""
-    hass_storage[STORAGE_KEY] = {
-        "version": STORAGE_VERSION,
-        "minor_version": STORAGE_MINOR_VERSION,
-        "key": STORAGE_KEY,
-        "data": stored_data,
-    }
-    entry = MockConfigEntry(domain=DOMAIN, options=options, minor_version=1)
-    entry.add_to_hass(hass)
-    assert await hass.config_entries.async_setup(entry.entry_id)
-    await hass.async_block_till_done()
-
-    assert entry.minor_version == 2
-    assert entry.options == {}
-    assert entry.runtime_data.data.active is active
-    assert ("no longer has an observe mode" in caplog.text) is (not active)
-
-
-async def test_stale_entries_of_earlier_versions_are_removed(
-    hass: HomeAssistant, mock_config_entry: MockConfigEntry
-) -> None:
-    """The mode sensor and the persistent import issue vanish once the entry is set up."""
-    mock_config_entry.add_to_hass(hass)
-    registry = er.async_get(hass)
-    stale = registry.async_get_or_create(
-        "sensor", DOMAIN, f"{mock_config_entry.entry_id}_mode", config_entry=mock_config_entry
-    )
-    ir.async_create_issue(
-        hass,
-        DOMAIN,
-        "legacy_import_warnings",
-        is_fixable=True,
-        is_persistent=True,
-        severity=ir.IssueSeverity.WARNING,
-        translation_key="legacy_import_warnings",
-    )
-    assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
-    await hass.async_block_till_done()
-    assert registry.async_get(stale.entity_id) is None
-    assert ir.async_get(hass).async_get_issue(DOMAIN, "legacy_import_warnings") is None

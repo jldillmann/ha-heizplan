@@ -111,7 +111,7 @@ async def test_entities_appear_and_disappear_with_plans(
     entity = registry.async_get(f.entity_id("sensor", f.wohnzimmer, "target") or "")
     assert entity is not None
     assert entity.device_id == f.wohnzimmer.device_id
-    assert entity.entity_id == "sensor.wohnzimmer_bt_soll"
+    assert entity.entity_id == "sensor.wohnzimmer_bt_heizplan_soll"
 
     await f.coordinator.async_set_plan(BAD, f.coordinator.data.rooms[WOHNZIMMER])
     await hass.async_block_till_done()
@@ -229,7 +229,7 @@ async def test_plan_switch_pauses_and_resumes_the_room(
 ) -> None:
     f = await fixture(hass, setup_heizplan)
     entity_id = f.entity_id("switch", f.wohnzimmer, "plan_enabled")
-    assert entity_id == "switch.wohnzimmer_bt_plan_aktiv"
+    assert entity_id == "switch.wohnzimmer_bt_heizplan_aktiv"
     assert f.state("switch", "plan_enabled").state == STATE_ON
 
     await hass.services.async_call(
