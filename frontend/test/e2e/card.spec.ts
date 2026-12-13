@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
+const WOHNZIMMER_ROOM = '[data-room="climate.wohnzimmer"]';
 const PAGE = "/frontend/test/e2e/index.html";
 // Thursday, 10 Dec 2026, 10:30 in Berlin
 const NOW = new Date("2026-12-10T10:30:00+01:00");
@@ -150,6 +151,35 @@ test("Soll/Ist chart from the history", async ({ page }, info) => {
   await expect(chart.locator(".ctip text")).toContainText("Do ");
   expect(await noHorizontalScroll(page)).toBe(true);
   await page.screenshot({ path: info.outputPath("chart.png"), fullPage: true });
+});
+
+test("deleting a plan asks in a native dialog first", async ({ page }) => {
+  await open(page);
+  const room = page.locator(WOHNZIMMER_ROOM);
+  await room.locator(".name").click();
+  await room.getByRole("button", { name: "Wochenplan bearbeiten" }).click();
+  await room.getByRole("button", { name: "Plan löschen" }).click();
+  const dialog = page.locator("heizplan-card dialog.hpdialog");
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText(
+    "Plan für wohnzimmer wirklich löschen?".replace("wohnzimmer", "Wohnzimmer"),
+  );
+  await dialog.getByRole("button", { name: "Abbrechen" }).click();
+  await expect(dialog).toHaveCount(0);
+  const deleted = (): Promise<boolean> =>
+    page.evaluate(() =>
+      (window as unknown as { hass: { calls: { service?: string }[] } }).hass.calls.some(
+        (c) => c.service === "delete_plan",
+      ),
+    );
+  expect(await deleted()).toBe(false);
+  await room.getByRole("button", { name: "Plan löschen" }).click();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  expect(await deleted()).toBe(false);
+  await room.getByRole("button", { name: "Plan löschen" }).click();
+  await dialog.getByRole("button", { name: "Plan löschen" }).click();
+  await expect.poll(deleted).toBe(true);
 });
 
 test("exception for today", async ({ page }) => {

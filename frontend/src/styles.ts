@@ -1253,6 +1253,26 @@ export const cardStyles = css`
     background: repeating-linear-gradient(90deg, var(--hp-soll) 0 5px, transparent 5px 8px);
   }
 
+  dialog.hpdialog {
+    max-width: min(420px, 92vw);
+    border: 1px solid var(--hp-divider);
+    border-radius: var(--hp-radius);
+    background: var(--hp-surface);
+    color: var(--hp-text);
+    padding: 16px 20px;
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35);
+  }
+  dialog.hpdialog::backdrop {
+    background: rgba(0, 0, 0, 0.45);
+  }
+  dialog.hpdialog p {
+    margin: 0 0 4px;
+    line-height: 1.4;
+  }
+  dialog.hpdialog .actions {
+    justify-content: flex-end;
+  }
+
   /* ---------- edit mode ---------- */
   .tabs {
     display: inline-flex;

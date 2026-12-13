@@ -66,42 +66,44 @@ export function renderSwitch(o: SwitchOptions): TemplateResult {
   ></span>`;
 }
 
-/** Confirmation: `ha-dialog` when available, else the browser's `confirm`. */
+/** Confirmation in a native `<dialog>` inside the card's shadow root (Escape and the backdrop cancel). */
 export function confirmAction(
   host: HTMLElement,
   text: string,
   confirmLabel: string,
 ): Promise<boolean> {
-  if (!defined("ha-dialog")) return Promise.resolve(confirm(text));
+  const root = host.shadowRoot;
+  if (!root) return Promise.resolve(confirm(text));
   return new Promise((resolve) => {
-    const dialog = document.createElement("ha-dialog") as HTMLElement & {
-      open: boolean;
-      heading: string;
-    };
-    dialog.heading = "Bitte bestätigen";
-    dialog.open = true;
-    const message = document.createElement("div");
+    const dialog = document.createElement("dialog");
+    dialog.className = "hpdialog";
+    dialog.setAttribute("aria-label", "Bitte bestätigen");
+    const message = document.createElement("p");
     message.textContent = text;
-    const mk = (label: string, slot: string, value: boolean, primary = false): HTMLElement => {
-      const b = document.createElement(defined("ha-button") ? "ha-button" : "button");
+    const actions = document.createElement("div");
+    actions.className = "actions";
+    const button = (label: string, value: boolean, cls: string): HTMLButtonElement => {
+      const b = document.createElement("button");
+      b.className = `btn ${cls}`;
       b.textContent = label;
-      b.slot = slot;
-      if (primary) b.setAttribute("appearance", "filled");
       b.addEventListener("click", () => {
-        dialog.open = false;
-        resolve(value);
+        dialog.close(String(value));
       });
       return b;
     };
-    dialog.append(
-      message,
-      mk("Abbrechen", "secondaryAction", false),
-      mk(confirmLabel, "primaryAction", true, true),
-    );
-    dialog.addEventListener("closed", () => {
+    const cancel = button("Abbrechen", false, "");
+    actions.append(cancel, button(confirmLabel, true, "danger"));
+    dialog.append(message, actions);
+    dialog.addEventListener("close", () => {
       dialog.remove();
-      resolve(false);
+      resolve(dialog.returnValue === "true");
     });
-    (host.shadowRoot ?? document.body).append(dialog);
+    // a click on the backdrop (outside the box) cancels
+    dialog.addEventListener("click", (e) => {
+      if (e.target === dialog) dialog.close("false");
+    });
+    root.append(dialog);
+    dialog.showModal();
+    cancel.focus();
   });
 }

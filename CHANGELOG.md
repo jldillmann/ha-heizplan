@@ -12,7 +12,7 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 - Karte (Phase 3, Optik): Alle Farben kommen aus Token `--hp-*`, die standardmäßig dem
   Home-Assistant-Theme folgen (hell und dunkel); das Farbschema Nordisch bleibt als
   Akzent (inaktiv sanft, aktiv kräftig). HA-Icons (`ha-icon`) statt Emojis, `ha-switch`
-  und `ha-dialog` (jeweils mit Rückfall, wenn die Komponente nicht geladen ist),
+  und ein natives `<dialog>` für Rückfragen (`ha-icon` und `ha-switch` mit Rückfall, wenn die Komponente nicht geladen ist),
   Touch-Ziele mindestens 40 px.
 - Raumzeile: Ring um die Flamme zeigt den Wärmebedarf (Soll minus Ist aus den
   Attributen des Thermostats, leer bei erreichtem Soll); die Jetzt-Linie wandert
