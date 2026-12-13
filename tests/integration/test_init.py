@@ -8,7 +8,6 @@ from unittest.mock import patch
 
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
@@ -215,17 +214,3 @@ async def test_remove_entry_deletes_issues_keeps_storage(
     assert not any(d == DOMAIN for d, _ in issue_registry.issues)
     assert ("other", "keep") in issue_registry.issues
     assert STORAGE_KEY in hass_storage
-
-
-async def test_stale_entries_of_earlier_versions_are_removed(
-    hass: HomeAssistant, mock_config_entry: MockConfigEntry
-) -> None:
-    """The mode sensor vanishes once the entry is set up."""
-    mock_config_entry.add_to_hass(hass)
-    registry = er.async_get(hass)
-    stale = registry.async_get_or_create(
-        "sensor", DOMAIN, f"{mock_config_entry.entry_id}_mode", config_entry=mock_config_entry
-    )
-    assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
-    await hass.async_block_till_done()
-    assert registry.async_get(stale.entity_id) is None

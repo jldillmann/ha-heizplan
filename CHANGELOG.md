@@ -31,14 +31,15 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 
 ### Behoben
 
-- Die Karte wird nach einem Update oder Neuladen der Integration auch ohne Neustart von
-  Home Assistant ausgeliefert (kein „Custom element doesn't exist“ mehr).
+- Nach dem Neuladen der Integration wird eine geänderte Karte ohne Neustart ausgeliefert
+  (kein „Custom element doesn't exist“ mehr). Nach einem Update bleibt ein Neustart von
+  Home Assistant nötig.
 
 ### Entfernt
 
 - Reste des früheren YAML-Pakets und des Beobachtungsmodus: Reparaturhinweis „Alte
-  Heizplan-Karte entfernen“, Migration der Option „Betriebsart“, Aufräumen eines alten
-  Import-Hinweises sowie die zugehörigen Hinweise in README, Dokumentation und
+  Heizplan-Karte entfernen“, Migration der Option „Betriebsart“, Entfernen des alten Sensors
+  „Betriebsart“, Aufräumen eines alten Import-Hinweises sowie die zugehörigen Hinweise in README, Dokumentation und
   Einrichtungsdialog.
 
 ## [0.9.0-beta.1] – 2026-12-13

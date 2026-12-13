@@ -28,6 +28,7 @@ from homeassistant.components.lovelace.const import LOVELACE_DATA
 from homeassistant.components.lovelace.resources import ResourceStorageCollection
 from homeassistant.core import HomeAssistant
 from homeassistant.loader import async_get_integration
+from homeassistant.util.hass_dict import HassKey
 
 from .const import DOMAIN, ISSUE_CARD_RESOURCE
 from .issues import set_issue
@@ -36,7 +37,7 @@ URL_BASE: Final = "/heizplan_static"
 CARD_FILE: Final = "heizplan-card.js"
 CARD_PATH: Final = Path(__file__).parent / "www" / CARD_FILE
 RESOURCE_TYPE: Final = "module"
-_STATIC_URLS_KEY: Final = f"{DOMAIN}_static_urls"
+_STATIC_URLS: HassKey[set[str]] = HassKey(f"{DOMAIN}_static_urls")
 
 
 HASH_LENGTH: Final = 8
@@ -66,26 +67,27 @@ async def async_card_url(hass: HomeAssistant) -> str:
     return card_url(f"{integration.version or '0'}-{digest}")
 
 
-async def async_ensure_static_path(hass: HomeAssistant) -> None:
-    """Serve the installed card under its current URL (idempotent).
+async def async_ensure_static_path(hass: HomeAssistant) -> str:
+    """Serve the installed card under its current URL (idempotent); the URL.
 
     aiohttp cannot unregister routes, so a path is registered once per Home
-    Assistant run. The bundle can change while Home Assistant runs (an update
-    without restart, a reload after a rebuild); the resource then points to a
-    new hashed URL, which is registered here before it is used.
+    Assistant run. The bundle file can change while Home Assistant runs (a
+    rebuild, files replaced before a restart); after a reload the resource
+    points to a new hashed URL, which is registered here before it is used.
+    Changed Python code still needs a restart.
     """
     url = await async_card_url(hass)
     # hass.data is unavoidable here: the registered routes live as long as the
     # HTTP server (the Home Assistant run), not as long as a config entry, so
     # ``runtime_data`` would forget them on reload and registering twice raises.
-    registered: set[str] = hass.data.setdefault(_STATIC_URLS_KEY, set())
+    registered = hass.data.setdefault(_STATIC_URLS, set())
     configs = [
         StaticPathConfig(path, str(CARD_PATH), cache_headers=cache_headers)
         for path, cache_headers in ((url, True), (STABLE_URL, False))
         if path not in registered
     ]
     if not configs:
-        return
+        return url
     # mark first: the registration yields, a concurrent call must not repeat it
     registered.update(config.url_path for config in configs)
     try:
@@ -93,6 +95,7 @@ async def async_ensure_static_path(hass: HomeAssistant) -> None:
     except BaseException:
         registered.difference_update(config.url_path for config in configs)
         raise
+    return url
 
 
 async def async_register_resource(hass: HomeAssistant) -> None:
@@ -100,8 +103,7 @@ async def async_register_resource(hass: HomeAssistant) -> None:
     lovelace = hass.data.get(LOVELACE_DATA)
     if lovelace is None:  # pragma: no cover - lovelace is a dependency
         return
-    await async_ensure_static_path(hass)
-    url = await async_card_url(hass)
+    url = await async_ensure_static_path(hass)
     resources = lovelace.resources
     await resources.async_get_info()  # loads a storage collection
     if not isinstance(resources, ResourceStorageCollection):

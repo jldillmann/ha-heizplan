@@ -8,13 +8,11 @@ from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryError, UnsupportedStorageVersionError
 from homeassistant.helpers import config_validation as cv
-from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.typing import ConfigType
 
 from .const import DOMAIN
 from .coordinator import HeizplanConfigEntry, HeizplanCoordinator
-from .entity import entity_unique_id
 from .frontend import (
     STABLE_URL,
     async_ensure_static_path,
@@ -53,17 +51,8 @@ async def async_remove_entry(hass: HomeAssistant, entry: HeizplanConfigEntry) ->
     await async_remove_resource(hass)
 
 
-def _remove_stale_entities(hass: HomeAssistant, entry: HeizplanConfigEntry) -> None:
-    """Remove what earlier versions registered: the mode sensor."""
-    registry = er.async_get(hass)
-    unique_id = entity_unique_id(entry.entry_id, "mode")
-    if entity_id := registry.async_get_entity_id("sensor", DOMAIN, unique_id):
-        registry.async_remove(entity_id)
-
-
 async def async_setup_entry(hass: HomeAssistant, entry: HeizplanConfigEntry) -> bool:
     """Set up Heizplan from a config entry."""
-    _remove_stale_entities(hass, entry)
     store = HeizplanStore(hass)
     try:
         data = await store.async_load_data()

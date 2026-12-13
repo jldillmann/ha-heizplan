@@ -15,7 +15,7 @@ Solange das Repository privat ist:
 
 1. In Home Assistant unter **Einstellungen → Marketplace** GitHub verbinden (Konto mit Zugriff auf dieses Repository).
 2. **Add from link** wählen und die Adresse dieses Repositorys eintragen.
-3. Solange es nur Beta-Versionen gibt, in der Repository-Ansicht **Vorabversionen anzeigen** einschalten.
+3. Solange es nur Beta-Versionen gibt, beim Herunterladen die Beta- bzw. Vorabversionen einblenden (Schalter im Download-Dialog bzw. im ⋮-Menü des Repositorys) und die neueste Version wählen.
 4. Die gewünschte Release-Version auswählen und installieren.
 5. **Home Assistant neu starten** (**Einstellungen → System → Neu starten**). Das gilt nach der Installation und nach jedem Update.
 6. **Einstellungen → Geräte & Dienste → Integration hinzufügen → Heizplan**. Heizplan steuert danach die Thermostate nach den Plänen, die du in der Karte anlegst.
