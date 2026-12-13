@@ -676,7 +676,7 @@ class HeatDemand:
     current_temperature: float | None  # measured by the thermostat
     target_temperature: float | None  # planned target in °C (None: unknown, e.g. unknown preset)
     goal: float | None  # effective target: the planned one, the setpoint without a plan target
-    kelvin: float  # target - current, 0 if it may not heat (off, window, summer, offline)
+    kelvin: float  # target - current, 0 if it may not heat (off, window, blocked, offline)
     heating: bool  # the thermostat heats now (``hvac_action``), see :func:`_is_heating`
     blocked_by: str | None = None  # why it may not heat (``heating_blocked_by`` of BT)
     online: bool = True  # the thermostat is reachable
@@ -703,17 +703,21 @@ def needs_heat(demand: HeatDemand, was_needed: bool) -> bool:
     return was_needed and demand.kelvin >= HEAT_OFF_THRESHOLD
 
 
-def _is_heating(hvac_action: str | None, call_for_heat: bool | None) -> bool:
+# hvac_action values of a thermostat that heats now
+HEATING_ACTIONS: Final = frozenset({"heating", "preheating"})
+
+
+def _is_heating(hvac_action: str | None) -> bool:
     """Whether the thermostat reports that it heats.
 
-    ``hvac_action`` is the documented signal ("heating" while heating, "idle" once the
-    target is reached). Only without it ``call_for_heat`` of Better Thermostat stands
-    in - which is just the weather-based shutdown flag (outdoor temperature below the
-    cut-off), the same for all rooms on one weather entity.
+    ``hvac_action`` is the documented signal ("heating" or "preheating" while heating,
+    "idle" once the target is reached); without it the room does not count as heating
+    (the kelvin threshold of :func:`needs_heat` still covers its demand).
+    ``call_for_heat`` of Better Thermostat is never used for this: it is only the
+    weather-based shutdown flag (outdoor temperature below the cut-off), the same for all
+    rooms on one weather entity.
     """
-    if hvac_action is not None:
-        return hvac_action == "heating"
-    return bool(call_for_heat)
+    return hvac_action in HEATING_ACTIONS
 
 
 def _blocked_reason(
@@ -776,8 +780,8 @@ def heat_demand(
             None, planned, None, 0.0, False, online=False, preset_temperatures=presets
         )
     goal = setpoint if target is None else planned
-    summer = call_for_heat is False
-    may_heat = hvac_on and not window_open and not summer
+    summer = call_for_heat is False or blocked_by == BLOCKED_NO_CALL_FOR_HEAT
+    may_heat = hvac_on and not window_open and not summer and not blocked_by
     reference = goal if goal is not None else setpoint
     kelvin = 0.0
     if may_heat and reference is not None and current is not None:
@@ -787,7 +791,7 @@ def heat_demand(
         planned,
         goal,
         kelvin,
-        may_heat and _is_heating(hvac_action, call_for_heat),
+        may_heat and _is_heating(hvac_action),
         _blocked_reason(blocked_by, hvac_on=hvac_on, window_open=window_open, summer=summer),
         preset_temperatures=presets,
     )
@@ -797,6 +801,7 @@ __all__ = [
     "BLOCKED_HVAC_OFF",
     "BLOCKED_NO_CALL_FOR_HEAT",
     "BLOCKED_WINDOW",
+    "HEATING_ACTIONS",
     "HEAT_OFF_THRESHOLD",
     "HEAT_ON_THRESHOLD",
     "AbsenceEnd",

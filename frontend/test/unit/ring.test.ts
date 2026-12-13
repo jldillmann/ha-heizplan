@@ -60,12 +60,13 @@ describe("heatView", () => {
     expect(heatView(undefined, { hvac_action: "heating", temperature: 21 }).flame).toBe(true);
   });
 
-  it("follows hvac_action before call_for_heat", () => {
+  it("lights the flame only by hvac_action", () => {
     // the beta-test case: BT calls for heat (outdoor temperature), the room is satisfied
     expect(heatView(undefined, { call_for_heat: true, hvac_action: "idle" }).flame).toBe(false);
     expect(heatView(undefined, { call_for_heat: true, hvac_action: "heating" }).flame).toBe(true);
-    // without hvac_action call_for_heat stands in
-    expect(heatView(undefined, { call_for_heat: true }).flame).toBe(true);
+    expect(heatView(undefined, { hvac_action: "preheating" }).flame).toBe(true);
+    // without hvac_action no flame: call_for_heat is shared by all rooms
+    expect(heatView(undefined, { call_for_heat: true }).flame).toBe(false);
   });
 
   it("neither heats nor shows a demand in summer mode, with an open window or off", () => {
@@ -81,6 +82,15 @@ describe("heatView", () => {
       summer: false,
     });
     expect(heatView(undefined, base, true)).toMatchObject({ demand: 0, flame: false });
+    // any other reason Better Thermostat reports, e.g. an open door
+    expect(heatView(undefined, { ...base, heating_blocked_by: "door" })).toEqual({
+      demand: 0,
+      flame: false,
+      target: 21,
+      summer: false,
+    });
+    // null: nothing blocks
+    expect(heatView(undefined, { ...base, heating_blocked_by: null }).flame).toBe(true);
   });
 
   it("is empty without any values", () => {

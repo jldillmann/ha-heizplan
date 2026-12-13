@@ -224,7 +224,11 @@
             "state": {
               "hvac_off": "Ausgeschaltet",
               "window": "Fenster offen",
-              "no_call_for_heat": "Sommerbetrieb"
+              "no_call_for_heat": "Sommerbetrieb",
+              "door": "Tür offen",
+              "devices_released": "Geräte freigegeben",
+              "valve_maintenance": "Ventilwartung",
+              "startup": "Startet"
             }
           }
         }

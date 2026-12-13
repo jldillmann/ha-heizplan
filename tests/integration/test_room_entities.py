@@ -339,7 +339,7 @@ async def test_heat_demand_of_a_room(
     await advance(hass, frozen, "2026-12-10T06:00:01+01:00")  # target 21 °C
     state = f.state("sensor", "room_heat_demand")
     assert state.state == "2.0"
-    assert state.attributes["heating"] is True  # fake thermostat: call_for_heat, no hvac_action
+    assert state.attributes["heating"] is False  # the fake thermostat is idle
     assert "blocked_by" not in state.attributes
     assert state.attributes["state_class"] == SensorStateClass.MEASUREMENT
     assert state.attributes[ATTR_UNIT_OF_MEASUREMENT] == "K"
@@ -372,6 +372,18 @@ async def test_heat_demand_of_a_room(
     update()
     await hass.async_block_till_done()
     assert f.state("sensor", "room_heat_demand").state == "2.0"
+    # heating now
+    update(hvac_action="heating")
+    await hass.async_block_till_done()
+    assert f.state("sensor", "room_heat_demand").attributes["heating"] is True
+    # any reason Better Thermostat reports blocks heating, e.g. an open door
+    update(hvac_action="heating", heating_blocked_by="door")
+    await hass.async_block_till_done()
+    state = f.state("sensor", "room_heat_demand")
+    assert state.state == "0.0"
+    assert (state.attributes["heating"], state.attributes["blocked_by"]) == (False, "door")
+    update()
+    await hass.async_block_till_done()
     set_climate(hass, WOHNZIMMER, state="off", preset_mode="none", current_temperature=19.0)
     await hass.async_block_till_done()
     assert f.state("sensor", "room_heat_demand").state == "0.0"

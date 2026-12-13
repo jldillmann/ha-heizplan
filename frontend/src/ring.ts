@@ -20,6 +20,8 @@ export function heatDemand(current: unknown, target: unknown): number {
 
 /** `blocked_by` of Better Thermostat in summer mode (outdoor temperature above its cut-off) */
 export const SUMMER_MODE = "no_call_for_heat";
+/** `hvac_action` values of a thermostat that heats now (`engine.HEATING_ACTIONS`) */
+const HEATING_ACTIONS: readonly unknown[] = ["heating", "preheating"];
 
 export interface HeatView {
   /** ring fill, 0 = target reached, 1 = full */
@@ -36,9 +38,10 @@ export interface HeatView {
  * What the ring and the flame show. A room with a plan comes from the
  * integration (`data.heat`: demand, heating, blocked by); for other rooms the
  * card falls back to the climate attributes of the thermostat, by the same rule
- * as `engine.heat_demand`: the flame by `hvac_action`, else `call_for_heat`;
- * neither flame nor demand in summer mode, with an open window or switched off
- * (`hvacOff`).
+ * as `engine.heat_demand`: the flame only by `hvac_action` (`call_for_heat` is
+ * shared by all rooms and only the summer-mode flag); neither flame nor demand in
+ * summer mode, with an open window, switched off (`hvacOff`) or whenever Better
+ * Thermostat reports `heating_blocked_by`.
  */
 export function heatView(
   heat: RoomHeat | undefined,
@@ -54,14 +57,12 @@ export function heatView(
     };
   }
   const target = attributes.temperature ?? null;
-  const call = attributes.call_for_heat;
-  const action = attributes.hvac_action;
-  const summer = call === false || attributes.heating_blocked_by === SUMMER_MODE;
-  const reported = action != null ? action === "heating" : call === true;
-  const mayHeat = !summer && !attributes.window_open && !hvacOff;
+  const blocked = attributes.heating_blocked_by;
+  const summer = attributes.call_for_heat === false || blocked === SUMMER_MODE;
+  const mayHeat = !summer && !attributes.window_open && !hvacOff && !blocked;
   return {
     demand: mayHeat ? heatDemand(attributes.current_temperature, target) : 0,
-    flame: mayHeat && reported,
+    flame: mayHeat && HEATING_ACTIONS.includes(attributes.hvac_action),
     target,
     summer,
   };

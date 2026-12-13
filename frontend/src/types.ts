@@ -148,10 +148,11 @@ export interface RoomHeat {
   /** planned target in °C (null: unknown, e.g. a preset the thermostat does not tell) */
   target_temperature: number | null;
   demand: number;
-  /** the thermostat heats now (`hvac_action`, else `call_for_heat` of Better Thermostat) */
+  /** the thermostat heats now (`hvac_action` "heating"/"preheating"; never from `call_for_heat`) */
   heating: boolean;
-  /** why it may not heat (`heating_blocked_by` of Better Thermostat, else derived:
-   * `hvac_off`, `window`, `no_call_for_heat` = summer mode); null: nothing blocks */
+  /** why it may not heat (`heating_blocked_by` of Better Thermostat, e.g. `door`,
+   * `startup`; else derived: `hvac_off`, `window`, `no_call_for_heat` = summer mode);
+   * null: nothing blocks (the room may simply be idle) */
   blocked_by: string | null;
   /** preset (lower case) -> °C, as far as the thermostat tells (resolved by the integration) */
   preset_temperatures: Record<string, number>;

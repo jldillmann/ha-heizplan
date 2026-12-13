@@ -93,9 +93,10 @@ def test_no_demand_when_there_is_nothing_to_heat(
         pytest.param("idle", True, False, id="idle_with_call_for_heat"),
         pytest.param("heating", None, True, id="heating_without_call_for_heat"),
         pytest.param("off", True, False, id="action_off"),
-        # without hvac_action (older thermostats) call_for_heat stands in
-        pytest.param(None, True, True, id="fallback_call"),
-        pytest.param(None, None, False, id="fallback_nothing"),
+        pytest.param("preheating", True, True, id="preheating"),
+        # without hvac_action the room does not heat: call_for_heat is shared by all rooms
+        pytest.param(None, True, False, id="no_action_with_call_for_heat"),
+        pytest.param(None, None, False, id="no_action"),
         # summer mode beats everything
         pytest.param("heating", False, False, id="summer"),
         pytest.param(None, False, False, id="summer_fallback"),
@@ -127,6 +128,28 @@ def test_blocked_by_comes_from_better_thermostat() -> None:
     assert blocked(hvac_on=False, window_open=True, call_for_heat=False) == BLOCKED_HVAC_OFF
     assert blocked(window_open=True, call_for_heat=False) == BLOCKED_WINDOW
     assert blocked(call_for_heat=False) == BLOCKED_NO_CALL_FOR_HEAT
+
+
+@pytest.mark.parametrize(
+    "blocked_by", ["door", "devices_released", "valve_maintenance", "startup", "window"]
+)
+def test_any_reason_of_better_thermostat_blocks_heating(blocked_by: str) -> None:
+    demand = heat_demand(
+        Target(temperature=21.0),
+        current=18.0,
+        call_for_heat=True,
+        hvac_action="heating",
+        blocked_by=blocked_by,
+    )
+    assert (demand.kelvin, demand.heating, demand.blocked_by) == (0.0, False, blocked_by)
+    assert not needs_heat(demand, was_needed=True)
+
+
+def test_summer_mode_from_blocked_by_alone() -> None:
+    demand = heat_demand(
+        Target(temperature=21.0), current=18.0, hvac_action="idle", blocked_by="no_call_for_heat"
+    )
+    assert (demand.kelvin, demand.heating, demand.blocked_by) == (0.0, False, "no_call_for_heat")
 
 
 def test_unknown_current_temperature_is_no_demand_but_keeps_heating() -> None:
