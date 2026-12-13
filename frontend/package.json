@@ -1,6 +1,6 @@
 {
   "name": "heizplan-card",
-  "version": "0.9.0-beta.2",
+  "version": "1.0.0",
   "private": true,
   "description": "Heizplan-Karte für Home Assistant (TypeScript + Lit)",
   "license": "MIT",

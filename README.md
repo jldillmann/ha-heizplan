@@ -2,7 +2,7 @@
 
 Dynamischer Wochenplan für alle Thermostate von [Better Thermostat](https://github.com/KartoffelToby/better_thermostat), mit eigener Dashboard-Karte, Abwesenheitserkennung, Vorheizen, geplanten Abwesenheiten, Feiertagen, Boost und Fensterhinweisen.
 
-> **Status:** Beta. Es gibt Vorabversionen (`0.9.0-beta.x`), die du installieren kannst; Version 1.0 steht kurz bevor. Bis dahin können sich Details noch ändern, danach gilt die [Kompatibilität ab 1.0](#kompatibilität-ab-10).
+> **Status:** Stabil, Version 1.0. Es gilt die [Kompatibilität ab 1.0](#kompatibilität-ab-10).
 
 ## Voraussetzungen
 
@@ -11,13 +11,10 @@ Dynamischer Wochenplan für alle Thermostate von [Better Thermostat](https://git
 
 ## Installation
 
-Solange das Repository privat ist:
-
-1. In Home Assistant unter **Einstellungen → Marketplace** GitHub verbinden (Konto mit Zugriff auf dieses Repository).
-2. **Add from link** wählen und die Adresse dieses Repositorys eintragen.
-3. Solange es nur Beta-Versionen gibt, beim Herunterladen die Vorabversionen einblenden (Schalter im Download-Dialog bzw. im ⋮-Menü des Repositorys); dann die neueste Version auswählen und installieren.
-4. **Home Assistant neu starten** (**Einstellungen → System → Neu starten**). Das gilt nach der Installation und nach jedem Update.
-5. **Einstellungen → Geräte & Dienste → Integration hinzufügen → Heizplan**. Heizplan steuert danach die Thermostate nach den Plänen, die du in der Karte anlegst.
+1. In Home Assistant **Marketplace (HACS) → ⋮ → Benutzerdefinierte Repositorys** öffnen und `https://github.com/jldillmann/ha-heizplan` mit Typ **Integration** eintragen.
+2. **Heizplan** herunterladen.
+3. **Home Assistant neu starten** (**Einstellungen → System → Neu starten**). Das gilt nach der Installation und nach jedem Update.
+4. **Einstellungen → Geräte & Dienste → Integration hinzufügen → Heizplan**. Heizplan steuert danach die Thermostate nach den Plänen, die du in der Karte anlegst.
 
 ## Dashboard-Karte
 
@@ -108,6 +105,7 @@ Karte und Aktion `set_settings` prüfen dieselben Bereiche; gespeicherte Werte a
 | `window_snooze_minutes` (Erinnern) | 5–120 min |
 | `window_outdoor_max` | −20 bis 30 °C |
 | `outage_minutes` (Warnung bei Ausfall) | 15–1440 min |
+| `holiday_weekday` (Feiertag wie Wochentag) | 0–6 (0 = Montag … 6 = Sonntag) |
 | `boost_minutes` | 5–180 min |
 | `boost_temperature` | 15–30 °C |
 
