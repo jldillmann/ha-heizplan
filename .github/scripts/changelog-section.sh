@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Print the section "## [<version>]" of CHANGELOG.md (without its heading).
-# Fails if the section is missing or empty.
+# Fails if the section is missing or holds nothing but headings and blank lines.
 set -euo pipefail
 
 version="${1:?usage: changelog-section.sh <version> [changelog]}"
@@ -14,7 +14,8 @@ section="$(awk -v heading="## [${version}]" '
 
 # drop leading and trailing blank lines
 section="$(printf '%s\n' "$section" | sed -e '/./,$!d' | sed -e ':a' -e '/^\n*$/{$d;N;ba' -e '}')"
-if [ -z "$section" ]; then
+# a section of only headings (### Hinzugefügt) and blank lines counts as empty
+if ! printf '%s\n' "$section" | grep -v '^#' | grep -q '[^[:space:]]'; then
   echo "::error::CHANGELOG.md has no (or an empty) section \"## [${version}]\"." >&2
   exit 1
 fi
