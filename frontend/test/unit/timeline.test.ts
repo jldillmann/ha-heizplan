@@ -13,6 +13,7 @@ import {
 } from "../../src/timeline";
 import type { Absence, RoomPlan } from "../../src/types";
 import { flatten } from "./render";
+import { useHaZone } from "./zone";
 
 const ROOM = "climate.wohnzimmer";
 const THURSDAY_NOON = new Date(2026, 11, 10, 12, 0);
@@ -208,6 +209,8 @@ describe("describeDay", () => {
 });
 
 describe("absences under a boost or manual change", () => {
+  // the end of a boost is an instant (ISO with offset), read in the Home Assistant zone
+  useHaZone();
   const LONG: Absence = {
     ...ABSENCE,
     start: "2026-12-10T08:00",
