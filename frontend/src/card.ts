@@ -92,8 +92,6 @@ export class HeizplanCard extends LitElement {
   chartRange: Record<string, "24h" | "7d"> = {};
   /** room order while a row is dragged in the settings */
   orderDrag: { entityId: string; list: string[] } | null = null;
-  /** hover position (ms) in the chart per room */
-  chartHover: Record<string, number | null> = {};
   /** the slot boundary being dragged in the editor */
   dragging: { entityId: string; index: number } | null = null;
   /** the last slot moved by dragging (time now / before) per room */

@@ -2,15 +2,38 @@
 
 import { html, nothing, type TemplateResult } from "lit";
 import type { HeizplanCard } from "./card";
-import { renderChart } from "./chart-view";
+import { plannedSpans } from "./chart-data";
+import "./chart-element";
+import { dayStart } from "./stats-calc";
 import { renderStats } from "./stats-view";
 
 export function renderHistory(card: HeizplanCard, entityId: string): TemplateResult {
   const entry = card.stats[entityId];
-  const chart = entry?.stats
-    ? renderChart(card, entityId, entry.stats.history, card.width - 52)
-    : entry?.error
-      ? nothing
-      : html`<div class="stats sub">Verlauf wird geladen …</div>`;
+  const now = Date.now();
+  let chart: TemplateResult | typeof nothing = html`<div class="stats sub">
+    Verlauf wird geladen …
+  </div>`;
+  if (entry?.error) chart = nothing;
+  else if (entry?.stats) {
+    const planned = plannedSpans(
+      card.stored(entityId),
+      card.now,
+      dayStart(now),
+      card.holidays,
+      card.presetTemps(entityId),
+      now,
+      Number.MAX_SAFE_INTEGER,
+    );
+    chart = html`<heizplan-chart
+      .history=${entry.stats.history}
+      .range=${card.chartRange[entityId] ?? "24h"}
+      .planned=${planned}
+      .width=${card.width - 52}
+      @range-change=${(e: CustomEvent<"24h" | "7d">) => {
+        card.chartRange[entityId] = e.detail;
+        card.requestUpdate();
+      }}
+    ></heizplan-chart>`;
+  }
   return html`${chart}${renderStats(card, entityId)}`;
 }
