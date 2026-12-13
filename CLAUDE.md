@@ -75,6 +75,9 @@ document: `docs/plan.md`.
   Bypass for a new advisory that blocks a release but does not affect us:
   `pip-audit --ignore-vuln <ID>` (with a comment why) or, for an already
   rotated old leak, an entry in `.gitleaksignore` – never disable the job.
+- CodeQL (`.github/workflows/codeql.yml`, advanced setup, on every PR and
+  weekly; not a release gate). The generated card bundle is excluded in
+  `.github/codeql/codeql-config.yml`; its TypeScript sources are analysed.
 
 ### Recurring structural reviews
 
