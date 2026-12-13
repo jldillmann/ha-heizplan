@@ -27,8 +27,7 @@ jobs:
       - uses: hacs/action@d556e736723344f83838d08488c983a15381059a  # 22.5.0
         with:
           category: integration
-          # brands: no brand images in home-assistant/brands yet.
+          # Brand images ship in custom_components/heizplan/brand/ (HA >= 2026.3).
           # description, topics: repository settings that cannot be set from the
-          # code. Set them on GitHub before the repository goes public, then
-          # remove them from this list.
-          ignore: brands description topics
+          # code. Set them on GitHub, then remove them from this list.
+          ignore: description topics
