@@ -11,13 +11,12 @@ import { renderEditView } from "./edit-view";
 import { fmt, presetName } from "./format";
 import { canBoost } from "./manual";
 import { holidayName } from "./plan";
-import { describeStatus } from "./status";
+import { describeStatus, statusContext } from "./status";
 import { isoDate } from "./time";
 import { renderWeekView } from "./week";
 import { icon, renderSwitch } from "./components";
 import { heatDemand, renderRing } from "./ring";
 import { renderBar, renderTicks } from "./timeline";
-import { UNAVAILABLE_STATES } from "./types";
 
 function pill(text: string, bg: string): TemplateResult {
   return html`<span class="curpill" style="background:${bg};color:${textOn(bg)}">${text}</span>`;
@@ -28,15 +27,10 @@ function renderStatus(card: HeizplanCard, entityId: string): TemplateResult {
   const data = card.data;
   const thermostat = card.hass?.states[entityId];
   if (!data || !thermostat) return html``;
-  const view = describeStatus(data.decisions[entityId], {
-    hasPlan: !!data.rooms[entityId],
-    offlineSince: data.thermostats_offline[entityId],
-    unavailableSince: UNAVAILABLE_STATES.includes(thermostat.state)
-      ? thermostat.last_changed
-      : undefined,
-    now: card.now,
-    presetTemps: card.presetTemps(entityId),
-  });
+  const view = describeStatus(
+    data.decisions[entityId],
+    statusContext(data, thermostat, entityId, card.now, card.presetTemps(entityId)),
+  );
   const reset = view.reset
     ? html`<button
         class="link"
@@ -53,7 +47,7 @@ function renderStatus(card: HeizplanCard, entityId: string): TemplateResult {
       : nothing
   }${reset}${
     view.current ? pill(view.current.label, activeColor(view.current.slot, card.scheme)) : nothing
-  }${view.next ? html`<span class="sub">${view.next}</span>` : nothing}`;
+  }${view.next ? html`<span class="sub">→ ${view.next}</span>` : nothing}`;
 }
 
 export function renderRoom(

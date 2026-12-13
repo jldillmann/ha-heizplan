@@ -1,7 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { statusName, describeStatus, targetSlot, untilLabel } from "../../src/status";
+import {
+  statusContext,
+  statusName,
+  describeStatus,
+  targetSlot,
+  untilLabel,
+} from "../../src/status";
 import { setTimeZone } from "../../src/time";
-import type { Decision } from "../../src/types";
+import type { CardState, Decision } from "../../src/types";
+import type { HassEntity } from "../../src/hass";
 
 const NOW = new Date(2026, 11, 10, 12, 0); // Thursday, wall clock in Berlin
 
@@ -121,13 +128,13 @@ describe("status of a room", () => {
       ctx,
     );
     expect(today.current).toEqual({ slot: { t: "00:00", temp: 21 }, label: "21,0°" });
-    expect(today.next).toBe("→ ab 22:00 17,0°");
+    expect(today.next).toBe("ab 22:00 17,0°");
     const later = describeStatus(
       decision({ target: "eco", next_at: "2026-12-12T06:00:00+01:00", next_target: "eco" }),
       ctx,
     );
     expect(later.current?.label).toBe("Eco 18,0°");
-    expect(later.next).toBe("→ Sa 06:00 Eco 18,0°");
+    expect(later.next).toBe("Sa 06:00 Eco 18,0°");
     expect(describeStatus(decision({ target: null }), ctx).current?.label).toBe("–");
   });
 });
@@ -137,5 +144,33 @@ describe("statusName", () => {
     expect(statusName("plan")).toBe("Plan");
     expect(statusName("manual")).toBe("Manuell");
     expect(statusName("something_new")).toBe("something_new");
+  });
+});
+
+describe("statusContext", () => {
+  const data = {
+    rooms: { "climate.bad": {} },
+    thermostats_offline: { "climate.bad": "2026-12-10T08:15:00+01:00" },
+  } as unknown as CardState;
+  const thermostat = (state: string): HassEntity => ({
+    entity_id: "climate.bad",
+    state,
+    attributes: {},
+    last_changed: "2026-12-10T09:00:00+01:00",
+    last_updated: "2026-12-10T09:00:00+01:00",
+  });
+
+  it("takes plan, offline and unavailable state for card and tile alike", () => {
+    const ok = statusContext(data, thermostat("heat"), "climate.bad", NOW, { eco: 18 });
+    expect(ok).toEqual({
+      hasPlan: true,
+      offlineSince: "2026-12-10T08:15:00+01:00",
+      unavailableSince: undefined,
+      now: NOW,
+      presetTemps: { eco: 18 },
+    });
+    const gone = statusContext(data, thermostat("unavailable"), "climate.bad", NOW, {});
+    expect(gone.unavailableSince).toBe("2026-12-10T09:00:00+01:00");
+    expect(statusContext(data, thermostat("heat"), "climate.keller", NOW, {}).hasPlan).toBe(false);
   });
 });

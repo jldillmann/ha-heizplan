@@ -6,7 +6,8 @@
 
 import { fmt, slotLabel } from "./format";
 import { dayDiff, DAYS, hhmmOf, instantLabel, isoDate, sinceLabel, toHA, weekday } from "./time";
-import type { Decision, Slot } from "./types";
+import type { HassEntity } from "./hass";
+import { UNAVAILABLE_STATES, type CardState, type Decision, type Slot } from "./types";
 
 export type BadgeKind = "offline" | "muted" | "boost" | "hand" | "away";
 
@@ -16,7 +17,7 @@ export interface StatusView {
   reset?: string;
   /** the target that applies now (plan, planned absence) */
   current?: { slot: Slot | null; label: string };
-  /** what comes next (plan only), e.g. "→ ab 22:00 17,0°" */
+  /** what comes next (plan only), e.g. "ab 22:00 17,0°" */
   next?: string;
 }
 
@@ -39,6 +40,25 @@ export interface StatusContext {
   unavailableSince?: string | undefined;
   now: Date;
   presetTemps: Record<string, number>;
+}
+
+/** The context of a room's status, the same for the card and the tile feature. */
+export function statusContext(
+  data: CardState,
+  thermostat: HassEntity,
+  entityId: string,
+  now: Date,
+  presetTemps: Record<string, number>,
+): StatusContext {
+  return {
+    hasPlan: !!data.rooms[entityId],
+    offlineSince: data.thermostats_offline[entityId],
+    unavailableSince: UNAVAILABLE_STATES.includes(thermostat.state)
+      ? thermostat.last_changed
+      : undefined,
+    now,
+    presetTemps,
+  };
 }
 
 /** "bis 08:30", "bis Mi 08:30" (another day) or "bis Zurücksetzen" (no end). */
@@ -111,7 +131,7 @@ export function describeStatus(decision: Decision | undefined, ctx: StatusContex
       if (decision.next_at) {
         const at = toHA(decision.next_at);
         const when = dayDiff(at, now) > 0 ? `${DAYS[weekday(at)]} ` : "ab ";
-        view.next = `→ ${when}${hhmmOf(decision.next_at)} ${slotLabel(targetSlot(decision.next_target), presetTemps)}`;
+        view.next = `${when}${hhmmOf(decision.next_at)} ${slotLabel(targetSlot(decision.next_target), presetTemps)}`;
       }
       return view;
     }

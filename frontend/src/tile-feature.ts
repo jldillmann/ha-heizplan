@@ -10,11 +10,11 @@ import type { HomeAssistant } from "./hass";
 import { normPlan } from "./plan";
 import { timelineContext } from "./room-context";
 import { storeFor, type StoreSnapshot } from "./store";
-import { describeStatus, statusName } from "./status";
+import { describeStatus, statusContext, statusName } from "./status";
 import { cardStyles } from "./styles";
 import { renderBar, renderTicks } from "./timeline";
 import { setTimeZone } from "./time";
-import { UNAVAILABLE_STATES, type CardState } from "./types";
+import type { CardState } from "./types";
 
 import { FEATURE_TYPE, type FeatureContext } from "./feature-support";
 
@@ -114,16 +114,11 @@ export class HeizplanTimelineFeature extends LitElement {
     const ctx = timelineContext(hass, data, schemeOf(this.config.farbschema), 400);
     const plan = normPlan(stored, ctx.now);
     const decision = data.decisions[entityId];
-    const view = describeStatus(decision, {
-      hasPlan: true,
-      offlineSince: data.thermostats_offline[entityId],
-      unavailableSince: UNAVAILABLE_STATES.includes(thermostat.state)
-        ? thermostat.last_changed
-        : undefined,
-      now: ctx.now,
-      presetTemps: ctx.presetTemps(entityId),
-    });
-    const next = view.next ? `Plan · ${view.next.replace(/^→\s*/, "")}` : "Plan";
+    const view = describeStatus(
+      decision,
+      statusContext(data, thermostat, entityId, ctx.now, ctx.presetTemps(entityId)),
+    );
+    const next = view.next ? `Plan · ${view.next}` : "Plan";
     return html`<div class="tf">
       <div class="mini">
         ${renderBar(ctx, entityId, plan, ctx.now, { live: true, big: false })}${renderTicks()}
