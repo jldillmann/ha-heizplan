@@ -1,0 +1,9 @@
+name: Heizplan CodeQL config
+
+# The card is analysed in its TypeScript sources (frontend/src). The bundle is
+# generated from them by esbuild and contains third-party code (Lit), whose
+# template parser CodeQL reports as "bad HTML filtering regexp" although it only
+# reads templates written in our own source code.
+paths-ignore:
+  - custom_components/heizplan/www/heizplan-card.js
+  - frontend/node_modules
