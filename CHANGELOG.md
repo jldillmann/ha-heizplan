@@ -11,8 +11,10 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 
 - Hinweis unter „Reparaturen“, wenn Heizplan ein Thermostat nicht stellen kann
   („Thermostat lässt sich nicht stellen“): nach drei fehlgeschlagenen Versuchen in Folge
-  oder wenn es seit mehr als 10 Minuten scheitert. Er verschwindet, sobald das Stellen
-  wieder klappt, der Raum keinen Plan mehr hat oder Heizplan entladen wird.
+  oder wenn es seit mindestens 10 Minuten scheitert. Heizplan versucht es dafür alle
+  5 Minuten erneut. Der Hinweis verschwindet, sobald das Stellen wieder klappt, das
+  Thermostat nichts mehr braucht, der Raum keinen Plan mehr hat oder Heizplan entladen
+  wird.
 - Diagnose enthält jetzt die Räume, deren Thermostat sich zuletzt nicht stellen ließ,
   die aktiven Reparatur-Hinweise von Heizplan, die geladenen Feiertage mit Namen samt
   Zustand des Feiertagskalenders sowie die Versionen von Integration und Karte.

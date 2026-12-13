@@ -271,7 +271,7 @@
     },
     "climate_unreachable": {
       "title": "Thermostat lässt sich nicht stellen: {room}",
-      "description": "Heizplan konnte das Thermostat `{entity_id}` mehrmals hintereinander nicht stellen. Solange das so bleibt, gilt dort nicht die Vorgabe des Heizplans.\n\nLetzter Fehler: {error}\n\nPrüfe, ob Better Thermostat und das Thermostat erreichbar sind (Batterie, Funk, Integration). Sobald Heizplan das Thermostat wieder stellen kann, verschwindet dieser Hinweis."
+      "description": "Heizplan konnte das Thermostat `{entity_id}` dreimal hintereinander oder seit mindestens 10 Minuten nicht stellen. Solange das so bleibt, gilt dort nicht die Vorgabe des Heizplans; Heizplan versucht es alle 5 Minuten erneut.\n\nLetzter Fehler: {error}\n\nPrüfe, ob Better Thermostat und das Thermostat erreichbar sind (Batterie, Funk, Integration). Sobald Heizplan das Thermostat wieder stellen kann, verschwindet dieser Hinweis."
     }
   },
   "services": {

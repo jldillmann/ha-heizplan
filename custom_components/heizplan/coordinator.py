@@ -42,6 +42,7 @@ from .override_watch import OverrideWatch
 from .preheat import PreheatWatch
 from .presence import PresenceWatch
 from .registry_watch import RegistryWatch
+from .retry import ClimateRetry
 from .room_watch import RoomWatch
 from .runtime import (
     ChangeKind,
@@ -98,6 +99,7 @@ class HeizplanCoordinator(ChangeNotifier):
         self.presence = PresenceWatch(self)
         self.preheat = PreheatWatch(self)
         self.backup = BackupWriter(self)
+        self.retry = ClimateRetry(self)
         self._lock = asyncio.Lock()
         self._unsub_started: CALLBACK_TYPE | None = None
         self._stopped = False  # after async_stop nothing may re-arm timers
@@ -113,7 +115,7 @@ class HeizplanCoordinator(ChangeNotifier):
             self.scheduler,
         ]
         components += [self.holiday_calendar, self.notifications, self.room_watch, self.heat_watch]
-        components += [self.presence, self.preheat, self.backup]
+        components += [self.presence, self.preheat, self.backup, self.retry]
         return components
 
     @property
@@ -147,7 +149,7 @@ class HeizplanCoordinator(ChangeNotifier):
             self._unsub_started = None
         for component in reversed(self.components):
             component.async_stop()
-        self.writer.clear()
+        self.writer.close()
         self.notify(ChangeKind.STOPPED)
 
     async def _async_on_started(self, _hass: HomeAssistant) -> None:

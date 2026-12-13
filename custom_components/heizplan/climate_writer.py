@@ -8,10 +8,15 @@ Context tracking
 Failures
     A failing or hanging call (``CLIMATE_CALL_TIMEOUT``) stops the actions of
     that room only; it is logged as a warning once per failure streak. After
-    :data:`ISSUE_AFTER_FAILURES` failures in a row, or a streak older than
-    :data:`ISSUE_AFTER`, the room gets the repair issue ``climate_unreachable``.
-    It is removed by the next successful call, when the room is no longer
-    planned (:meth:`ClimateWriter.retain`) and when the runtime stops.
+    :data:`ISSUE_AFTER_FAILURES` failures in a row, or when a failure comes at
+    least :data:`ISSUE_AFTER` after the first one of the streak, the room gets
+    the repair issue ``climate_unreachable``. :class:`.retry.ClimateRetry`
+    re-evaluates failing rooms every few minutes, so the issue shows up at the
+    latest about :data:`ISSUE_AFTER` after the first failure. The streak (and
+    the issue) ends with the next successful call, when the room needs no call
+    any more, when it is no longer planned (:meth:`ClimateWriter.retain`) and
+    when the runtime stops (:meth:`ClimateWriter.close`; nothing is counted
+    after that).
 """
 
 from __future__ import annotations
@@ -46,7 +51,7 @@ _LOGGER = logging.getLogger(__name__)
 
 OWN_CONTEXTS = 64  # remembered context ids of our own climate calls
 ISSUE_AFTER_FAILURES = 3  # failed calls in a row until the repair issue
-ISSUE_AFTER = timedelta(minutes=10)  # ... or this long failing
+ISSUE_AFTER = timedelta(minutes=10)  # ... or failing for at least this long
 
 
 def unreachable_issue_id(entity_id: str) -> str:
@@ -71,6 +76,7 @@ class ClimateWriter:
         self._log = log
         self._own_contexts: deque[str] = deque(maxlen=OWN_CONTEXTS)
         self._failing: dict[str, _Streak] = {}  # rooms whose last climate call failed
+        self._closed = False  # the runtime stopped: failures are no longer counted
 
     # ------------------------------------------------------------------
     # climate actions
@@ -96,8 +102,9 @@ class ClimateWriter:
         for entity_id in [e for e in self._failing if e not in rooms]:
             self._succeeded(entity_id)
 
-    def clear(self) -> None:
-        """Forget all failures and remove their repair issues (runtime stops)."""
+    def close(self) -> None:
+        """The runtime stops: forget all failures, remove their repair issues, count no more."""
+        self._closed = True
         self.retain(())
 
     async def async_apply(
@@ -110,6 +117,8 @@ class ClimateWriter:
         """
         if actions:
             await self._async_execute(entity_id, actions, context or self.new_context())
+        else:  # the thermostat already has its target
+            self._succeeded(entity_id)
 
     async def _async_execute(self, entity_id: str, actions: list[Action], context: Context) -> None:
         """Call the climate actions in order; stop at the first failure."""
@@ -144,6 +153,8 @@ class ClimateWriter:
 
     def _failed(self, entity_id: str, action: Action, error: str) -> None:
         """Count the failure; raise the repair issue when the streak is long enough."""
+        if self._closed:  # a call that was still running when the runtime stopped
+            return
         now = dt_util.utcnow()
         streak = self._failing.setdefault(entity_id, _Streak(since=now))
         streak.count += 1
