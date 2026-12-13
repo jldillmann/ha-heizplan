@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Heizplan einrichten",
-        "description": "Wochenplan für alle Thermostate von Better Thermostat. Heizplan setzt Preset und Solltemperatur der Thermostate selbst.\n\nDas frühere YAML-Paket „Heizplan“ darf nicht parallel laufen: Beide würden die Thermostate gegeneinander schalten. Entferne vorher die Paketdateien, die alte Karten-Ressource und den Ordner `/config/www/heizplan`."
+        "description": "Wochenplan für alle Thermostate von Better Thermostat. Heizplan setzt Preset und Solltemperatur der Thermostate selbst."
       }
     },
     "abort": {
@@ -106,7 +106,7 @@
         }
       },
       "plan_enabled": {
-        "name": "Plan aktiv"
+        "name": "Heizplan aktiv"
       }
     },
     "sensor": {
@@ -182,7 +182,7 @@
         }
       },
       "target": {
-        "name": "Soll",
+        "name": "Heizplan Soll",
         "state_attributes": {
           "preset": {
             "name": "Preset"
@@ -190,7 +190,7 @@
         }
       },
       "status": {
-        "name": "Status",
+        "name": "Heizplan Status",
         "state": {
           "plan": "Plan",
           "manual": "Manuell",
@@ -214,7 +214,7 @@
         }
       },
       "room_heat_demand": {
-        "name": "Wärmebedarf",
+        "name": "Heizplan Wärmebedarf",
         "state_attributes": {
           "call_for_heat": {
             "name": "Heizanforderung"
@@ -264,10 +264,6 @@
     "card_resource": {
       "title": "Heizplan-Karte als Dashboard-Ressource eintragen",
       "description": "Die Dashboard-Ressourcen werden im YAML-Modus verwaltet, deshalb kann Heizplan seine Karte nicht selbst eintragen.\n\nTrage in der Konfiguration unter `lovelace:` → `resources:` diese Ressource ein und lade die Ressourcen neu:\n\n```yaml\n- url: {url}\n  type: module\n```\n\nDiese Adresse bleibt bei Updates gleich; der Browser fragt bei jedem Laden nach, ob es eine neue Karte gibt. Steht der Eintrag, verschwindet dieser Hinweis beim nächsten Start."
-    },
-    "legacy_card_resource": {
-      "title": "Alte Heizplan-Karte entfernen",
-      "description": "In den Dashboard-Ressourcen steht noch die Karte des YAML-Pakets: `{url}`.\n\nDie Integration bringt ihre eigene Karte mit. Beide melden sich als `custom:heizplan-card` an, deshalb zeigt das Dashboard je nach Ladereihenfolge die alte oder die neue Karte.\n\nEntferne die alte Ressource unter **Einstellungen → Dashboards → ⋮ → Ressourcen** (im YAML-Modus aus `lovelace:` → `resources:`) und lösche den Ordner `/config/www/heizplan`. Heizplan entfernt sie nicht selbst. Danach die Seite neu laden; der Hinweis verschwindet beim nächsten Start."
     },
     "backup_target_missing": {
       "title": "Sicherungsdatei von Heizplan fehlt",

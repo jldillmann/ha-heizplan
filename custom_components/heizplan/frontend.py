@@ -29,15 +29,14 @@ from homeassistant.components.lovelace.resources import ResourceStorageCollectio
 from homeassistant.core import HomeAssistant
 from homeassistant.loader import async_get_integration
 
-from .const import DOMAIN, ISSUE_CARD_RESOURCE, ISSUE_LEGACY_RESOURCE
+from .const import DOMAIN, ISSUE_CARD_RESOURCE
 from .issues import set_issue
 
 URL_BASE: Final = "/heizplan_static"
 CARD_FILE: Final = "heizplan-card.js"
 CARD_PATH: Final = Path(__file__).parent / "www" / CARD_FILE
 RESOURCE_TYPE: Final = "module"
-# card (or loader) of the YAML package; reported, never removed automatically
-LEGACY_URL_PREFIX: Final = "/local/heizplan/"
+_STATIC_URLS_KEY: Final = f"{DOMAIN}_static_urls"
 
 
 HASH_LENGTH: Final = 8
@@ -67,15 +66,33 @@ async def async_card_url(hass: HomeAssistant) -> str:
     return card_url(f"{integration.version or '0'}-{digest}")
 
 
-async def async_register_static_path(hass: HomeAssistant) -> None:
-    """Serve the card (once per Home Assistant run, from ``async_setup``)."""
+async def async_ensure_static_path(hass: HomeAssistant) -> None:
+    """Serve the installed card under its current URL (idempotent).
+
+    aiohttp cannot unregister routes, so a path is registered once per Home
+    Assistant run. The bundle can change while Home Assistant runs (an update
+    without restart, a reload after a rebuild); the resource then points to a
+    new hashed URL, which is registered here before it is used.
+    """
     url = await async_card_url(hass)
-    await hass.http.async_register_static_paths(
-        [
-            StaticPathConfig(url, str(CARD_PATH), cache_headers=True),
-            StaticPathConfig(STABLE_URL, str(CARD_PATH), cache_headers=False),
-        ]
-    )
+    # hass.data is unavoidable here: the registered routes live as long as the
+    # HTTP server (the Home Assistant run), not as long as a config entry, so
+    # ``runtime_data`` would forget them on reload and registering twice raises.
+    registered: set[str] = hass.data.setdefault(_STATIC_URLS_KEY, set())
+    configs = [
+        StaticPathConfig(path, str(CARD_PATH), cache_headers=cache_headers)
+        for path, cache_headers in ((url, True), (STABLE_URL, False))
+        if path not in registered
+    ]
+    if not configs:
+        return
+    # mark first: the registration yields, a concurrent call must not repeat it
+    registered.update(config.url_path for config in configs)
+    try:
+        await hass.http.async_register_static_paths(configs)
+    except BaseException:
+        registered.difference_update(config.url_path for config in configs)
+        raise
 
 
 async def async_register_resource(hass: HomeAssistant) -> None:
@@ -83,10 +100,10 @@ async def async_register_resource(hass: HomeAssistant) -> None:
     lovelace = hass.data.get(LOVELACE_DATA)
     if lovelace is None:  # pragma: no cover - lovelace is a dependency
         return
+    await async_ensure_static_path(hass)
     url = await async_card_url(hass)
     resources = lovelace.resources
     await resources.async_get_info()  # loads a storage collection
-    _async_legacy_issue(hass, [item["url"] for item in resources.async_items()])
     if not isinstance(resources, ResourceStorageCollection):
         _async_yaml_issue(hass, [item["url"] for item in resources.async_items()])
         return
@@ -102,21 +119,14 @@ async def async_register_resource(hass: HomeAssistant) -> None:
         await resources.async_delete_item(item["id"])
 
 
-def _async_legacy_issue(hass: HomeAssistant, urls: list[str]) -> None:
-    """Ask to remove the YAML package's card resource (both would register the card)."""
-    legacy = [u for u in urls if urlsplit(u).path.startswith(LEGACY_URL_PREFIX)]
-    set_issue(hass, ISSUE_LEGACY_RESOURCE, bool(legacy), placeholders={"url": ", ".join(legacy)})
-
-
 def _async_yaml_issue(hass: HomeAssistant, urls: list[str]) -> None:
     present = any(is_card_url(u) for u in urls)
     set_issue(hass, ISSUE_CARD_RESOURCE, not present, placeholders={"url": STABLE_URL})
 
 
 async def async_remove_resource(hass: HomeAssistant) -> None:
-    """Remove the resource (storage mode) and the repair issues."""
+    """Remove the resource (storage mode) and the repair issue."""
     set_issue(hass, ISSUE_CARD_RESOURCE, False)
-    set_issue(hass, ISSUE_LEGACY_RESOURCE, False)
     lovelace = hass.data.get(LOVELACE_DATA)
     if lovelace is None or not isinstance(lovelace.resources, ResourceStorageCollection):
         return

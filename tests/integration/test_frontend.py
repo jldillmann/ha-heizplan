@@ -20,7 +20,6 @@ from custom_components.heizplan.const import DOMAIN
 from custom_components.heizplan.frontend import (
     CARD_PATH,
     ISSUE_CARD_RESOURCE,
-    ISSUE_LEGACY_RESOURCE,
     STABLE_URL,
     card_url,
     is_card_url,
@@ -41,7 +40,7 @@ def test_card_url() -> None:
     assert f"/heizplan_static/{VERSION}-{DIGEST}/heizplan-card.js" == URL
     assert is_card_url(URL)
     assert is_card_url("/heizplan_static/0.0.9/heizplan-card.js?v=1")
-    assert not is_card_url("/local/heizplan/heizplan-card.js")
+    assert not is_card_url("/local/other/heizplan-card.js")
     assert not is_card_url("/heizplan_static/0.1.0/other.js")
 
 
@@ -64,6 +63,35 @@ async def test_static_path(
     assert stable.status == 200
     assert "max-age" not in stable.headers.get("Cache-Control", "")
     assert await stable.read() == CARD_PATH.read_bytes()
+
+
+async def test_new_bundle_is_served_after_reload(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    hass_client: ClientSessionGenerator,
+    climate_calls: ClimateCalls,
+) -> None:
+    """A changed bundle (update without restart) is served before the resource points to it."""
+    entry = await setup_heizplan()
+    # Home Assistant's HTTP server keeps the router open after start (server.py);
+    # the test client would freeze it, so mimic the running server here.
+    hass.http.app._router.freeze = lambda: None  # type: ignore[method-assign]
+    new_url = card_url(f"{VERSION}-deadbeef")
+    client = await hass_client()
+    assert (await client.get(new_url)).status == 404
+
+    with patch("custom_components.heizplan.frontend._bundle_hash", return_value="deadbeef"):
+        assert await hass.config_entries.async_reload(entry.entry_id)
+        await hass.async_block_till_done()
+        response = await client.get(new_url)
+        assert response.status == 200
+        assert await response.read() == CARD_PATH.read_bytes()
+        assert [r["url"] for r in resources(hass)] == [new_url]
+        # reloading again (path already registered) must not raise
+        assert await hass.config_entries.async_reload(entry.entry_id)
+        await hass.async_block_till_done()
+    assert entry.state is ConfigEntryState.LOADED
+    assert (await client.get(URL)).status == 200  # the old URL keeps working
 
 
 async def test_resource_storage_mode(
@@ -145,40 +173,6 @@ async def test_resource_yaml_mode(
     await hass.async_block_till_done()
     assert issue_registry.async_get_issue(DOMAIN, ISSUE_CARD_RESOURCE) is None
     assert [r["url"] for r in resources(hass)] == ([listed] if listed else [])
-
-
-@pytest.mark.parametrize("mode", ["storage", "yaml"])
-async def test_legacy_resource_reported(
-    hass: HomeAssistant,
-    setup_heizplan: SetupHeizplan,
-    climate_calls: ClimateCalls,
-    issue_registry: ir.IssueRegistry,
-    mode: str,
-) -> None:
-    """The YAML package's card resource is reported, never removed."""
-    legacy = "/local/heizplan/heizplan-loader.js?v=5"
-    if mode == "yaml":
-        config = {"resource_mode": "yaml", "resources": [{"url": legacy, "type": "module"}]}
-        assert await async_setup_component(hass, "lovelace", {"lovelace": config})
-    else:
-        assert await async_setup_component(hass, "lovelace", {})
-        await hass.data[LOVELACE_DATA].resources.async_create_item(
-            {"res_type": "module", "url": legacy}
-        )
-    entry = await setup_heizplan()
-    issue = issue_registry.async_get_issue(DOMAIN, ISSUE_LEGACY_RESOURCE)
-    assert issue is not None
-    assert issue.translation_placeholders == {"url": legacy}
-    assert legacy in [r["url"] for r in resources(hass)]
-
-    if mode == "storage":
-        # removed by the user: the issue disappears with the next setup
-        collection = hass.data[LOVELACE_DATA].resources
-        item = next(r for r in resources(hass) if r["url"] == legacy)
-        await collection.async_delete_item(item["id"])
-        assert await hass.config_entries.async_reload(entry.entry_id)
-        await hass.async_block_till_done()
-        assert issue_registry.async_get_issue(DOMAIN, ISSUE_LEGACY_RESOURCE) is None
 
 
 async def test_resource_error_does_not_fail_setup(

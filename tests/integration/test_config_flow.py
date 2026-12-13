@@ -14,7 +14,7 @@ from custom_components.heizplan.repairs import OrphanedRoomRepairFlow, async_cre
 
 
 async def test_user_flow_shows_a_confirmation(hass: HomeAssistant) -> None:
-    """The first step is a form without fields (it carries the hint about the YAML package)."""
+    """The first step is a form without fields (it only asks for confirmation)."""
     result = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": config_entries.SOURCE_USER}
     )

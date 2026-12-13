@@ -1,9 +1,7 @@
 # Heizplan – Home Assistant custom integration
 
-Weekly heating schedule for Better Thermostat climate entities. Replaces the
-former YAML package (removed from the repository; no migration, no parallel
-operation). The integration always controls the thermostats. Planning
-document: `docs/plan.md`.
+Weekly heating schedule for Better Thermostat climate entities. The integration
+always controls the thermostats. Planning document: `docs/plan.md`.
 
 ## Conventions
 
