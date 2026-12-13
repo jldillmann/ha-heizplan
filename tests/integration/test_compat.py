@@ -10,6 +10,10 @@ From 1.0 on, every 1.x release keeps these promises:
   imported (``import`` action, same ``store.migrate``).
 * **The websocket API stays at** ``API_VERSION = 1``. New keys may be added;
   removing or changing one needs a new major API version.
+* **The payload keeps its nested keys.** The keys of a room's ``heat`` entry,
+  of a room decision, of ``next_change`` and ``next_rise`` and the unique-ID
+  suffixes (keys) of the house-wide and per-room entities of 1.0 stay (more may
+  be added; frozen below as superset checks).
 * **Setting ranges only get wider.** No min of ``SETTING_BOUNDS`` rises and no
   max falls (stored settings of an earlier release would be clamped otherwise).
 * **Action fields stay stable.** Fields of the ``heizplan.*`` actions and the
@@ -30,6 +34,7 @@ from pathlib import Path
 from typing import Any
 
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er
 import probatio
 import pytest
 import yaml
@@ -40,12 +45,15 @@ from custom_components.heizplan.const import (
     STORAGE_MINOR_VERSION,
     STORAGE_VERSION,
 )
+from custom_components.heizplan.engine import Rise
+from custom_components.heizplan.entity import room_of_unique_id
 from custom_components.heizplan.models import (
     AwaySource,
     HeizplanData,
     OverrideKind,
     Slot,
 )
+from custom_components.heizplan.runtime import NextChange
 from custom_components.heizplan.settings import (
     SETTING_BOUNDS,
     SETTING_NAMES,
@@ -56,6 +64,7 @@ from custom_components.heizplan.store import HeizplanStore
 from custom_components.heizplan.websocket import API_VERSION
 
 from .conftest import BAD, WOHNZIMMER, ClimateCalls, SetupHeizplan, set_climate
+from .test_room_entities import fixture
 
 FIXTURES = Path(__file__).parent / "fixtures"
 SERVICES_YAML = Path(__file__).parents[2] / "custom_components" / DOMAIN / "services.yaml"
@@ -102,6 +111,45 @@ SNAPSHOT_KEYS_1_0 = {
     "away_due",
     "backup_last",
 }
+# Nested keys of the websocket/diagnostics runtime state in 1.0 (more may come).
+HEAT_KEYS_1_0 = {  # snapshot["heat"][entity_id]
+    "current_temperature",
+    "target_temperature",
+    "demand",
+    "heating",
+    "blocked_by",
+    "preset_temperatures",
+}
+DECISION_KEYS_1_0 = {  # snapshot["decisions"][entity_id]
+    "reason",
+    "target",
+    "actions",
+    "timestamp",
+    "since",
+    "status",
+    "until",
+    "next_at",
+    "next_target",
+    "can_boost",
+}
+NEXT_RISE_KEYS_1_0 = {"at", "entity_id", "temperature", "delta"}
+NEXT_CHANGE_KEYS_1_0 = {"at", "entity_id", "target"}
+# Unique-ID suffixes (keys) of the entities in 1.0: ``<entry>_<key>`` and per room
+# ``<entry>_<climate registry id>_<key>``. A key must not be renamed (the registry
+# would orphan the entity).
+HOUSE_ENTITY_KEYS_1_0 = {
+    "active",
+    "away",
+    "next_change",
+    "next_rise",
+    "deviations",
+    "window_open",
+    "thermostats_offline",
+    "heat_demand",
+    "rooms_heating",
+    "heat_needed",
+}
+ROOM_ENTITY_KEYS_1_0 = {"plan_enabled", "target", "status", "room_heat_demand"}
 
 
 def _storage(name: str) -> dict[str, Any]:
@@ -347,6 +395,43 @@ async def test_snapshot_keys_are_stable(
     set_climate(hass, WOHNZIMMER)
     entry = await setup_heizplan()
     assert set(entry.runtime_data.snapshot().as_dict()) >= SNAPSHOT_KEYS_1_0
+
+
+async def test_nested_snapshot_keys_are_stable(
+    hass: HomeAssistant, setup_heizplan: SetupHeizplan, climate_calls: ClimateCalls
+) -> None:
+    """Heat entry and decision of a room keep every key of 1.0."""
+    set_climate(hass, WOHNZIMMER)
+    entry = await setup_heizplan()
+    state = entry.runtime_data.snapshot().as_dict()
+    assert set(state["heat"][WOHNZIMMER]) >= HEAT_KEYS_1_0
+    assert set(state["decisions"][WOHNZIMMER]) >= DECISION_KEYS_1_0
+
+
+def test_next_change_and_next_rise_keys_are_stable() -> None:
+    """The (not always present) next switching point and next rise keep their keys."""
+    at = datetime(2026, 12, 10, 6, 0)
+    assert set(NextChange(at=at, entity_id=WOHNZIMMER, target=None).as_dict()) >= (
+        NEXT_CHANGE_KEYS_1_0
+    )
+    assert set(Rise(at, WOHNZIMMER, 21.0, 4.0).as_dict()) >= NEXT_RISE_KEYS_1_0
+
+
+async def test_entity_keys_are_stable(
+    hass: HomeAssistant, setup_heizplan: SetupHeizplan, climate_calls: ClimateCalls
+) -> None:
+    """House-wide and per-room entities keep the unique-ID keys of 1.0."""
+    entry = (await fixture(hass, setup_heizplan)).entry  # thermostat in the registry
+    house: set[str] = set()
+    room: set[str] = set()
+    for registered in er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id):
+        rest = registered.unique_id.removeprefix(f"{entry.entry_id}_")
+        if room_of_unique_id(entry.entry_id, registered.unique_id) is None:
+            house.add(rest)
+        else:
+            room.add(rest.partition("_")[2])
+    assert house >= HOUSE_ENTITY_KEYS_1_0
+    assert room >= ROOM_ENTITY_KEYS_1_0
 
 
 def test_setting_names_are_stable() -> None:
