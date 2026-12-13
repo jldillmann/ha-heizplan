@@ -7,9 +7,10 @@ key lists in ``types.ts`` match it. When this test fails after a change of
 ``UPDATE_CONTRACT=1 pytest tests/integration/test_contract.py``, then update
 ``types.ts`` until ``npm test`` passes.
 
-Besides keys the file holds data both sides share: the ranges of the numeric
-settings (the card's steppers) and vectors for reading preset temperatures of a
-thermostat (the card reads them itself for rooms without a plan).
+Besides keys the file holds vectors for reading preset temperatures of a
+thermostat (the card reads them itself for rooms without a plan). The ranges of
+the numeric settings go to ``frontend/src/generated/settings-bounds.json``, which
+the card bundles for its steppers.
 """
 
 from __future__ import annotations
@@ -53,7 +54,10 @@ from custom_components.heizplan.websocket import (
 
 from .conftest import WOHNZIMMER, ClimateCalls, SetupHeizplan, set_climate
 
-CONTRACT = Path(__file__).parents[2] / "frontend" / "test" / "fixtures" / "contract.json"
+FRONTEND = Path(__file__).parents[2] / "frontend"
+CONTRACT = FRONTEND / "test" / "fixtures" / "contract.json"
+# bundled into the card (its steppers), so under src/, not test/
+BOUNDS = FRONTEND / "src" / "generated" / "settings-bounds.json"
 NOW = datetime(2026, 12, 10, 4, 0, tzinfo=UTC)
 
 
@@ -77,6 +81,7 @@ PRESET_CASES: list[dict[str, Any]] = [
             "baby": "19,5",
             "activity": "+2.5e1",
             "boost": ".5",
+            "Zuhause": "\u0661\u0668",  # Arabic-Indic digits: no number on either side
         },
         "numbers": [],
     },
@@ -150,7 +155,6 @@ def contract() -> dict[str, Any]:
         "heat": _keys(HeatDemand(20.0, 21.0, 21.0, 1.0, True).as_dict()),
         "next_change": _keys(NextChange(at=NOW, entity_id=None, target=target).as_dict()),
         "next_rise": _keys(Rise(NOW, WOHNZIMMER, 21.0, 4.0).as_dict()),
-        "settings_bounds": {name: b.as_dict() for name, b in SETTING_BOUNDS.items()},
         "preset_temperatures": _preset_vectors(),
         "enums": {
             "away_source": [s.value for s in AwaySource],
@@ -197,3 +201,15 @@ def test_preset_vectors() -> None:
     assert expected[7] == {"activity": 25.0, "boost": 0.5}  # only numbers
     assert expected[8] == {"eco": 16.5, "comfort": 21.0}  # first number entity wins
     assert expected[9] == {"eco": 18.0, "boost": 25.0}  # Better Thermostat's value wins
+
+
+def test_settings_bounds_file_is_current() -> None:
+    """The card's steppers use the ranges the integration checks (SETTING_BOUNDS)."""
+    text = json.dumps({n: b.as_dict() for n, b in SETTING_BOUNDS.items()}, indent=2) + "\n"
+    if os.environ.get("UPDATE_CONTRACT"):  # pragma: no cover - developer tool
+        BOUNDS.parent.mkdir(exist_ok=True)
+        BOUNDS.write_text(text, encoding="utf-8")
+    assert BOUNDS.read_text(encoding="utf-8") == text, (
+        "frontend/src/generated/settings-bounds.json is outdated: run "
+        "UPDATE_CONTRACT=1 pytest tests/integration/test_contract.py"
+    )

@@ -369,7 +369,7 @@ def _as_float(value: Any) -> float | None:
         return None
 
 
-_NUMBER = re.compile(r"[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?")
+_NUMBER = re.compile(r"[+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?")  # ASCII, as in JS
 
 
 def parse_temperature(value: Any) -> float | None:

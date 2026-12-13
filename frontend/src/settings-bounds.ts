@@ -1,10 +1,10 @@
 /**
  * Ranges of the numeric settings, from the integration (`settings.SETTING_BOUNDS`):
- * tests/integration/test_contract.py writes them to test/fixtures/contract.json, the
+ * tests/integration/test_contract.py writes them to generated/settings-bounds.json, the
  * bundle takes them from there at build time. The backend checks the same ranges.
  */
 
-import { settings_bounds } from "../test/fixtures/contract.json";
+import settingsBounds from "./generated/settings-bounds.json";
 import type { Settings } from "./types";
 
 export interface Bounds {
@@ -21,7 +21,7 @@ export type NumericSetting = {
 }[keyof Settings];
 
 export const SETTING_BOUNDS: Readonly<Record<NumericSetting, Bounds>> =
-  settings_bounds satisfies Record<NumericSetting, Bounds>;
+  settingsBounds satisfies Record<NumericSetting, Bounds>;
 
 /** `value` moved by `steps` steps of the setting (to 0.1), kept in range. */
 export function stepSetting(key: NumericSetting, value: number, steps: number): number {

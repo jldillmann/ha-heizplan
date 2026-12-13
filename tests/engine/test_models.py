@@ -144,7 +144,7 @@ def test_default_settings_are_valid() -> None:
         pytest.param({"window_minutes": 0}, "window_minutes", id="window_minutes"),
         pytest.param({"window_snooze_minutes": 121}, "window_snooze_minutes", id="snooze"),
         pytest.param({"window_outdoor_max": 30.5}, "window_outdoor_max", id="outdoor"),
-        pytest.param({"outage_minutes": 721}, "outage_minutes", id="outage"),
+        pytest.param({"outage_minutes": 1441}, "outage_minutes", id="outage"),
         pytest.param({"boost_minutes": -1}, "boost_minutes", id="boost_minutes"),
         pytest.param({"override_hours": 0}, "override_hours", id="hours"),
         pytest.param({"holiday_weekday": 7}, "holiday_weekday", id="weekday_high"),
@@ -201,6 +201,28 @@ def test_stored_settings_are_moved_into_range() -> None:
     )
     assert isinstance(settings.boost_minutes, int)
     assert Settings.from_dict({"away_delay_minutes": 25}).away_delay_minutes == 25
+
+
+@pytest.mark.parametrize(
+    ("name", "stored", "expected"),
+    [("override_hours", 0, 0.5), ("preheat_km", 0, 0.5), ("boost_temperature", 10, 15.0)],
+)
+def test_clamped_settings_get_the_type_of_the_default(
+    name: str, stored: int, expected: float, caplog: pytest.LogCaptureFixture
+) -> None:
+    """An int stored for a float setting is moved to the float bound (int(0.5) would be 0)."""
+    value = getattr(Settings.from_dict({name: stored}), name)
+    assert value == expected
+    assert isinstance(value, float)
+    assert [r.getMessage() for r in caplog.records] == [
+        f"{name}: {stored} outside {SETTING_BOUNDS[name].min} to "
+        f"{SETTING_BOUNDS[name].max}, using {expected}"
+    ]
+
+
+def test_settings_in_range_load_without_warning(caplog: pytest.LogCaptureFixture) -> None:
+    Settings.from_dict(Settings().to_dict())
+    assert not caplog.records
 
 
 @pytest.mark.parametrize(
