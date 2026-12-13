@@ -1,6 +1,9 @@
 {
   "domain": "heizplan",
   "name": "Heizplan",
+  "categories": [
+    "climate.thermostats_heating"
+  ],
   "codeowners": [
     "@jldillmann"
   ],
