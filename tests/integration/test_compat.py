@@ -10,6 +10,8 @@ From 1.0 on, every 1.x release keeps these promises:
   imported (``import`` action, same ``store.migrate``).
 * **The websocket API stays at** ``API_VERSION = 1``. New keys may be added;
   removing or changing one needs a new major API version.
+* **Setting ranges only get wider.** No min of ``SETTING_BOUNDS`` rises and no
+  max falls (stored settings of an earlier release would be clamped otherwise).
 * **Action fields stay stable.** Fields of the ``heizplan.*`` actions and the
   setting names of ``set_settings`` are never removed or renamed in 1.x
   (new optional ones may be added).
@@ -45,6 +47,7 @@ from custom_components.heizplan.models import (
     Slot,
 )
 from custom_components.heizplan.settings import (
+    SETTING_BOUNDS,
     SETTING_NAMES,
     AwayMode,
     OverrideMode,
@@ -349,3 +352,27 @@ async def test_snapshot_keys_are_stable(
 def test_setting_names_are_stable() -> None:
     """``set_settings`` takes the setting names of 1.0 (a flat object)."""
     assert set(SETTING_NAMES) >= SETTINGS_1_0
+
+
+# ranges of the numeric settings in 1.0 (min, max): 1.x may only widen them
+SETTING_BOUNDS_1_0 = {
+    "away_delay_minutes": (0, 240),
+    "away_temperature": (5.0, 22.0),
+    "override_hours": (0.5, 48.0),
+    "preheat_km": (0.5, 50.0),
+    "window_minutes": (1, 120),
+    "window_snooze_minutes": (5, 120),
+    "window_outdoor_max": (-20.0, 30.0),
+    "outage_minutes": (15, 1440),
+    "holiday_weekday": (0, 6),
+    "boost_minutes": (5, 180),
+    "boost_temperature": (15.0, 30.0),
+}
+
+
+@pytest.mark.parametrize(("name", "bounds"), SETTING_BOUNDS_1_0.items())
+def test_setting_ranges_only_get_wider(name: str, bounds: tuple[float, float]) -> None:
+    """A stored value valid in 1.0 is still valid (never clamped on load)."""
+    low, high = bounds
+    assert SETTING_BOUNDS[name].min <= low, f"{name}: min rose"
+    assert SETTING_BOUNDS[name].max >= high, f"{name}: max fell"

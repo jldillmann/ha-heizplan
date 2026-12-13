@@ -3,6 +3,8 @@
 // The clock of the page is fixed by the tests at Thursday 2026-12-10 10:30.
 
 const PRESETS = ["none", "eco", "away", "sleep", "boost", "comfort"];
+// what Better Thermostat tells, and what the integration sends per room with a plan
+const PRESET_TEMPERATURES = { eco: 18, sleep: 17, comfort: 21.5, away: 16, boost: 24 };
 
 function climate(id, current, target, extra = {}) {
   return {
@@ -16,7 +18,7 @@ function climate(id, current, target, extra = {}) {
       preset_mode: "none",
       preset_modes: PRESETS,
       window_open: false,
-      bt_preset_temperatures: { eco: 18, sleep: 17, comfort: 21.5, away: 16, boost: 24 },
+      bt_preset_temperatures: { ...PRESET_TEMPERATURES },
       ...extra,
     },
     last_changed: "2026-12-10T08:00:00+00:00",
@@ -171,18 +173,21 @@ export const STATE = {
       target_temperature: 18,
       demand: 0,
       call_for_heat: false,
+      preset_temperatures: PRESET_TEMPERATURES,
     },
     "climate.bad": {
       current_temperature: 22.1,
       target_temperature: 24,
       demand: 1.9,
       call_for_heat: true,
+      preset_temperatures: PRESET_TEMPERATURES,
     },
     "climate.arbeitszimmer": {
       current_temperature: 18.2,
       target_temperature: 17,
       demand: 0,
       call_for_heat: false,
+      preset_temperatures: PRESET_TEMPERATURES,
     },
   },
 };

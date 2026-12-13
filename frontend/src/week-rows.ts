@@ -65,8 +65,12 @@ export function segmentInfo(
   minute: number,
 ): string | null {
   for (const { absence, part } of absences) {
-    if (minute >= part.from && minute < part.to)
-      return `${absence.name || "Abwesenheit"} · ${fmt(absenceTemp(absence, entityId))} °C (geplante Abwesenheit)`;
+    if (minute >= part.from && minute < part.to) {
+      const temp = `${fmt(absenceTemp(absence, entityId))} °C`;
+      return absence.name
+        ? `${absence.name} · ${temp} (geplante Abwesenheit)`
+        : `Geplante Abwesenheit · ${temp}`;
+    }
   }
   const seg = segments(plan, row.date, holidays).find((s) => minute >= s.from && minute < s.to);
   if (!seg) return null;

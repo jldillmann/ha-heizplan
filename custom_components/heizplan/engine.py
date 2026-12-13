@@ -30,6 +30,7 @@ from collections.abc import Iterator, Mapping, Sequence, Set
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, time, timedelta, tzinfo
 from enum import StrEnum
+from typing import Any
 
 from .models import Absence, HeizplanData, OverrideKind, RoomPlan, Slot
 from .settings import WEEKDAYS, AwayMode, OverrideMode, Settings
@@ -671,13 +672,16 @@ class HeatDemand:
     kelvin: float  # target - current, 0 if it is not heating, a window is open or it is offline
     call_for_heat: bool  # Better Thermostat calls for heat (and may heat at all)
     online: bool = True  # the thermostat is reachable
+    # temperatures of the thermostat's presets (lower case -> °C), as far as it tells them
+    preset_temperatures: Mapping[str, float] = field(default_factory=dict)
 
-    def as_dict(self) -> dict[str, float | bool | None]:
+    def as_dict(self) -> dict[str, Any]:
         return {
             "current_temperature": self.current_temperature,
             "target_temperature": self.target_temperature,
             "demand": self.kelvin,
             "call_for_heat": self.call_for_heat,
+            "preset_temperatures": dict(sorted(self.preset_temperatures.items())),
         }
 
 
@@ -722,16 +726,21 @@ def heat_demand(
     unknown. ``call_for_heat`` is Better Thermostat's own request, false in the same
     cases.
     """
-    planned = target_temperature(target, preset_temperatures or {})
+    presets = dict(preset_temperatures or {})
+    planned = target_temperature(target, presets)
     if not online:
-        return HeatDemand(None, planned, None, 0.0, False, online=False)
+        return HeatDemand(
+            None, planned, None, 0.0, False, online=False, preset_temperatures=presets
+        )
     goal = setpoint if target is None else planned
     heating = hvac_on and not window_open
     reference = goal if goal is not None else setpoint
     kelvin = 0.0
     if heating and reference is not None and current is not None:
         kelvin = round(max(0.0, reference - current), 1)
-    return HeatDemand(current, planned, goal, kelvin, heating and bool(call_for_heat))
+    return HeatDemand(
+        current, planned, goal, kelvin, heating and bool(call_for_heat), preset_temperatures=presets
+    )
 
 
 __all__ = [

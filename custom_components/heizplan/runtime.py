@@ -21,6 +21,9 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from enum import Flag, auto
+import json
+import math
+import re
 from typing import TYPE_CHECKING, Any, Protocol
 
 from homeassistant.const import ATTR_TEMPERATURE, STATE_UNAVAILABLE, STATE_UNKNOWN
@@ -366,11 +369,44 @@ def _as_float(value: Any) -> float | None:
         return None
 
 
-def _preset_temperatures(value: Any) -> dict[str, float]:
-    """``bt_preset_temperatures`` (preset in lower case -> °C), without unusable entries."""
+_NUMBER = re.compile(r"[+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?")  # ASCII, as in JS
+
+
+def parse_temperature(value: Any) -> float | None:
+    """A finite number, or text that is one (``" 21.5 "``); None otherwise.
+
+    The same rule as ``parseTemperature`` in the card (``frontend/src/entities.ts``),
+    checked by the shared vectors in ``tests/integration/test_contract.py``.
+    """
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int | float):
+        result = float(value)
+    elif isinstance(value, str) and _NUMBER.fullmatch(text := value.strip()):
+        result = float(text)
+    else:
+        return None
+    return result if math.isfinite(result) else None
+
+
+def _reject_constant(name: str) -> None:
+    raise ValueError(name)  # NaN, Infinity: not JSON for the card either
+
+
+def parse_preset_temperatures(value: Any) -> dict[str, float]:
+    """``bt_preset_temperatures`` (preset in lower case -> °C), without unusable entries.
+
+    Better Thermostat sends a mapping, some versions a JSON text of one. The same rule as
+    ``btPresetTemperatures`` in the card.
+    """
+    if isinstance(value, str):
+        try:
+            value = json.loads(value, parse_constant=_reject_constant)
+        except ValueError:
+            return {}
     if not isinstance(value, Mapping):
         return {}
-    return {str(k).lower(): t for k, v in value.items() if (t := _as_float(v)) is not None}
+    return {str(k).lower(): t for k, v in value.items() if (t := parse_temperature(v)) is not None}
 
 
 @dataclass(frozen=True, slots=True)
@@ -401,7 +437,9 @@ class ClimateState:
             call_for_heat=None if call_for_heat is None else bool(call_for_heat),
             window_open=bool(attributes.get(ATTR_WINDOW_OPEN)),
             hvac_on=state.state != HVAC_OFF,
-            preset_temperatures=_preset_temperatures(attributes.get(ATTR_BT_PRESET_TEMPERATURES)),
+            preset_temperatures=parse_preset_temperatures(
+                attributes.get(ATTR_BT_PRESET_TEMPERATURES)
+            ),
         )
 
     def steps(self, target: Target) -> list[Action]:

@@ -178,6 +178,8 @@
           'call_for_heat': False,
           'current_temperature': None,
           'demand': 0.0,
+          'preset_temperatures': dict({
+          }),
           'target_temperature': 21.0,
         }),
       }),

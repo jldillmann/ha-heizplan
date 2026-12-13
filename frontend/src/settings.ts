@@ -106,7 +106,7 @@ function presence(card: HeizplanCard, s: Settings): TemplateResult {
   return html`
     <div class="srow">
       <span>Automatisch erkennen</span
-      >${renderSwitch(card, "presence_auto", "Abwesenheit automatisch erkennen")}
+      >${renderSwitch(card, "presence_auto", "Abwesend automatisch erkennen")}
     </div>
     <div class="srow col ${s.presence_auto ? "" : "dim"}">
       <span>Zählt, wenn diese Personen weg sind <span class="sub">(● = zu Hause)</span></span>
@@ -117,7 +117,7 @@ function presence(card: HeizplanCard, s: Settings): TemplateResult {
                 const on = counted.includes(p);
                 return html`<button
                   class="chip person ${on ? "on" : ""}"
-                  title=${on ? "zählt für Abwesenheit" : "wird ignoriert"}
+                  title=${on ? "zählt für „Abwesend“" : "wird ignoriert"}
                   ?disabled=${!card.isAdmin}
                   @click=${() => {
                     toggle(p);
@@ -134,10 +134,10 @@ function presence(card: HeizplanCard, s: Settings): TemplateResult {
       ${selected.length ? nothing : html`<span class="sub">Alle Personen ausgewählt.</span>`}
     </div>
     <div class="srow ${s.presence_auto ? "" : "dim"}">
-      <span>Abwesend nach</span>${renderNumber(card, "away_delay_minutes", "min", 5, 0, 240)}
+      <span>Abwesend nach</span>${renderNumber(card, "away_delay_minutes")}
     </div>
     <div class="srow col">
-      <span>Bei Abwesenheit</span>${renderChoice(card, "away_mode", [
+      <span>Wenn abwesend</span>${renderChoice(card, "away_mode", [
         ["away", "Preset Abwesend"],
         ["eco", "Preset Eco"],
         ["temperature", "Absenktemperatur"],
@@ -146,7 +146,7 @@ function presence(card: HeizplanCard, s: Settings): TemplateResult {
     ${
       s.away_mode === "temperature"
         ? html`<div class="srow">
-            <span>Absenktemperatur</span>${renderNumber(card, "away_temperature", "°C", 0.5, 5, 22)}
+            <span>Absenktemperatur</span>${renderNumber(card, "away_temperature")}
           </div>`
         : nothing
     }
@@ -167,9 +167,7 @@ function manual(card: HeizplanCard, s: Settings): TemplateResult {
     </div>
     ${
       s.override_mode === "duration"
-        ? html`<div class="srow">
-            <span>Dauer</span>${renderNumber(card, "override_hours", "h", 0.5, 0.5, 48)}
-          </div>`
+        ? html`<div class="srow"><span>Dauer</span>${renderNumber(card, "override_hours")}</div>`
         : nothing
     }
     <div class="sub">
@@ -197,7 +195,7 @@ function preheat(card: HeizplanCard, s: Settings): TemplateResult {
     ${
       s.presence_auto
         ? nothing
-        : html`<div class="sub warnt">Wirkt nur mit „Abwesenheit automatisch erkennen“.</div>`
+        : html`<div class="sub warnt">Wirkt nur mit „Abwesend automatisch erkennen“.</div>`
     }
     <div class="srow col ${s.preheat ? "" : "dim"}">
       <span>Entfernungssensor (Proximity)</span>
@@ -218,7 +216,7 @@ function preheat(card: HeizplanCard, s: Settings): TemplateResult {
       ${direction ? html`<span class="sub">Richtung: <code>${direction}</code></span>` : nothing}
     </div>
     <div class="srow ${s.preheat ? "" : "dim"}">
-      <span>Heizen ab</span>${renderNumber(card, "preheat_km", "km", 0.5, 0.5, 50)}
+      <span>Heizen ab</span>${renderNumber(card, "preheat_km")}
     </div>
     <div class="sub">
       Startet, sobald jemand in diesen Radius hineinfährt (Ampelstopps egal) oder darin 2 min auf
@@ -273,11 +271,10 @@ function notifications(card: HeizplanCard, s: Settings): TemplateResult {
       >${renderSwitch(card, "window_notice", "Hinweis bei offenem Fenster")}
     </div>
     <div class="srow ${s.window_notice ? "" : "dim"}">
-      <span>Hinweis nach</span>${renderNumber(card, "window_minutes", "min", 1, 1, 120)}
+      <span>Hinweis nach</span>${renderNumber(card, "window_minutes")}
     </div>
     <div class="srow ${s.window_notice ? "" : "dim"}">
-      <span>Taste „Erinnern“ nach</span
-      >${renderNumber(card, "window_snooze_minutes", "min", 5, 5, 120)}
+      <span>Taste „Erinnern“ nach</span>${renderNumber(card, "window_snooze_minutes")}
     </div>
     <div class="srow col ${s.window_notice ? "" : "dim"}">
       <span>Außentemperatur</span
@@ -287,8 +284,7 @@ function notifications(card: HeizplanCard, s: Settings): TemplateResult {
     ${
       s.outdoor_sensor
         ? html`<div class="srow ${s.window_notice ? "" : "dim"}">
-            <span>Nur melden unter</span
-            >${renderNumber(card, "window_outdoor_max", "°C", 1, -20, 30)}
+            <span>Nur melden unter</span>${renderNumber(card, "window_outdoor_max")}
           </div>`
         : nothing
     }
@@ -296,12 +292,12 @@ function notifications(card: HeizplanCard, s: Settings): TemplateResult {
       In der Companion App mit Tasten „Erinnern“ und „Ignorieren“; die Meldung verschwindet, sobald
       das Fenster zu ist.
     </div>
-    <div class="sub2">${icon("alert")} Thermostat nicht erreichbar</div>
+    <div class="sub2">${icon("alert")} Thermostat offline</div>
     <div class="srow">
       <span>Warnung bei Ausfall</span>${renderSwitch(card, "outage_notice", "Warnung bei Ausfall")}
     </div>
     <div class="srow ${s.outage_notice ? "" : "dim"}">
-      <span>Warnen nach</span>${renderNumber(card, "outage_minutes", "min", 15, 15, 720)}
+      <span>Warnen nach</span>${renderNumber(card, "outage_minutes")}
     </div>
     <div class="sub">
       Gilt für Thermostate mit Plan (leere Batterie, Funkproblem). Ist es wieder da, verschwindet
@@ -348,12 +344,8 @@ function holidays(card: HeizplanCard, data: CardState): TemplateResult {
 
 function boost(card: HeizplanCard): TemplateResult {
   return html`
-    <div class="srow">
-      <span>Dauer</span>${renderNumber(card, "boost_minutes", "min", 5, 5, 180)}
-    </div>
-    <div class="srow">
-      <span>Temperatur</span>${renderNumber(card, "boost_temperature", "°C", 0.5, 15, 30)}
-    </div>
+    <div class="srow"><span>Dauer</span>${renderNumber(card, "boost_minutes")}</div>
+    <div class="srow"><span>Temperatur</span>${renderNumber(card, "boost_temperature")}</div>
     <div class="sub">
       Nutzt das Boost-Preset von Better Thermostat, falls vorhanden – sonst diese Temperatur. Danach
       gilt automatisch wieder der Plan.
@@ -480,7 +472,7 @@ export function renderSettings(card: HeizplanCard, data: CardState): TemplateRes
         ? nothing
         : html`<div class="alert info wide">Einstellungen können nur Administratoren ändern.</div>`
     }
-    ${group(card, data, "abw", "Abwesenheit", presence(card, s))}
+    ${group(card, data, "abw", "Abwesend", presence(card, s))}
     ${group(card, data, "man", "Manuelle Änderungen", manual(card, s))}
     ${group(card, data, "pre", "Vorheizen bei Heimkehr", preheat(card, s))}
     ${group(card, data, "win", "Benachrichtigungen", notifications(card, s))}

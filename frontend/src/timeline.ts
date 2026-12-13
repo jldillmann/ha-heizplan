@@ -220,7 +220,7 @@ export function renderBar(
     return html`<div
       class="seg uov ${isLightText(fg) ? "" : "dark"} ${active ? "cur" : ""}"
       style=${styleMap({ left: pct(part.from), width: `${widthPct}%`, backgroundColor: bg, color: fg })}
-      title="${absence.name || "Abwesenheit"} · ${fmt(t)} °C"
+      title="${absence.name || "Geplante Abwesenheit"} · ${fmt(t)} °C"
     >
       ${wide ? html`<span class="sl">${icon("bag-suitcase")}<b>${text}</b></span>` : nothing}
     </div>`;

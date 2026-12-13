@@ -1,6 +1,6 @@
 /** What the timeline of a room needs, built from `hass` and the integration's state (card and tile feature). */
 
-import { presetTemperatures } from "./entities";
+import { roomPresetTemperatures } from "./entities";
 import type { HomeAssistant } from "./hass";
 import { NO_HOLIDAYS, type HolidayRule } from "./plan";
 import type { Scheme } from "./colors";
@@ -28,7 +28,7 @@ export function timelineContext(
     scheme,
     width,
     holidays: holidayRule(data),
-    presetTemps: (e) => (hass ? presetTemperatures(hass, e) : {}),
+    presetTemps: (e) => roomPresetTemperatures(hass, data, e),
     // a room without a plan or with a paused plan is never lowered (engine.resolve)
     absences: (e) => (data?.rooms[e]?.enabled ? data.absences : null),
     // boost and manual changes rank above a planned absence (engine.resolve)
