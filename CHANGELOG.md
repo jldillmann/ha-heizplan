@@ -436,3 +436,5 @@ Erste Vorabversion zum Testen in einer echten Installation (Neueinrichtung, kein
 
 [Unreleased]: https://github.com/jldillmann/ha-heizplan/compare/v1.0.0...HEAD
 [1.0.0]: https://github.com/jldillmann/ha-heizplan/releases/tag/v1.0.0
+[0.9.0-beta.2]: https://github.com/jldillmann/ha-heizplan/releases/tag/v0.9.0-beta.2
+[0.9.0-beta.1]: https://github.com/jldillmann/ha-heizplan/releases/tag/v0.9.0-beta.1
