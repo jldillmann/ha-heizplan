@@ -126,7 +126,7 @@ Die Integration stellt echte Entitäten bereit, die du in Dashboards und eigenen
 **Je Raum:** Diese Entitäten hängen direkt am Gerät des jeweiligen Thermostats und erscheinen dort auf der Geräteseite. Die Namen beginnen mit „Heizplan“ (Heizplan Soll, Heizplan Status, Heizplan Wärmebedarf, Heizplan aktiv), damit sie auf der Geräteseite des Thermostats eindeutig sind. Bestehende Installationen behalten ihre bisherigen Entitäts-IDs; die IDs hier gelten für neu angelegte Entitäten.
 
 - `sensor.<raum>_heizplan_soll`: aktuell gültige Solltemperatur laut Plan. Bei einem Preset gilt dessen Temperatur, sofern der Thermostat sie über `bt_preset_temperatures` nennt, sonst ist der Wert unbekannt (Attribut `preset`).
-- `sensor.<raum>_heizplan_status`: Plan, Manuell, Boost, Geplante Abwesenheit, Abwesend, offline, Pausiert oder Kein Plan (Attribute `until`, `next_at`, `next_target`).
+- `sensor.<raum>_heizplan_status`: Plan, Manuell, Boost, Geplante Abwesenheit, Abwesend, Offline, Pausiert oder Kein Plan (Attribute `until`, `next_at`, `next_target`).
 - `sensor.<raum>_heizplan_warmebedarf`: Soll minus Ist in K, 0 bei offenem Fenster, ausgeschaltetem oder nicht erreichbarem Thermostat.
 - `switch.<raum>_heizplan_aktiv`: Plan für diesen Raum aktiv oder pausiert.
 
@@ -167,7 +167,7 @@ Das Herzstück ist eine reine Rechenschicht ohne Home-Assistant-Abhängigkeit (`
 - **Diagnose:** Zeitpunkte, die verraten, wann niemand zu Hause war (`away_since`, `away_due`, `presence_changed_at`, Beginn und Ende geplanter Abwesenheiten, Einträge von Anwesenheit und Vorheizen im Ereignisprotokoll), werden geschwärzt; von den Einträgen bleibt nur die Art.
 - **Fenster-Hinweis und Ausfall-Warnung:** ein Timer je Raum statt eines Sensors im Minutentakt. Aktionstasten in der Companion App über die Aktion `notify.mobile_app_*`; für einfache Notify-Entitäten über `notify.send_message`. Nach einem Neustart zählen offene Fenster und nicht erreichbare Thermostate ab dem Neustart neu (die Zeiten werden nicht gespeichert). Eine Meldung wird beim Schließen bzw. bei Rückkehr nur entfernt, wenn sie seit dem Neustart gesendet wurde; ältere Meldungen bleiben in der App stehen. Ist ein Thermostat wieder erreichbar, erhalten `notify`-Entitäten (die keine Meldung entfernen können) „wieder erreichbar“.
 - **Feiertage:** Kalender täglich und bei Änderung der Einstellung über `calendar.get_events` laden. Ein mehrtägiger Termin zählt an jedem Tag, den er abdeckt (ganztägige Termine von Beginn bis vor das Ende, Termine mit Uhrzeit an jedem berührten lokalen Datum), begrenzt auf den geladenen Zeitraum heute −8 bis heute +61. Das betrifft z. B. Kalender mit Schulferien.
-- **Reparaturhinweise** statt stiller Fehler, zum Beispiel: Thermostat fehlt, Benachrichtigungsdienst existiert nicht mehr, Proximity-Sensor entfernt, Thermostat reagiert nicht (mehrfach nicht setzbar), alte Karten-Ressource noch eingetragen. Die Liste mit Ursache und Lösung steht im README unter „Fehlersuche“.
+- **Reparaturhinweise** statt stiller Fehler, zum Beispiel: Thermostat fehlt, Benachrichtigungsdienst existiert nicht mehr, Proximity-Sensor entfernt, Thermostat lässt sich nicht stellen (nach drei Fehlversuchen oder 10 Minuten, Wiederholung alle 5 Minuten), alte Karten-Ressource noch eingetragen. Die Liste mit Ursache und Lösung steht im README unter „Fehlersuche“.
 
 ## Wärmeerzeuger-Modul (Gastherme über eBUS)
 
@@ -219,9 +219,9 @@ Die Karte bleibt optisch, wie sie ist (Nordisch, 24-Stunden-Zeitstrahl, mobile A
 | Plan | Wochenplan eines Raums, „Plan pausiert“ schaltet ihn ab | – |
 | Manuell | Von Hand geänderter Sollwert, mit Ende („Manuell bis 14:00“) oder „Manuell, ohne Ende“ | „Manuell beenden“ |
 | Boost | Kurzes Aufheizen auf die Boost-Temperatur | „Boost beenden“ |
-| Geplante Abwesenheit | Abwesenheit mit Beginn und Ende (z. B. ein Urlaub), mit Koffer-Symbol; in der Oberfläche heißt sie immer so | „Abwesenheit beenden“ |
+| Geplante Abwesenheit | Abwesenheit mit Beginn und Ende (etwa für eine Reise), mit Koffer-Symbol; in der Oberfläche heißt sie immer so | „Abwesenheit beenden“ |
 | Abwesend | Niemand zu Hause (von Hand oder automatisch erkannt); nicht zu verwechseln mit der geplanten Abwesenheit | Schalter „Zuhause/Abwesend“ |
-| offline | Thermostat nicht erreichbar (immer kleingeschrieben, auch am Satzanfang der Statuswerte) | – |
+| Offline | Thermostat nicht erreichbar. Als alleinstehende Bezeichnung (Status, Badge) groß „Offline“, nur im Satz klein („das Thermostat ist offline“) | – |
 
 Abbrechen heißt immer „Abbrechen“ (Editor, Dialoge, Import); „Verwerfen“ und „Zurück zum Plan“ gibt es nicht mehr. Schriftgrößen der Karte: 12 / 14 / 16 / 22 px, kleinste Schrift 12 px; Eingabeelemente und Tippflächen mindestens 40 px.
 

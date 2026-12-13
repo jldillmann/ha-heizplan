@@ -23,6 +23,7 @@ describe("heatView", () => {
     target_temperature: 21,
     demand: 1.5,
     call_for_heat: true,
+    preset_temperatures: {},
   };
 
   it("takes ring and flame of a room with a plan from the integration", () => {

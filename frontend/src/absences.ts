@@ -173,7 +173,9 @@ function renderEditor(card: HeizplanCard, draft: Absence & { isNew: boolean }): 
     </div>`;
   });
   return html`<div class="ueditor">
-    <div class="shead">${draft.isNew ? "Neue Abwesenheit" : "Abwesenheit bearbeiten"}</div>
+    <div class="shead">
+      ${draft.isNew ? "Neue geplante Abwesenheit" : "Geplante Abwesenheit bearbeiten"}
+    </div>
     <label class="srow col"
       ><span>Bezeichnung (optional)</span
       ><input
@@ -226,7 +228,7 @@ export function renderAbsencePanel(card: HeizplanCard, data: CardState): Templat
     return html`<div class="urow ${running ? "aktiv" : ""}">
       <div class="uinfo">
         <div>
-          <b>${icon("bag-suitcase")} ${absence.name || "Abwesenheit"}</b>
+          <b>${icon("bag-suitcase")} ${absence.name || "Geplante Abwesenheit"}</b>
           <span class="badge ${running ? "away" : "muted"}">${running ? "läuft" : "geplant"}</span>
         </div>
         <div class="sub">
@@ -250,7 +252,7 @@ export function renderAbsencePanel(card: HeizplanCard, data: CardState): Templat
           @click=${() => {
             if (
               running ||
-              confirm(`Abwesenheit ${absence.name ? `„${absence.name}“ ` : ""}löschen?`)
+              confirm(`Geplante Abwesenheit ${absence.name ? `„${absence.name}“ ` : ""}löschen?`)
             ) {
               if (card.absenceDraft?.id === absence.id) card.absenceDraft = null;
               void card.run(() => card.api.endAbsence(absence.id));
@@ -295,7 +297,7 @@ export function renderAbsencePanel(card: HeizplanCard, data: CardState): Templat
     </div>
     <div class="sub">
       Endet, sobald eine der gezählten Personen nach Hause kommt – mit „Vorheizen bei Heimkehr“
-      schon auf dem Heimweg. Benötigt „Abwesenheit automatisch erkennen“.
+      schon auf dem Heimweg. Benötigt „Abwesend automatisch erkennen“.
     </div>
   </div>`;
 }

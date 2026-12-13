@@ -273,7 +273,7 @@ test("absences and settings", async ({ page }, info) => {
   await card.getByRole("button", { name: "Abwesenheit planen" }).click();
   await expect(card.getByText("Skiurlaub")).toBeVisible();
   await card.getByRole("button", { name: "Bearbeiten" }).click();
-  await expect(card.getByText("Abwesenheit bearbeiten")).toBeVisible();
+  await expect(card.getByText("Geplante Abwesenheit bearbeiten")).toBeVisible();
   await card.getByRole("button", { name: "Einstellungen" }).click();
   await expect(card.getByText("Manuelle Änderungen")).toBeVisible();
   // holiday names from the calendar

@@ -268,6 +268,7 @@ async def test_state_carries_the_heat_demand(
         "target_temperature": 18.0,
         "demand": 1.5,
         "call_for_heat": True,
+        "preset_temperatures": {"sleep": 18.0},
     }
     assert heat[BAD]["current_temperature"] == 21.0
     assert heat[BAD]["demand"] == 0.0

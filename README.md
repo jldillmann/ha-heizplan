@@ -70,7 +70,7 @@ Die Karte liest ihre Daten über die WebSocket-Befehle `heizplan/state` und `hei
 | Entität | Bedeutung |
 | --- | --- |
 | `sensor.<thermostat>_heizplan_soll` | gültige Solltemperatur (Attribut `preset`) |
-| `sensor.<thermostat>_heizplan_status` | Plan, Manuell, Boost, Geplante Abwesenheit, Abwesend, offline, Pausiert oder Kein Plan |
+| `sensor.<thermostat>_heizplan_status` | Plan, Manuell, Boost, Geplante Abwesenheit, Abwesend, Offline, Pausiert oder Kein Plan |
 | `sensor.<thermostat>_heizplan_warmebedarf` | Soll minus Ist in K |
 | `switch.<thermostat>_heizplan_aktiv` | Plan des Raums aktiv oder pausiert |
 
@@ -93,6 +93,23 @@ Außerdem schreibt Heizplan jede Schaltung ins Logbuch.
 - **Sichern:** Die Datei in den Heizplan-Einstellungen wählen. Mit **Automatisch in Datei sichern** schreibt Heizplan 2 Minuten nach der letzten Änderung von Plänen, Ausnahmen, geplanten Abwesenheiten oder Einstellungen und täglich um 03:17 Uhr eine Zeile (nur, wenn sich der Inhalt geändert hat). Sofort sichern geht mit **Jetzt sichern** in der Karte oder der Aktion `heizplan.backup` (nur Administratoren). Eine Zeile ist ein Export mit Schemaversion (`version`, `minor_version`, `data`), ohne Schalter und Überschreibungen. Fehlt die Datei, erscheint ein Reparaturhinweis.
 - **Wiederherstellen:** In der Karte die Datei importieren (die neueste Zeile gilt) oder die Aktion `heizplan.import` mit einer Zeile bzw. der Antwort von `heizplan.export` im Feld `data` aufrufen. Ältere Schemaversionen werden beim Import auf den aktuellen Stand gebracht, neuere abgelehnt.
 
+## Einstellungsbereiche
+
+Karte und Aktion `set_settings` prüfen dieselben Bereiche; gespeicherte Werte außerhalb werden beim Laden in den Bereich geholt (mit einer Warnung im Protokoll). Innerhalb von 1.x werden die Bereiche nur weiter.
+
+| Einstellung | Bereich |
+| --- | --- |
+| `away_delay_minutes` (Abwesend nach) | 0–240 min |
+| `away_temperature` | 5–22 °C |
+| `override_hours` (manuelle Änderung) | 0,5–48 h |
+| `preheat_km` | 0,5–50 km |
+| `window_minutes` (Fenster-Hinweis) | 1–120 min |
+| `window_snooze_minutes` (Erinnern) | 5–120 min |
+| `window_outdoor_max` | −20 bis 30 °C |
+| `outage_minutes` (Warnung bei Ausfall) | 15–1440 min |
+| `boost_minutes` | 5–180 min |
+| `boost_temperature` | 15–30 °C |
+
 ## Fehlersuche
 
 ### Protokoll (Debug)
@@ -107,7 +124,7 @@ logger:
 
 ### Diagnose herunterladen
 
-**Einstellungen → Geräte & Dienste → Heizplan → ⋮ → Diagnose herunterladen** (oder beim Gerät). Die Datei enthält Pläne, Einstellungen, Raumzustände, aktive Entscheidungen und das Ereignisprotokoll. Zum Schutz deiner Privatsphäre ersetzt Heizplan Benachrichtigungsziele, ausgewählte Personen, Sicherungsdatei und Sensoren der Vorheizen-Einstellung sowie alle Zeiten, die verraten, wann niemand zu Hause war (Beginn und Ende geplanter Abwesenheiten samt Namen, Anwesenheits- und Vorheiz-Zeitpunkte), durch `**REDACTED**`. Prüfe die Datei trotzdem, bevor du sie öffentlich in ein Issue stellst: Thermostat-Namen und Pläne bleiben sichtbar.
+**Einstellungen → Geräte & Dienste → Heizplan → ⋮ → Diagnose herunterladen** (oder beim Gerät). Die Datei enthält Pläne, Einstellungen, Raumzustände, Entscheidungen, das Ereignisprotokoll, aktive Reparaturhinweise, Räume mit fehlgeschlagenem Stellen, geladene Feiertage und die Versionen von Integration und Karte. Zum Schutz deiner Privatsphäre ersetzt Heizplan durch `**REDACTED**`: Benachrichtigungsziele, ausgewählte Personen, Sicherungsdatei und Sensoren des Vorheizens, Namen sowie Beginn und Ende geplanter Abwesenheiten, alle Zeitpunkte, die verraten, wann niemand zu Hause war (Anwesenheit, Vorheizen, Abwesend, „seit“/„bis“ bei Entscheidungen wegen Abwesenheit) und die Zeiten der zugehörigen Verlaufseinträge. Prüfe die Datei trotzdem, bevor du sie öffentlich in ein Issue stellst: Thermostat-Namen und Pläne bleiben sichtbar.
 
 ### Reparaturhinweise
 
@@ -116,7 +133,7 @@ Heizplan meldet Probleme unter **Einstellungen → System → Reparaturen**. Sob
 | Hinweis | Ursache | Lösung |
 | --- | --- | --- |
 | Thermostat für Heizplan fehlt | Das Thermostat gibt es nicht mehr (entfernt oder umbenannt), sein Plan ist verwaist. | Thermostat wieder in der alten Entität benennen oder den Plan mit `set_plan` auf das neue Thermostat übertragen; sonst im Hinweis **Absenden**, um den Plan zu löschen. |
-| Thermostat reagiert nicht | Ein Thermostat konnte mehrfach hintereinander nicht gesetzt werden. | Thermostat und Better Thermostat prüfen (Batterie, Funk, Gerät erreichbar?). Der Hinweis verschwindet, sobald wieder gesetzt werden kann. |
+| Thermostat lässt sich nicht stellen | Heizplan konnte ein Thermostat dreimal hintereinander oder seit mindestens 10 Minuten nicht stellen; es gilt dort nicht die Vorgabe des Heizplans. Heizplan versucht es alle 5 Minuten erneut. | Better Thermostat und Thermostat prüfen (Batterie, Funk, Integration). Der Hinweis verschwindet, sobald das Stellen wieder klappt. |
 | Feiertagskalender fehlt | Der gewählte Kalender existiert nicht. | Kalender (z. B. Integration „Holiday“) wieder einrichten oder in den Einstellungen einen anderen wählen. |
 | Benachrichtigungs-Aktion fehlt | Die Aktion `notify.mobile_app_…` gibt es nicht mehr (Gerät in der Companion App umbenannt). | In den Einstellungen die passende Aktion wählen. |
 | Benachrichtigungs-Entität fehlt | Eine gewählte `notify`-Entität gibt es nicht mehr. | Liste in den Einstellungen anpassen. |

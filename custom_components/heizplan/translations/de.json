@@ -54,10 +54,10 @@
       "message": "Es gibt keine geplante Abwesenheit mit der ID {id}."
     },
     "invalid_absence_period": {
-      "message": "Das Ende der Abwesenheit muss nach dem Beginn liegen."
+      "message": "Das Ende der geplanten Abwesenheit muss nach dem Beginn liegen."
     },
     "absence_in_past": {
-      "message": "Die Abwesenheit liegt vollständig in der Vergangenheit."
+      "message": "Die geplante Abwesenheit liegt vollständig in der Vergangenheit."
     },
     "invalid_preheat_direction_sensor": {
       "message": "Den Richtungssensor {entity_id} gibt es nicht."
@@ -195,7 +195,7 @@
           "plan": "Plan",
           "manual": "Manuell",
           "boost": "Boost",
-          "absence": "Urlaub",
+          "absence": "Geplante Abwesenheit",
           "away": "Abwesend",
           "offline": "Offline",
           "paused": "Pausiert",
@@ -268,6 +268,10 @@
     "backup_target_missing": {
       "title": "Sicherungsdatei von Heizplan fehlt",
       "description": "Die automatische Sicherung ist eingeschaltet, aber die gewählte Sicherungsdatei (Benachrichtigungs-Entität der File-Integration) gibt es nicht (mehr). Es wird nichts gesichert.\n\nRichte die Datei in der File-Integration ein (Ordner `/config/heizplan_backup` unter `allowlist_external_dirs` eintragen, Dateipfad `/config/heizplan_backup/heizplan_sicherung.log`, Zeitstempel aus) und wähle sie in den Heizplan-Einstellungen unter „Sicherung“ aus, oder schalte die automatische Sicherung aus. Danach verschwindet dieser Hinweis."
+    },
+    "climate_unreachable": {
+      "title": "Thermostat lässt sich nicht stellen: {room}",
+      "description": "Heizplan konnte das Thermostat `{entity_id}` dreimal hintereinander oder seit mindestens 10 Minuten nicht stellen. Solange das so bleibt, gilt dort nicht die Vorgabe des Heizplans; Heizplan versucht es alle 5 Minuten erneut.\n\nLetzter Fehler: {error}\n\nPrüfe, ob Better Thermostat und das Thermostat erreichbar sind (Batterie, Funk, Integration). Sobald Heizplan das Thermostat wieder stellen kann, verschwindet dieser Hinweis."
     }
   },
   "services": {
@@ -315,7 +319,7 @@
     },
     "set_today": {
       "name": "Heute setzen",
-      "description": "Hält eine Temperatur oder ein Preset ab jetzt bis zum Beginn des letzten Zeitfensters von heute, sodass die Abend- und Nachtabsenkung des Plans bleibt. Hat der Tag kein späteres Zeitfenster, endet es um 23:59 Uhr. Das ist eine Ausnahme für heute und ersetzt eine laufende manuelle Änderung oder einen Boost des Raums; ab 23:59 Uhr ist nichts mehr übrig. Die Antwort enthält das Datum und „effective“: ob die Vorgabe jetzt für den Raum gilt (nicht bei pausiertem Plan, Urlaub, Abwesend, offline und nicht für morgen).",
+      "description": "Hält eine Temperatur oder ein Preset ab jetzt bis zum Beginn des letzten Zeitfensters von heute, sodass die Abend- und Nachtabsenkung des Plans bleibt. Hat der Tag kein späteres Zeitfenster, endet es um 23:59 Uhr. Das ist eine Ausnahme für heute und ersetzt eine laufende manuelle Änderung oder einen Boost des Raums; ab 23:59 Uhr ist nichts mehr übrig. Die Antwort enthält das Datum und „effective“: ob die Vorgabe jetzt für den Raum gilt (nicht bei pausiertem Plan, geplanter Abwesenheit, Abwesend, offline und nicht für morgen).",
       "fields": {
         "entity_id": {
           "name": "Thermostat",
@@ -333,7 +337,7 @@
     },
     "set_tomorrow": {
       "name": "Morgen setzen",
-      "description": "Hält eine Temperatur oder ein Preset morgen ab dem ersten Zeitfenster des Plans bis zum Beginn des letzten Zeitfensters, sodass die Abend- und Nachtabsenkung bleibt. Hat der Tag kein späteres Zeitfenster, endet es um 23:59 Uhr. Das ist eine Ausnahme für morgen (eine vorhandene wird ersetzt). Die Antwort enthält das Datum und „effective“: ob die Vorgabe jetzt für den Raum gilt (nicht bei pausiertem Plan, Urlaub, Abwesend, offline und nicht für morgen).",
+      "description": "Hält eine Temperatur oder ein Preset morgen ab dem ersten Zeitfenster des Plans bis zum Beginn des letzten Zeitfensters, sodass die Abend- und Nachtabsenkung bleibt. Hat der Tag kein späteres Zeitfenster, endet es um 23:59 Uhr. Das ist eine Ausnahme für morgen (eine vorhandene wird ersetzt). Die Antwort enthält das Datum und „effective“: ob die Vorgabe jetzt für den Raum gilt (nicht bei pausiertem Plan, geplanter Abwesenheit, Abwesend, offline und nicht für morgen).",
       "fields": {
         "entity_id": {
           "name": "Thermostat",
@@ -369,11 +373,11 @@
         },
         "minutes": {
           "name": "Dauer",
-          "description": "Dauer in Minuten. Ohne Angabe gilt die eingestellte Boost-Dauer."
+          "description": "Dauer in Minuten, 1 bis 1440 (weiter als die Einstellung „Boost-Dauer“, 5 bis 180). Ohne Angabe gilt die eingestellte Boost-Dauer."
         },
         "temperature": {
           "name": "Temperatur",
-          "description": "Solltemperatur während des Boosts. Ohne Angabe wird das Preset „boost“ des Thermostats genutzt, sonst die eingestellte Boost-Temperatur."
+          "description": "Solltemperatur während des Boosts, 5 bis 30 °C (weiter als die Einstellung „Boost-Temperatur“, 15 bis 30 °C). Ohne Angabe wird das Preset „boost“ des Thermostats genutzt, sonst die eingestellte Boost-Temperatur."
         },
         "until_next_change": {
           "name": "Bis zum nächsten Wechsel",
@@ -382,7 +386,7 @@
       }
     },
     "reset_override": {
-      "name": "Zurück zum Plan",
+      "name": "Manuell oder Boost beenden",
       "description": "Hebt eine manuelle Änderung oder einen Boost auf.",
       "fields": {
         "entity_id": {
@@ -393,7 +397,7 @@
     },
     "export": {
       "name": "Exportieren",
-      "description": "Gibt alle Pläne, Ausnahmen, Abwesenheiten und Einstellungen als Antwort zurück, mit Schemaversion („version“, „minor_version“, „data“)."
+      "description": "Gibt alle Pläne, Ausnahmen, geplanten Abwesenheiten und Einstellungen als Antwort zurück, mit Schemaversion („version“, „minor_version“, „data“)."
     },
     "import": {
       "name": "Importieren",
@@ -409,17 +413,17 @@
         },
         "include_settings": {
           "name": "Einstellungen übernehmen",
-          "description": "Aus: Pläne, Ausnahmen und Abwesenheiten werden übernommen, die aktuellen Einstellungen bleiben."
+          "description": "Aus: Pläne, Ausnahmen und geplante Abwesenheiten werden übernommen, die aktuellen Einstellungen bleiben."
         }
       }
     },
     "set_absence": {
       "name": "Abwesenheit planen",
-      "description": "Legt eine geplante Abwesenheit (Urlaub) an oder ändert sie. In diesem Zeitraum gilt in allen Räumen die Abwesenheitstemperatur. Bereits vergangene Abwesenheiten werden dabei entfernt. Die Antwort enthält die ID.",
+      "description": "Legt eine geplante Abwesenheit (z. B. Urlaub) an oder ändert sie. In diesem Zeitraum gilt in allen Räumen die Abwesenheitstemperatur. Bereits vergangene geplante Abwesenheiten werden dabei entfernt. Die Antwort enthält die ID.",
       "fields": {
         "id": {
           "name": "ID",
-          "description": "ID einer bestehenden Abwesenheit, die geändert werden soll. Ohne Angabe wird eine neue angelegt."
+          "description": "ID einer bestehenden geplanten Abwesenheit, die geändert werden soll. Ohne Angabe wird eine neue angelegt."
         },
         "name": {
           "name": "Name",
@@ -435,7 +439,7 @@
         },
         "temperature": {
           "name": "Temperatur",
-          "description": "Solltemperatur in allen Räumen während der Abwesenheit. Ohne Angabe 16 °C bzw. beim Ändern der bisherige Wert."
+          "description": "Solltemperatur in allen Räumen während der geplanten Abwesenheit. Ohne Angabe 16 °C bzw. beim Ändern der bisherige Wert."
         },
         "temperatures": {
           "name": "Temperatur je Raum",
@@ -445,11 +449,11 @@
     },
     "end_absence": {
       "name": "Abwesenheit beenden",
-      "description": "Beendet eine laufende geplante Abwesenheit sofort; danach gilt wieder der Plan. Mit ID wird eine noch nicht begonnene (oder schon vergangene) Abwesenheit gelöscht. Die Antwort enthält die IDs der beendeten („ended“) und gelöschten („deleted“) Abwesenheiten.",
+      "description": "Beendet eine laufende geplante Abwesenheit sofort; danach gilt wieder der Plan. Mit ID wird eine noch nicht begonnene (oder schon vergangene) geplante Abwesenheit gelöscht. Die Antwort enthält die IDs der beendeten („ended“) und gelöschten („deleted“) geplanten Abwesenheiten.",
       "fields": {
         "id": {
           "name": "ID",
-          "description": "Nur diese Abwesenheit beenden bzw. löschen. Ohne Angabe werden alle gerade laufenden beendet."
+          "description": "Nur diese geplante Abwesenheit beenden bzw. löschen. Ohne Angabe werden alle gerade laufenden beendet."
         }
       }
     },
@@ -465,7 +469,7 @@
     },
     "backup": {
       "name": "Sichern",
-      "description": "Hängt alle Pläne, Ausnahmen, Abwesenheiten und Einstellungen als eine JSON-Zeile an die Sicherungsdatei an (Einstellung „Sicherungsdatei“, ein Benachrichtigungsdienst der File-Integration). Das Format ist das der Aktion „Exportieren“; eine Zeile lässt sich mit „Importieren“ wiederherstellen. Nur für Administratoren."
+      "description": "Hängt alle Pläne, Ausnahmen, geplanten Abwesenheiten und Einstellungen als eine JSON-Zeile an die Sicherungsdatei an (Einstellung „Sicherungsdatei“, ein Benachrichtigungsdienst der File-Integration). Das Format ist das der Aktion „Exportieren“; eine Zeile lässt sich mit „Importieren“ wiederherstellen. Nur für Administratoren."
     }
   }
 }

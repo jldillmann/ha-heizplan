@@ -6,6 +6,11 @@ key lists in ``types.ts`` match it. When this test fails after a change of
 ``models.py``, ``settings.py`` or ``websocket.py``, regenerate the file with
 ``UPDATE_CONTRACT=1 pytest tests/integration/test_contract.py``, then update
 ``types.ts`` until ``npm test`` passes.
+
+Besides keys the file holds vectors for reading preset temperatures of a
+thermostat (the card reads them itself for rooms without a plan). The ranges of
+the numeric settings go to ``frontend/src/generated/settings-bounds.json``, which
+the card bundles for its steppers.
 """
 
 from __future__ import annotations
@@ -20,6 +25,7 @@ from homeassistant.core import HomeAssistant
 from pytest_homeassistant_custom_component.typing import WebSocketGenerator
 
 from custom_components.heizplan.engine import HeatDemand, Outlook, Reason, Rise, RoomStatus, Target
+from custom_components.heizplan.heat import number_preset_temperatures
 from custom_components.heizplan.models import (
     Absence,
     AwaySource,
@@ -34,8 +40,9 @@ from custom_components.heizplan.runtime import (
     Deviation,
     NextChange,
     RoomDecision,
+    parse_preset_temperatures,
 )
-from custom_components.heizplan.settings import AwayMode, OverrideMode, Settings
+from custom_components.heizplan.settings import SETTING_BOUNDS, AwayMode, OverrideMode, Settings
 from custom_components.heizplan.websocket import (
     API_VERSION,
     SWITCH_KEYS,
@@ -47,12 +54,72 @@ from custom_components.heizplan.websocket import (
 
 from .conftest import WOHNZIMMER, ClimateCalls, SetupHeizplan, set_climate
 
-CONTRACT = Path(__file__).parents[2] / "frontend" / "test" / "fixtures" / "contract.json"
+FRONTEND = Path(__file__).parents[2] / "frontend"
+CONTRACT = FRONTEND / "test" / "fixtures" / "contract.json"
+# bundled into the card (its steppers), so under src/, not test/
+BOUNDS = FRONTEND / "src" / "generated" / "settings-bounds.json"
 NOW = datetime(2026, 12, 10, 4, 0, tzinfo=UTC)
+
+
+# bt_preset_temperatures as Better Thermostat may send it, and number entities of the
+# device as (text, state); see runtime.parse_preset_temperatures, heat.number_preset_temperatures
+PRESET_CASES: list[dict[str, Any]] = [
+    {"attribute": {"Eco": 18, "sleep": "17.5", "boost": 24.0}, "numbers": []},
+    {"attribute": '{"eco": 18.5, "Comfort": " 21 "}', "numbers": []},
+    {"attribute": '{"eco": NaN, "sleep": 17}', "numbers": []},
+    {"attribute": "kein JSON", "numbers": []},
+    {"attribute": "[18, 19]", "numbers": []},
+    {"attribute": [18, 19], "numbers": []},
+    {"attribute": None, "numbers": []},
+    {
+        "attribute": {
+            "eco": None,
+            "away": True,
+            "sleep": "",
+            "home": "warm",
+            "comfort": "1e999",
+            "baby": "19,5",
+            "activity": "+2.5e1",
+            "boost": ".5",
+            "Zuhause": "\u0661\u0668",  # Arabic-Indic digits: no number on either side
+        },
+        "numbers": [],
+    },
+    {
+        "attribute": None,
+        "numbers": [
+            ["number.wz_eco_preset", "16.5"],
+            ["number.wz_preset_komfort", "21"],
+            ["number.wz_voreinstellung_schlaf", "unavailable"],
+            ["number.wz_schlaf", "17"],
+            ["number.wz_preset_eco_2", "15"],
+            ["number.wz_preset_abwesend", ""],
+            ["number.wz_preset_zuhause", "nan"],
+        ],
+    },
+    {
+        "attribute": {"eco": 18},
+        "numbers": [["number.wz_eco_preset", "16"], ["number.wz_boost_preset", "25"]],
+    },
+]
 
 
 def _keys(value: dict[str, Any]) -> list[str]:
     return list(value)
+
+
+def _preset_vectors() -> list[dict[str, Any]]:
+    """Inputs and what the integration reads from them (thermostat's values win)."""
+    return [
+        {
+            **case,
+            "expected": {
+                **number_preset_temperatures((text, state) for text, state in case["numbers"]),
+                **parse_preset_temperatures(case["attribute"]),
+            },
+        }
+        for case in PRESET_CASES
+    ]
 
 
 def contract() -> dict[str, Any]:
@@ -88,6 +155,7 @@ def contract() -> dict[str, Any]:
         "heat": _keys(HeatDemand(20.0, 21.0, 21.0, 1.0, True).as_dict()),
         "next_change": _keys(NextChange(at=NOW, entity_id=None, target=target).as_dict()),
         "next_rise": _keys(Rise(NOW, WOHNZIMMER, 21.0, 4.0).as_dict()),
+        "preset_temperatures": _preset_vectors(),
         "enums": {
             "away_source": [s.value for s in AwaySource],
             "away_mode": [m.value for m in AwayMode],
@@ -121,4 +189,27 @@ async def test_contract_file_is_current(
     assert CONTRACT.read_text(encoding="utf-8") == text, (
         "frontend/test/fixtures/contract.json is outdated: run "
         "UPDATE_CONTRACT=1 pytest tests/integration/test_contract.py and update types.ts"
+    )
+
+
+def test_preset_vectors() -> None:
+    """The shared vectors say what the integration reads (the card must read the same)."""
+    expected = [case["expected"] for case in _preset_vectors()]
+    assert expected[0] == {"eco": 18.0, "sleep": 17.5, "boost": 24.0}
+    assert expected[1] == {"eco": 18.5, "comfort": 21.0}  # JSON text of older versions
+    assert expected[2:7] == [{}] * 5  # no usable mapping
+    assert expected[7] == {"activity": 25.0, "boost": 0.5}  # only numbers
+    assert expected[8] == {"eco": 16.5, "comfort": 21.0}  # first number entity wins
+    assert expected[9] == {"eco": 18.0, "boost": 25.0}  # Better Thermostat's value wins
+
+
+def test_settings_bounds_file_is_current() -> None:
+    """The card's steppers use the ranges the integration checks (SETTING_BOUNDS)."""
+    text = json.dumps({n: b.as_dict() for n, b in SETTING_BOUNDS.items()}, indent=2) + "\n"
+    if os.environ.get("UPDATE_CONTRACT"):  # pragma: no cover - developer tool
+        BOUNDS.parent.mkdir(exist_ok=True)
+        BOUNDS.write_text(text, encoding="utf-8")
+    assert BOUNDS.read_text(encoding="utf-8") == text, (
+        "frontend/src/generated/settings-bounds.json is outdated: run "
+        "UPDATE_CONTRACT=1 pytest tests/integration/test_contract.py"
     )

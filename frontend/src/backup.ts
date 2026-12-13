@@ -256,7 +256,7 @@ export function renderBackup(card: HeizplanCard, data: CardState, s: Settings): 
               )}
             </div>
             <div class="sub">
-              Ersetzt alle Pläne, Ausnahmen und
+              Ersetzt alle Pläne, Ausnahmen und geplanten
               Abwesenheiten${card.importSettings ? " und die Einstellungen" : ""} durch die
               Sicherung.
             </div>

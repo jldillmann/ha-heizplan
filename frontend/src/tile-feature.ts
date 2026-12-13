@@ -170,7 +170,7 @@ export class HeizplanTimelineFeature extends LitElement {
           ? `Plan · ${view.next}`
           : "Plan"
         : absence
-          ? `Abwesenheit ${view.badge?.text ?? ""}`.trim()
+          ? `${statusName("absence")}${decision?.until ? ` ${view.badge?.text ?? ""}` : ""}`.trim()
           : (view.badge?.text ?? statusName(status));
     return html`<div class="tf">
       <div

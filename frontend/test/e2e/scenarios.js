@@ -17,6 +17,7 @@ function addRoom(hass, STATE, id, name, extra = {}, dec = {}) {
     target_temperature: 18,
     demand: dec.demand ?? 0,
     call_for_heat: false,
+    preset_temperatures: { ...st.attributes.bt_preset_temperatures },
   };
 }
 /** A running absence (Skiurlaub until Mon 18:00): Badezimmer 18 °C, Wohnzimmer 16 °C, both lowered. */

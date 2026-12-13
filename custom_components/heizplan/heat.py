@@ -21,24 +21,22 @@ from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from homeassistant.core import (
-    CALLBACK_TYPE,
     Event,
     EventStateChangedData,
     HomeAssistant,
     callback,
 )
 from homeassistant.helpers import entity_registry as er
-from homeassistant.helpers.event import async_track_state_change_event
 
 from . import engine
-from .runtime import ChangeKind, ClimateState, ComponentBase
+from .runtime import ChangeKind, ClimateState, ComponentBase, parse_temperature
 
 if TYPE_CHECKING:
     from .coordinator import HeizplanCoordinator
 
 
 # Words in the name of a Better Thermostat number entity that tell which preset it sets
-# (the same table as the card's ``presetTemperatures``).
+# (the same table as the card's ``PRESET_WORDS``).
 PRESET_WORDS = {
     "eco": ("eco",),
     "away": ("away", "abwesend"),
@@ -51,34 +49,56 @@ PRESET_WORDS = {
 }
 
 
-def device_preset_temperatures(hass: HomeAssistant, entity_id: str) -> dict[str, float]:
-    """Preset temperatures from the number entities on the device of a thermostat.
+def number_text(entity_id: str, translation_key: str | None, name: str | None) -> str:
+    """What the preset of a number entity is read from (lower case)."""
+    return f"{entity_id} {translation_key or ''} {name or ''}".lower()
 
-    For Better Thermostat versions that do not tell ``bt_preset_temperatures``: number
-    entities of the same device whose name says "preset" (or "Voreinstellung") and a
-    preset word.
+
+def number_preset_temperatures(numbers: Iterable[tuple[str, str]]) -> dict[str, float]:
+    """Preset temperatures from number entities, each as (:func:`number_text`, state).
+
+    A number counts if its text says "preset" (or "Voreinstellung") and a preset word;
+    the first number of a preset wins. The same rule as ``numberPresetTemperatures`` in
+    the card, checked by the shared vectors in ``tests/integration/test_contract.py``.
     """
-    registry = er.async_get(hass)
-    entry = registry.async_get(entity_id)
-    if entry is None or entry.device_id is None:
-        return {}
     found: dict[str, float] = {}
-    for number in er.async_entries_for_device(registry, entry.device_id):
-        state = hass.states.get(number.entity_id)
-        if number.domain != "number" or state is None:
-            continue
-        name = state.attributes.get("friendly_name") or ""
-        text = f"{number.entity_id} {number.translation_key or ''} {name}".lower()
+    for text, state in numbers:
         if "preset" not in text and "voreinstellung" not in text:
             continue
-        try:
-            value = float(state.state)
-        except ValueError:
+        value = parse_temperature(state)
+        if value is None:
             continue
         for preset, words in PRESET_WORDS.items():
             if preset not in found and any(word in text for word in words):
                 found[preset] = value
     return found
+
+
+def device_numbers(hass: HomeAssistant, entity_id: str) -> list[er.RegistryEntry]:
+    """The number entities on the device of a thermostat."""
+    registry = er.async_get(hass)
+    entry = registry.async_get(entity_id)
+    if entry is None or entry.device_id is None:
+        return []
+    return [
+        number
+        for number in er.async_entries_for_device(registry, entry.device_id)
+        if number.domain == "number"
+    ]
+
+
+def device_preset_temperatures(hass: HomeAssistant, entity_id: str) -> dict[str, float]:
+    """Preset temperatures from the number entities on the device of a thermostat.
+
+    For Better Thermostat versions that do not tell ``bt_preset_temperatures``.
+    """
+    numbers: list[tuple[str, str]] = []
+    for number in device_numbers(hass, entity_id):
+        if (state := hass.states.get(number.entity_id)) is None:
+            continue
+        name = state.attributes.get("friendly_name")
+        numbers.append((number_text(number.entity_id, number.translation_key, name), state.state))
+    return number_preset_temperatures(numbers)
 
 
 def preset_temperatures(
@@ -95,20 +115,27 @@ class HeatWatch(ComponentBase):
         super().__init__(coordinator)
         self._demands: dict[str, engine.HeatDemand] = {}
         self._needing: set[str] = set()  # rooms that need heat (with hysteresis)
-        self._tracked: frozenset[str] = frozenset()
-        self._unsub_states: CALLBACK_TYPE | None = None
+        self._numbers: dict[str, str] = {}  # number entity on a room's device -> room
 
     def on_start(self) -> None:
-        """Follow the rooms."""
-        self.track(self.coordinator.async_add_listener(self._subscribe, ChangeKind.ROOMS))
-        self._subscribe()
+        """Follow the rooms and the number entities on their devices (preset temperatures)."""
+        self.track_rooms(self._async_on_state_change, extra=self._device_numbers)
+        # a number entity added to or removed from a device
+        self.track(
+            self.hass.bus.async_listen(
+                er.EVENT_ENTITY_REGISTRY_UPDATED,
+                self._async_on_registry_updated,
+                event_filter=_is_number,
+            )
+        )
 
-    def on_stop(self) -> None:
-        """Release the state subscription."""
-        if self._unsub_states is not None:
-            self._unsub_states()
-            self._unsub_states = None
-        self._tracked = frozenset()
+    def _device_numbers(self) -> list[str]:
+        self._numbers = {
+            number.entity_id: room
+            for room in self.planned_rooms()
+            for number in device_numbers(self.hass, room)
+        }
+        return list(self._numbers)
 
     # ------------------------------------------------------------------
     # reading
@@ -148,16 +175,17 @@ class HeatWatch(ComponentBase):
         target = decision.target if decision is not None else None
         climate = ClimateState.from_state(self.hass.states.get(entity_id))
         if climate is None:
-            return engine.heat_demand(target, online=False)
-        if (
-            target is not None
-            and target.preset is not None
-            and target.preset.lower() not in climate.preset_temperatures
-        ):
-            # Better Thermostat does not tell it: the number entities of the device may
-            climate = replace(
-                climate, preset_temperatures=preset_temperatures(self.hass, entity_id, climate)
+            # the card still shows the preset temperatures the number entities tell
+            return engine.heat_demand(
+                target,
+                online=False,
+                preset_temperatures=device_preset_temperatures(self.hass, entity_id),
             )
+        # what Better Thermostat does not tell, the number entities of the device may (the
+        # card shows these temperatures for the presets of the plan)
+        climate = replace(
+            climate, preset_temperatures=preset_temperatures(self.hass, entity_id, climate)
+        )
         return climate.heat(target)
 
     def _store(self, entity_id: str) -> bool:
@@ -176,23 +204,18 @@ class HeatWatch(ComponentBase):
     # ------------------------------------------------------------------
 
     @callback
-    def _subscribe(self, _kind: ChangeKind | None = None) -> None:
-        coordinator = self.coordinator
-        wanted = frozenset(set(coordinator.data.rooms) - coordinator.registry.orphaned)
-        if wanted == self._tracked and self._unsub_states is not None:
-            return
-        if self._unsub_states is not None:
-            self._unsub_states()
-            self._unsub_states = None
-        self._tracked = wanted
-        if wanted:
-            self._unsub_states = async_track_state_change_event(
-                self.hass, sorted(wanted), self._async_on_state_change
-            )
+    def _async_on_registry_updated(self, _event: Event[er.EventEntityRegistryUpdatedData]) -> None:
+        self.retrack_rooms()
 
     @callback
     def _async_on_state_change(self, event: Event[EventStateChangedData]) -> None:
         entity_id = event.data["entity_id"]
+        room = self._numbers.get(entity_id)
+        if room is not None:  # a preset number of a room's device
+            if self._store(room):
+                self.coordinator.notify(ChangeKind.HEAT, {room})
+                self.coordinator.thermostat_traits_changed(room)
+            return
         if self._store(entity_id):
             self.coordinator.notify(ChangeKind.HEAT, {entity_id})
         # the setpoint only counts while a manual change or boost holds it
@@ -201,6 +224,11 @@ class HeatWatch(ComponentBase):
         new = _rise_traits(ClimateState.from_state(event.data["new_state"]), overridden)
         if old != new:
             self.coordinator.thermostat_traits_changed(entity_id)
+
+
+@callback
+def _is_number(data: er.EventEntityRegistryUpdatedData) -> bool:
+    return data["entity_id"].startswith("number.")
 
 
 def _rise_traits(climate: ClimateState | None, overridden: bool) -> tuple[object, ...] | None:

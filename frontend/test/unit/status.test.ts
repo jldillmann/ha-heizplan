@@ -189,17 +189,17 @@ describe("a running absence behind a boost or manual change", () => {
       decision({ status: "boost", until: "2026-12-10T12:30:00+01:00" }),
       absenceCtx,
     );
-    expect(boost.note).toBe("danach Abwesenheit bis Mo 18:00");
+    expect(boost.note).toBe("danach geplante Abwesenheit bis Mo 18:00");
     const manual = describeStatus(
       decision({ status: "manual", until: "2026-12-10T14:00:00+01:00" }),
       absenceCtx,
     );
-    expect(manual.note).toBe("danach Abwesenheit bis Mo 18:00");
+    expect(manual.note).toBe("danach geplante Abwesenheit bis Mo 18:00");
   });
 
   it("warns that an unlimited manual change keeps the absence waiting", () => {
     const manual = describeStatus(decision({ status: "manual", until: null }), absenceCtx);
-    expect(manual.note).toBe("Abwesenheit gilt erst nach „Manuell beenden“");
+    expect(manual.note).toBe("Geplante Abwesenheit gilt erst nach „Manuell beenden“");
   });
 
   it("has no note without a running absence", () => {

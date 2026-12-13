@@ -280,9 +280,9 @@ test.describe("states", () => {
     await expect(bad.locator(".seg.uov.cur")).toHaveCount(0);
     await expect(wohnzimmer.locator(".seg.uov")).toHaveCount(1);
     await expect(wohnzimmer.locator(".seg.uov.cur")).toHaveCount(0);
-    await expect(bad.locator(".status")).toContainText("danach Abwesenheit bis Mo 18:00");
+    await expect(bad.locator(".status")).toContainText("danach geplante Abwesenheit bis Mo 18:00");
     await expect(wohnzimmer.locator(".status")).toContainText(
-      "Abwesenheit gilt erst nach „Manuell beenden“",
+      "Geplante Abwesenheit gilt erst nach „Manuell beenden“",
     );
     // the plan is drawn as it is, with its active segment, and the week has no suitcase markers
     await expect(wohnzimmer.locator(".seg.cur")).toHaveCount(1);
@@ -419,11 +419,13 @@ test.describe("settings", () => {
   });
 });
 
-test('tile: a planned absence reads "Abwesenheit bis …" with the suitcase', async ({ page }) => {
+test('tile: a planned absence reads "Geplante Abwesenheit bis …" with the suitcase', async ({
+  page,
+}) => {
   await page.clock.setFixedTime(NOW);
   await page.goto("/frontend/test/e2e/tile.html?s=absence");
   const tile = page.locator("heizplan-timeline").first();
-  await expect(tile).toContainText("Abwesenheit bis Mo 18:00");
+  await expect(tile).toContainText("Geplante Abwesenheit bis Mo 18:00");
   await expect(tile.locator(".meta svg")).toBeVisible();
   await expect(tile).not.toContainText("Status:");
 });

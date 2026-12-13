@@ -9,8 +9,11 @@ from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field, fields
 from enum import StrEnum
+import logging
 import math
 from typing import Any
+
+_LOGGER = logging.getLogger(__name__)
 
 WEEKDAYS = 7
 MIN_TEMPERATURE = 5.0  # °C, lowest target a slot or setting may ask for
@@ -42,15 +45,37 @@ class InvalidSettingError(ValueError):
         self.message = message
 
 
-_MINUTE_SETTINGS = (
-    "away_delay_minutes",
-    "window_minutes",
-    "window_snooze_minutes",
-    "outage_minutes",
-    "boost_minutes",
-)
-_POSITIVE_SETTINGS = ("override_hours", "preheat_km")
-_TEMPERATURE_SETTINGS = ("away_temperature", "boost_temperature")
+@dataclass(frozen=True, slots=True)
+class Bounds:
+    """Range of a numeric setting: ``min`` to ``max`` (inclusive), ``step`` of the card."""
+
+    min: float
+    max: float
+    step: float
+    unit: str = ""
+
+    def as_dict(self) -> dict[str, float | str]:
+        return {"min": self.min, "max": self.max, "step": self.step, "unit": self.unit}
+
+
+# Range of every numeric setting: checked for actions (``validate_setting``), applied to
+# stored settings (``Settings.from_dict``) and used by the card's steppers (exported to
+# ``frontend/src/generated/settings-bounds.json`` by ``tests/integration/test_contract.py``).
+# Whole numbers for int settings. Within 1.x ranges only get wider: no min may rise and
+# no max may fall (frozen in ``tests/integration/test_compat.py``).
+SETTING_BOUNDS: dict[str, Bounds] = {
+    "away_delay_minutes": Bounds(0, 240, 5, "min"),
+    "away_temperature": Bounds(MIN_TEMPERATURE, 22.0, 0.5, "°C"),
+    "override_hours": Bounds(0.5, 48.0, 0.5, "h"),
+    "preheat_km": Bounds(0.5, 50.0, 0.5, "km"),
+    "window_minutes": Bounds(1, 120, 1, "min"),
+    "window_snooze_minutes": Bounds(5, 120, 5, "min"),
+    "window_outdoor_max": Bounds(-20.0, 30.0, 1.0, "°C"),
+    "outage_minutes": Bounds(15, 1440, 15, "min"),
+    "holiday_weekday": Bounds(0, WEEKDAYS - 1, 1),
+    "boost_minutes": Bounds(5, 180, 5, "min"),
+    "boost_temperature": Bounds(15.0, MAX_TEMPERATURE, 0.5, "°C"),
+}
 NOTIFY_ACTION_PREFIX = "notify.mobile_app_"
 
 # Settings holding entity ids (a string or a list of strings). Renaming one of
@@ -119,19 +144,33 @@ def _convert(value: Any, default: Any) -> Any:
     return _to_str_list(value)
 
 
+def _clamp(name: str, value: Any) -> Any:
+    """``value`` moved into the bounds of setting ``name`` (numbers only), with a warning.
+
+    A moved value gets the type of the default (an int stored for a float setting stays
+    a float, ``override_hours: 0`` becomes 0.5).
+    """
+    bounds = SETTING_BOUNDS.get(name)
+    if bounds is None or isinstance(value, bool) or not isinstance(value, int | float):
+        return value
+    if bounds.min <= value <= bounds.max:
+        return value
+    clamped = type(getattr(_DEFAULTS, name))(bounds.min if value < bounds.min else bounds.max)
+    _LOGGER.warning(
+        "%s: %s outside %s to %s, using %s", name, value, bounds.min, bounds.max, clamped
+    )
+    return clamped
+
+
 def validate_setting(name: str, value: Any) -> None:
     """Check the range of one setting; raise :class:`InvalidSettingError`.
 
     The type is not checked here (see :meth:`Settings.coerce`).
     """
-    if name in _MINUTE_SETTINGS and value < 0:
-        raise InvalidSettingError(name, "Wert ab 0 erwartet")
-    if name in _POSITIVE_SETTINGS and value <= 0:
-        raise InvalidSettingError(name, "Wert größer als 0 erwartet")
-    if name == "holiday_weekday" and not 0 <= value < WEEKDAYS:
-        raise InvalidSettingError(name, "0 bis 6 erwartet")
-    if name in _TEMPERATURE_SETTINGS and not MIN_TEMPERATURE <= value <= MAX_TEMPERATURE:
-        raise InvalidSettingError(name, f"{MIN_TEMPERATURE:g} bis {MAX_TEMPERATURE:g} °C erwartet")
+    bounds = SETTING_BOUNDS.get(name)
+    if bounds is not None and not bounds.min <= value <= bounds.max:
+        unit = f" {bounds.unit}" if bounds.unit else ""
+        raise InvalidSettingError(name, f"{bounds.min:g} bis {bounds.max:g}{unit} erwartet")
     if name == "notify_action" and value and not value.startswith(NOTIFY_ACTION_PREFIX):
         raise InvalidSettingError(name, f"Aktion {NOTIFY_ACTION_PREFIX}… erwartet")
     if name == "notify_entities" and not all(e.startswith("notify.") for e in value):
@@ -183,8 +222,10 @@ class Settings:
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> Settings:
+        """Stored settings; numbers outside :data:`SETTING_BOUNDS` (from an older version
+        with other ranges) are moved into the range instead of failing."""
         known = {f.name for f in fields(cls)}
-        obj = cls(**{k: v for k, v in data.items() if k in known})
+        obj = cls(**{k: _clamp(k, v) for k, v in data.items() if k in known})
         obj.away_mode = AwayMode(obj.away_mode)
         obj.override_mode = OverrideMode(obj.override_mode)
         obj.validate()

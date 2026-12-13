@@ -7,6 +7,7 @@ from typing import Any
 
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.components.sensor import SensorDeviceClass, SensorStateClass
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import (
     ATTR_UNIT_OF_MEASUREMENT,
     SERVICE_TURN_OFF,
@@ -17,13 +18,15 @@ from homeassistant.const import (
     STATE_UNKNOWN,
 )
 from homeassistant.core import HomeAssistant, State
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.heizplan.const import DOMAIN
 from custom_components.heizplan.coordinator import HeizplanCoordinator
 from custom_components.heizplan.engine import RoomStatus
-from custom_components.heizplan.entity import entity_unique_id
+from custom_components.heizplan.entity import entity_unique_id, room_of_unique_id
+from custom_components.heizplan.runtime import ChangeKind
 
 from .conftest import (
     BAD,
@@ -34,9 +37,27 @@ from .conftest import (
     advance,
     set_climate,
 )
-from .test_room_entity import register_thermostat
 
 PRESET_TEMPERATURES = {"sleep": 17.0, "eco": 18.0}
+
+
+def register_thermostat(
+    hass: HomeAssistant, config_entry: MockConfigEntry, object_id: str, name: str
+) -> er.RegistryEntry:
+    """A Better Thermostat climate entity on a device of its own."""
+    device = dr.async_get(hass).async_get_or_create(
+        config_entry_id=config_entry.entry_id,
+        identifiers={("better_thermostat", object_id)},
+        name=name,
+    )
+    return er.async_get(hass).async_get_or_create(
+        "climate",
+        "better_thermostat",
+        f"uid_{object_id}",
+        suggested_object_id=object_id,
+        device_id=device.id,
+        config_entry=config_entry,
+    )
 
 
 @dataclass
@@ -139,6 +160,59 @@ async def test_renamed_thermostat_keeps_the_entities(
     assert {key: f.entity_id("sensor", f.wohnzimmer, key) for key in entity_ids} == entity_ids
     assert f.state("sensor", "status").state == str(RoomStatus.PLAN)
     assert f.state("sensor", "target").state == "17.0"
+
+
+async def test_room_entity_writes_only_for_its_room(
+    hass: HomeAssistant, setup_heizplan: SetupHeizplan, climate_calls: ClimateCalls
+) -> None:
+    f = await fixture(hass, setup_heizplan)
+    writes = f.state("sensor", "status").last_updated
+    f.coordinator.notify(ChangeKind.DECISIONS, {BAD})
+    await hass.async_block_till_done()
+    assert f.state("sensor", "status").last_updated == writes
+
+
+async def test_stale_room_entities_are_removed(
+    hass: HomeAssistant, setup_heizplan: SetupHeizplan, climate_calls: ClimateCalls
+) -> None:
+    """A room that lost its plan while Heizplan was off loses its entities, but not on unload."""
+    f = await fixture(hass, setup_heizplan)
+    registry = er.async_get(hass)
+
+    def stale() -> er.RegistryEntry:
+        return registry.async_get_or_create(
+            "sensor",
+            DOMAIN,
+            entity_unique_id(f.entry.entry_id, "status", f.bad),
+            config_entry=f.entry,
+            suggested_object_id="stale",
+        )
+
+    entity = stale()
+    f.coordinator.notify(ChangeKind.ROOMS)
+    await hass.async_block_till_done()
+    assert registry.async_get(entity.entity_id) is None
+
+    # a late notification while the entry unloads touches nothing
+    entity = stale()
+    f.entry.mock_state(hass, ConfigEntryState.UNLOAD_IN_PROGRESS)
+    f.coordinator.notify(ChangeKind.ROOMS)
+    await hass.async_block_till_done()
+    assert registry.async_get(entity.entity_id) is not None
+    f.entry.mock_state(hass, ConfigEntryState.LOADED)
+    f.coordinator.notify(ChangeKind.ROOMS)
+    await hass.async_block_till_done()
+    assert registry.async_get(entity.entity_id) is None
+    # house-wide entities are never taken for room entities
+    assert registry.async_get_entity_id("switch", DOMAIN, f"{f.entry.entry_id}_active") is not None
+
+
+def test_unique_ids_tell_house_and_room_entities_apart() -> None:
+    registry_id = "0123456789abcdef0123456789abcdef"
+    assert room_of_unique_id("entry", f"entry_{registry_id}_status") == registry_id
+    assert room_of_unique_id("entry", "entry_thermostats_offline") is None
+    assert room_of_unique_id("entry", "entry_active") is None
+    assert room_of_unique_id("entry", f"entry_{registry_id}") is None
 
 
 # ---------------------------------------------------------------------------
@@ -494,3 +568,41 @@ async def test_preset_temperature_from_the_number_entities_of_the_device(
     set_climate(hass, WOHNZIMMER, preset_mode="sleep", bt_preset_temperatures={"Sleep": 17.0})
     await hass.async_block_till_done()
     assert f.state("sensor", "target").state == "17.0"
+
+
+async def test_preset_number_change_updates_the_room(
+    hass: HomeAssistant, setup_heizplan: SetupHeizplan, climate_calls: ClimateCalls
+) -> None:
+    """A preset number entity of the device is followed: no climate change needed."""
+    f = await fixture(hass, setup_heizplan, bt_preset_temperatures=None)
+    er.async_get(hass).async_get_or_create(
+        "number",
+        "better_thermostat",
+        "wz_eco_preset",
+        suggested_object_id="wz_eco_preset",
+        device_id=f.wohnzimmer.device_id,
+    )
+    hass.states.async_set("number.wz_eco_preset", "18.0")
+    await hass.async_block_till_done()
+
+    def presets() -> object:
+        return f.coordinator.snapshot().as_dict(detail=False)["heat"][WOHNZIMMER][
+            "preset_temperatures"
+        ]
+
+    assert presets() == {"eco": 18.0}
+    hass.states.async_set("number.wz_eco_preset", "16.5")
+    await hass.async_block_till_done()
+    assert presets() == {"eco": 16.5}
+
+    # a number without a state yet counts for nothing
+    er.async_get(hass).async_get_or_create(
+        "number", "better_thermostat", "wz_boost_preset", device_id=f.wohnzimmer.device_id
+    )
+    await hass.async_block_till_done()
+    assert presets() == {"eco": 16.5}
+
+    # an offline thermostat keeps the temperatures its number entities tell
+    hass.states.async_set(WOHNZIMMER, STATE_UNAVAILABLE)
+    await hass.async_block_till_done()
+    assert presets() == {"eco": 16.5}

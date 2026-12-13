@@ -4,6 +4,7 @@ import { html, type TemplateResult } from "lit";
 import type { HeizplanCard } from "./card";
 import { icon, renderSwitch as renderHaSwitch } from "./components";
 import type { Option } from "./entities";
+import { SETTING_BOUNDS, stepSetting, type NumericSetting } from "./settings-bounds";
 import { fmt } from "./format";
 import type { Settings } from "./types";
 
@@ -54,25 +55,18 @@ export function renderChoice<K extends keyof Settings>(
   </div>`;
 }
 
-export function renderNumber(
-  card: HeizplanCard,
-  key: KeysOf<number>,
-  unit: string,
-  step: number,
-  min: number,
-  max: number,
-): TemplateResult {
+export function renderNumber(card: HeizplanCard, key: NumericSetting): TemplateResult {
   const value = card.data?.settings[key] ?? 0;
-  const change = (delta: number): void => {
-    const v = Math.round((value + delta) * 10) / 10;
-    setSetting(card, { [key]: Math.max(min, Math.min(max, v)) });
+  const { step, unit } = SETTING_BOUNDS[key];
+  const change = (steps: number): void => {
+    setSetting(card, { [key]: stepSetting(key, value, steps) });
   };
   return html`<div class="stepper">
     <button
       aria-label="weniger"
       ?disabled=${readOnly(card)}
       @click=${() => {
-        change(-step);
+        change(-1);
       }}
     >
       ${icon("minus")}
@@ -82,7 +76,7 @@ export function renderNumber(
       aria-label="mehr"
       ?disabled=${readOnly(card)}
       @click=${() => {
-        change(step);
+        change(1);
       }}
     >
       ${icon("plus")}

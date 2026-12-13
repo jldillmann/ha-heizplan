@@ -6,8 +6,13 @@ from typing import Any
 
 from homeassistant.components.diagnostics import REDACTED, async_redact_data
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import issue_registry as ir
+from homeassistant.loader import async_get_integration
 
-from .coordinator import HeizplanConfigEntry
+from .const import DOMAIN
+from .coordinator import HeizplanConfigEntry, HeizplanCoordinator
+from .engine import Reason
+from .frontend import async_card_version
 
 # Settings that identify people, their devices or their whereabouts.
 TO_REDACT_SETTINGS = {
@@ -23,17 +28,53 @@ TO_REDACT_SETTINGS = {
 TO_REDACT_ABSENCE = {"name", "start", "end"}
 # When the home was empty or someone came home.
 TO_REDACT_PRESENCE = {"away_since", "away_due", "changed_at"}
-# History entries of presence detection and preheating (and changes they
-# caused) keep only their event type: times and details tell when nobody is home.
-PRESENCE_EVENT_PREFIXES = ("presence_", "preheat_")
+# History entries of presence detection, preheating and planned absences (and
+# changes they caused) keep only their event type (and the absence id): times
+# and details tell when nobody is at home.
+PRESENCE_EVENT_PREFIXES = ("presence_", "preheat_", "absence_")
 PRESENCE_SOURCES = {"presence", "preheat"}
+# Times in any other history entry that tell when nobody is at home (when away is due).
+TO_REDACT_HISTORY = {"start", "end", "due"}
+# Decisions (and history entries) for these reasons tell when nobody is at home.
+AWAY_REASONS = {str(Reason.ABSENCE), str(Reason.AWAY)}
+TO_REDACT_DECISION = {"since", "until"}
 
 
 def _redact_history(entry: dict[str, Any]) -> dict[str, Any]:
     event = str(entry.get("event", ""))
     if event.startswith(PRESENCE_EVENT_PREFIXES) or entry.get("source") in PRESENCE_SOURCES:
-        return {"event": event, "time": REDACTED}
-    return entry
+        kept = {"id": entry["id"]} if "id" in entry else {}
+        return {"event": event, **kept, "time": REDACTED}
+    redacted = {k: REDACTED if k in TO_REDACT_HISTORY else v for k, v in entry.items()}
+    if event == "away" or entry.get("reason") in AWAY_REASONS:
+        redacted["time"] = REDACTED
+    return redacted
+
+
+def _redact_decision(decision: dict[str, Any]) -> dict[str, Any]:
+    if decision.get("reason") not in AWAY_REASONS:
+        return decision
+    return async_redact_data(decision, TO_REDACT_DECISION)
+
+
+def _issues(hass: HomeAssistant) -> list[dict[str, Any]]:
+    """Active repair issues of Heizplan (ids carry entity ids, never personal data)."""
+    return [
+        {"issue_id": issue.issue_id, "translation_key": issue.translation_key}
+        for (domain, _), issue in sorted(ir.async_get(hass).issues.items())
+        if domain == DOMAIN and issue.active
+    ]
+
+
+def _holidays(hass: HomeAssistant, coordinator: HeizplanCoordinator) -> dict[str, Any]:
+    """Loaded holidays with their names and the state of the calendar."""
+    calendar = coordinator.holiday_calendar
+    state = hass.states.get(calendar.calendar) if calendar.calendar else None
+    return {
+        "calendar": calendar.calendar or None,
+        "calendar_state": state.state if state is not None else None,
+        "names": {d.isoformat(): name for d, name in sorted(calendar.holidays.items())},
+    }
 
 
 async def async_get_config_entry_diagnostics(
@@ -47,6 +88,15 @@ async def async_get_config_entry_diagnostics(
     data = async_redact_data(data, TO_REDACT_PRESENCE)
     runtime = async_redact_data(coordinator.snapshot().as_dict(), TO_REDACT_PRESENCE)
     runtime["history"] = [_redact_history(h) for h in runtime["history"]]
+    runtime["decisions"] = {e: _redact_decision(d) for e, d in runtime["decisions"].items()}
+    runtime["climate_failing"] = coordinator.writer.failing
+    runtime["issues"] = _issues(hass)
+    runtime["holiday_calendar"] = _holidays(hass, coordinator)
+    integration = await async_get_integration(hass, DOMAIN)
+    runtime["versions"] = {
+        "integration": str(integration.version or ""),
+        "card": await async_card_version(hass),
+    }
     return {
         "entry": {
             "version": entry.version,

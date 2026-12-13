@@ -552,7 +552,7 @@ async def test_outage_notice_and_recovery(
     await at(hass, frozen, "2026-12-10T05:59:59+01:00")
     assert notify.action == []
     await at(hass, frozen, "2026-12-10T06:00:00+01:00")
-    title = "⚠ Thermostat nicht erreichbar – Wohnzimmer"  # noqa: RUF001
+    title = "⚠ Thermostat offline – Wohnzimmer"  # noqa: RUF001
     message = (
         "Seit 60 Minuten keine Verbindung (Batterie oder Funk prüfen). "
         "Der Heizplan kann dort gerade nicht schalten."
@@ -572,7 +572,7 @@ async def test_outage_notice_and_recovery(
     ]
     assert notify.entities[0].data == {
         "entity_id": [ENTITY],
-        "title": "✅ Thermostat wieder erreichbar – Wohnzimmer",  # noqa: RUF001
+        "title": "✅ Thermostat wieder online – Wohnzimmer",  # noqa: RUF001
         "message": "Der Heizplan kann dort wieder schalten.",
     }
     state = hass.states.get(OFFLINE_SENSOR)
@@ -630,10 +630,12 @@ async def test_dropped_room_removes_its_notices(
 ) -> None:
     """Deleting the plan of a reported room removes its window and outage notices."""
     set_climate(hass, BAD)
-    entry = await setup(hass, setup_heizplan, rooms={WOHNZIMMER: PLAN, BAD: PLAN}, outage_minutes=5)
+    entry = await setup(
+        hass, setup_heizplan, rooms={WOHNZIMMER: PLAN, BAD: PLAN}, outage_minutes=15
+    )
     open_window(hass)
     hass.states.async_set(BAD, STATE_UNAVAILABLE)
-    await at(hass, frozen, "2026-12-10T05:10:00+01:00")
+    await at(hass, frozen, "2026-12-10T05:20:00+01:00")
     assert len(notify.action) == 2
     notify.clear()
 
