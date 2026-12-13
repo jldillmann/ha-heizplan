@@ -108,7 +108,7 @@ export function buildDashboard(
   const windows = heizplanSensor(registry, "window_open");
   if (windows) badges.push(countBadge(windows, "Fenster offen", "light-blue"));
   const offline = heizplanSensor(registry, "thermostats_offline");
-  if (offline) badges.push(countBadge(offline, "Offline", "red"));
+  if (offline) badges.push(countBadge(offline, "offline", "red"));
 
   const sections: Lovelace[] = [
     {

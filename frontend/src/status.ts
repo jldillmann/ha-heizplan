@@ -90,7 +90,7 @@ function offlineView(since: string, now: Date): StatusView {
       kind: "offline",
       icon: "alert",
       text: `offline seit ${sinceLabel(since, now)}`,
-      hint: "Thermostat nicht erreichbar – Batterie und Funk prüfen. Der Plan wird nachgeholt, sobald es wieder da ist.",
+      hint: "Thermostat offline – Batterie und Funk prüfen. Der Plan wird nachgeholt, sobald es wieder da ist.",
     },
   };
 }
@@ -109,8 +109,8 @@ function stampUntil(stamp: string, now: Date): string {
 function absenceNote(until: string | null, ctx: StatusContext): string | undefined {
   if (!ctx.absenceEnd) return undefined;
   return until === null
-    ? "Abwesenheit gilt erst nach „Manuell beenden“"
-    : `danach Abwesenheit ${stampUntil(ctx.absenceEnd, ctx.now)}`;
+    ? "Geplante Abwesenheit gilt erst nach „Manuell beenden“"
+    : `danach geplante Abwesenheit ${stampUntil(ctx.absenceEnd, ctx.now)}`;
 }
 
 export function describeStatus(decision: Decision | undefined, ctx: StatusContext): StatusView {
@@ -157,7 +157,7 @@ export function describeStatus(decision: Decision | undefined, ctx: StatusContex
         badge: {
           kind: "away",
           icon: "bag-suitcase",
-          text: decision.until ? untilLabel(decision.until, now) : "Abwesenheit",
+          text: decision.until ? untilLabel(decision.until, now) : "Geplante Abwesenheit",
         },
         current: { slot, label: slotLabel(slot, presetTemps) },
       };
@@ -181,9 +181,9 @@ const STATUS_NAMES: Record<string, string> = {
   plan: "Plan",
   manual: "Manuell",
   boost: "Boost",
-  absence: "Abwesenheit (geplant)",
+  absence: "Geplante Abwesenheit",
   away: "Abwesend",
-  offline: "Nicht erreichbar",
+  offline: "offline",
   paused: "Pausiert",
   no_plan: "Kein Plan",
 };

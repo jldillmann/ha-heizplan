@@ -106,7 +106,7 @@ function presence(card: HeizplanCard, s: Settings): TemplateResult {
   return html`
     <div class="srow">
       <span>Automatisch erkennen</span
-      >${renderSwitch(card, "presence_auto", "Abwesenheit automatisch erkennen")}
+      >${renderSwitch(card, "presence_auto", "Abwesend automatisch erkennen")}
     </div>
     <div class="srow col ${s.presence_auto ? "" : "dim"}">
       <span>Zählt, wenn diese Personen weg sind <span class="sub">(● = zu Hause)</span></span>
@@ -117,7 +117,7 @@ function presence(card: HeizplanCard, s: Settings): TemplateResult {
                 const on = counted.includes(p);
                 return html`<button
                   class="chip person ${on ? "on" : ""}"
-                  title=${on ? "zählt für Abwesenheit" : "wird ignoriert"}
+                  title=${on ? "zählt für „Abwesend“" : "wird ignoriert"}
                   ?disabled=${!card.isAdmin}
                   @click=${() => {
                     toggle(p);
@@ -137,7 +137,7 @@ function presence(card: HeizplanCard, s: Settings): TemplateResult {
       <span>Abwesend nach</span>${renderNumber(card, "away_delay_minutes")}
     </div>
     <div class="srow col">
-      <span>Bei Abwesenheit</span>${renderChoice(card, "away_mode", [
+      <span>Wenn abwesend</span>${renderChoice(card, "away_mode", [
         ["away", "Preset Abwesend"],
         ["eco", "Preset Eco"],
         ["temperature", "Absenktemperatur"],
@@ -195,7 +195,7 @@ function preheat(card: HeizplanCard, s: Settings): TemplateResult {
     ${
       s.presence_auto
         ? nothing
-        : html`<div class="sub warnt">Wirkt nur mit „Abwesenheit automatisch erkennen“.</div>`
+        : html`<div class="sub warnt">Wirkt nur mit „Abwesend automatisch erkennen“.</div>`
     }
     <div class="srow col ${s.preheat ? "" : "dim"}">
       <span>Entfernungssensor (Proximity)</span>
@@ -292,7 +292,7 @@ function notifications(card: HeizplanCard, s: Settings): TemplateResult {
       In der Companion App mit Tasten „Erinnern“ und „Ignorieren“; die Meldung verschwindet, sobald
       das Fenster zu ist.
     </div>
-    <div class="sub2">${icon("alert")} Thermostat nicht erreichbar</div>
+    <div class="sub2">${icon("alert")} Thermostat offline</div>
     <div class="srow">
       <span>Warnung bei Ausfall</span>${renderSwitch(card, "outage_notice", "Warnung bei Ausfall")}
     </div>
@@ -472,7 +472,7 @@ export function renderSettings(card: HeizplanCard, data: CardState): TemplateRes
         ? nothing
         : html`<div class="alert info wide">Einstellungen können nur Administratoren ändern.</div>`
     }
-    ${group(card, data, "abw", "Abwesenheit", presence(card, s))}
+    ${group(card, data, "abw", "Abwesend", presence(card, s))}
     ${group(card, data, "man", "Manuelle Änderungen", manual(card, s))}
     ${group(card, data, "pre", "Vorheizen bei Heimkehr", preheat(card, s))}
     ${group(card, data, "win", "Benachrichtigungen", notifications(card, s))}

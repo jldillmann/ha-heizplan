@@ -54,7 +54,7 @@ export function renderTop(card: HeizplanCard): TemplateResult {
         data && awaySwitch && hasRooms
           ? html`<button
               class="pill ${data.away ? "on away" : ""}"
-              title="Abwesenheit manuell umschalten"
+              title="Zuhause/Abwesend von Hand umschalten"
               aria-label="Abwesend"
               aria-pressed=${data.away ? "true" : "false"}
               @click=${() => void card.run(() => card.api.toggle(awaySwitch))}
@@ -132,7 +132,7 @@ export function renderAlerts(card: HeizplanCard, data: CardState): TemplateResul
       offline.length > 1 || offline.some((e) => !card.entities.includes(e))
         ? html`<div class="alert">
             <span
-              >${icon("alert")} Nicht erreichbar:
+              >${icon("alert")} offline:
               ${offline.map(
                 (e, i) =>
                   html`${i ? ", " : ""}<b>${card.name(e)}</b> (seit
