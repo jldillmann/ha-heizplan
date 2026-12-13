@@ -30,6 +30,17 @@ export const cardStyles = css`
     --hp-exception: #d9a000;
     --hp-holiday: #c28a00;
     --hp-touch: 40px;
+    /* links and selected states stay readable in both themes: tinted, not the raw primary colour */
+    --hp-link: color-mix(in srgb, var(--hp-primary) 62%, var(--hp-text));
+    --hp-selected: color-mix(in srgb, var(--hp-primary) 24%, var(--hp-surface));
+    /* type scale (Home Assistant: 12 / 14 / 16 / 22 px) and radii; the smallest text is 12 px */
+    --hp-fs-s: var(--ha-font-size-s, 12px);
+    --hp-fs-m: var(--ha-font-size-m, 14px);
+    --hp-fs-l: var(--ha-font-size-l, 16px);
+    --hp-fs-xl: var(--ha-font-size-xl, 22px);
+    --hp-r-xs: 4px;
+    --hp-r-s: var(--ha-border-radius-md, 8px);
+    --hp-r-pill: var(--ha-border-radius-pill, 999px);
   }
   .settings .wide {
     grid-column: 1 / -1;
@@ -53,11 +64,11 @@ export const cardStyles = css`
     gap: 12px;
   }
   .h1 {
-    font-size: 1.25rem;
+    font-size: var(--hp-fs-xl);
     font-weight: 600;
   }
   .gear {
-    font-size: 1.15rem;
+    font-size: var(--hp-fs-l);
   }
   .gear.on {
     background: color-mix(in srgb, var(--hp-primary) 15%, transparent);
@@ -65,9 +76,9 @@ export const cardStyles = css`
   }
   .pill {
     padding: 5px 12px;
-    border-radius: 16px;
+    border-radius: var(--hp-r-pill);
     border: 1px solid var(--hp-divider);
-    font-size: 0.85rem;
+    font-size: var(--hp-fs-m);
     background: var(--hp-surface);
   }
   .pill {
@@ -86,10 +97,10 @@ export const cardStyles = css`
   .alert {
     background: color-mix(in srgb, var(--hp-danger) 12%, transparent);
     color: var(--hp-text);
-    border-radius: 8px;
+    border-radius: var(--hp-r-s);
     padding: 8px 12px;
     margin: 0 4px 10px;
-    font-size: 0.9rem;
+    font-size: var(--hp-fs-m);
     display: flex;
     align-items: center;
     gap: 8px;
@@ -104,11 +115,25 @@ export const cardStyles = css`
   code {
     font-size: 0.85em;
   }
+  /* one column, two on wide cards (never more: the groups differ in height) */
   .settings {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    grid-template-columns: 1fr;
+    align-items: start;
     gap: 10px;
     margin: 0 0 12px;
+  }
+  @container (min-width: 760px) {
+    .settings {
+      grid-template-columns: 1fr 1fr;
+    }
+  }
+  .sdone {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
   }
   .sgroup {
     border: 1px solid var(--hp-divider);
@@ -132,7 +157,7 @@ export const cardStyles = css`
   .shead .sinfo {
     margin-left: auto;
     font-weight: 400;
-    font-size: 0.8rem;
+    font-size: var(--hp-fs-s);
     color: var(--hp-text-2);
   }
   .gchev {
@@ -155,7 +180,7 @@ export const cardStyles = css`
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    font-size: 0.9rem;
+    font-size: var(--hp-fs-m);
   }
   .srow.col {
     flex-direction: column;
@@ -208,13 +233,14 @@ export const cardStyles = css`
   }
   .name {
     font-weight: 600;
-    font-size: 1rem;
+    font-size: var(--hp-fs-l);
     line-height: 1.25;
     overflow: hidden;
     display: -webkit-box;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
+    hyphens: auto;
   }
   .status {
     grid-area: status;
@@ -234,7 +260,7 @@ export const cardStyles = css`
   }
   .sub {
     color: var(--hp-text-2);
-    font-size: 0.82rem;
+    font-size: var(--hp-fs-s);
   }
   .temps {
     grid-area: temps;
@@ -246,7 +272,7 @@ export const cardStyles = css`
     text-align: right;
   }
   .big {
-    font-size: 1.35rem;
+    font-size: var(--hp-fs-xl);
     font-weight: 600;
   }
   .ic {
@@ -299,7 +325,7 @@ export const cardStyles = css`
     align-items: center;
     justify-content: center;
     color: var(--hp-text-2);
-    font-size: 1.1rem;
+    font-size: var(--hp-fs-l);
     transition: color 0.4s;
   }
   .ring .flame .ic {
@@ -318,10 +344,10 @@ export const cardStyles = css`
     filter: grayscale(0.7);
   }
   .badge {
-    font-size: 0.72rem;
+    font-size: var(--hp-fs-s);
     font-weight: 600;
     padding: 2px 8px;
-    border-radius: 10px;
+    border-radius: var(--hp-r-pill);
     vertical-align: middle;
     /* a badge is never cut off: its text wraps instead */
     white-space: normal;
@@ -358,7 +384,7 @@ export const cardStyles = css`
   }
   .sub2 {
     font-weight: 600;
-    font-size: 0.85rem;
+    font-size: var(--hp-fs-m);
     margin-top: 6px;
   }
   .stats {
@@ -370,35 +396,7 @@ export const cardStyles = css`
     flex-wrap: wrap;
   }
   .stxt {
-    font-size: 0.85rem;
-  }
-  .sbars {
-    display: flex;
-    align-items: flex-end;
-    gap: 4px;
-    height: 44px;
-  }
-  .sbar {
-    width: 18px;
-    height: 100%;
-    display: flex;
-    flex-direction: column;
-    justify-content: flex-end;
-    align-items: center;
-    gap: 2px;
-  }
-  .sbar .sfill {
-    width: 100%;
-    border-radius: 3px 3px 0 0;
-    opacity: 0.55;
-  }
-  .sbar .sfill.today {
-    opacity: 1;
-  }
-  .sbar span {
-    font-size: 0.6rem;
-    color: var(--hp-text-2);
-    line-height: 1;
+    font-size: var(--hp-fs-m);
   }
   .badge.win {
     background: color-mix(in srgb, #03a9f4 20%, transparent);
@@ -433,9 +431,9 @@ export const cardStyles = css`
     margin: -8px 0;
     padding: 0 14px;
     border: 1px solid color-mix(in srgb, var(--hp-primary) 50%, transparent);
-    border-radius: 20px;
-    color: var(--hp-primary);
-    font-size: 0.82rem;
+    border-radius: var(--hp-r-pill);
+    color: var(--hp-link);
+    font-size: var(--hp-fs-s);
     font-weight: 600;
     white-space: nowrap;
   }
@@ -446,7 +444,7 @@ export const cardStyles = css`
     width: var(--hp-touch);
     height: var(--hp-touch);
     border-radius: 50%;
-    font-size: 1rem;
+    font-size: var(--hp-fs-l);
     color: var(--hp-text-2);
     display: inline-flex;
     align-items: center;
@@ -480,7 +478,7 @@ export const cardStyles = css`
   .switch {
     width: 40px;
     height: 22px;
-    border-radius: 11px;
+    border-radius: var(--hp-r-pill);
     background: var(--hp-disabled);
     position: relative;
     flex: none;
@@ -522,7 +520,7 @@ export const cardStyles = css`
   .bar {
     position: relative;
     height: 24px;
-    border-radius: 6px;
+    border-radius: var(--hp-r-xs);
     background: var(--hp-surface-2);
     flex: 1;
   }
@@ -534,7 +532,7 @@ export const cardStyles = css`
   }
   .mini .bar {
     height: 10px;
-    border-radius: 5px;
+    border-radius: var(--hp-r-xs);
   }
   .seg {
     position: absolute;
@@ -544,7 +542,7 @@ export const cardStyles = css`
     align-items: center;
     justify-content: center;
     color: #fff;
-    font-size: 0.72rem;
+    font-size: var(--hp-fs-s);
     font-weight: 600;
     border-right: 1px solid rgba(255, 255, 255, 0.35);
     box-sizing: border-box;
@@ -574,10 +572,10 @@ export const cardStyles = css`
     font-weight: 700;
   }
   .curpill {
-    font-size: 0.78rem;
+    font-size: var(--hp-fs-s);
     font-weight: 700;
     padding: 1px 8px;
-    border-radius: 10px;
+    border-radius: var(--hp-r-pill);
     white-space: nowrap;
   }
   .mini .seg span {
@@ -623,14 +621,14 @@ export const cardStyles = css`
     flex: 1;
     display: flex;
     justify-content: space-between;
-    font-size: 0.7rem;
+    font-size: var(--hp-fs-s);
     color: var(--hp-text-2);
   }
   .ticks2 {
     flex: 1;
     position: relative;
     height: 14px;
-    font-size: 0.68rem;
+    font-size: var(--hp-fs-s);
     color: var(--hp-text-2);
     font-variant-numeric: tabular-nums;
   }
@@ -686,7 +684,7 @@ export const cardStyles = css`
     padding: 10px 12px;
     border-left: 3px solid var(--hp-primary);
     background: var(--hp-surface-2);
-    border-radius: 0 8px 8px 0;
+    border-radius: 0 var(--hp-r-s) var(--hp-r-s) 0;
   }
   .editor.ex {
     border-left-color: #f9a825;
@@ -701,7 +699,7 @@ export const cardStyles = css`
   .seg-ctl {
     display: inline-flex;
     border: 1px solid var(--hp-divider);
-    border-radius: 8px;
+    border-radius: var(--hp-r-s);
     overflow: hidden;
     margin-bottom: 8px;
     background: var(--hp-surface);
@@ -709,12 +707,13 @@ export const cardStyles = css`
   .seg-ctl button {
     min-height: var(--hp-touch);
     padding: 5px 14px;
-    font-size: 0.85rem;
+    font-size: var(--hp-fs-m);
   }
   .seg-ctl button.on {
-    background: var(--hp-primary);
-    color: var(--hp-on-primary);
-    font-weight: 600;
+    background: var(--hp-selected);
+    color: var(--hp-text);
+    font-weight: 700;
+    box-shadow: inset 0 0 0 1.5px var(--hp-primary);
   }
   .editor.ex .seg-ctl button.on {
     background: #f9a825;
@@ -730,13 +729,13 @@ export const cardStyles = css`
   }
   .seg-ctl.wrap button {
     border: 1px solid var(--hp-divider);
-    border-radius: 14px;
+    border-radius: var(--hp-r-pill);
     background: var(--hp-surface);
   }
   .seg-ctl.wrap button.on {
     border-color: var(--hp-primary);
-    background: var(--hp-primary);
-    color: var(--hp-on-primary);
+    background: var(--hp-selected);
+    color: var(--hp-text);
   }
   /* a slot: fixed columns dot | time | kind | delete, so nothing moves while dragging or editing */
   .slot {
@@ -769,7 +768,7 @@ export const cardStyles = css`
   .slot > .slbl {
     grid-column: 2;
     grid-row: 2;
-    font-size: 0.8rem;
+    font-size: var(--hp-fs-s);
     color: var(--hp-text-2);
     text-align: right;
   }
@@ -794,7 +793,7 @@ export const cardStyles = css`
     color: var(--hp-text);
     background: var(--hp-surface);
     border: 1px solid var(--hp-divider);
-    border-radius: 8px;
+    border-radius: var(--hp-r-s);
     padding: 6px 8px;
     min-height: var(--hp-touch);
     box-sizing: border-box;
@@ -828,10 +827,10 @@ export const cardStyles = css`
   .stepper button {
     width: var(--hp-touch);
     height: var(--hp-touch);
-    border-radius: 8px;
+    border-radius: var(--hp-r-s);
     background: var(--hp-surface);
     border: 1px solid var(--hp-divider);
-    font-size: 1.1rem;
+    font-size: var(--hp-fs-l);
   }
   .tval {
     width: 56px;
@@ -839,7 +838,7 @@ export const cardStyles = css`
     padding: 6px 2px;
   }
   .unit {
-    font-size: 0.8rem;
+    font-size: var(--hp-fs-s);
     color: var(--hp-text-2);
     margin-right: 2px;
   }
@@ -849,8 +848,8 @@ export const cardStyles = css`
   .ghost {
     min-height: var(--hp-touch);
     padding: 6px 12px;
-    border-radius: 8px;
-    color: var(--hp-primary);
+    border-radius: var(--hp-r-s);
+    color: var(--hp-link);
     font-weight: 500;
   }
   .ghost:hover {
@@ -861,7 +860,7 @@ export const cardStyles = css`
   }
   .primary {
     padding: 7px 16px;
-    border-radius: 8px;
+    border-radius: var(--hp-r-s);
     background: var(--hp-primary);
     color: var(--hp-on-primary);
     font-weight: 600;
@@ -869,7 +868,7 @@ export const cardStyles = css`
   .primary.small {
     min-height: var(--hp-touch);
     padding: 4px 14px;
-    font-size: 0.85rem;
+    font-size: var(--hp-fs-m);
   }
   .copy {
     margin-top: 8px;
@@ -877,7 +876,7 @@ export const cardStyles = css`
     border-top: 1px dashed var(--hp-divider);
   }
   .lbl {
-    font-size: 0.8rem;
+    font-size: var(--hp-fs-s);
     color: var(--hp-text-2);
   }
   .chips {
@@ -893,15 +892,16 @@ export const cardStyles = css`
     gap: 6px;
     min-height: var(--hp-touch);
     padding: 4px 10px;
-    border-radius: 14px;
+    border-radius: var(--hp-r-pill);
     border: 1px solid var(--hp-divider);
     background: var(--hp-surface);
-    font-size: 0.82rem;
+    font-size: var(--hp-fs-s);
   }
   .chip.on {
-    background: var(--hp-primary);
-    color: var(--hp-on-primary);
+    background: var(--hp-selected);
+    color: var(--hp-text);
     border-color: var(--hp-primary);
+    font-weight: 600;
   }
   .chip.missing {
     border-style: dashed;
@@ -941,7 +941,7 @@ export const cardStyles = css`
   }
   select.newdate {
     padding: 4px 8px;
-    font-size: 0.82rem;
+    font-size: var(--hp-fs-s);
   }
   .filebtn {
     cursor: pointer;
@@ -958,7 +958,7 @@ export const cardStyles = css`
     min-height: 48px;
     padding: 0 4px;
     border-bottom: 1px solid var(--hp-divider);
-    border-radius: 8px;
+    border-radius: var(--hp-r-s);
     background: var(--hp-surface);
     transition:
       box-shadow 0.15s,
@@ -983,7 +983,7 @@ export const cardStyles = css`
     color: var(--hp-text-2);
     cursor: grab;
     touch-action: none;
-    border-radius: 8px;
+    border-radius: var(--hp-r-s);
     flex: none;
   }
   .orow.lift .ohandle {
@@ -997,7 +997,7 @@ export const cardStyles = css`
   }
   .orow .oname {
     flex: 1;
-    font-size: 1rem;
+    font-size: var(--hp-fs-l);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -1014,15 +1014,25 @@ export const cardStyles = css`
     clip-path: inset(50%);
     white-space: nowrap;
   }
+  /* the backup guide is folded: a quiet line until it is needed */
   .setup {
     background: var(--hp-surface);
     border: 1px dashed var(--hp-divider);
-    border-radius: 8px;
-    padding: 8px 10px;
-    font-size: 0.85rem;
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
+    border-radius: var(--hp-r-s);
+    padding: 0 10px;
+    font-size: var(--hp-fs-m);
+  }
+  .setup summary {
+    display: block;
+    padding: 10px 0;
+    min-height: 20px;
+    color: var(--hp-text-2);
+  }
+  .setup[open] {
+    padding-bottom: 8px;
+  }
+  .setup[open] > :not(summary) {
+    margin-top: 6px;
   }
   .setup ol {
     margin: 0;
@@ -1032,7 +1042,7 @@ export const cardStyles = css`
     gap: 4px;
   }
   .setup code {
-    font-size: 0.8rem;
+    font-size: var(--hp-fs-s);
     overflow-wrap: anywhere;
   }
   textarea.paste {
@@ -1041,7 +1051,7 @@ export const cardStyles = css`
     font: 0.8rem monospace;
     margin-top: 6px;
     border: 1px solid var(--hp-divider);
-    border-radius: 8px;
+    border-radius: var(--hp-r-s);
     padding: 6px;
     background: var(--hp-surface);
     color: var(--hp-text);
@@ -1051,7 +1061,7 @@ export const cardStyles = css`
   }
   .imp {
     border: 1px solid var(--hp-primary);
-    border-radius: 8px;
+    border-radius: var(--hp-r-s);
     padding: 8px 10px;
     background: var(--hp-surface);
     display: flex;
@@ -1070,11 +1080,84 @@ export const cardStyles = css`
   }
   .hint {
     color: var(--hp-text-2);
-    font-size: 0.85rem;
+    font-size: var(--hp-fs-m);
     padding: 4px 0;
   }
   .hint.pad {
     padding: 16px 8px;
+  }
+  /* nothing to show yet: say what to do */
+  .empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    text-align: center;
+    padding: 24px 16px 20px;
+  }
+  .empty p {
+    margin: 0;
+    max-width: 38ch;
+    line-height: 1.45;
+    color: var(--hp-text-2);
+  }
+  .empty .etitle {
+    font-weight: 600;
+    font-size: var(--hp-fs-l);
+  }
+  .empty .sub {
+    max-width: 46ch;
+  }
+  .eicon {
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: color-mix(in srgb, var(--hp-primary) 14%, transparent);
+    color: var(--hp-primary);
+  }
+  .eicon .ic {
+    --mdc-icon-size: 28px;
+    width: 28px;
+    height: 28px;
+    vertical-align: 0;
+  }
+  /* placeholder rows while loading */
+  .room.skel {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 62px;
+  }
+  .sk {
+    background: var(--hp-surface-2);
+    border-radius: var(--hp-r-s);
+    animation: pulse 1.4s ease-in-out infinite;
+  }
+  .sk.ring {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+  }
+  .sk.line {
+    flex: 1;
+    height: 14px;
+  }
+  .sk.temp {
+    width: 48px;
+    height: 24px;
+  }
+  @keyframes pulse {
+    50% {
+      opacity: 0.45;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .sk {
+      animation: none;
+    }
   }
 
   /* ---------- week view (read-only) ---------- */
@@ -1097,7 +1180,7 @@ export const cardStyles = css`
     display: inline-flex;
     align-items: center;
     gap: 3px;
-    font-size: 0.88rem;
+    font-size: var(--hp-fs-m);
     font-weight: 500;
     color: var(--hp-text-2);
     min-height: var(--hp-touch);
@@ -1106,12 +1189,12 @@ export const cardStyles = css`
     outline-offset: 2px;
   }
   .wk .d.today {
-    color: var(--hp-primary);
+    color: var(--hp-link);
     font-weight: 700;
   }
   .wk .mk {
     display: inline-flex;
-    font-size: 0.75rem;
+    font-size: var(--hp-fs-s);
   }
   .wk .mk .ic {
     --mdc-icon-size: 14px;
@@ -1163,10 +1246,10 @@ export const cardStyles = css`
     max-width: min(300px, 78vw);
     white-space: normal;
     padding: 5px 10px;
-    border-radius: 8px;
+    border-radius: var(--hp-r-s);
     background: var(--hp-text);
     color: var(--hp-surface);
-    font-size: 0.8rem;
+    font-size: var(--hp-fs-s);
     font-weight: 500;
     line-height: 1.3;
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
@@ -1187,7 +1270,7 @@ export const cardStyles = css`
     gap: 6px;
     min-height: var(--hp-touch);
     padding: 0 16px;
-    border-radius: 20px;
+    border-radius: var(--hp-r-pill);
     border: 1px solid var(--hp-divider);
     background: var(--hp-surface);
     color: var(--hp-text);
@@ -1278,7 +1361,7 @@ export const cardStyles = css`
   .csvg .cx,
   .csvg .cy {
     fill: var(--hp-text-2);
-    font-size: 10.5px;
+    font-size: var(--hp-fs-s);
   }
   .csvg .soll {
     fill: none;
@@ -1313,13 +1396,13 @@ export const cardStyles = css`
   }
   .csvg .ctip text {
     fill: var(--hp-surface);
-    font-size: 11px;
+    font-size: var(--hp-fs-s);
   }
   .legend {
     display: flex;
     flex-wrap: wrap;
     gap: 6px 14px;
-    font-size: 0.78rem;
+    font-size: var(--hp-fs-s);
     color: var(--hp-text-2);
     margin-top: 2px;
   }
@@ -1368,23 +1451,27 @@ export const cardStyles = css`
 
   /* ---------- edit mode ---------- */
   .tabs {
-    display: inline-flex;
+    display: flex;
+    width: 100%;
+    max-width: 420px;
     border: 1px solid var(--hp-divider);
-    border-radius: 10px;
+    border-radius: var(--hp-r-s);
     overflow: hidden;
     background: var(--hp-surface);
     margin: 4px 0 16px;
-    max-width: 100%;
   }
   .tab {
-    min-width: 44px;
+    flex: 1 1 0;
+    min-width: 0;
     min-height: var(--hp-touch);
-    padding: 0 8px;
+    padding: 0 4px;
     font-weight: 500;
   }
   .tab.on {
-    background: var(--hp-primary);
-    color: var(--hp-on-primary);
+    background: var(--hp-selected);
+    color: var(--hp-text);
+    font-weight: 700;
+    box-shadow: inset 0 -3px 0 var(--hp-primary);
   }
   .daybar {
     margin: 22px 0 8px;
@@ -1414,7 +1501,7 @@ export const cardStyles = css`
     bottom: 0;
     width: 8px;
     margin-left: -4px;
-    border-radius: 4px;
+    border-radius: var(--hp-r-xs);
     background: var(--hp-surface);
     border: 2px solid var(--hp-text);
     box-sizing: border-box;
@@ -1455,7 +1542,7 @@ export const cardStyles = css`
     z-index: 2;
   }
   .dhint {
-    font-size: 0.8rem;
+    font-size: var(--hp-fs-s);
     color: var(--hp-text-2);
     display: flex;
     align-items: center;
@@ -1513,6 +1600,23 @@ export const cardStyles = css`
   }
 
   /* ---------- schmale Karten / Handy ---------- */
+  @container (max-width: 340px) {
+    /* too narrow for time and kind side by side: the kind gets its own row */
+    .slot > .kind {
+      grid-column: 2 / 4;
+      grid-row: 2;
+    }
+    .slot > .slbl {
+      display: none;
+    }
+    .slot > .stepper {
+      grid-column: 2 / 4;
+      grid-row: 3;
+    }
+    .slot > .dhint {
+      grid-row: 4;
+    }
+  }
   @container (max-width: 440px) {
     .head {
       grid-template-columns: 40px minmax(0, 1fr) auto;
@@ -1555,16 +1659,13 @@ export const cardStyles = css`
       display: none;
     }
     .big {
-      font-size: 1.2rem;
+      font-size: var(--hp-fs-xl);
     }
     .temps .sub {
-      font-size: 0.74rem;
+      font-size: var(--hp-fs-s);
     }
     .status .sub {
-      font-size: 0.78rem;
-    }
-    .settings {
-      grid-template-columns: 1fr;
+      font-size: var(--hp-fs-s);
     }
     .bar {
       height: 28px;
@@ -1578,7 +1679,7 @@ export const cardStyles = css`
     .editor {
       margin: 10px 0;
       padding: 8px 10px;
-      border-radius: 0 8px 8px 0;
+      border-radius: 0 var(--hp-r-s) var(--hp-r-s) 0;
     }
     .seg-ctl {
       display: flex;
@@ -1588,7 +1689,7 @@ export const cardStyles = css`
       padding: 8px 6px;
     }
     select.kind {
-      font-size: 0.9rem;
+      font-size: var(--hp-fs-m);
       padding: 6px 2px 6px 6px;
     }
     .hhmm select {
@@ -1630,7 +1731,7 @@ export const cardStyles = css`
   }
   .suit {
     position: relative;
-    font-size: 1.05rem;
+    font-size: var(--hp-fs-l);
   }
   .suit.active {
     background: rgba(120, 144, 156, 0.22);
@@ -1665,7 +1766,7 @@ export const cardStyles = css`
   }
   .h2 {
     font-weight: 600;
-    font-size: 1.02rem;
+    font-size: var(--hp-fs-l);
   }
   .urow {
     display: flex;
@@ -1673,7 +1774,7 @@ export const cardStyles = css`
     justify-content: space-between;
     gap: 8px;
     padding: 8px 10px;
-    border-radius: 8px;
+    border-radius: var(--hp-r-s);
     background: var(--hp-surface);
     border: 1px solid var(--hp-divider);
     flex-wrap: wrap;
@@ -1689,7 +1790,7 @@ export const cardStyles = css`
   }
   .ueditor {
     border: 1px solid var(--hp-primary);
-    border-radius: 8px;
+    border-radius: var(--hp-r-s);
     padding: 10px 12px;
     background: var(--hp-surface);
     display: flex;
@@ -1701,7 +1802,7 @@ export const cardStyles = css`
     color: var(--hp-text);
     background: var(--hp-surface);
     border: 1px solid var(--hp-divider);
-    border-radius: 8px;
+    border-radius: var(--hp-r-s);
     padding: 7px 8px;
     width: 100%;
     box-sizing: border-box;
@@ -1717,7 +1818,7 @@ export const cardStyles = css`
     color: var(--hp-text);
     background: var(--hp-surface);
     border: 1px solid var(--hp-divider);
-    border-radius: 8px;
+    border-radius: var(--hp-r-s);
     padding: 5px 8px;
     color-scheme: light dark;
   }
@@ -1753,12 +1854,5 @@ export const cardStyles = css`
       rgba(0, 0, 0, 0.08) 0 4px,
       transparent 4px 9px
     );
-  }
-  .foot {
-    text-align: right;
-    font-size: 0.65rem;
-    color: var(--hp-text-2);
-    opacity: 0.6;
-    padding: 2px 4px;
   }
 `;

@@ -197,6 +197,29 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 
 ### Geändert
 
+- Karte (UX-Review, alle 20 Vorschläge aus `docs/ux/UX-Review-Heizplan-Karte.md`):
+  Raumkopf unter 440 px zweizeilig (Name bis zu zwei Zeilen, Badges brechen um statt
+  zu kürzen, Schalter und Pfeil in Zeile 2); Beschriftungsfarbe nach dem höheren
+  Kontrast (WCAG AA für alle Nordisch-Farben, 16°, Schlafen und Warm-Töne leicht
+  angepasst); Presets einfarbig mit Symbol (Mond, Blatt …), Schraffur nur noch für
+  geplante Abwesenheit, darunter keine Plan-Beschriftungen; Segmente „17°“ und „21,5°“
+  einheitlich, aktives Segment ohne Innenrahmen (die Heute-Zeile behält ihren Rahmen);
+  Wochenzeile als Ganzes antippbar, Details über dem Balken mit dem Segment unter dem
+  Finger, Zeitstrahl als Text für Screenreader, Beschriftungen mit Raumnamen; Editor
+  mit festen Spalten (Zeit | Art | Löschen), Temperatur und Zieh-Hinweis („Rückgängig“)
+  in eigenen Zeilen, einheitliche Höhe 40 px, lesbare deaktivierte Knöpfe, feste
+  Fußleiste „Abbrechen | Speichern“, seltene Aktionen unter „Mehr“; „Nicht erreichbar“
+  als grauer Ring mit „offline seit …“ und „zuletzt …“ (Banner nur bei mehreren
+  Räumen); Abwesenheit wird nicht mehrfach gemeldet (Banner weg, solange das Panel
+  offen ist); pausierte Räume zeigen keine Abwesenheitsüberlagerung, weil die
+  Integration sie nicht absenkt; Kopfzeile mit eigenem Icon für Zuhause/Abwesend und
+  Punkt statt Zähler am Koffer, ohne Räume nur die Einstellungen; Einstellungen in
+  höchstens zwei Spalten mit zuklappbarer Sicherungsanleitung, „Fertig“ und der
+  Versionsanzeige; Leerzustand mit Handlung, Platzhalter beim Laden, Knopf „Seite neu
+  laden“ bei Fehlern; Schriftgrößen 12/14/16/22 px und feste Radien; 7-Tage-Verlauf mit
+  größerer Achsenschrift und 4-px-Heizleiste ohne Mini-Balken; Kachel mit einer
+  einzigen Statusaussage; gewählte Chips und Links im dunklen Theme lesbar; einheitliche
+  Begriffe („Boost beenden“, „Manuell beenden“, „Abwesenheit beenden“, immer „Abbrechen“).
 - Automatisch erkannte Abwesenheit schlägt manuelle Änderungen: Schaltet die
   Anwesenheitserkennung „Abwesend“ ein, enden zuerst alle
   manuellen Änderungen und Boosts aller Räume (gespeichert, ein Eintrag

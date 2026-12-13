@@ -12,7 +12,7 @@ async function open(page: Page): Promise<void> {
 }
 
 const noHorizontalScroll = (page: Page): Promise<boolean> =>
-  page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+  page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
 
 test("overview: rooms, status and timeline", async ({ page }, info) => {
   await open(page);
@@ -282,6 +282,9 @@ test("absences and settings", async ({ page }, info) => {
   if ((await backup.getAttribute("aria-expanded")) === "false") await backup.click();
   await expect(card.getByText("Automatisch in Datei sichern")).toBeVisible();
   // no File notify entity yet: set-up guide with the path, "Jetzt sichern" waits for a target
+  const guide = card.locator("details.setup");
+  await expect(guide).not.toHaveAttribute("open", ""); // folded until needed
+  await guide.locator("summary").click();
   await expect(card.getByText("Noch keine Sicherungsdatei eingerichtet.")).toBeVisible();
   await expect(card.getByText("/config/heizplan_backup/heizplan_sicherung.log")).toBeVisible();
   await expect(card.getByRole("button", { name: "Jetzt sichern" })).toBeDisabled();
@@ -300,6 +303,7 @@ test("room order: drag only in the settings, up/down for the keyboard", async ({
   const names = (): Promise<string[]> => card.locator(".orow .oname").allTextContents();
   expect(await names()).toEqual(["Arbeitszimmer", "Badezimmer", "Wohnzimmer"]);
   // drag Arbeitszimmer below Wohnzimmer
+  await card.locator(".olist").scrollIntoViewIfNeeded();
   const first = await card.locator(".orow .ohandle").first().boundingBox();
   const last = await card.locator(".orow").last().boundingBox();
   if (!first || !last) throw new Error("no layout");

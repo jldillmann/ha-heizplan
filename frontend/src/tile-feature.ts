@@ -52,13 +52,13 @@ export class HeizplanTimelineFeature extends LitElement {
       }
       .tf .bar {
         height: 8px;
-        border-radius: 4px;
+        border-radius: var(--hp-r-xs);
       }
       .tf .meta {
         display: flex;
         justify-content: space-between;
         gap: 8px;
-        font-size: 0.75rem;
+        font-size: var(--hp-fs-s);
         line-height: 1.2;
         color: var(--hp-text-2);
         white-space: nowrap;
@@ -160,7 +160,14 @@ export class HeizplanTimelineFeature extends LitElement {
       decision,
       statusContext(data, thermostat, entityId, ctx.now, ctx.presetTemps(entityId)),
     );
-    const next = view.next ? `Plan · ${view.next}` : "Plan";
+    // one statement: the plan with what comes next, or the status that overrides it
+    const status = decision?.status ?? "plan";
+    const line =
+      status === "plan"
+        ? view.next
+          ? `Plan · ${view.next}`
+          : "Plan"
+        : (view.badge?.text ?? statusName(status));
     return html`<div class="tf">
       <div
         class="mini"
@@ -168,9 +175,7 @@ export class HeizplanTimelineFeature extends LitElement {
       >
         ${renderBar(ctx, entityId, plan, ctx.now, { live: true, big: false, labels: false })}
       </div>
-      <div class="meta">
-        <span>${next}</span><span>Status: ${statusName(decision?.status ?? "plan")}</span>
-      </div>
+      <div class="meta"><span>${line}</span></div>
     </div>`;
   }
 }

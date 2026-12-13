@@ -14,6 +14,7 @@ import { persons, presetTemperatures, roomName, thermostats } from "./entities";
 import type { HomeAssistant, LovelaceCardEditor } from "./hass";
 import { baseSlots, clone, defaultPlan, normPlan, sortByOrder, type HolidayRule } from "./plan";
 import { renderAbsencePanel } from "./absences";
+import { icon } from "./components";
 import { renderAlerts, renderTop } from "./header";
 import { renderRoom } from "./room";
 import { holidayRule, timelineContext } from "./room-context";
@@ -24,11 +25,11 @@ import { cardStyles } from "./styles";
 import type { TimelineContext } from "./timeline";
 import { dateForWeekday, everyMinute, fromIso, isoDate, nowHA, setTimeZone } from "./time";
 import { API_VERSION } from "./types";
+import { CARD_VERSION } from "./version";
+
+export { CARD_VERSION };
 import type { Absence, CardConfig, CardState, ResolvedConfig, RoomPlan, Slot } from "./types";
 import type { HistoryRow, Stats } from "./stats-calc";
-
-declare const __CARD_VERSION__: string;
-export const CARD_VERSION = typeof __CARD_VERSION__ === "string" ? __CARD_VERSION__ : "dev";
 
 export interface EditTarget {
   day: number; // weekday, 0 = Monday
@@ -348,20 +349,83 @@ export class HeizplanCard extends LitElement {
   protected override render(): TemplateResult {
     const data = this.data;
     const body = !data
-      ? html`<div class="hint pad">${this.connectionError ?? "Verbinde mit Heizplan …"}</div>`
+      ? this.connectionError
+        ? this.renderFailure(this.connectionError)
+        : this.renderLoading()
       : !isCompatible(data)
-        ? html`<div class="alert">
-            Die Karte passt nicht zur Version der Integration (Schnittstelle ${data.api_version},
-            erwartet ${API_VERSION}). Seite neu laden – in der App: Einstellungen → Companion App →
-            Frontend-Cache zurücksetzen.
-          </div>`
+        ? this.renderFailure(
+            `Die Karte passt nicht zur Version der Integration (Schnittstelle ${data.api_version}, erwartet ${API_VERSION}). Lade die Seite neu. In der App: Einstellungen → Companion App → Frontend-Cache zurücksetzen.`,
+          )
         : this.renderBody(data);
-    return html`<ha-card>
-      ${renderTop(this)} ${body}
-      <div class="foot">
-        heizplan-card ${CARD_VERSION}${data ? ` · Integration ${data.version}` : ""}
+    return html`<ha-card> ${renderTop(this)} ${body} </ha-card>`;
+  }
+
+  /** Placeholder rows while the first state is on its way. */
+  private renderLoading(): TemplateResult {
+    return html`<div
+      class="loading"
+      role="status"
+      aria-busy="true"
+      aria-label="Heizplan wird geladen"
+    >
+      ${[0, 1, 2].map(
+        () =>
+          html`<div class="room skel" aria-hidden="true">
+            <span class="sk ring"></span>
+            <span class="sk line"></span>
+            <span class="sk temp"></span>
+          </div>`,
+      )}
+    </div>`;
+  }
+
+  /** An error that a reload may fix, with the button for it. */
+  private renderFailure(text: string): TemplateResult {
+    return html`<div class="alert">
+      <span>${text}</span>
+      <button
+        class="btn"
+        @click=${() => {
+          location.reload();
+        }}
+      >
+        ${icon("reload")}Seite neu laden
+      </button>
+    </div>`;
+  }
+
+  private renderEmpty(): TemplateResult {
+    return html`<div class="empty">
+      <span class="eicon">${icon("fire")}</span>
+      <div class="etitle">Noch keine Thermostate</div>
+      <p>
+        Der Heizplan steuert Thermostate von Better Thermostat. Richte dort mindestens einen Raum
+        ein, dann erscheint er hier automatisch.
+      </p>
+      ${
+        this.isAdmin
+          ? html`<button
+              class="btn primary"
+              @click=${() => {
+                history.pushState(
+                  null,
+                  "",
+                  "/config/integrations/dashboard/add?domain=better_thermostat",
+                );
+                window.dispatchEvent(
+                  new CustomEvent("location-changed", { detail: { replace: false } }),
+                );
+              }}
+            >
+              Better Thermostat einrichten
+            </button>`
+          : nothing
+      }
+      <div class="sub">
+        Andere Thermostate zeigen: in der Kartenkonfiguration „Alle Klima-Entitäten statt nur Better
+        Thermostat“ einschalten.
       </div>
-    </ha-card>`;
+    </div>`;
   }
 
   private renderBody(data: CardState): TemplateResult {
@@ -369,14 +433,7 @@ export class HeizplanCard extends LitElement {
     return html`
       ${this.showAbsences ? renderAbsencePanel(this, data) : nothing}
       ${this.showSettings ? renderSettings(this, data) : nothing} ${renderAlerts(this, data)}
-      ${
-        entities.length
-          ? entities.map((e) => renderRoom(this, e, entities))
-          : html`<div class="hint pad">
-              Keine Better-Thermostat-Entitäten gefunden. Mit <code>all_climate: true</code> werden
-              alle Thermostate angezeigt.
-            </div>`
-      }
+      ${entities.length ? entities.map((e) => renderRoom(this, e, entities)) : this.renderEmpty()}
     `;
   }
 }

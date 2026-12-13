@@ -1,6 +1,6 @@
 # Heizplan-Karte – UI/UX-Review
 
-Stand: `main` a93ddaf, 13.12.2026. Unabhängiges Review mit 78 zusätzlichen Screenshots (1280, 390, 320 und 280 px, hell und dunkel) und Kontrastwerten nach WCAG. Am Code wurde nichts geändert.
+Stand: `main` a93ddaf, 13.12.2026. Unabhängiges Review mit 78 zusätzlichen Screenshots (1280, 390, 320 und 280 px, hell und dunkel) und Kontrastwerten nach WCAG. Am Code wurde nichts geändert. Die Vorher/Nachher-Bilder (`UX-*.png`) sind durch echte Nachher-Screenshots in `docs/screenshots/ux-*` ersetzt.
 
 **Was gut ist:** Nordisch-Logik (sanft/kräftig), Jetzt-Linie und Wärmebedarf-Ring sind auf einen Blick lesbar. Ziehgriffe sind per Tastatur bedienbar, der Fokus ist sichtbar, reduzierte Bewegung wird beachtet, Animationen sind dezent.
 
@@ -29,15 +29,15 @@ Stand: `main` a93ddaf, 13.12.2026. Unabhängiges Review mit 78 zusätzlichen Scr
 
 ## Hoch
 
-**1. Raumkopf auf dem Handy.** Bei 390 px wird „Fenster offen“ zu einer leeren Fläche, „nicht erreichbar seit …“ und „Manuell bis Zurücksetzen“ überdecken den Sollwert. Bei 320 px werden Namen auf „B…“ gekürzt, die Seite scrollt seitlich, im Editor fehlt der Tab „So“. *Vorschlag:* unter ~400 px Kartenbreite zweizeilig – Zeile 1 Ring, Name (bis zwei Zeilen), Ist/Soll; Zeile 2 umbrechende Badges, Schalter und Pfeil. Badges nie abschneiden, notfalls nur Icon. → `UX-3-Raumkopf-Handy.png`
+**1. Raumkopf auf dem Handy.** Bei 390 px wird „Fenster offen“ zu einer leeren Fläche, „nicht erreichbar seit …“ und „Manuell bis Zurücksetzen“ überdecken den Sollwert. Bei 320 px werden Namen auf „B…“ gekürzt, die Seite scrollt seitlich, im Editor fehlt der Tab „So“. *Vorschlag:* unter ~400 px Kartenbreite zweizeilig – Zeile 1 Ring, Name (bis zwei Zeilen), Ist/Soll; Zeile 2 umbrechende Badges, Schalter und Pfeil. Badges nie abschneiden, notfalls nur Icon. → nachher: `docs/screenshots/ux-many-mobile-light.png`, `ux-offline-mobile-dark.png`
 
-**2. Kontrast der Segment-Beschriftungen.** Weiße Schrift auf hellen Farben erreicht nur 2,5–2,9 : 1 (nötig 4,5 : 1). *Vorschlag:* die Textfarbe mit dem höheren Kontrast wählen; dann liegen fast alle Farben bei ≥ 4,66 : 1. 16° und Schlafen bräuchten einen etwas dunkleren Ton. → `UX-2-Kontrast.png`
+**2. Kontrast der Segment-Beschriftungen.** Weiße Schrift auf hellen Farben erreicht nur 2,5–2,9 : 1 (nötig 4,5 : 1). *Vorschlag:* die Textfarbe mit dem höheren Kontrast wählen; dann liegen fast alle Farben bei ≥ 4,66 : 1. 16° und Schlafen bräuchten einen etwas dunkleren Ton. → nachher: `docs/screenshots/ux-absence-week-desktop-light.png`
 
-**3. Schraffur überall.** Schraffur bedeutet heute „Preset“ und „geplante Abwesenheit“ – bis zur Hälfte der Woche ist gestreift. *Vorschlag:* Presets einfarbig mit Symbol (Mond = Schlafen, Blatt = Eco), Schraffur nur für Abwesenheit. → `UX-1-Wochenansicht.png`
+**3. Schraffur überall.** Schraffur bedeutet heute „Preset“ und „geplante Abwesenheit“ – bis zur Hälfte der Woche ist gestreift. *Vorschlag:* Presets einfarbig mit Symbol (Mond = Schlafen, Blatt = Eco), Schraffur nur für Abwesenheit. → nachher: `docs/screenshots/ux-absence-week-desktop-light.png`
 
-**4. Überlappende Beschriftungen.** Unter der Abwesenheits-Überlagerung bleiben Plan-Labels sichtbar („21,0°[Koffer]16,0°“). *Vorschlag:* verdeckte Segmente nicht beschriften, Überlagerung mit einem Label. → `UX-1-Wochenansicht.png`
+**4. Überlappende Beschriftungen.** Unter der Abwesenheits-Überlagerung bleiben Plan-Labels sichtbar („21,0°[Koffer]16,0°“). *Vorschlag:* verdeckte Segmente nicht beschriften, Überlagerung mit einem Label. → nachher: `docs/screenshots/ux-absence-week-desktop-light.png`
 
-**5. Editor verrutscht.** Der Hinweis „per Ziehen geändert …“ verschiebt am Desktop die Spalten und quetscht auf dem Handy die Auswahl auf einen Strich; bei 320 px zeigt sie nur „Te“. *Vorschlag:* festes Raster (Zeit | Art | Löschen), Temperatur in eigener Zeile, Hinweis in eigener Zeile mit „Rückgängig“. → `UX-4-Editor.png`
+**5. Editor verrutscht.** Der Hinweis „per Ziehen geändert …“ verschiebt am Desktop die Spalten und quetscht auf dem Handy die Auswahl auf einen Strich; bei 320 px zeigt sie nur „Te“. *Vorschlag:* festes Raster (Zeit | Art | Löschen), Temperatur in eigener Zeile, Hinweis in eigener Zeile mit „Rückgängig“. → nachher: `docs/screenshots/ux-editor-hint-mobile-light.png`
 
 **6. Tippflächen.** „Beenden“ / „Zurück zum Plan“ sind 54 × 15 px, Tag-Beschriftungen 28 px. *Vorschlag:* Umriss-Knöpfe mit 40 px Trefferfläche, Icon-Knöpfe 40 px.
 
@@ -59,7 +59,7 @@ Stand: `main` a93ddaf, 13.12.2026. Unabhängiges Review mit 78 zusätzlichen Scr
 
 **14. Screenreader.** „Plan aktiv“, „aufklappen“ und „Boost“ heißen in jedem Raum gleich, die Zeitstrahlen haben keine Textalternative. *Vorschlag:* Beschriftungen mit Raumnamen, Zeitstrahl als Text („Heute: bis 16:30 18 Grad, dann 21,5 Grad …“).
 
-**15. Leer-, Lade- und Fehlerzustände.** Leer: technischer Satz, Knöpfe aktiv; Laden: graue Zeile; Versionskonflikt: ohne Knopf. *Vorschlag:* „Noch keine Thermostate“ mit Knopf „Better Thermostat einrichten“, Platzhalterzeilen beim Laden, Knopf „Seite neu laden“. → `UX-5-Leerzustand.png`
+**15. Leer-, Lade- und Fehlerzustände.** Leer: technischer Satz, Knöpfe aktiv; Laden: graue Zeile; Versionskonflikt: ohne Knopf. *Vorschlag:* „Noch keine Thermostate“ mit Knopf „Better Thermostat einrichten“, Platzhalterzeilen beim Laden, Knopf „Seite neu laden“. → nachher: `docs/screenshots/ux-empty-mobile-light.png`
 
 ## Niedrig
 
