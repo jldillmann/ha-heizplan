@@ -105,14 +105,14 @@ describe("segmentInfo", () => {
     segmentInfo(monday, plan, HOLIDAYS, { sleep: 17 }, absences, "climate.a", minute);
 
   it("names the segment under the pointer", () => {
-    expect(info(60 * 6 + 30, [])).toBe("06:00–22:00 · 21,0°");
-    expect(info(60 * 23, [])).toBe("22:00–24:00 · Schlafen 17,0°");
-    expect(info(60 * 3, [])).toBe("00:00–06:00 · Schlafen 17,0°");
+    expect(info(60 * 6 + 30, [])).toBe("06:00–22:00 · 21°");
+    expect(info(60 * 23, [])).toBe("22:00–24:00 · Schlafen 17°");
+    expect(info(60 * 3, [])).toBe("00:00–06:00 · Schlafen 17°");
   });
 
   it("names the planned absence where it covers the plan", () => {
     expect(info(60 * 10)).toBe("Skiurlaub · 16,0 °C (geplante Abwesenheit)");
     // after 18:00 the plan applies again
-    expect(info(60 * 20)).toBe("06:00–22:00 · 21,0°");
+    expect(info(60 * 20)).toBe("06:00–22:00 · 21°");
   });
 });

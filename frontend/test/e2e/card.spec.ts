@@ -33,7 +33,7 @@ test("overview: rooms, status and timeline", async ({ page }, info) => {
   await expect(card.getByText("Fenster offen")).toBeVisible();
   // Wohnzimmer: 08:30–16:30 18 °C is the active segment
   const wohnzimmer = card.locator('[data-room="climate.wohnzimmer"]');
-  await expect(wohnzimmer.locator(".curpill")).toHaveText("18,0°");
+  await expect(wohnzimmer.locator(".curpill")).toHaveText("18°");
   await expect(wohnzimmer.locator(".seg.cur")).toHaveCount(1);
   // the flame follows the call for heat of the integration, not the hvac action of the thermostat
   await expect(wohnzimmer.locator(".ring")).not.toHaveClass(/heating/);
@@ -89,7 +89,7 @@ test("editor: drag a boundary (snaps to 15 min), keyboard and exact input", asyn
   await page.mouse.down();
   // 06:20 snaps to 06:15
   await page.mouse.move(minuteX(380), y, { steps: 4 });
-  await expect(knob.locator(".tip")).toHaveText("06:15 · 21,0°");
+  await expect(knob.locator(".tip")).toHaveText("06:15 · 21°");
   await page.mouse.up();
   await expect(knob).toHaveAttribute("aria-valuenow", "375");
   await expect(room.getByText("gezogen, vorher 06:00")).toBeVisible();

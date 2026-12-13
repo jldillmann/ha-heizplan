@@ -360,7 +360,7 @@ test.describe("week view", () => {
       const original = w.card.requestUpdate.bind(w.card);
       w.card.requestUpdate = (...args: []) => {
         w.updates++;
-        return original(...args);
+        original(...args);
       };
     });
     const updates = (): Promise<number> =>

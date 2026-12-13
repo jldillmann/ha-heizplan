@@ -72,7 +72,7 @@ describe("renderBar", () => {
     const html = flatten(
       renderBar(context(), ROOM, plan(), THURSDAY_NOON, { live: true, big: false }),
     );
-    expect(html).toContain("06:00–22:00 · 21,0° (jetzt)");
+    expect(html).toContain("06:00–22:00 · 21° (jetzt)");
     expect(html).toContain("left:50%");
   });
 
@@ -85,7 +85,7 @@ describe("renderBar", () => {
     );
     expect(withLabels).toContain('class="sl ');
     expect(without).not.toContain('class="sl ');
-    expect(without).toContain("06:00–22:00 · 21,0° (jetzt)");
+    expect(without).toContain("06:00–22:00 · 21° (jetzt)");
   });
 
   it("marks the taller bar of the week view", () => {

@@ -20,8 +20,8 @@ describe("format", () => {
   });
 
   it("labels slots with preset temperatures", () => {
-    expect(slotLabel({ t: "06:00", temp: 21 })).toBe("21,0°");
-    expect(slotLabel({ t: "06:00", preset: "eco" }, { eco: 18 })).toBe("Eco 18,0°");
+    expect(slotLabel({ t: "06:00", temp: 21 })).toBe("21°");
+    expect(slotLabel({ t: "06:00", preset: "eco" }, { eco: 18 })).toBe("Eco 18°");
     expect(slotLabel({ t: "06:00", preset: "eco" })).toBe("Eco");
     expect(slotLabel(null)).toBe("–");
     expect(fitsPart({ text: "21°" }, 30)).toBe(true);

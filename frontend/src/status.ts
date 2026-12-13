@@ -4,7 +4,7 @@
  * card only renders what the backend decided. Pure; no DOM, no Lit.
  */
 
-import { fmt, slotLabel } from "./format";
+import { slotLabel } from "./format";
 import { runningAbsence } from "./plan";
 import { dayDiff, DAYS, hhmmOf, isoDate, parseStamp, sinceLabel, toHA, weekday } from "./time";
 import type { HassEntity } from "./hass";
@@ -156,7 +156,7 @@ export function describeStatus(decision: Decision | undefined, ctx: StatusContex
           icon: "bag-suitcase",
           text: decision.until ? untilLabel(decision.until, now) : "Abwesenheit",
         },
-        current: { slot, label: `${fmt(decision.target)}°` },
+        current: { slot, label: slotLabel(slot, presetTemps) },
       };
     }
     case "away":

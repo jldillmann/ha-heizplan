@@ -123,7 +123,7 @@ describe("status of a room", () => {
       icon: "bag-suitcase",
       text: "bis Sa 18:00",
     });
-    expect(view.current).toEqual({ slot: { t: "00:00", temp: 16 }, label: "16,0°" });
+    expect(view.current).toEqual({ slot: { t: "00:00", temp: 16 }, label: "16°" });
     expect(describeStatus(decision({ status: "away" }), ctx).badge?.text).toBe("Abwesend");
   });
 
@@ -132,14 +132,14 @@ describe("status of a room", () => {
       decision({ next_at: "2026-12-10T22:00:00+01:00", next_target: 17 }),
       ctx,
     );
-    expect(today.current).toEqual({ slot: { t: "00:00", temp: 21 }, label: "21,0°" });
-    expect(today.next).toBe("ab 22:00 17,0°");
+    expect(today.current).toEqual({ slot: { t: "00:00", temp: 21 }, label: "21°" });
+    expect(today.next).toBe("ab 22:00 17°");
     const later = describeStatus(
       decision({ target: "eco", next_at: "2026-12-12T06:00:00+01:00", next_target: "eco" }),
       ctx,
     );
-    expect(later.current?.label).toBe("Eco 18,0°");
-    expect(later.next).toBe("Sa 06:00 Eco 18,0°");
+    expect(later.current?.label).toBe("Eco 18°");
+    expect(later.next).toBe("Sa 06:00 Eco 18°");
     expect(describeStatus(decision({ target: null }), ctx).current?.label).toBe("–");
   });
 });

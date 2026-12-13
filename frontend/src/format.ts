@@ -41,15 +41,15 @@ export function presetName(preset: string | null | undefined): string {
 
 export const isPreset = (slot: Slot): slot is Extract<Slot, { preset: string }> => "preset" in slot;
 
-/** "21,0°", "Eco 18,0°" (with the preset's temperature) or "Eco". */
+/** "21°", "21,5°", "Eco 18°" (with the preset's temperature) or "Eco": whole degrees without decimal. */
 export function slotLabel(
   slot: Slot | null | undefined,
   presetTemps: Record<string, number> = {},
 ): string {
   if (!slot) return "–";
-  if (!isPreset(slot)) return `${fmt(slot.temp)}°`;
+  if (!isPreset(slot)) return compactTemp(slot.temp);
   const t = presetTemps[slot.preset];
-  return t !== undefined ? `${presetName(slot.preset)} ${fmt(t)}°` : presetName(slot.preset);
+  return t !== undefined ? `${presetName(slot.preset)} ${compactTemp(t)}` : presetName(slot.preset);
 }
 
 /** mdi icon of a preset (drawn in the timeline instead of the name). */
