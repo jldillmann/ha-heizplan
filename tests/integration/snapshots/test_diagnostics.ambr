@@ -200,6 +200,12 @@
         'entity_id': 'climate.wohnzimmer',
         'target': 'sleep',
       }),
+      'next_rise': dict({
+        'at': '2027-02-08T18:00:00+01:00',
+        'delta': 5.0,
+        'entity_id': 'climate.wohnzimmer',
+        'temperature': 21.0,
+      }),
       'orphaned': list([
       ]),
       'thermostats_offline': dict({

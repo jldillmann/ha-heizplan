@@ -574,6 +574,11 @@ class HeizplanCoordinator(ChangeNotifier):
         self.registry.check_orphans()
         await self.async_evaluate(reason="import", kind=ChangeKind.ALL)
 
+    def thermostat_traits_changed(self, entity_id: str) -> None:
+        """Presets, preset temperatures or the held setpoint of a thermostat changed."""
+        if self.scheduler.update_next_rise():
+            self.notify(ChangeKind.DECISIONS, {entity_id})
+
     # ------------------------------------------------------------------
     # state for entities, diagnostics and the websocket API
     # ------------------------------------------------------------------
@@ -610,6 +615,7 @@ class HeizplanCoordinator(ChangeNotifier):
             away_due=self.presence.away_due,
             backup_last=self.backup.last,
             heat=self.heat_watch.demands(),
+            next_rise=self.scheduler.next_rise,
         )
 
 

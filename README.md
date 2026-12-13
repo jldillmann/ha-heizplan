@@ -37,7 +37,7 @@ Die Karte liest ihre Daten über die WebSocket-Befehle `heizplan/state` und `hei
 
 ## Entitäten je Raum
 
-Für jeden Raum mit Plan legt Heizplan Entitäten am Gerät des Better Thermostats an: Soll, Status, Wärmebedarf und den Schalter „Plan aktiv“. **Löschst du den Plan eines Raums, werden diese Entitäten entfernt**; Dashboards und Automationen, die sie verwenden, laufen dann ins Leere. Hausweit gibt es Wärmebedarf, Räume heizen und Heizbedarf (für Wärmeerzeuger), dazu Logbuch-Einträge und die Aktionen `set_today` und `set_tomorrow`.
+Für jeden Raum mit Plan legt Heizplan Entitäten am Gerät des Better Thermostats an: Soll, Status, Wärmebedarf und den Schalter „Plan aktiv“. **Löschst du den Plan eines Raums, werden diese Entitäten entfernt**; Dashboards und Automationen, die sie verwenden, laufen dann ins Leere. Hausweit gibt es Wärmebedarf, Räume heizen, Heizbedarf und den nächsten geplanten Temperaturanstieg (`sensor.heizplan_nachster_anstieg`, mit Raum, Zieltemperatur und Anstieg in K; für Wärmeerzeuger), dazu Logbuch-Einträge und die Aktionen `set_today` und `set_tomorrow`.
 
 ## Sicherung und Wiederherstellung
 

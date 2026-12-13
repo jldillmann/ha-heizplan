@@ -7,6 +7,18 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 
 ## [Unreleased]
 
+### Hinzugefügt
+
+- Sensor `sensor.heizplan_nachster_anstieg`: wann die Solltemperatur eines Raums als
+  Nächstes steigt, mit Raum (`thermostat`), neuer Temperatur und Anstieg in K. Zählt
+  Zeitfenster der nächsten Tage, Beginn und Ende von Urlauben sowie das Ende einer
+  manuellen Änderung oder eines Boosts (verglichen mit dem aktuellen Sollwert des
+  Thermostats). Ein Preset zählt mit der Temperatur, die Better Thermostat dafür nennt;
+  ist sie unbekannt, zählt der Wechsel nicht. Solange Abwesend aktiv ist, gilt die
+  Abwesend-Temperatur statt des Plans. Ändert Better Thermostat Presets oder Sollwert,
+  wird der Anstieg sofort neu berechnet. Auch in der Diagnose und im WebSocket-Zustand
+  (`next_rise`) – Grundlage für die spätere Thermensteuerung.
+
 ## [0.9.0-beta.1] – 2026-12-13
 
 Erste Vorabversion zum Testen in einer echten Installation (Neueinrichtung, keine Übernahme aus dem YAML-Paket).

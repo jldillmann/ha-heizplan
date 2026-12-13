@@ -124,6 +124,16 @@ export interface NextChange {
   target: number | string | null;
 }
 
+/** next planned rise of a target temperature (`engine.Rise`) */
+export interface NextRise {
+  at: string;
+  entity_id: string;
+  /** target in °C from `at` on */
+  temperature: number;
+  /** K above the target before `at` */
+  delta: number;
+}
+
 export interface Deviation {
   entity_id: string;
   target: number | string | null;
@@ -173,6 +183,7 @@ export interface CardState {
   thermostats_offline: Record<string, string>;
   /** entity_id -> heat demand of the rooms with a plan */
   heat: Record<string, RoomHeat>;
+  next_rise: NextRise | null;
   /** effective direction sensor of the preheat sensor (configured, detected or fallback) */
   preheat_direction_sensor: string;
 }
@@ -218,6 +229,7 @@ export const CARD_STATE_KEYS = [
   "windows_open",
   "thermostats_offline",
   "heat",
+  "next_rise",
   "preheat_direction_sensor",
 ] as const satisfies readonly (keyof CardState)[];
 
@@ -315,6 +327,12 @@ export const NEXT_CHANGE_KEYS = [
   "entity_id",
   "target",
 ] as const satisfies readonly (keyof NextChange)[];
+export const NEXT_RISE_KEYS = [
+  "at",
+  "entity_id",
+  "temperature",
+  "delta",
+] as const satisfies readonly (keyof NextRise)[];
 
 export const ENUMS = {
   away_source: ["manual", "presence", "preheat"],
@@ -358,6 +376,7 @@ export const KEY_CHECKS: Record<string, true> = {
   heat: true satisfies Exact<RoomHeat, typeof HEAT_KEYS>,
   card_stopped: true satisfies Exact<CardStopped, typeof CARD_STOPPED_KEYS>,
   next_change: true satisfies Exact<NextChange, typeof NEXT_CHANGE_KEYS>,
+  next_rise: true satisfies Exact<NextRise, typeof NEXT_RISE_KEYS>,
 };
 
 /* ---------- card configuration ---------- */

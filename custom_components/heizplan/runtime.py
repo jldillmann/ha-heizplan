@@ -47,7 +47,7 @@ from .const import (
     SERVICE_SET_PRESET_MODE,
     SERVICE_SET_TEMPERATURE,
 )
-from .engine import Action, HeatDemand, Outlook, Reason, RoomStatus, SetPreset, Target
+from .engine import Action, HeatDemand, Outlook, Reason, Rise, RoomStatus, SetPreset, Target
 
 if TYPE_CHECKING:
     from .coordinator import HeizplanCoordinator
@@ -492,6 +492,7 @@ class Snapshot:
     away_due: datetime | None = None  # presence: away from then on unless someone returns
     backup_last: datetime | None = None  # last successful backup file write
     heat: Mapping[str, HeatDemand] = field(default_factory=dict)  # per room with a plan
+    next_rise: Rise | None = None  # next planned rise of a target temperature
 
     def as_dict(self, *, detail: bool = True) -> dict[str, Any]:
         """JSON-friendly form (nothing personal in it).
@@ -510,6 +511,7 @@ class Snapshot:
             "windows_open": {e: t.isoformat() for e, t in sorted(self.windows.items())},
             "thermostats_offline": {e: t.isoformat() for e, t in sorted(self.offline.items())},
             "heat": {e: h.as_dict() for e, h in sorted(self.heat.items())},
+            "next_rise": self.next_rise.as_dict() if self.next_rise else None,
         }
         if detail:
             state["history"] = [dict(h) for h in self.history]

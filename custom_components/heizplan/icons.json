@@ -24,6 +24,9 @@
       "next_change": {
         "default": "mdi:clock-start"
       },
+      "next_rise": {
+        "default": "mdi:thermometer-plus"
+      },
       "deviations": {
         "default": "mdi:thermometer-alert"
       },

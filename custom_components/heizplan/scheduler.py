@@ -2,6 +2,8 @@
 
 One exact timer at the earliest of ``engine.due_times`` (re-planned after
 every change) plus a daily refresh at local midnight. No minute polling.
+Each re-plan also finds the next planned rise of a target temperature
+(``engine.next_rise``).
 
 When the timer fires, only the rooms that are due are evaluated; an absence
 start or end evaluates all rooms.
@@ -18,6 +20,7 @@ from homeassistant.util import dt as dt_util
 
 from . import engine
 from .engine import DecisionInputs
+from .heat import preset_temperatures
 from .runtime import ClimateState, ComponentBase, NextChange
 
 if TYPE_CHECKING:
@@ -30,6 +33,7 @@ class Scheduler(ComponentBase):
     def __init__(self, coordinator: HeizplanCoordinator) -> None:
         super().__init__(coordinator)
         self.next_change: NextChange | None = None
+        self.next_rise: engine.Rise | None = None
         self._due = engine.DueTimes(rooms={}, all_rooms=None)
         self._timer = self.timer(self._on_timer)
 
@@ -48,6 +52,7 @@ class Scheduler(ComponentBase):
         self._due = engine.due_times(inputs.data, now, coordinator.tz, inputs.holidays)
         wakeup = self._due.earliest
         self.next_change = None if wakeup is None else self._next_change(inputs, wakeup)
+        self.next_rise = self._next_rise(inputs, now)
         if wakeup is not None:
             self._timer.at(wakeup)
 
@@ -72,6 +77,25 @@ class Scheduler(ComponentBase):
             preset_modes=climate.preset_modes if climate is not None else [],
         )
         return NextChange(at=wakeup, entity_id=entity_id, target=decision.target)
+
+    def update_next_rise(self) -> bool:
+        """Find the next rise again (a thermostat's traits changed); whether it changed."""
+        rise = self._next_rise(self.coordinator.decision_inputs(), dt_util.utcnow())
+        changed = rise != self.next_rise
+        self.next_rise = rise
+        return changed
+
+    def _next_rise(self, inputs: DecisionInputs, now: datetime) -> engine.Rise | None:
+        rooms: dict[str, engine.RoomTraits] = {}
+        for entity_id in inputs.data.rooms:
+            climate = ClimateState.from_state(self.hass.states.get(entity_id))
+            if climate is not None:
+                rooms[entity_id] = engine.RoomTraits(
+                    preset_modes=climate.preset_modes,
+                    preset_temperatures=preset_temperatures(self.hass, entity_id, climate),
+                    setpoint=climate.temperature,
+                )
+        return engine.next_rise(inputs.data, now, self.coordinator.tz, inputs.holidays, rooms)
 
     def _on_timer(self, _now: datetime) -> None:
         # a background task of the entry: cancelled on unload, never blocks startup

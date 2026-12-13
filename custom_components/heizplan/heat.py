@@ -81,6 +81,13 @@ def device_preset_temperatures(hass: HomeAssistant, entity_id: str) -> dict[str,
     return found
 
 
+def preset_temperatures(
+    hass: HomeAssistant, entity_id: str, climate: ClimateState
+) -> dict[str, float]:
+    """Preset temperatures of a thermostat: Better Thermostat's, plus its number entities'."""
+    return {**device_preset_temperatures(hass, entity_id), **climate.preset_temperatures}
+
+
 class HeatWatch(ComponentBase):
     """Heat demand per room, cached, with a notification when it changes."""
 
@@ -148,8 +155,9 @@ class HeatWatch(ComponentBase):
             and target.preset.lower() not in climate.preset_temperatures
         ):
             # Better Thermostat does not tell it: the number entities of the device may
-            extra = device_preset_temperatures(self.hass, entity_id)
-            climate = replace(climate, preset_temperatures={**extra, **climate.preset_temperatures})
+            climate = replace(
+                climate, preset_temperatures=preset_temperatures(self.hass, entity_id, climate)
+            )
         return climate.heat(target)
 
     def _store(self, entity_id: str) -> bool:
@@ -187,3 +195,17 @@ class HeatWatch(ComponentBase):
         entity_id = event.data["entity_id"]
         if self._store(entity_id):
             self.coordinator.notify(ChangeKind.HEAT, {entity_id})
+        # the setpoint only counts while a manual change or boost holds it
+        overridden = entity_id in self.coordinator.data.overrides
+        old = _rise_traits(ClimateState.from_state(event.data["old_state"]), overridden)
+        new = _rise_traits(ClimateState.from_state(event.data["new_state"]), overridden)
+        if old != new:
+            self.coordinator.thermostat_traits_changed(entity_id)
+
+
+def _rise_traits(climate: ClimateState | None, overridden: bool) -> tuple[object, ...] | None:
+    """What of a thermostat the next rise depends on (see ``engine.RoomTraits``)."""
+    if climate is None:
+        return None
+    setpoint = climate.temperature if overridden else None
+    return (climate.preset_modes, dict(climate.preset_temperatures), setpoint)
