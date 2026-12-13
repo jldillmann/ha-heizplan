@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { describeStatus, targetSlot, untilLabel } from "../../src/status";
+import { statusName, describeStatus, targetSlot, untilLabel } from "../../src/status";
 import { setTimeZone } from "../../src/time";
 import type { Decision } from "../../src/types";
 
@@ -129,5 +129,13 @@ describe("status of a room", () => {
     expect(later.current?.label).toBe("Eco 18,0°");
     expect(later.next).toBe("→ Sa 06:00 Eco 18,0°");
     expect(describeStatus(decision({ target: null }), ctx).current?.label).toBe("–");
+  });
+});
+
+describe("statusName", () => {
+  it("names the status for the tile feature", () => {
+    expect(statusName("plan")).toBe("Plan");
+    expect(statusName("manual")).toBe("Manuell");
+    expect(statusName("something_new")).toBe("something_new");
   });
 });

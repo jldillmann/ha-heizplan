@@ -12,18 +12,11 @@ import type { ImportPreview } from "./backup";
 import { schemeOf, type Scheme } from "./colors";
 import { persons, presetTemperatures, roomName, thermostats } from "./entities";
 import type { HomeAssistant, LovelaceCardEditor } from "./hass";
-import {
-  baseSlots,
-  clone,
-  defaultPlan,
-  NO_HOLIDAYS,
-  normPlan,
-  sortByOrder,
-  type HolidayRule,
-} from "./plan";
+import { baseSlots, clone, defaultPlan, normPlan, sortByOrder, type HolidayRule } from "./plan";
 import { renderAbsencePanel } from "./absences";
 import { renderAlerts, renderTop } from "./header";
 import { renderRoom } from "./room";
+import { holidayRule, timelineContext } from "./room-context";
 import { renderSettings } from "./settings";
 import { storeFor, type StoreSnapshot } from "./store";
 import { ensureStats } from "./stats-view";
@@ -133,7 +126,8 @@ export class HeizplanCard extends LitElement {
   }
 
   getGridOptions(): Record<string, unknown> {
-    return { columns: "full", min_columns: 6 };
+    // sections view: full width (the week bars need room), height follows the content
+    return { columns: "full", min_columns: 6, rows: "auto" };
   }
 
   /* ---------- lifecycle ---------- */
@@ -236,12 +230,7 @@ export class HeizplanCard extends LitElement {
   }
 
   get holidays(): HolidayRule {
-    const s = this.data?.settings;
-    if (!s?.holidays) return NO_HOLIDAYS;
-    return {
-      dates: new Map(Object.entries(this.data?.holidays ?? {})),
-      weekday: s.holiday_weekday,
-    };
+    return holidayRule(this.data);
   }
 
   get order(): string[] {
@@ -265,14 +254,7 @@ export class HeizplanCard extends LitElement {
 
   /** What the timeline bars need (see timeline.ts). */
   get timeline(): TimelineContext {
-    return {
-      now: this.now,
-      scheme: this.scheme,
-      width: this.width,
-      holidays: this.holidays,
-      presetTemps: (e) => this.presetTemps(e),
-      absences: (e) => (this.data?.rooms[e] ? this.data.absences : null),
-    };
+    return timelineContext(this.hass, this.data, this.scheme, this.width);
   }
 
   stored(entityId: string): RoomPlan | null {

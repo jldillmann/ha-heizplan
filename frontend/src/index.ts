@@ -2,6 +2,8 @@
 
 import { CARD_VERSION, HeizplanCard } from "./card";
 import "./editor";
+import { FEATURE_TYPE, featureSupported } from "./feature-support";
+import { HeizplanTimelineFeature } from "./tile-feature";
 
 if (!customElements.get("heizplan-card")) {
   customElements.define("heizplan-card", HeizplanCard);
@@ -18,4 +20,16 @@ if (!customElements.get("heizplan-card")) {
     "background:#ff6f00;color:#fff;font-weight:700",
     "",
   );
+}
+
+// tile card feature: `features: [{ type: custom:heizplan-timeline }]` on a climate tile
+if (!customElements.get(FEATURE_TYPE)) {
+  customElements.define(FEATURE_TYPE, HeizplanTimelineFeature);
+  window.customCardFeatures = window.customCardFeatures ?? [];
+  window.customCardFeatures.push({
+    type: FEATURE_TYPE,
+    name: "Heizplan-Zeitstrahl",
+    supported: featureSupported,
+    configurable: false,
+  });
 }

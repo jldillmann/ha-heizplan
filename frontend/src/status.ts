@@ -117,3 +117,17 @@ export function describeStatus(decision: Decision | undefined, ctx: StatusContex
     }
   }
 }
+
+const STATUS_NAMES: Record<string, string> = {
+  plan: "Plan",
+  manual: "Manuell",
+  boost: "Boost",
+  absence: "Abwesenheit (geplant)",
+  away: "Abwesend",
+  offline: "Nicht erreichbar",
+  paused: "Pausiert",
+  no_plan: "Kein Plan",
+};
+
+/** "Plan", "Manuell", "Boost" … for the status of a room. */
+export const statusName = (status: string): string => STATUS_NAMES[status] ?? status;
