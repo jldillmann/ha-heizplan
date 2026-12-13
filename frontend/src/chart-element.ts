@@ -26,7 +26,7 @@ const MINUTE = 60000;
 const PAD = { left: 34, right: 12, top: 12, bottom: 46 };
 
 export const RANGES: { id: ChartRange; label: string }[] = [
-  { id: "24h", label: "24 h" },
+  { id: "today", label: "Heute" },
   { id: "7d", label: "7 Tage" },
 ];
 
@@ -68,7 +68,7 @@ export class HeizplanChart extends LitElement {
   }
 
   history: readonly HistoryRow[] = [];
-  range: ChartRange = "24h";
+  range: ChartRange = "today";
   /** Soll still to come today (from the plan) */
   planned: Span[] = [];
   width = 300;
@@ -126,7 +126,7 @@ export class HeizplanChart extends LitElement {
     const hover = this.hover;
 
     const grid: TemplateResult[] = [];
-    if (range === "24h") {
+    if (range === "today") {
       for (let i = 0; i <= 8; i++) {
         const hour = i * 3;
         const t = instantAtWall(from, hour * 60);
@@ -163,7 +163,7 @@ export class HeizplanChart extends LitElement {
     );
     const inRange = now >= from && now <= to;
 
-    const summary = `Soll und Ist der letzten ${range === "24h" ? "24 Stunden" : "7 Tage"}`;
+    const summary = `Soll und Ist ${range === "today" ? "heute" : "der letzten 7 Tage"}`;
     return html`<div class="chart">
       <div class="chead">
         <div class="seg-ctl" role="group" aria-label="Zeitraum">

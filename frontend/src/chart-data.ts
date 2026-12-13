@@ -11,7 +11,7 @@ import type { HistoryRow } from "./stats-calc";
 import { dayEnd, dayStart, instantAtWall, windowStart } from "./stats-calc";
 import { UNAVAILABLE_STATES, type RoomPlan } from "./types";
 
-export type ChartRange = "24h" | "7d";
+export type ChartRange = "today" | "7d";
 
 export interface TimedValue {
   t: number;
@@ -42,9 +42,9 @@ export interface ChartData {
   max: number;
 }
 
-/** Time window of a range: today (24 h) or the last 6 days plus today (7 days), midnight to midnight in the HA zone. */
+/** Time window of a range: today or the last 6 days plus today (7 days), midnight to midnight in the HA zone. */
 export function chartWindow(range: ChartRange, nowMs: number): { from: number; to: number } {
-  return { from: range === "24h" ? dayStart(nowMs) : windowStart(nowMs), to: dayEnd(nowMs) };
+  return { from: range === "today" ? dayStart(nowMs) : windowStart(nowMs), to: dayEnd(nowMs) };
 }
 
 const rowTime = (row: HistoryRow): number =>

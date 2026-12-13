@@ -44,11 +44,11 @@ describe("heating statistics", () => {
     expect(new Date(windowStart(now)).toISOString()).toBe("2026-12-03T23:00:00.000Z");
   });
 
-  it("loads only today for the 24 h view and 7 days for the 7-day view", async () => {
+  it("loads only today for "Heute" and 7 days for the 7-day view", async () => {
     const callWS = vi.fn().mockResolvedValue({});
     const hass = { callWS } as unknown as HomeAssistant;
     const now = Date.parse("2026-12-10T12:00:00+01:00");
-    const today = await loadHistory(hass, "climate.bad", now, "24h");
+    const today = await loadHistory(hass, "climate.bad", now, "today");
     expect(today.rows).toEqual([]);
     expect(callWS).toHaveBeenLastCalledWith(
       expect.objectContaining({
@@ -81,7 +81,7 @@ describe("heating statistics", () => {
       ],
     });
     const hass = { callWS } as unknown as HomeAssistant;
-    const { rows } = await loadHistory(hass, "climate.bad", Date.now(), "24h");
+    const { rows } = await loadHistory(hass, "climate.bad", Date.now(), "today");
     expect(rows).toEqual([
       {
         lu: 1000,

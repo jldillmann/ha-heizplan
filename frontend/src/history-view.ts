@@ -26,10 +26,10 @@ export function renderHistory(card: HeizplanCard, entityId: string): TemplateRes
     );
     chart = html`<heizplan-chart
       .history=${entry.history}
-      .range=${card.chartRange[entityId] ?? "24h"}
+      .range=${card.chartRange[entityId] ?? "today"}
       .planned=${planned}
       .width=${card.width - 52}
-      @range-change=${(e: CustomEvent<"24h" | "7d">) => {
+      @range-change=${(e: CustomEvent<"today" | "7d">) => {
         card.chartRange[entityId] = e.detail;
         card.requestUpdate();
       }}

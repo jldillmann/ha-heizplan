@@ -124,12 +124,12 @@ export function slimRows(raw: readonly HistoryRow[]): HistoryRow[] {
   });
 }
 
-/** The history of one climate entity: today ("24h") or the last 7 days, slimmed. */
+/** The history of one climate entity: today ("today") or the last 7 days, slimmed. */
 export async function loadHistory(
   hass: HomeAssistant,
   entityId: string,
   nowMs: number,
-  range: "24h" | "7d",
+  range: "today" | "7d",
 ): Promise<{ rows: HistoryRow[]; start: number }> {
   const start = range === "7d" ? windowStart(nowMs) : dayStart(nowMs);
   const result = await hass.callWS<Record<string, HistoryRow[] | undefined>>({

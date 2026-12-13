@@ -13,11 +13,11 @@ const HOUR = 3600 * 1000;
 
 /**
  * Load the history of a room whose fold is open (from `updated`, never while
- * rendering): today for the 24 h view, 7 days only once that range is chosen.
+ * rendering): today for the "Heute" view, 7 days only once that range is chosen.
  */
 export function ensureStats(card: HeizplanCard, entityId: string): void {
   const entry = card.stats[entityId];
-  const range = card.chartRange[entityId] ?? "24h";
+  const range = card.chartRange[entityId] ?? "today";
   const covers = entry?.range === "7d" || entry?.range === range;
   if (!card.hass || (entry && (entry.loading || (covers && Date.now() - entry.at < REFRESH_MS))))
     return;
@@ -48,7 +48,7 @@ export function renderStats(card: HeizplanCard, entityId: string): TemplateResul
       ${icon("fire")} Heizdauer nicht verfügbar (${entry.error})
     </div>`;
   const stats = entry?.stats;
-  const range = card.chartRange[entityId] ?? "24h";
+  const range = card.chartRange[entityId] ?? "today";
   if (!stats || (range === "7d" && entry.range !== "7d"))
     return html`<div class="stats sub">${icon("fire")} Heizdauer wird geladen …</div>`;
   if (!stats.rows) {
@@ -57,7 +57,7 @@ export function renderStats(card: HeizplanCard, entityId: string): TemplateResul
     </div>`;
   }
   const days = lastSevenDays(stats, card.now);
-  if (range === "24h") {
+  if (range === "today") {
     return html`<div class="stats">
       <div class="stxt">
         ${icon("fire")} Heizdauer heute <b>${fmtDur(days[days.length - 1]?.ms ?? 0)}</b>

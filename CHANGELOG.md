@@ -25,7 +25,7 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
   („gilt Plan wie Sonntag“, „einmalig angepasst“) per Hover oder Antippen. Aktionen:
   Wochenplan bearbeiten, Nur heute ändern, Morgen ändern, Boost.
 - Verlauf Soll/Ist (einklappbar): SVG-Diagramm aus dem Verlauf von Home Assistant
-  (Soll, Ist, Heizphasen), Umschalter 24 h / 7 Tage, Zeitzone von Home Assistant,
+  (Soll, Ist, Heizphasen), Umschalter Heute / 7 Tage, Zeitzone von Home Assistant,
   noch kommender Teil des Tages gestrichelt aus dem Plan.
 - Wocheneditor: Grenzen der Zeitfenster lassen sich nur im Bearbeitungsmodus direkt im
   Zeitstrahl ziehen (15-Minuten-Raster, Anzeige „06:15 · 21,0°“, Maus und Touch);

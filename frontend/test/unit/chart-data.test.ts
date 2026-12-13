@@ -154,7 +154,7 @@ describe("DST (Europe/Berlin)", () => {
 
   it("the day of the spring change (last Sunday of March) is 23 h long", () => {
     const now = Date.parse("2026-03-29T12:00:00+02:00");
-    const { from, to } = chartWindow("24h", now);
+    const { from, to } = chartWindow("today", now);
     expect(iso(from)).toBe("2026-03-28T23:00:00.000Z"); // 00:00 CET
     expect(iso(to)).toBe("2026-03-29T22:00:00.000Z"); // 00:00 CEST of Monday
     expect((to - from) / H).toBe(23);
@@ -162,7 +162,7 @@ describe("DST (Europe/Berlin)", () => {
 
   it("the day of the autumn change (last Sunday of October) is 25 h long", () => {
     const now = Date.parse("2026-10-25T12:00:00+01:00");
-    const { from, to } = chartWindow("24h", now);
+    const { from, to } = chartWindow("today", now);
     expect(iso(from)).toBe("2026-10-24T22:00:00.000Z");
     expect(iso(to)).toBe("2026-10-25T23:00:00.000Z");
     expect((to - from) / H).toBe(25);

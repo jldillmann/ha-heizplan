@@ -45,7 +45,7 @@ export interface StatsEntry {
   stats?: Stats;
   /** slim history rows (chart) and what they cover */
   history?: HistoryRow[];
-  range?: "24h" | "7d";
+  range?: "today" | "7d";
   error?: string;
 }
 
@@ -92,7 +92,7 @@ export class HeizplanCard extends LitElement {
   /** open state of the folds of a room ("<entity>|history", "<entity>|manual") */
   folds: Record<string, boolean> = {};
   /** range of the Soll/Ist chart per room */
-  chartRange: Record<string, "24h" | "7d"> = {};
+  chartRange: Record<string, "today" | "7d"> = {};
   /** room order while a row is dragged in the settings */
   orderDrag: { entityId: string; list: string[] } | null = null;
   /** the slot boundary being dragged in the editor */

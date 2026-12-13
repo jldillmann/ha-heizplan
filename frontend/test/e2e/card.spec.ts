@@ -126,7 +126,7 @@ test("Soll/Ist chart from the history", async ({ page }, info) => {
   await expect(chart.locator("path.ist")).toHaveCount(1);
   expect(await chart.locator("rect.heat").count()).toBeGreaterThan(0);
   await expect(chart.locator("path.soll.plan")).toHaveAttribute("d", /^M/);
-  // 24 h: hour labels of the HA time zone; the now line sits at 10:30
+  // Heute: hour labels of the HA time zone; the now line sits at 10:30
   await expect(chart.locator("text.cx")).toHaveText([
     "0",
     "3",
@@ -138,11 +138,14 @@ test("Soll/Ist chart from the history", async ({ page }, info) => {
     "21",
     "24",
   ]);
-  await expect(chart.getByRole("button", { name: "24 h" })).toHaveAttribute("aria-pressed", "true");
+  await expect(chart.getByRole("button", { name: "Heute" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
   await chart.getByRole("button", { name: "7 Tage" }).click();
   await expect.poll(historyCalls).toBe(2); // 7 days are fetched when that range is chosen
   await expect(chart.locator("text.cx")).toHaveText(["Fr", "Sa", "So", "Mo", "Di", "Mi", "Do"]);
-  await chart.getByRole("button", { name: "24 h" }).click();
+  await chart.getByRole("button", { name: "Heute" }).click();
   await chart.locator("svg.csvg").hover({ position: { x: 120, y: 80 } });
   await expect(chart.locator(".ctip text")).toContainText("Do ");
   expect(await noHorizontalScroll(page)).toBe(true);
