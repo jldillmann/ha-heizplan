@@ -206,6 +206,21 @@ export function scenario(s, hass, STATE) {
     case "incompatible":
       STATE.api_version = 99;
       break;
+    case "noplan": {
+      // a fourth thermostat without a stored plan: the card shows the default template
+      const id = "climate.kueche";
+      const st = clone(hass.states["climate.wohnzimmer"]);
+      st.entity_id = id;
+      st.attributes.current_temperature = 19.7;
+      st.attributes.temperature = 20;
+      st.attributes.hvac_action = "idle";
+      hass.states[id] = st;
+      hass.entities[id] = { entity_id: id, platform: "better_thermostat", area_id: "kueche" };
+      hass.areas.kueche = { area_id: "kueche", name: "Küche" };
+      STATE.decisions[id] = { ...clone(STATE.decisions["climate.wohnzimmer"]), status: "no_plan" };
+      STATE.decisions[id].can_boost = false;
+      break;
+    }
     case "manual":
       STATE.overrides = {
         "climate.wohnzimmer": {

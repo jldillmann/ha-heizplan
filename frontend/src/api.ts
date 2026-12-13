@@ -86,6 +86,11 @@ export function subscribeState(hass: HomeAssistant, handlers: SubscriptionHandle
   };
 }
 
+/** One-shot state of the integration (`heizplan/state`); rejects when Heizplan is not loaded. */
+export function fetchState(hass: HomeAssistant): Promise<CardState> {
+  return hass.callWS<CardState>({ type: "heizplan/state" });
+}
+
 interface ServiceResponse<T> {
   response: T;
 }

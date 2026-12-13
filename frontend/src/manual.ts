@@ -1,87 +1,239 @@
-/** "Jetzt manuell": set the temperature or preset of a room right now. */
+/**
+ * Manual control of a room right now: −/+ for the thermostat's target
+ * (in the room head, or on top of the opened room where the head has no
+ * room for it) and the preset selection.
+ *
+ * The target goes straight to the thermostat (`climate.set_temperature`);
+ * Heizplan's override watch takes it as a manual change with the configured
+ * duration, as if it had been set on the device.
+ */
 
 import { html, nothing, type TemplateResult } from "lit";
 import type { HeizplanCard } from "./card";
 import { presetModes } from "./entities";
 import { fmt, presetName, slotLabel } from "./format";
 import { icon } from "./components";
+import type { HassEntityAttributes } from "./hass";
+import type { ResolvedConfig } from "./types";
 
-const DEBOUNCE_MS = 400;
-const timers = new Map<string, ReturnType<typeof setTimeout>>();
+/** quiet time after the last press before the one call goes out */
+export const DEBOUNCE_MS = 600;
+/** how long a sent target is shown while the thermostat has not reported it yet */
+export const HOLD_MS = 10_000;
 
 export const canBoost = (card: HeizplanCard, entityId: string): boolean =>
   card.data?.decisions[entityId]?.can_boost ?? false;
 
-export function renderManual(card: HeizplanCard, entityId: string): TemplateResult {
+export interface Limits {
+  min: number;
+  max: number;
+}
+
+const finite = (v: unknown): number | undefined =>
+  typeof v === "number" && Number.isFinite(v) ? v : undefined;
+
+/** Range of the target: the thermostat's own min_temp/max_temp, else the card's. */
+export function targetLimits(attributes: HassEntityAttributes, config: ResolvedConfig): Limits {
+  return {
+    min: finite(attributes.min_temp) ?? config.min_temp,
+    max: finite(attributes.max_temp) ?? config.max_temp,
+  };
+}
+
+/** Step of −/+: the thermostat's target_temp_step, else the card's `step`. */
+export function targetStep(attributes: HassEntityAttributes, config: ResolvedConfig): number {
+  const step = finite(attributes.target_temp_step);
+  return step !== undefined && step > 0 ? step : config.step;
+}
+
+/** One step up (+1) or down (−1) from `current`, snapped to the step grid and kept inside the limits. */
+export function nextTarget(
+  current: number,
+  direction: 1 | -1,
+  step: number,
+  limits: Limits,
+): number {
+  const snapped = Math.round((current + direction * step) / step) * step;
+  const v = Math.round(snapped * 100) / 100;
+  return Math.max(limits.min, Math.min(limits.max, v));
+}
+
+/** What −/+ needs of the card (an interface, so the logic can be tested without Lit). */
+export interface ManualHost {
+  hass?: { states: Record<string, { attributes: HassEntityAttributes } | undefined> } | undefined;
+  config: ResolvedConfig;
+  api: { setTemperature(entityId: string, temperature: number): Promise<unknown> };
+  run(action: () => Promise<unknown>, entityId?: string): Promise<boolean>;
+  requestUpdate(): void;
+}
+
+/**
+ * −/+ of the targets of one card: the pending targets and their timers. A
+ * press shows the new target at once; one call goes out when the presses
+ * stop. The sent target stays shown until the thermostat reports it (or
+ * HOLD_MS passed), so the display does not jump back and the next press
+ * starts from it.
+ */
+export class ManualControl {
+  private readonly pending = new Map<string, number>();
+  private readonly debounce = new Map<string, ReturnType<typeof setTimeout>>();
+  private readonly hold = new Map<string, ReturnType<typeof setTimeout>>();
+
+  constructor(private readonly host: ManualHost) {}
+
+  private attributes(entityId: string): HassEntityAttributes | undefined {
+    return this.host.hass?.states[entityId]?.attributes;
+  }
+
+  /** The target shown for a room: the pending one or the thermostat's. */
+  shown(entityId: string): number | undefined {
+    return this.pending.get(entityId) ?? finite(this.attributes(entityId)?.temperature);
+  }
+
+  /** Press −/+ (direction +1 or −1). */
+  step(entityId: string, direction: 1 | -1): void {
+    const attributes = this.attributes(entityId);
+    const shown = this.shown(entityId);
+    if (!attributes || shown === undefined) return;
+    const { config } = this.host;
+    const v = nextTarget(
+      shown,
+      direction,
+      targetStep(attributes, config),
+      targetLimits(attributes, config),
+    );
+    this.pending.set(entityId, v);
+    this.stopHold(entityId);
+    clearTimeout(this.debounce.get(entityId));
+    this.debounce.set(
+      entityId,
+      setTimeout(() => {
+        this.send(entityId);
+      }, DEBOUNCE_MS),
+    );
+    this.host.requestUpdate();
+  }
+
+  /** Send the pending target of a room now. */
+  private send(entityId: string): void {
+    this.debounce.delete(entityId);
+    const v = this.pending.get(entityId);
+    if (v === undefined) return;
+    void this.host
+      .run(() => this.host.api.setTemperature(entityId, v))
+      .then((ok) => {
+        // pressed again meanwhile: the newer target is in charge
+        if (this.pending.get(entityId) !== v || this.debounce.has(entityId)) return;
+        if (!ok)
+          this.pending.delete(entityId); // failed: show what the thermostat has
+        else if (this.reported(entityId, v)) this.pending.delete(entityId);
+        else
+          this.hold.set(
+            entityId,
+            setTimeout(() => {
+              this.hold.delete(entityId);
+              if (this.pending.get(entityId) === v) this.pending.delete(entityId);
+              this.host.requestUpdate();
+            }, HOLD_MS),
+          );
+        this.host.requestUpdate();
+      });
+  }
+
+  private reported(entityId: string, v: number): boolean {
+    return finite(this.attributes(entityId)?.temperature) === v;
+  }
+
+  private stopHold(entityId: string): void {
+    clearTimeout(this.hold.get(entityId));
+    this.hold.delete(entityId);
+  }
+
+  /** New states of Home Assistant: drop the held targets the thermostats now report. */
+  sync(): void {
+    for (const [entityId, v] of this.pending) {
+      if (this.hold.has(entityId) && this.reported(entityId, v)) {
+        this.stopHold(entityId);
+        this.pending.delete(entityId);
+      }
+    }
+  }
+
+  /** The card leaves the page: send what is still waiting, forget the rest. */
+  flush(): void {
+    for (const entityId of [...this.debounce.keys()]) {
+      clearTimeout(this.debounce.get(entityId));
+      this.send(entityId);
+    }
+    for (const entityId of [...this.hold.keys()]) this.stopHold(entityId);
+    this.pending.clear();
+  }
+}
+
+/**
+ * −/+ for the target of a room. `place` "head": two small buttons beside the
+ * temperatures (wide cards); "top": with the value, on top of the opened room
+ * (narrow cards). CSS shows the one that fits.
+ */
+export function renderQuickStep(
+  card: HeizplanCard,
+  entityId: string,
+  place: "head" | "top",
+): TemplateResult {
+  const name = card.name(entityId);
+  const shown = card.manual.shown(entityId);
+  const attributes = card.hass?.states[entityId]?.attributes ?? {};
+  const limits = targetLimits(attributes, card.config);
+  const button = (direction: 1 | -1, label: string, symbol: string): TemplateResult =>
+    html`<button
+      class="qbtn"
+      aria-label="${name} ${label}"
+      title="Soll ${label}"
+      ?disabled=${shown === undefined || (direction < 0 ? shown <= limits.min : shown >= limits.max)}
+      @click=${(e: Event) => {
+        e.stopPropagation();
+        card.manual.step(entityId, direction);
+      }}
+    >
+      ${icon(symbol)}
+    </button>`;
+  return html`<div class="qstep ${place}" role="group" aria-label="Soll ${name} jetzt">
+    ${place === "top" ? html`<span class="qlbl">Soll jetzt</span>` : nothing}
+    ${button(-1, "kälter", "minus")}
+    ${
+      place === "top"
+        ? html`<span class="tnow"
+            ><span class="live-tgt" aria-live="polite">${fmt(shown)}</span> °C</span
+          >`
+        : nothing
+    }
+    ${button(1, "wärmer", "plus")}
+  </div>`;
+}
+
+/** Preset of the thermostat right now. */
+export function renderPreset(card: HeizplanCard, entityId: string): TemplateResult {
   const state = card.hass?.states[entityId];
   const presets = presetModes(card.hass as NonNullable<HeizplanCard["hass"]>, entityId);
   const temps = card.presetTemps(entityId);
   const current = state?.attributes.preset_mode ?? "none";
-  const shown = card.manualPending[entityId] ?? Number(state?.attributes.temperature);
-  // each press moves the pending target; one call goes out when the presses stop
-  const step = (delta: number): void => {
-    if (Number.isNaN(shown)) return;
-    const v = Math.max(
-      card.config.min_temp,
-      Math.min(card.config.max_temp, Math.round((shown + delta) * 10) / 10),
-    );
-    card.manualPending[entityId] = v;
-    card.requestUpdate();
-    clearTimeout(timers.get(entityId));
-    timers.set(
-      entityId,
-      setTimeout(() => {
-        timers.delete(entityId);
-        void card
-          .run(() => card.api.setTemperature(entityId, v))
-          .finally(() => {
-            // the target may have been pressed again meanwhile
-            if (card.manualPending[entityId] === v) delete card.manualPending[entityId];
-            card.requestUpdate();
-          });
-      }, DEBOUNCE_MS),
-    );
-  };
+  if (!presets.length)
+    return html`<div class="nowctl"><span class="sub">Keine Presets</span></div>`;
   return html`<div class="nowctl">
-    <div class="stepper">
-      <button
-        aria-label="kälter"
-        @click=${() => {
-          step(-card.config.step);
-        }}
-      >
-        ${icon("minus")}
-      </button>
-      <span class="tnow"
-        ><span class="live-tgt">${fmt(Number.isNaN(shown) ? undefined : shown)}</span> °C</span
-      >
-      <button
-        aria-label="wärmer"
-        @click=${() => {
-          step(card.config.step);
-        }}
-      >
-        ${icon("plus")}
-      </button>
-    </div>
-    ${
-      presets.length
-        ? html`<select
-            aria-label="Preset"
-            @change=${(e: Event) => {
-              const el = e.target as HTMLSelectElement;
-              el.blur();
-              void card.run(() => card.api.setPreset(entityId, el.value));
-            }}
-          >
-            ${["none", ...presets].map(
-              (p) =>
-                html`<option value=${p} ?selected=${current === p}>
-                  ${p === "none" ? presetName(p) : slotLabel({ t: "", preset: p }, temps)}
-                </option>`,
-            )}
-          </select>`
-        : nothing
-    }
+    <select
+      aria-label="Preset"
+      @change=${(e: Event) => {
+        const el = e.target as HTMLSelectElement;
+        el.blur();
+        void card.run(() => card.api.setPreset(entityId, el.value));
+      }}
+    >
+      ${["none", ...presets].map(
+        (p) =>
+          html`<option value=${p} ?selected=${current === p}>
+            ${p === "none" ? presetName(p) : slotLabel({ t: "", preset: p }, temps)}
+          </option>`,
+      )}
+    </select>
   </div>`;
 }

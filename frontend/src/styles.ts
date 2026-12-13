@@ -30,6 +30,8 @@ export const cardStyles = css`
     --hp-exception: #d9a000;
     --hp-holiday: #c28a00;
     --hp-touch: 40px;
+    /* height of a status chip (badge) and of the button next to it */
+    --hp-chip-h: 22px;
     /* links and selected states stay readable in both themes: tinted, not the raw primary colour */
     --hp-link: color-mix(in srgb, var(--hp-primary) 62%, var(--hp-text));
     --hp-selected: color-mix(in srgb, var(--hp-primary) 24%, var(--hp-surface));
@@ -212,11 +214,17 @@ export const cardStyles = css`
    * lines), temperatures; row 2 the badges (they wrap) and the controls.
    */
   .head {
+    /*
+     * Fixed columns on the right, the same in every row: the temperatures sit at
+     * the same place whether a room has −/+, a boost button or a long target line.
+     */
+    --hp-temps-w: 116px;
+    --hp-step-w: 68px;
     display: grid;
-    grid-template-columns: 40px minmax(0, 1fr) auto auto;
+    grid-template-columns: 40px minmax(0, 1fr) var(--hp-temps-w) var(--hp-step-w) auto;
     grid-template-areas:
-      "ring tt temps ctl"
-      "ring status temps ctl";
+      "ring tt temps step ctl"
+      "ring status temps step ctl";
     column-gap: 10px;
     align-items: center;
   }
@@ -267,30 +275,45 @@ export const cardStyles = css`
     display: flex;
     flex-direction: column;
     align-items: flex-end;
+    min-width: 0;
     cursor: pointer;
     line-height: 1.15;
     text-align: right;
+  }
+  /* a long target line ("Soll 24,0° · Boost") wraps inside the column */
+  .temps .sub {
+    max-width: 100%;
+    overflow-wrap: anywhere;
   }
   .big {
     font-size: var(--hp-fs-xl);
     font-weight: 600;
   }
+  /*
+   * One icon box for every icon (ha-icon or the SVG fallback): a fixed square
+   * that centres its content, with line-height 0 so that no line box or
+   * baseline gap of the text around it shifts the glyph. A context only sets
+   * the size (--hp-ic); containers centre the box with flex.
+   */
   .ic {
-    --mdc-icon-size: 1.2em;
-    width: 1.2em;
-    height: 1.2em;
-    fill: currentColor;
+    --mdc-icon-size: var(--hp-ic, 1.2em);
+    width: var(--hp-ic, 1.2em);
+    height: var(--hp-ic, 1.2em);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     flex: none;
-    vertical-align: -0.2em;
+    line-height: 0;
+    vertical-align: middle;
+    fill: currentColor;
+  }
+  svg.ic {
     display: inline-block;
   }
   .badge .ic,
   .curpill .ic {
-    --mdc-icon-size: 1.05em;
-    width: 1.05em;
-    height: 1.05em;
+    --hp-ic: 1.05em;
     margin-right: 3px;
-    vertical-align: -0.17em;
   }
   .ring {
     position: relative;
@@ -321,15 +344,16 @@ export const cardStyles = css`
   .ring .flame {
     position: absolute;
     inset: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
     color: var(--hp-text-2);
-    font-size: var(--hp-fs-l);
     transition: color 0.4s;
   }
+  /* the symbol sits exactly in the centre of the ring, whatever the font around it */
   .ring .flame .ic {
-    vertical-align: 0;
+    --hp-ic: 20px;
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
   }
   /* unreachable: no target colour, no flame */
   .ring.off .flame {
@@ -344,6 +368,10 @@ export const cardStyles = css`
     filter: grayscale(0.7);
   }
   .badge {
+    display: inline-flex;
+    align-items: center;
+    box-sizing: border-box;
+    min-height: var(--hp-chip-h);
     font-size: var(--hp-fs-s);
     font-weight: 600;
     padding: 2px 8px;
@@ -437,6 +465,96 @@ export const cardStyles = css`
     font-weight: 600;
     white-space: nowrap;
   }
+  /* end a manual change or boost: drawn as high as the chip, a 40 px target around it */
+  .endbtn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: var(--hp-touch);
+    min-height: var(--hp-touch);
+    margin: calc((var(--hp-chip-h) - var(--hp-touch)) / 2) -4px;
+    padding: 0;
+    color: var(--hp-link);
+    font-size: var(--hp-fs-s);
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .endbody {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    box-sizing: border-box;
+    height: var(--hp-chip-h);
+    padding: 0 8px 0 5px;
+    border-radius: var(--hp-r-pill);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--hp-primary) 50%, transparent);
+    line-height: 1;
+  }
+  .endbody .ic {
+    --hp-ic: 14px;
+  }
+  .endbtn:hover .endbody,
+  .endbtn:focus-visible .endbody {
+    background: color-mix(in srgb, var(--hp-primary) 10%, transparent);
+  }
+  /* −/+ of the target: beside the temperatures (wide) or on top of the opened room (narrow) */
+  .qstep {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .qstep.head {
+    grid-area: step;
+  }
+  .qstep.top {
+    display: none;
+    padding: 0 0 8px;
+    margin-bottom: 4px;
+    border-bottom: 1px solid var(--hp-divider);
+  }
+  .qstep .qlbl {
+    color: var(--hp-text-2);
+    font-size: var(--hp-fs-m);
+    margin-right: auto;
+  }
+  .qbtn {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    border: 1px solid var(--hp-divider);
+    background: var(--hp-surface);
+    color: var(--hp-text);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    padding: 0;
+  }
+  .qbtn .ic {
+    --hp-ic: 18px;
+  }
+  .qbtn:hover:not(:disabled) {
+    background: var(--hp-surface-2);
+  }
+  .qstep.top .qbtn {
+    width: var(--hp-touch);
+    height: var(--hp-touch);
+  }
+  @media (pointer: coarse) {
+    .head {
+      --hp-step-w: 84px;
+    }
+    .qbtn {
+      width: var(--hp-touch);
+      height: var(--hp-touch);
+    }
+  }
+  /* a room without a stored plan shows the default template: visibly not active */
+  .room.template .bar {
+    opacity: 0.4;
+    outline: 1px dashed var(--hp-text-2);
+    outline-offset: 1px;
+  }
   .link:hover {
     background: color-mix(in srgb, var(--hp-primary) 10%, transparent);
   }
@@ -452,13 +570,13 @@ export const cardStyles = css`
     flex: none;
   }
   .icon .ic {
-    --mdc-icon-size: 22px;
-    width: 22px;
-    height: 22px;
-    vertical-align: 0;
+    --hp-ic: 22px;
   }
   .icon:hover {
     background: var(--hp-surface-2);
+  }
+  .slot-ph {
+    visibility: hidden;
   }
   .boostbtn:hover {
     background: color-mix(in srgb, var(--hp-boost) 12%, transparent);
@@ -572,6 +690,10 @@ export const cardStyles = css`
     font-weight: 700;
   }
   .curpill {
+    display: inline-flex;
+    align-items: center;
+    box-sizing: border-box;
+    min-height: var(--hp-chip-h);
     font-size: var(--hp-fs-s);
     font-weight: 700;
     padding: 1px 8px;
@@ -667,10 +789,7 @@ export const cardStyles = css`
     max-width: none;
   }
   .seg .sl .ic {
-    --mdc-icon-size: 15px;
-    width: 15px;
-    height: 15px;
-    vertical-align: 0;
+    --hp-ic: 15px;
   }
   .seg .sl b {
     font-weight: 600;
@@ -995,10 +1114,7 @@ export const cardStyles = css`
     cursor: grabbing;
   }
   .ohandle .ic {
-    --mdc-icon-size: 22px;
-    width: 22px;
-    height: 22px;
-    vertical-align: 0;
+    --hp-ic: 22px;
   }
   .orow .oname {
     flex: 1;
@@ -1118,10 +1234,7 @@ export const cardStyles = css`
     color: var(--hp-primary);
   }
   .eicon .ic {
-    --mdc-icon-size: 28px;
-    width: 28px;
-    height: 28px;
-    vertical-align: 0;
+    --hp-ic: 28px;
   }
   /* placeholder rows while loading */
   .room.skel {
@@ -1196,10 +1309,7 @@ export const cardStyles = css`
     font-size: var(--hp-fs-s);
   }
   .wk .mk .ic {
-    --mdc-icon-size: 14px;
-    width: 14px;
-    height: 14px;
-    vertical-align: 0;
+    --hp-ic: 14px;
   }
   .wk .mk.hol {
     color: var(--hp-holiday);
@@ -1280,10 +1390,7 @@ export const cardStyles = css`
     background: var(--hp-surface-2);
   }
   .btn .ic {
-    --mdc-icon-size: 18px;
-    width: 18px;
-    height: 18px;
-    vertical-align: 0;
+    --hp-ic: 18px;
   }
   .btn.primary {
     background: var(--hp-primary);
@@ -1592,10 +1699,7 @@ export const cardStyles = css`
     justify-content: center;
   }
   .dhint .ic {
-    --mdc-icon-size: 14px;
-    width: 14px;
-    height: 14px;
-    vertical-align: 0;
+    --hp-ic: 14px;
   }
 
   /* ---------- schmale Karten / Handy ---------- */
@@ -1616,9 +1720,20 @@ export const cardStyles = css`
       grid-row: 4;
     }
   }
+  /* medium: −/+ is not in the head, so no column (and no gap) for it */
+  @container (min-width: 441px) and (max-width: 560px) {
+    .head {
+      grid-template-columns: 40px minmax(0, 1fr) var(--hp-temps-w) auto;
+      grid-template-areas:
+        "ring tt temps ctl"
+        "ring status temps ctl";
+    }
+  }
   @container (max-width: 440px) {
     .head {
-      grid-template-columns: 40px minmax(0, 1fr) auto;
+      --hp-temps-w: 96px;
+      grid-template-columns: 40px minmax(0, 1fr) var(--hp-temps-w);
+      /* no column for −/+: it moves on top of the opened room */
       grid-template-areas:
         "ring tt temps"
         "status status ctl";
@@ -1654,8 +1769,12 @@ export const cardStyles = css`
     .room {
       padding: 10px;
     }
-    .head-only {
+    .head-only,
+    .qstep.head {
       display: none;
+    }
+    .qstep.top {
+      display: flex;
     }
     .big {
       font-size: var(--hp-fs-xl);
