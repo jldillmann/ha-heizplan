@@ -29,9 +29,11 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
   Zeitfenster des Plans beginnt (nicht zusammen mit `minutes`; ohne nächsten Wechsel gilt
   die Dauer).
 - Aktionen `heizplan.set_today` und `heizplan.set_tomorrow`: halten eine Temperatur oder
-  ein Preset bis zum Tagesende bzw. morgen ganztägig. Sie legen eine Datums-Ausnahme an
-  (`set_exception` bleibt für freie Zeitfenster), die um 23:59 Uhr wieder an den Plan übergibt;
-  `set_today` ersetzt eine laufende manuelle Änderung oder einen Boost des Raums.
+  ein Preset als Datums-Ausnahme, heute ab jetzt, morgen ab dem ersten Zeitfenster des Plans,
+  jeweils bis zum Beginn des letzten Zeitfensters des Tages (die Abend- und Nachtabsenkung
+  bleibt). Ohne späteres Zeitfenster endet sie um 23:59 Uhr. `set_today` ersetzt eine laufende
+  manuelle Änderung oder einen Boost des Raums und meldet einen Fehler, wenn von heute nichts
+  mehr übrig ist; `set_exception` bleibt für freie Zeitfenster.
 - Logbuch: Heizplan sendet das Ereignis `heizplan_event` (Soll gesetzt, manuelle Änderung
   erkannt und beendet, Boost gestartet und beendet, Abwesend an/aus mit Quelle,
   Abwesenheit geplant und beendet, Überschreibungen durch automatisches Abwesend beendet,

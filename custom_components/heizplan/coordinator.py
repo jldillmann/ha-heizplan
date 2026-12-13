@@ -474,6 +474,8 @@ class HeizplanCoordinator(ChangeNotifier):
             settings=inputs.data.settings,
             from_now=not tomorrow,
         )
+        if slots is None:
+            raise service_error("nothing_left_today")
         self.data.rooms[entity_id] = self.data.rooms[entity_id].with_exception(day, slots)
         if not tomorrow and (override := self.data.overrides.pop(entity_id, None)) is not None:
             self.history.add(entity_id, "override_reset", kind=str(override.kind))

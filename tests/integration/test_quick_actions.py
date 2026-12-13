@@ -104,18 +104,18 @@ async def test_set_today_holds_a_temperature_until_the_end_of_the_day(
         hass, "set_today", {"entity_id": WOHNZIMMER, "temperature": 22.5}, return_response=True
     )
     assert response == {"date": "2026-12-10"}
-    # from now (05:00): no slot before it, 22.5 from now, the plan again at 23:59
+    # from now (05:00): no slot before it, 22.5 from now, the evening setback (22:00) stays
     exception = coordinator.data.rooms[WOHNZIMMER].exceptions[date(2026, 12, 10)]
     assert [(s.start.strftime("%H:%M"), s.temperature, s.preset) for s in exception] == [
         ("05:00", 22.5, None),
-        ("23:59", None, "sleep"),
+        ("22:00", None, "sleep"),
     ]
     assert climate_calls.all() == [(WOHNZIMMER, "preset", "none"), (WOHNZIMMER, "temp", 22.5)]
 
-    # the planned 06:00 and 22:00 do not apply; at 23:59 the plan takes over
+    # the planned 06:00 does not apply; at 22:00 the setback of the plan does
     await advance(hass, frozen, "2026-12-10T06:05:00+01:00")
     assert climate_calls.all()[-1] == (WOHNZIMMER, "temp", 22.5)
-    await advance(hass, frozen, "2026-12-10T23:59:30+01:00")
+    await advance(hass, frozen, "2026-12-10T22:00:30+01:00")
     assert climate_calls.all()[-1] == (WOHNZIMMER, "preset", "sleep")
 
 
@@ -135,7 +135,7 @@ async def test_set_today_replaces_a_boost_and_a_preset_is_checked(
     assert err.value.translation_key == "unknown_preset"
 
 
-async def test_set_tomorrow_is_the_whole_day(
+async def test_set_tomorrow_holds_from_the_first_slot(
     hass: HomeAssistant, setup_heizplan: SetupHeizplan, climate_calls: ClimateCalls
 ) -> None:
     coordinator = await setup(hass, setup_heizplan)
@@ -146,8 +146,8 @@ async def test_set_tomorrow_is_the_whole_day(
     assert response == {"date": "2026-12-11"}
     exception = coordinator.data.rooms[WOHNZIMMER].exceptions[date(2026, 12, 11)]
     assert [(s.start.strftime("%H:%M"), s.temperature, s.preset) for s in exception] == [
-        ("00:00", 19.0, None),
-        ("23:59", None, "sleep"),
+        ("06:00", 19.0, None),  # the first slot of the plan
+        ("22:00", None, "sleep"),
     ]
     assert date(2026, 12, 10) not in coordinator.data.rooms[WOHNZIMMER].exceptions
     assert climate_calls.calls == []  # today is untouched
@@ -170,3 +170,19 @@ async def test_quick_actions_need_a_plan_and_one_target(
     # a thermostat that is offline cannot be asked for its presets: the preset is taken
     hass.states.async_set(WOHNZIMMER, "unavailable")
     await call(hass, "set_tomorrow", {"entity_id": WOHNZIMMER, "preset": "eco"})
+
+
+async def test_set_today_with_nothing_left_of_today(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    climate_calls: ClimateCalls,
+    frozen: FrozenDateTimeFactory,
+) -> None:
+    coordinator = await setup(hass, setup_heizplan)
+    await advance(hass, frozen, "2026-12-10T23:59:10+01:00")
+    with pytest.raises(ServiceValidationError) as err:
+        await call(hass, "set_today", {"entity_id": WOHNZIMMER, "temperature": 22.0})
+    assert err.value.translation_key == "nothing_left_today"
+    assert date(2026, 12, 10) not in coordinator.data.rooms[WOHNZIMMER].exceptions
+    # tomorrow still works
+    await call(hass, "set_tomorrow", {"entity_id": WOHNZIMMER, "temperature": 22.0})

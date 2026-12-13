@@ -79,6 +79,9 @@
     },
     "unknown_preset": {
       "message": "Das Thermostat {entity_id} kennt das Preset „{preset}“ nicht."
+    },
+    "nothing_left_today": {
+      "message": "Von heute ist nichts mehr übrig (ab 23:59 Uhr). Nutze „Morgen setzen“."
     }
   },
   "entity": {
@@ -302,7 +305,7 @@
     },
     "set_today": {
       "name": "Heute setzen",
-      "description": "Hält eine Temperatur oder ein Preset ab jetzt bis zum Tagesende. Das ist eine Ausnahme für heute und ersetzt eine laufende manuelle Änderung oder einen Boost des Raums; um 23:59 Uhr gilt wieder der Plan.",
+      "description": "Hält eine Temperatur oder ein Preset ab jetzt bis zum Beginn des letzten Zeitfensters von heute, sodass die Abend- und Nachtabsenkung des Plans bleibt. Hat der Tag kein späteres Zeitfenster, endet es um 23:59 Uhr. Das ist eine Ausnahme für heute und ersetzt eine laufende manuelle Änderung oder einen Boost des Raums; ab 23:59 Uhr ist nichts mehr übrig.",
       "fields": {
         "entity_id": {
           "name": "Thermostat",
@@ -310,17 +313,17 @@
         },
         "temperature": {
           "name": "Temperatur",
-          "description": "Solltemperatur ab jetzt bis zum Tagesende. Entweder Temperatur oder Preset angeben."
+          "description": "Solltemperatur ab jetzt bis zum Beginn des letzten Zeitfensters von heute. Entweder Temperatur oder Preset angeben."
         },
         "preset": {
           "name": "Preset",
-          "description": "Preset des Thermostats ab jetzt bis zum Tagesende (z. B. „eco“). Entweder Temperatur oder Preset angeben."
+          "description": "Preset des Thermostats ab jetzt bis zum Beginn des letzten Zeitfensters von heute (z. B. „eco“). Entweder Temperatur oder Preset angeben."
         }
       }
     },
     "set_tomorrow": {
       "name": "Morgen setzen",
-      "description": "Hält eine Temperatur oder ein Preset morgen den ganzen Tag. Das ist eine Ausnahme für morgen (eine vorhandene wird ersetzt); danach gilt wieder der Plan.",
+      "description": "Hält eine Temperatur oder ein Preset morgen ab dem ersten Zeitfenster des Plans bis zum Beginn des letzten Zeitfensters, sodass die Abend- und Nachtabsenkung bleibt. Hat der Tag kein späteres Zeitfenster, endet es um 23:59 Uhr. Das ist eine Ausnahme für morgen (eine vorhandene wird ersetzt).",
       "fields": {
         "entity_id": {
           "name": "Thermostat",
@@ -328,11 +331,11 @@
         },
         "temperature": {
           "name": "Temperatur",
-          "description": "Solltemperatur für morgen. Entweder Temperatur oder Preset angeben."
+          "description": "Solltemperatur für morgen ab dem ersten Zeitfenster bis zum Beginn des letzten. Entweder Temperatur oder Preset angeben."
         },
         "preset": {
           "name": "Preset",
-          "description": "Preset des Thermostats für morgen (z. B. „eco“). Entweder Temperatur oder Preset angeben."
+          "description": "Preset des Thermostats für morgen ab dem ersten Zeitfenster bis zum Beginn des letzten (z. B. „eco“). Entweder Temperatur oder Preset angeben."
         }
       }
     },

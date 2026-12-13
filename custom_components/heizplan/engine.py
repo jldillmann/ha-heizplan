@@ -480,24 +480,33 @@ def quick_exception(
     holidays: Holidays,
     settings: Settings,
     from_now: bool,
-) -> tuple[Slot, ...]:
-    """Slots of an exception that holds ``target`` for the rest of ``day`` (quick action).
+) -> tuple[Slot, ...] | None:
+    """Slots of an exception that holds ``target`` on ``day`` (quick action).
 
-    ``from_now`` (today): the slots of the day before this minute stay, ``target``
-    applies from now on. Otherwise (a later day) it applies from midnight. At 23:59
-    the plan takes over again with what it would have at that time: the next
-    day's first slot has not started at midnight, so the look-back would
-    otherwise carry ``target`` into the night.
+    The target applies from now on (``from_now``, today: the slots of the day before
+    this minute stay) or from the first slot of the plan of that day (a later day: what
+    comes before it is the evening of the day before). It holds until the start of the
+    day's last plan slot, which keeps the setback of the evening and night. A day
+    without a later slot hands back to the plan at 23:59, with what it has then.
+    None: nothing is left of today (from 23:59).
     """
-    start = now.astimezone(tz).time().replace(second=0, microsecond=0) if from_now else time(0, 0)
-    kept = tuple(s for s in day_slots(plan, day, holidays, settings) if s.start < start)
-    slots = (*kept, Slot(start, temperature=target.temperature, preset=target.preset))
+    base = day_slots(plan.with_exception(day, None), day, holidays, settings)
     end = time(23, 59)
-    if start < end:
-        at_end = localize(datetime.combine(day, end), tz)
-        resume = scheduled_target(plan.with_exception(day, None), at_end, tz, holidays, settings)
-        if resume is not None and resume != target:
-            slots = (*slots, Slot(end, temperature=resume.temperature, preset=resume.preset))
+    if from_now:
+        start = now.astimezone(tz).time().replace(second=0, microsecond=0)
+        if start >= end:
+            return None
+        kept = tuple(s for s in day_slots(plan, day, holidays, settings) if s.start < start)
+    else:
+        start = base[0].start if base else time(0, 0)
+        kept = ()
+    slots = (*kept, Slot(start, temperature=target.temperature, preset=target.preset))
+    if base and base[-1].start > start:
+        return (*slots, base[-1])  # the plan's last slot of the day takes over
+    at_end = localize(datetime.combine(day, end), tz)
+    resume = scheduled_target(plan.with_exception(day, None), at_end, tz, holidays, settings)
+    if resume is not None and resume != target:
+        slots = (*slots, Slot(end, temperature=resume.temperature, preset=resume.preset))
     return slots
 
 
