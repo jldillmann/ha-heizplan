@@ -84,8 +84,17 @@ export interface CustomCardEntry {
   documentationURL?: string;
 }
 
+/** Entry of `window.customCardFeatures` (tile card features). */
+export interface CustomCardFeatureEntry {
+  type: string;
+  name: string;
+  supported?(hass: unknown, context: unknown): boolean;
+  configurable?: boolean;
+}
+
 declare global {
   interface Window {
     customCards?: CustomCardEntry[];
+    customCardFeatures?: CustomCardFeatureEntry[];
   }
 }

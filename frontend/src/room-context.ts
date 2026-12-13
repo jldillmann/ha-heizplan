@@ -1,0 +1,34 @@
+/** What the timeline of a room needs, built from `hass` and the integration's state (card and tile feature). */
+
+import { presetTemperatures } from "./entities";
+import type { HomeAssistant } from "./hass";
+import { NO_HOLIDAYS, type HolidayRule } from "./plan";
+import type { Scheme } from "./colors";
+import type { TimelineContext } from "./timeline";
+import { nowHA } from "./time";
+import type { CardState } from "./types";
+
+/** Holidays the integration's decisions use (none while the setting is off). */
+export function holidayRule(data: CardState | undefined): HolidayRule {
+  if (!data?.settings.holidays) return NO_HOLIDAYS;
+  return {
+    dates: new Map(Object.entries(data.holidays)),
+    weekday: data.settings.holiday_weekday,
+  };
+}
+
+export function timelineContext(
+  hass: HomeAssistant | undefined,
+  data: CardState | undefined,
+  scheme: Scheme,
+  width: number,
+): TimelineContext {
+  return {
+    now: nowHA(),
+    scheme,
+    width,
+    holidays: holidayRule(data),
+    presetTemps: (e) => (hass ? presetTemperatures(hass, e) : {}),
+    absences: (e) => (data?.rooms[e] ? data.absences : null),
+  };
+}

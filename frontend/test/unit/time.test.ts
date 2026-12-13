@@ -1,6 +1,7 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   dLabel,
+  everyMinute,
   dateForWeekday,
   fmtDur,
   fromMin,
@@ -82,5 +83,27 @@ describe("24 h formatting", () => {
   it("formats durations", () => {
     expect(fmtDur(0)).toBe("0:00 h");
     expect(fmtDur(95 * 60000)).toBe("1:35 h");
+  });
+});
+
+describe("everyMinute", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("fires on the full minute, then every minute, until stopped", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-10T10:30:20Z"));
+    const calls: string[] = [];
+    const stop = everyMinute(() => calls.push(new Date().toISOString().slice(11, 19)));
+    vi.advanceTimersByTime(39_000);
+    expect(calls).toEqual([]);
+    vi.advanceTimersByTime(1_000);
+    expect(calls).toEqual(["10:31:00"]);
+    vi.advanceTimersByTime(120_000);
+    expect(calls).toEqual(["10:31:00", "10:32:00", "10:33:00"]);
+    stop();
+    vi.advanceTimersByTime(120_000);
+    expect(calls).toHaveLength(3);
   });
 });

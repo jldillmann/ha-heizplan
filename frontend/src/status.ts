@@ -6,17 +6,18 @@
 
 import { fmt, slotLabel } from "./format";
 import { dayDiff, DAYS, hhmmOf, instantLabel, isoDate, sinceLabel, toHA, weekday } from "./time";
-import type { Decision, Slot } from "./types";
+import type { HassEntity } from "./hass";
+import { UNAVAILABLE_STATES, type CardState, type Decision, type Slot } from "./types";
 
 export type BadgeKind = "offline" | "muted" | "boost" | "hand" | "away";
 
 export interface StatusView {
-  badge?: { kind: BadgeKind; text: string };
+  badge?: { kind: BadgeKind; text: string; /** mdi icon name */ icon?: string };
   /** label of the button that ends the manual change or boost */
   reset?: string;
   /** the target that applies now (plan, planned absence) */
   current?: { slot: Slot | null; label: string };
-  /** what comes next (plan only), e.g. "→ ab 22:00 17,0°" */
+  /** what comes next (plan only), e.g. "ab 22:00 17,0°" */
   next?: string;
 }
 
@@ -41,6 +42,25 @@ export interface StatusContext {
   presetTemps: Record<string, number>;
 }
 
+/** The context of a room's status, the same for the card and the tile feature. */
+export function statusContext(
+  data: CardState,
+  thermostat: HassEntity,
+  entityId: string,
+  now: Date,
+  presetTemps: Record<string, number>,
+): StatusContext {
+  return {
+    hasPlan: !!data.rooms[entityId],
+    offlineSince: data.thermostats_offline[entityId],
+    unavailableSince: UNAVAILABLE_STATES.includes(thermostat.state)
+      ? thermostat.last_changed
+      : undefined,
+    now,
+    presetTemps,
+  };
+}
+
 /** "bis 08:30", "bis Mi 08:30" (another day) or "bis Zurücksetzen" (no end). */
 export function untilLabel(until: string | null, now: Date): string {
   if (until === null) return "bis Zurücksetzen";
@@ -50,7 +70,13 @@ export function untilLabel(until: string | null, now: Date): string {
 }
 
 function offlineView(since: string, now: Date): StatusView {
-  return { badge: { kind: "offline", text: `⚠ nicht erreichbar seit ${sinceLabel(since, now)}` } };
+  return {
+    badge: {
+      kind: "offline",
+      icon: "alert",
+      text: `nicht erreichbar seit ${sinceLabel(since, now)}`,
+    },
+  };
 }
 
 export function describeStatus(decision: Decision | undefined, ctx: StatusContext): StatusView {
@@ -70,18 +96,30 @@ export function describeStatus(decision: Decision | undefined, ctx: StatusContex
       return { badge: { kind: "muted", text: "pausiert" } };
     case "boost":
       return {
-        badge: { kind: "boost", text: `🚀 Boost bis ${hhmmOf(decision.until ?? "")}` },
+        badge: {
+          kind: "boost",
+          icon: "rocket-launch",
+          text: `Boost bis ${hhmmOf(decision.until ?? "")}`,
+        },
         reset: "Beenden",
       };
     case "manual":
       return {
-        badge: { kind: "hand", text: `✋ Manuell ${untilLabel(decision.until, now)}` },
+        badge: {
+          kind: "hand",
+          icon: "hand-back-right",
+          text: `Manuell ${untilLabel(decision.until, now)}`,
+        },
         reset: "Zurück zum Plan",
       };
     case "absence": {
       const slot = targetSlot(decision.target);
       return {
-        badge: { kind: "away", text: `🧳 bis ${instantLabel(decision.until ?? "")}` },
+        badge: {
+          kind: "away",
+          icon: "bag-suitcase",
+          text: `bis ${instantLabel(decision.until ?? "")}`,
+        },
         current: { slot, label: `${fmt(decision.target)}°` },
       };
     }
@@ -93,9 +131,23 @@ export function describeStatus(decision: Decision | undefined, ctx: StatusContex
       if (decision.next_at) {
         const at = toHA(decision.next_at);
         const when = dayDiff(at, now) > 0 ? `${DAYS[weekday(at)]} ` : "ab ";
-        view.next = `→ ${when}${hhmmOf(decision.next_at)} ${slotLabel(targetSlot(decision.next_target), presetTemps)}`;
+        view.next = `${when}${hhmmOf(decision.next_at)} ${slotLabel(targetSlot(decision.next_target), presetTemps)}`;
       }
       return view;
     }
   }
 }
+
+const STATUS_NAMES: Record<string, string> = {
+  plan: "Plan",
+  manual: "Manuell",
+  boost: "Boost",
+  absence: "Abwesenheit (geplant)",
+  away: "Abwesend",
+  offline: "Nicht erreichbar",
+  paused: "Pausiert",
+  no_plan: "Kein Plan",
+};
+
+/** "Plan", "Manuell", "Boost" … for the status of a room. */
+export const statusName = (status: string): string => STATUS_NAMES[status] ?? status;

@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Heizplan Tile-Feature – Testseite</title>
+    <style>
+      :root {
+        --primary-color: #03a9f4;
+        --rgb-primary-color: 3, 169, 244;
+        --primary-text-color: #212121;
+        --secondary-text-color: #727272;
+        --text-primary-color: #fff;
+        --divider-color: rgba(0, 0, 0, 0.12);
+        --card-background-color: #fff;
+        --secondary-background-color: #f4f5f7;
+        --disabled-color: #bdbdbd;
+        --error-color: #db4437;
+        font-family: Roboto, "Segoe UI", sans-serif;
+      }
+      body {
+        margin: 0;
+        padding: 8px;
+        background: #fafafa;
+        color: var(--primary-text-color);
+      }
+      /* dark theme of Home Assistant (?dark) */
+      :root.dark {
+        --primary-color: #4fc3f7;
+        --rgb-primary-color: 79, 195, 247;
+        --primary-text-color: #e6e6e6;
+        --secondary-text-color: #9aa0a6;
+        --divider-color: #30343c;
+        --card-background-color: #1c1f26;
+        --secondary-background-color: #262a33;
+        --disabled-color: #5f6368;
+        color-scheme: dark;
+      }
+      :root.dark body {
+        background: #111318;
+      }
+      /* stand-in for the built-in tile card of Home Assistant */
+      .tile {
+        max-width: 340px;
+        margin-bottom: 12px;
+        background: var(--card-background-color);
+        border: 1px solid var(--divider-color);
+        border-radius: 12px;
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15);
+        padding-top: 10px;
+      }
+      .tile .top {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 0 12px;
+      }
+      .tile .icb {
+        width: 36px;
+        height: 36px;
+        border-radius: 50%;
+        background: rgba(95, 174, 159, 0.2);
+        color: #5fae9f;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .tile .features {
+        padding: 0 12px 12px;
+      }
+      .tile .n {
+        font-weight: 500;
+      }
+      .tile .s {
+        font-size: 0.8rem;
+        color: var(--secondary-text-color);
+      }
+      .tile .ctrl {
+        display: flex;
+        gap: 8px;
+        padding: 10px 12px;
+      }
+      .tile .btn {
+        flex: 1;
+        text-align: center;
+        border-radius: 10px;
+        background: var(--secondary-background-color);
+        padding: 9px 0;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module">
+      if (location.search.includes("dark")) document.documentElement.classList.add("dark");
+      import { createHass } from "./mock-hass.js";
+      await import("../../../custom_components/heizplan/www/heizplan-card.js");
+      const hass = createHass(() => {});
+      window.hass = hass;
+      const feature = window.customCardFeatures.find((f) => f.type === "heizplan-timeline");
+      const root = document.getElementById("root");
+      for (const [entity, name, status] of [
+        ["climate.wohnzimmer", "Wohnzimmer", "Heizen"],
+        ["climate.bad", "Badezimmer", "Heizen"],
+        ["climate.kueche", "Küche (ohne Plan)", "Heizen"],
+      ]) {
+        const state = hass.states[entity];
+        const tile = document.createElement("div");
+        tile.className = "tile";
+        const t = state ? String(state.attributes.current_temperature).replace(".", ",") : "20,0";
+        const soll = state ? String(state.attributes.temperature).replace(".", ",") : "20,0";
+        tile.innerHTML = `<div class="top"><div class="icb">&#127777;</div><div><div class="n">${name}</div><div class="s">${status} · ${t} °C</div></div></div>
+          <div class="ctrl"><div class="btn">−</div><div class="btn"><b>${soll} °C</b></div><div class="btn">+</div></div>`;
+        root.appendChild(tile);
+        // Home Assistant only adds the feature where `supported` says yes
+        if (feature.supported(hass, { entity_id: entity })) {
+          const el = document.createElement("heizplan-timeline");
+          el.setConfig({ type: "custom:heizplan-timeline" });
+          el.context = { entity_id: entity };
+          el.hass = hass;
+          // the tile card puts its features into a padded container
+          const box = document.createElement("div");
+          box.className = "features";
+          box.appendChild(el);
+          tile.appendChild(box);
+        }
+      }
+    </script>
+  </body>
+</html>

@@ -5,6 +5,7 @@ import {
   defaultPlan,
   holidayName,
   moveInOrder,
+  moveToIndex,
   normPlan,
   normSlots,
   NO_HOLIDAYS,
@@ -136,5 +137,18 @@ describe("room order", () => {
     expect(moveInOrder(["a", "b", "c"], "a", 1)).toEqual(["b", "a", "c"]);
     expect(moveInOrder(["a", "b", "c"], "a", -1)).toEqual(["a", "b", "c"]);
     expect(moveInOrder(["a"], "x", 1)).toEqual(["a"]);
+  });
+});
+
+describe("moveToIndex", () => {
+  const list = ["a", "b", "c", "d"];
+  it("moves an entry to a position", () => {
+    expect(moveToIndex(list, "a", 2)).toEqual(["b", "c", "a", "d"]);
+    expect(moveToIndex(list, "d", 0)).toEqual(["d", "a", "b", "c"]);
+  });
+  it("limits the position and ignores unknown entries", () => {
+    expect(moveToIndex(list, "b", 99)).toEqual(["a", "c", "d", "b"]);
+    expect(moveToIndex(list, "x", 1)).toEqual(list);
+    expect(moveToIndex(list, "c", 2)).toEqual(list);
   });
 });

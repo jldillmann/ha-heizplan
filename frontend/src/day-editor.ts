@@ -7,6 +7,7 @@
 import { html, nothing, type TemplateResult } from "lit";
 import type { HeizplanCard } from "./card";
 import { slotColor } from "./colors";
+import { icon } from "./components";
 import { fmt, isPreset, slotLabel } from "./format";
 import { presetModes } from "./entities";
 import { baseSlots, clone, holidayName, isHoliday, sortSlots } from "./plan";
@@ -62,6 +63,7 @@ function renderSlot(card: HeizplanCard, entityId: string, slot: Slot, i: number)
     if (!isPreset(slot))
       update(card, entityId, i, { t: slot.t, temp: clamp(card, slot.temp + delta) });
   };
+  const hint = card.dragHint[entityId];
   return html`<div class="slot">
     <span class="dot" style="background:${slotColor(slot, card.scheme)}"></span>
     <span class="hhmm">
@@ -84,6 +86,13 @@ function renderSlot(card: HeizplanCard, entityId: string, slot: Slot, i: number)
       </select>
       <span class="uhr">Uhr</span>
     </span>
+    ${
+      hint?.t === slot.t
+        ? html`<span class="dhint"
+            >${icon("arrow-left")}per Ziehen geändert (vorher ${hint.before})</span
+          >`
+        : nothing
+    }
     ${
       presets.length
         ? html`<select
@@ -121,7 +130,7 @@ function renderSlot(card: HeizplanCard, entityId: string, slot: Slot, i: number)
                 step(-card.config.step);
               }}
             >
-              −
+              ${icon("minus")}
             </button>
             <input
               class="tval"
@@ -141,7 +150,7 @@ function renderSlot(card: HeizplanCard, entityId: string, slot: Slot, i: number)
                 step(card.config.step);
               }}
             >
-              +
+              ${icon("plus")}
             </button>
           </div>`
     }
@@ -153,7 +162,7 @@ function renderSlot(card: HeizplanCard, entityId: string, slot: Slot, i: number)
         update(card, entityId, i, null);
       }}
     >
-      ✕
+      ${icon("close")}
     </button>
   </div>`;
 }
@@ -266,7 +275,7 @@ export function renderEditor(card: HeizplanCard, entityId: string, plan: RoomPla
             card.requestUpdate();
           }}
         >
-          ✕
+          ${icon("close")}
         </button>
       </div>`;
 
@@ -279,7 +288,7 @@ export function renderEditor(card: HeizplanCard, entityId: string, plan: RoomPla
         >
         <div class="chips">
           <button
-            class="ghost danger"
+            class="btn danger"
             @click=${() => {
               const key = target.date ?? "";
               const exceptions = card.draft(entityId).exceptions;
@@ -308,12 +317,12 @@ export function renderEditor(card: HeizplanCard, entityId: string, plan: RoomPla
         : html`<div class="hint">Keine Zeitfenster – es gilt die letzte Vorgabe vom Vortag.</div>`
     }
     <button
-      class="ghost"
+      class="btn"
       @click=${() => {
         addSlot(card, entityId);
       }}
     >
-      + Zeitfenster
+      ${icon("plus")}Zeitfenster
     </button>
     ${footer}
   </div>`;
@@ -344,7 +353,7 @@ export function renderExceptionList(
                     card.openEdit(entityId, weekday(fromIso(k)), k);
                   }}
                 >
-                  ★ ${dLabel(fromIso(k), today)}
+                  ${icon("pencil")}${dLabel(fromIso(k), today)}
                 </button>`,
             )
           : html`<span class="sub">keine</span>`
@@ -363,7 +372,7 @@ export function renderExceptionList(
         ${options.map(
           (d) =>
             html`<option value=${isoDate(d)}>
-              ${DAYS[weekday(d)]}, ${dShort(d)}${isHoliday(d, card.holidays) ? " 🎉" : ""}
+              ${DAYS[weekday(d)]}, ${dShort(d)}${isHoliday(d, card.holidays) ? " (Feiertag)" : ""}
             </option>`,
         )}
       </select>

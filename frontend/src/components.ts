@@ -1,0 +1,109 @@
+/**
+ * Home Assistant components with a graceful fallback: `ha-icon` and
+ * `ha-switch` are used when the frontend has defined them; otherwise (not
+ * loaded yet, test page) an inline SVG and a plain switch button are drawn.
+ */
+
+import { html, nothing, type TemplateResult } from "lit";
+import { ICON_PATHS } from "./icon-paths";
+
+const defined = (tag: string): boolean => customElements.get(tag) !== undefined;
+
+/** An mdi icon by name without prefix ("fire", "chevron-down"). */
+export function icon(name: string, cls = ""): TemplateResult {
+  if (defined("ha-icon"))
+    return html`<ha-icon class="ic ${cls}" icon="mdi:${name}" aria-hidden="true"></ha-icon>`;
+  const path = ICON_PATHS[name];
+  return path
+    ? html`<svg class="ic ${cls}" viewBox="0 0 24 24" aria-hidden="true">
+        <path d=${path}></path>
+      </svg>`
+    : html`<span class="ic ${cls}"></span>`;
+}
+
+export interface SwitchOptions {
+  checked: boolean;
+  label: string;
+  title?: string;
+  disabled?: boolean;
+  cls?: string;
+  onChange(checked: boolean): void;
+}
+
+/** A switch (`ha-switch` when available) with a touch target of at least 40 px. */
+export function renderSwitch(o: SwitchOptions): TemplateResult {
+  if (defined("ha-switch")) {
+    return html`<span
+      class="swwrap ${o.cls ?? ""}"
+      @click=${(e: Event) => {
+        // the padding around the switch toggles too
+        if (e.target === e.currentTarget && !o.disabled) o.onChange(!o.checked);
+      }}
+      ><ha-switch
+        .checked=${o.checked}
+        ?disabled=${o.disabled}
+        aria-label=${o.label}
+        title=${o.title ?? nothing}
+        @change=${(e: Event) => {
+          o.onChange((e.target as HTMLInputElement).checked);
+        }}
+      ></ha-switch
+    ></span>`;
+  }
+  return html`<span class="swwrap ${o.cls ?? ""}"
+    ><button
+      class="switch ${o.checked ? "on" : ""}"
+      role="switch"
+      aria-checked=${o.checked ? "true" : "false"}
+      aria-label=${o.label}
+      title=${o.title ?? nothing}
+      ?disabled=${o.disabled}
+      @click=${() => {
+        o.onChange(!o.checked);
+      }}
+    >
+      <span></span></button
+  ></span>`;
+}
+
+/** Confirmation in a native `<dialog>` inside the card's shadow root (Escape and the backdrop cancel). */
+export function confirmAction(
+  host: HTMLElement,
+  text: string,
+  confirmLabel: string,
+): Promise<boolean> {
+  const root = host.shadowRoot;
+  if (!root) return Promise.resolve(confirm(text));
+  return new Promise((resolve) => {
+    const dialog = document.createElement("dialog");
+    dialog.className = "hpdialog";
+    dialog.setAttribute("aria-label", "Bitte bestätigen");
+    const message = document.createElement("p");
+    message.textContent = text;
+    const actions = document.createElement("div");
+    actions.className = "actions";
+    const button = (label: string, value: boolean, cls: string): HTMLButtonElement => {
+      const b = document.createElement("button");
+      b.className = `btn ${cls}`;
+      b.textContent = label;
+      b.addEventListener("click", () => {
+        dialog.close(String(value));
+      });
+      return b;
+    };
+    const cancel = button("Abbrechen", false, "");
+    actions.append(cancel, button(confirmLabel, true, "danger"));
+    dialog.append(message, actions);
+    dialog.addEventListener("close", () => {
+      dialog.remove();
+      resolve(dialog.returnValue === "true");
+    });
+    // a click on the backdrop (outside the box) cancels
+    dialog.addEventListener("click", (e) => {
+      if (e.target === dialog) dialog.close("false");
+    });
+    root.append(dialog);
+    dialog.showModal();
+    cancel.focus();
+  });
+}

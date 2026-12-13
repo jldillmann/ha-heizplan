@@ -9,6 +9,36 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 
 ### Hinzugefügt
 
+- Karte (Phase 3, Optik): Alle Farben kommen aus Token `--hp-*`, die standardmäßig dem
+  Home-Assistant-Theme folgen (hell und dunkel); das Farbschema Nordisch bleibt als
+  Akzent (inaktiv sanft, aktiv kräftig). HA-Icons (`ha-icon`) statt Emojis, `ha-switch`
+  (mit Rückfall, wenn die Komponente nicht geladen ist) und ein natives `<dialog>` für
+  Rückfragen; Touch-Ziele mindestens 40 px.
+- Raumzeile: Ring um die Flamme zeigt den Wärmebedarf (aus dem Zustand der Integration
+  für Räume mit Plan, sonst Soll minus Ist aus den Attributen des Thermostats; leer bei
+  erreichtem Soll), die Flamme leuchtet bei Wärmeanforderung (`call_for_heat`); die Jetzt-Linie wandert
+  jede Minute mit, Segmentwechsel blenden weich über. Keine Ziehgriffe in der
+  normalen Ansicht.
+- Aufgeklappter Raum als reine Ansicht: immer Mo bis So, jede Zeile zeigt das nächste
+  Vorkommen des Wochentags (auch mit dessen Feiertag oder Ausnahme), heute
+  hervorgehoben mit Jetzt-Linie, gestrichelte 3-Stunden-Linien (30 % Deckkraft),
+  Kalender-Symbol für Feiertage, Stift für einmalige Anpassungen; Datum und Details
+  („gilt Plan wie Sonntag“, „einmalig angepasst“) per Hover oder Antippen. Aktionen:
+  Wochenplan bearbeiten, Nur heute ändern, Morgen ändern, Boost.
+- Verlauf Soll/Ist (einklappbar): SVG-Diagramm aus dem Verlauf von Home Assistant
+  (Soll, Ist, Heizphasen), Umschalter Heute / 7 Tage, Zeitzone von Home Assistant,
+  noch kommender Teil des Tages gestrichelt aus dem Plan.
+- Wocheneditor: Grenzen der Zeitfenster lassen sich nur im Bearbeitungsmodus direkt im
+  Zeitstrahl ziehen (15-Minuten-Raster, Anzeige „06:15 · 21,0°“, Maus und Touch);
+  mit den Pfeiltasten verschiebt man um 15 Minuten. Genaue Zeiten weiterhin per Eingabe.
+- Reihenfolge der Räume per Drag & Drop, nur in den Einstellungen; Pfeiltasten am
+  Griff und Hoch/Runter-Knöpfe bleiben für die Bedienung per Tastatur.
+- Kachel-Feature `custom:heizplan-timeline` für die Thermostat-Kachel
+  (Klima-Entitäten mit Plan): Zeitstrahl mit Jetzt-Linie, „Plan · ab HH:MM X°“ und
+  Status; nutzt dieselbe Verbindung wie die Karte. `examples/dashboard.yaml` zeigt es.
+- Karte im Sections-Layout mit sinnvollen `getGridOptions`; geprüft bei 390 px ohne
+  waagerechtes Scrollen und im dunklen Theme (Screenshots unter `docs/screenshots/`).
+
 - Entitäten je Raum am Gerät des Better-Thermostats (nur für Räume mit Plan, sie
   erscheinen und verschwinden mit dem Plan, Umbenennen des Thermostats ändert nichts):
   `sensor.<raum>_soll` (aktuell gültige Solltemperatur, Preset über

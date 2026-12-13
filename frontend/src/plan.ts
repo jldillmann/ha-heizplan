@@ -174,3 +174,14 @@ export function moveInOrder(
   out.splice(j, 0, entityId);
   return out;
 }
+
+/** Move `entityId` to position `index` (e.g. by dragging). */
+export function moveToIndex(list: readonly string[], entityId: string, index: number): string[] {
+  const out = [...list];
+  const i = out.indexOf(entityId);
+  const j = Math.max(0, Math.min(out.length - 1, index));
+  if (i < 0 || i === j) return out;
+  out.splice(i, 1);
+  out.splice(j, 0, entityId);
+  return out;
+}

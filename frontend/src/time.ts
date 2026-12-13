@@ -162,3 +162,19 @@ export function fmtDur(ms: number): string {
   const m = Math.round(ms / 60000);
   return `${Math.floor(m / 60)}:${pad(m % 60)} h`;
 }
+
+/** Call `callback` at every full minute (the now line moves exactly when the clock does). Returns the stop function. */
+export function everyMinute(callback: () => void): () => void {
+  let interval: ReturnType<typeof setInterval> | undefined;
+  const first = setTimeout(
+    () => {
+      callback();
+      interval = setInterval(callback, 60000);
+    },
+    60000 - (Date.now() % 60000),
+  );
+  return () => {
+    clearTimeout(first);
+    clearInterval(interval);
+  };
+}
