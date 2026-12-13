@@ -47,8 +47,10 @@ always controls the thermostats. Planning document: `docs/plan.md`.
   clears them.
 - **Better Thermostat stays in charge** of window detection, outdoor
   temperature, calibration and HVAC mode. Heizplan only sets preset and target
-  temperature. Changes caused by BT (window_open, call_for_heat, hvac state)
-  are never treated as manual overrides.
+  temperature. Changes caused by BT (window_open, call_for_heat,
+  heating_blocked_by, hvac state) are never treated as manual overrides.
+  "Heating" means BT's `hvac_action == "heating"`; `call_for_heat` is only
+  BT's weather-based shutdown flag (fallback when `hvac_action` is missing).
 - Local wall-clock times use the HA time zone (`dt_util`); engine functions
   take aware datetimes and a `tzinfo` – handle DST explicitly.
 - Typing: full type hints, `mypy --strict` clean for `custom_components/`.
