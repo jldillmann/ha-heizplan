@@ -26,10 +26,9 @@ class HeatNeededSensor(HeizplanEntity, BinarySensorEntity):
     """On as soon as one room needs heat (for the heat source: boiler, heat pump ...)."""
 
     _unrecorded_attributes = frozenset({"rooms"})
-    _change_kinds = ChangeKind.DECISIONS | ChangeKind.STATE
+    _change_kinds = ChangeKind.DECISIONS | ChangeKind.HEAT
 
     def _update_from_coordinator(self) -> None:
-        demands = self.coordinator.heat_watch.demands()
-        rooms = [e for e, d in demands.items() if d.needs_heat]
+        rooms = self.coordinator.heat_watch.needing()
         self._attr_is_on = bool(rooms)
         self._attr_extra_state_attributes = {"rooms": rooms}

@@ -289,6 +289,7 @@ class HeizplanCoordinator(ChangeNotifier):
         self.scheduler.replan(now)
         deviating = self.deviation_tracker.update(now)
         rooms = None if entity_ids is None else {*entity_ids, *deviating}
+        self.heat_watch.refresh(rooms)  # before the entities read it
         self.notify(kind | ChangeKind.DECISIONS, rooms)
 
     @callback

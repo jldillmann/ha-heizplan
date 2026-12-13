@@ -127,7 +127,7 @@ class HeatDemandSensor(HeizplanEntity, SensorEntity):
     _attr_native_unit_of_measurement = UnitOfTemperature.KELVIN
     _attr_suggested_display_precision = 1
     _unrecorded_attributes = frozenset({"rooms"})
-    _change_kinds = ChangeKind.DECISIONS | ChangeKind.STATE
+    _change_kinds = ChangeKind.DECISIONS | ChangeKind.HEAT
 
     def _update_from_coordinator(self) -> None:
         demands = self.coordinator.heat_watch.demands()
@@ -142,7 +142,7 @@ class RoomsHeatingSensor(HeizplanEntity, SensorEntity):
 
     _attr_state_class = SensorStateClass.MEASUREMENT
     _unrecorded_attributes = frozenset({"rooms"})
-    _change_kinds = ChangeKind.DECISIONS | ChangeKind.STATE
+    _change_kinds = ChangeKind.DECISIONS | ChangeKind.HEAT
 
     def _update_from_coordinator(self) -> None:
         demands = self.coordinator.heat_watch.demands()
@@ -157,7 +157,7 @@ class RoomsHeatingSensor(HeizplanEntity, SensorEntity):
 
 
 class _RoomSensor(HeizplanRoomEntity, SensorEntity):
-    _change_kinds = ChangeKind.DECISIONS | ChangeKind.STATE
+    _change_kinds = ChangeKind.DECISIONS | ChangeKind.HEAT  # decisions and heat demand
 
 
 class TargetSensor(_RoomSensor):
@@ -182,6 +182,7 @@ class StatusSensor(_RoomSensor):
     """What the room is doing: plan, manual, boost, absent, offline, paused ..."""
 
     _attr_device_class = SensorDeviceClass.ENUM
+    _change_kinds = ChangeKind.DECISIONS
     _unrecorded_attributes = frozenset({"until", "next_at", "next_target"})
 
     def __init__(self, entry: HeizplanConfigEntry, climate: er.RegistryEntry, key: str) -> None:

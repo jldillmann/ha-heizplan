@@ -172,7 +172,8 @@
       "rooms",
       "settings",
       "state",
-      "decisions"
+      "decisions",
+      "heat"
     ]
   }
 }

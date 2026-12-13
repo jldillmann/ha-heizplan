@@ -5,10 +5,12 @@ from __future__ import annotations
 import pytest
 
 from custom_components.heizplan.engine import (
-    HEAT_DEMAND_THRESHOLD,
+    HEAT_OFF_THRESHOLD,
+    HEAT_ON_THRESHOLD,
     HeatDemand,
     Target,
     heat_demand,
+    needs_heat,
     target_temperature,
 )
 
@@ -57,7 +59,7 @@ def test_no_demand_when_there_is_nothing_to_heat(case: dict[str, object]) -> Non
     demand = heat_demand(Target(temperature=21.0), **arguments)  # type: ignore[arg-type]
     assert demand.kelvin == 0.0
     assert not demand.call_for_heat
-    assert not demand.needs_heat
+    assert not needs_heat(demand, was_needed=True)
     assert demand.online == (case.get("online", True))
     if not demand.online:
         assert demand.goal is None
@@ -80,9 +82,18 @@ def test_unknown_preset_temperature_falls_back_to_the_setpoint() -> None:
     assert heat_demand(Target(temperature=21.0), current=19.0, setpoint=25.0).goal == 21.0
 
 
-def test_needs_heat() -> None:
-    cold = heat_demand(Target(temperature=21.0), current=21.0 - HEAT_DEMAND_THRESHOLD)
-    assert cold.needs_heat
-    assert not heat_demand(Target(temperature=21.0), current=20.6).needs_heat
-    assert heat_demand(Target(temperature=21.0), current=20.9, call_for_heat=True).needs_heat
-    assert not heat_demand(Target(temperature=21.0), current=20.9, call_for_heat=None).needs_heat
+def test_needs_heat_with_hysteresis() -> None:
+    def demand(current: float, *, call: bool | None = None) -> HeatDemand:
+        return heat_demand(Target(temperature=21.0), current=current, call_for_heat=call)
+
+    # on from 0.5 K, or with a call for heat
+    assert not needs_heat(demand(20.6), False)
+    assert needs_heat(demand(20.5), False)
+    assert needs_heat(demand(20.9, call=True), False)
+    assert not needs_heat(demand(20.9, call=None), False)
+    # once on, it stays on down to 0.2 K and goes off below
+    assert needs_heat(demand(20.7), True)
+    assert needs_heat(demand(20.8), True)
+    assert not needs_heat(demand(20.9), True)
+    assert not needs_heat(demand(21.5), True)
+    assert (HEAT_OFF_THRESHOLD, HEAT_ON_THRESHOLD) == (0.2, 0.5)

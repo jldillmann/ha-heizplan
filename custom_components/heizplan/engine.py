@@ -41,9 +41,10 @@ LOOKAHEAD_DAYS = 8  # how many days (today included) to search for the next slot
 TEMPERATURE_TOLERANCE = 0.05
 PRESET_NONE = "none"
 # A room needs heat from this difference (K) between target and current temperature on
-# (or as soon as Better Thermostat calls for heat): below it the thermostat's own
-# hysteresis decides and the house-wide "needs heat" would flicker.
-HEAT_DEMAND_THRESHOLD = 0.5
+# (or while Better Thermostat calls for heat) and no longer below the lower one: the gap
+# keeps the house-wide "needs heat" from flickering around the thermostat's own hysteresis.
+HEAT_ON_THRESHOLD = 0.5
+HEAT_OFF_THRESHOLD = 0.2
 
 
 class Reason(StrEnum):
@@ -543,11 +544,6 @@ class HeatDemand:
     call_for_heat: bool  # Better Thermostat calls for heat (and may heat at all)
     online: bool = True  # the thermostat is reachable
 
-    @property
-    def needs_heat(self) -> bool:
-        """The room is colder than planned by at least ``HEAT_DEMAND_THRESHOLD``, or is heating."""
-        return self.call_for_heat or self.kelvin >= HEAT_DEMAND_THRESHOLD
-
     def as_dict(self) -> dict[str, float | bool | None]:
         return {
             "current_temperature": self.current_temperature,
@@ -555,6 +551,14 @@ class HeatDemand:
             "demand": self.kelvin,
             "call_for_heat": self.call_for_heat,
         }
+
+
+def needs_heat(demand: HeatDemand, was_needed: bool) -> bool:
+    """Whether a room needs heat, with hysteresis: on from ``HEAT_ON_THRESHOLD`` K or a call
+    for heat, off again below ``HEAT_OFF_THRESHOLD`` K without one (``was_needed``: before)."""
+    if demand.call_for_heat or demand.kelvin >= HEAT_ON_THRESHOLD:
+        return True
+    return was_needed and demand.kelvin >= HEAT_OFF_THRESHOLD
 
 
 def target_temperature(
@@ -603,6 +607,8 @@ def heat_demand(
 
 
 __all__ = [
+    "HEAT_OFF_THRESHOLD",
+    "HEAT_ON_THRESHOLD",
     "AbsenceEnd",
     "Action",
     "Decision",
@@ -625,6 +631,7 @@ __all__ = [
     "ended_absences",
     "heat_demand",
     "localize",
+    "needs_heat",
     "next_slot_change",
     "outlook",
     "override_until",

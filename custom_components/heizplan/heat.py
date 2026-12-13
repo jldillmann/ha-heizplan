@@ -1,19 +1,22 @@
 """Heat demand of the rooms.
 
-:meth:`HeatWatch.demand` computes the demand of one room on request (planned
-target from the decision, the rest from the state of its Better Thermostat),
-:meth:`HeatWatch.demands` that of every room with a plan; the room and house
-sensors, the card and diagnostics read it.
+:class:`HeatWatch` keeps the heat demand of every room with a plan (planned target
+from the decision, the rest from the state of its Better Thermostat) in a cache that
+the room and house sensors, the card and diagnostics read: nobody recomputes it.
 
-Better Thermostat updates its state every few seconds; the component follows
-the thermostats of the rooms and tells the listeners (``ChangeKind.DECISIONS``,
-only that room) when the demand of a room really changed: another temperature,
-demand or call for heat. Changes of the decision are told by the coordinator
-itself, so the component only refreshes what it compares against then.
+The cache is refreshed in two places. The coordinator calls :meth:`HeatWatch.refresh`
+before it tells the listeners about new decisions (they are told ``DECISIONS`` anyway).
+Better Thermostat writes its state every few seconds; the component follows the
+thermostats and tells the listeners ``ChangeKind.HEAT`` (only that room) when the
+demand of a room really changed: another temperature, demand, call for heat or goal.
+A change of the decision alone never ends up as ``HEAT``.
+
+``needing`` tells the rooms that need heat, with hysteresis (:func:`.engine.needs_heat`).
 """
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
@@ -79,19 +82,17 @@ def device_preset_temperatures(hass: HomeAssistant, entity_id: str) -> dict[str,
 
 
 class HeatWatch(ComponentBase):
-    """Heat demand per room, with a notification when it changes."""
+    """Heat demand per room, cached, with a notification when it changes."""
 
     def __init__(self, coordinator: HeizplanCoordinator) -> None:
         super().__init__(coordinator)
-        self._last: dict[str, engine.HeatDemand] = {}  # what listeners were told last
+        self._demands: dict[str, engine.HeatDemand] = {}
+        self._needing: set[str] = set()  # rooms that need heat (with hysteresis)
         self._tracked: frozenset[str] = frozenset()
         self._unsub_states: CALLBACK_TYPE | None = None
 
     def on_start(self) -> None:
-        """Follow the rooms; remember what the decisions tell."""
-        self.track(
-            self.coordinator.async_add_room_listener(self._async_on_change, ChangeKind.DECISIONS)
-        )
+        """Follow the rooms."""
         self.track(self.coordinator.async_add_listener(self._subscribe, ChangeKind.ROOMS))
         self._subscribe()
 
@@ -102,8 +103,40 @@ class HeatWatch(ComponentBase):
             self._unsub_states = None
         self._tracked = frozenset()
 
+    # ------------------------------------------------------------------
+    # reading
+    # ------------------------------------------------------------------
+
     def demand(self, entity_id: str) -> engine.HeatDemand:
-        """Heat demand of a room now."""
+        """Heat demand of a room (computed if it was not cached yet)."""
+        return self._demands.get(entity_id) or self._compute(entity_id)
+
+    def demands(self) -> dict[str, engine.HeatDemand]:
+        """Heat demand of every room with a plan whose thermostat exists, in room order."""
+        return {entity_id: self.demand(entity_id) for entity_id in self._rooms()}
+
+    def needing(self) -> list[str]:
+        """The rooms that need heat, in room order."""
+        return [entity_id for entity_id in self._rooms() if entity_id in self._needing]
+
+    # ------------------------------------------------------------------
+    # refreshing
+    # ------------------------------------------------------------------
+
+    def refresh(self, entity_ids: Iterable[str] | None = None) -> None:
+        """Recompute the cache (``None``: all rooms); no notification."""
+        rooms = set(self._rooms())
+        for entity_id in set(self._demands) - rooms:
+            del self._demands[entity_id]
+            self._needing.discard(entity_id)
+        for entity_id in rooms if entity_ids is None else rooms.intersection(entity_ids):
+            self._store(entity_id)
+
+    def _rooms(self) -> list[str]:
+        coordinator = self.coordinator
+        return coordinator.data.ordered(set(coordinator.data.rooms) - coordinator.registry.orphaned)
+
+    def _compute(self, entity_id: str) -> engine.HeatDemand:
         decision = self.coordinator.decisions.get(entity_id)
         target = decision.target if decision is not None else None
         climate = ClimateState.from_state(self.hass.states.get(entity_id))
@@ -119,13 +152,16 @@ class HeatWatch(ComponentBase):
             climate = replace(climate, preset_temperatures={**extra, **climate.preset_temperatures})
         return climate.heat(target)
 
-    def demands(self) -> dict[str, engine.HeatDemand]:
-        """Heat demand of every room with a plan whose thermostat exists, in room order."""
-        coordinator = self.coordinator
-        rooms = coordinator.data.ordered(
-            set(coordinator.data.rooms) - coordinator.registry.orphaned
-        )
-        return {entity_id: self.demand(entity_id) for entity_id in rooms}
+    def _store(self, entity_id: str) -> bool:
+        """Cache the demand of a room; whether it changed."""
+        demand = self._compute(entity_id)
+        changed = self._demands.get(entity_id) != demand
+        self._demands[entity_id] = demand
+        if engine.needs_heat(demand, entity_id in self._needing):
+            self._needing.add(entity_id)
+        else:
+            self._needing.discard(entity_id)
+        return changed
 
     # ------------------------------------------------------------------
     # listeners
@@ -141,22 +177,13 @@ class HeatWatch(ComponentBase):
             self._unsub_states()
             self._unsub_states = None
         self._tracked = wanted
-        self._last = {e: d for e, d in self._last.items() if e in wanted}
         if wanted:
             self._unsub_states = async_track_state_change_event(
                 self.hass, sorted(wanted), self._async_on_state_change
             )
 
     @callback
-    def _async_on_change(self, _kind: ChangeKind, entity_ids: frozenset[str] | None) -> None:
-        """The coordinator told listeners about the rooms: nothing to add, only to remember."""
-        for entity_id in self._tracked if entity_ids is None else entity_ids & self._tracked:
-            self._last[entity_id] = self.demand(entity_id)
-
-    @callback
     def _async_on_state_change(self, event: Event[EventStateChangedData]) -> None:
         entity_id = event.data["entity_id"]
-        demand = self.demand(entity_id)
-        if self._last.get(entity_id) != demand:
-            self._last[entity_id] = demand
-            self.coordinator.notify(ChangeKind.DECISIONS, {entity_id})
+        if self._store(entity_id):
+            self.coordinator.notify(ChangeKind.HEAT, {entity_id})

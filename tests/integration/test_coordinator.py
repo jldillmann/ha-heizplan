@@ -451,7 +451,7 @@ async def test_irrelevant_thermostat_updates_write_nothing(
     climate_calls: ClimateCalls,
     frozen: FrozenDateTimeFactory,
 ) -> None:
-    """Current temperature updates (every few seconds) tell only the heat demand of that room."""
+    """Current temperature updates (every few seconds) tell only ``HEAT`` of that room."""
     set_climate(hass, WOHNZIMMER, preset_mode="sleep", current_temperature=19.0)
     entry = await setup_heizplan()
     coordinator = coordinator_of(entry)
@@ -465,7 +465,7 @@ async def test_irrelevant_thermostat_updates_write_nothing(
     for value in (19.1, 19.2):
         set_climate(hass, WOHNZIMMER, preset_mode="sleep", current_temperature=value)
         await hass.async_block_till_done()
-    assert notified == [(ChangeKind.DECISIONS, frozenset({WOHNZIMMER}))] * 2
+    assert notified == [(ChangeKind.HEAT, frozenset({WOHNZIMMER}))] * 2  # no DECISIONS
     # the same value again, and values that do not change anything: nothing
     notified.clear()
     set_climate(hass, WOHNZIMMER, preset_mode="sleep", current_temperature=19.2)
@@ -480,7 +480,7 @@ async def test_irrelevant_thermostat_updates_write_nothing(
         hass, WOHNZIMMER, preset_mode="sleep", current_temperature=19.2, call_for_heat=False
     )
     await hass.async_block_till_done()
-    assert [kind for kind, _ in notified] == [ChangeKind.DECISIONS]  # heat demand: no call for heat
+    assert [kind for kind, _ in notified] == [ChangeKind.HEAT]  # no call for heat any more
     notified.clear()
 
     # the window opens and Better Thermostat leaves the target: a new deviation
@@ -488,7 +488,7 @@ async def test_irrelevant_thermostat_updates_write_nothing(
     await hass.async_block_till_done()
     # the open window (room watch), the new deviation and the heat demand
     kinds = {kind for kind, _ in notified}
-    assert kinds == {ChangeKind.STATE, ChangeKind.DECISIONS}
+    assert kinds == {ChangeKind.STATE, ChangeKind.DECISIONS, ChangeKind.HEAT}
     assert list(coordinator.deviation_tracker.deviations) == [WOHNZIMMER]
 
 

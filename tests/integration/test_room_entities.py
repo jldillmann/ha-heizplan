@@ -24,7 +24,6 @@ from custom_components.heizplan.const import DOMAIN
 from custom_components.heizplan.coordinator import HeizplanCoordinator
 from custom_components.heizplan.engine import RoomStatus
 from custom_components.heizplan.entity import entity_unique_id
-from custom_components.heizplan.runtime import ChangeKind
 
 from .conftest import (
     BAD,
@@ -383,6 +382,47 @@ async def test_house_wide_heat_sensors(
     assert hass.states.get("binary_sensor.heizplan_heizbedarf").state == STATE_ON  # type: ignore[union-attr]
 
 
+async def test_heat_needed_has_a_hysteresis(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    climate_calls: ClimateCalls,
+    frozen: FrozenDateTimeFactory,
+) -> None:
+    climate_calls.update_state = True
+    await fixture(hass, setup_heizplan, {BAD: DEFAULT_PLAN})
+    await advance(hass, frozen, "2026-12-10T06:00:01+01:00")
+
+    def thermostat(current: float) -> None:
+        set_climate(
+            hass,
+            BAD,
+            preset_mode="none",
+            temperature=21.0,
+            current_temperature=current,
+            call_for_heat=False,
+        )
+
+    # hysteresis: on from 0.5 K, still on at 0.3 K, off below 0.2 K
+    def needed() -> str:
+        return hass.states.get("binary_sensor.heizplan_heizbedarf").state  # type: ignore[union-attr]
+
+    thermostat(21.0)
+    await hass.async_block_till_done()
+    assert needed() == STATE_OFF
+    thermostat(20.5)
+    await hass.async_block_till_done()
+    assert needed() == STATE_ON
+    thermostat(20.7)
+    await hass.async_block_till_done()
+    assert needed() == STATE_ON
+    thermostat(20.9)
+    await hass.async_block_till_done()
+    assert needed() == STATE_OFF
+    thermostat(20.7)  # not on again at 0.3 K
+    await hass.async_block_till_done()
+    assert needed() == STATE_OFF
+
+
 async def test_sensors_without_rooms(
     hass: HomeAssistant, setup_heizplan: SetupHeizplan, climate_calls: ClimateCalls
 ) -> None:
@@ -439,12 +479,12 @@ async def test_preset_temperature_from_the_number_entities_of_the_device(
     number("something_else_schlaf", "12.0")  # not a preset
     number("wohnzimmer_bt_sleep_preset", "unavailable")  # not usable
     await hass.async_block_till_done()
-    f.coordinator.notify(ChangeKind.DECISIONS, {WOHNZIMMER})
+    await f.coordinator.async_evaluate([WOHNZIMMER])  # the numbers are read per decision
     await hass.async_block_till_done()
     assert f.state("sensor", "target").state == STATE_UNKNOWN
 
     number("wohnzimmer_bt_schlaf_voreinstellung", "16.5", "Voreinstellung Schlafen")
-    f.coordinator.notify(ChangeKind.DECISIONS, {WOHNZIMMER})
+    await f.coordinator.async_evaluate([WOHNZIMMER])  # the numbers are read per decision
     await hass.async_block_till_done()
     state = f.state("sensor", "target")
     assert state.state == "16.5"

@@ -52,6 +52,7 @@ _KIND_NAMES: Final = {
     ChangeKind.SETTINGS: "settings",
     ChangeKind.STATE: "state",
     ChangeKind.DECISIONS: "decisions",
+    ChangeKind.HEAT: "heat",
 }
 
 

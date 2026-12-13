@@ -94,7 +94,7 @@ async def _subscribe(hass: HomeAssistant, hass_ws_client: WebSocketGenerator) ->
     assert msg["success"]
     first = await client.receive_json()
     assert first["type"] == "event"
-    assert first["event"]["kinds"] == ["rooms", "settings", "state", "decisions"]
+    assert first["event"]["kinds"] == ["rooms", "settings", "state", "decisions", "heat"]
     assert first["event"]["entity_ids"] is None
     assert first["event"]["state"]["api_version"] == API_VERSION
     return client
@@ -215,6 +215,7 @@ def test_kind_names() -> None:
         "settings",
         "state",
         "decisions",
+        "heat",
     ]
     assert kind_names(ChangeKind.STOPPED) == []
 

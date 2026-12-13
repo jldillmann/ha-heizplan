@@ -177,7 +177,7 @@ export interface CardState {
   preheat_direction_sensor: string;
 }
 
-export type ChangeKindName = "rooms" | "settings" | "state" | "decisions";
+export type ChangeKindName = "rooms" | "settings" | "state" | "decisions" | "heat";
 
 export interface CardUpdate {
   kinds: ChangeKindName[];
@@ -332,7 +332,7 @@ export const ENUMS = {
     "unavailable",
   ],
   room_status: ["plan", "manual", "boost", "absence", "away", "offline", "paused", "no_plan"],
-  change_kind: ["rooms", "settings", "state", "decisions"],
+  change_kind: ["rooms", "settings", "state", "decisions", "heat"],
 } as const satisfies {
   away_source: readonly AwaySource[];
   away_mode: readonly AwayMode[];

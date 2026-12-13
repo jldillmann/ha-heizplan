@@ -80,7 +80,8 @@ class ChangeKind(Flag):
     SETTINGS = auto()  # settings, absences
     STATE = auto()  # master switch, away, overrides
     DECISIONS = auto()  # decisions, next change, deviations
-    ALL = ROOMS | SETTINGS | STATE | DECISIONS
+    HEAT = auto()  # heat demand only: current temperature, window, call for heat
+    ALL = ROOMS | SETTINGS | STATE | DECISIONS | HEAT
     # The runtime stopped (unload); not part of ALL, ask for it explicitly.
     STOPPED = auto()
 
