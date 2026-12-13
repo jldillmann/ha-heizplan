@@ -57,6 +57,8 @@ from .const import (
     ATTR_PRESET_MODE,
     ATTR_PRESET_MODES,
     ATTR_WINDOW_OPEN,
+    BETTER_THERMOSTAT,
+    CLIMATE_DOMAIN,
     DOMAIN,
     EVENT_HEIZPLAN,
     HVAC_OFF,
@@ -348,6 +350,17 @@ def room_name(hass: HomeAssistant, entity_id: str) -> str:
         return area.name
     state = hass.states.get(entity_id)
     return str(state.attributes.get("friendly_name") or entity_id) if state else entity_id
+
+
+def better_thermostats(hass: HomeAssistant) -> set[str]:
+    """Enabled Better Thermostat climate entities (with or without a plan)."""
+    return {
+        entry.entity_id
+        for entry in er.async_get(hass).entities.values()
+        if entry.platform == BETTER_THERMOSTAT
+        and entry.domain == CLIMATE_DOMAIN
+        and entry.disabled_by is None
+    }
 
 
 def target_value(target: Target | None) -> float | str | None:

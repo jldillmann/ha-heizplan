@@ -33,13 +33,11 @@ from homeassistant.core import (
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 
-from .const import ATTR_WINDOW_OPEN, CLIMATE_DOMAIN
-from .runtime import UNAVAILABLE_STATES, ChangeKind, ComponentBase
+from .const import ATTR_WINDOW_OPEN, BETTER_THERMOSTAT, CLIMATE_DOMAIN
+from .runtime import UNAVAILABLE_STATES, ChangeKind, ComponentBase, better_thermostats
 
 if TYPE_CHECKING:
     from .coordinator import HeizplanCoordinator
-
-BETTER_THERMOSTAT = "better_thermostat"
 
 
 class WatchKind(StrEnum):
@@ -150,11 +148,7 @@ class RoomWatch(ComponentBase):
     # ------------------------------------------------------------------
 
     def _better_thermostats(self) -> set[str]:
-        return {
-            entry.entity_id
-            for entry in er.async_get(self.hass).entities.values()
-            if entry.platform == BETTER_THERMOSTAT and entry.domain == CLIMATE_DOMAIN
-        }
+        return better_thermostats(self.hass)
 
     def _refresh(self) -> None:
         """Follow the rooms with a plan (and all Better Thermostats for windows)."""

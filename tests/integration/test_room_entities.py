@@ -482,7 +482,8 @@ async def test_call_for_heat_alone_is_not_heating(
     """Beta test: BT reports call_for_heat (the outdoor temperature is below its cut-off)
     and hvac_action idle - the room has reached its target, it does not heat."""
     climate_calls.update_state = True
-    f = await fixture(hass, setup_heizplan, {BAD: DEFAULT_PLAN})
+    # the living room has no plan but counts as well: keep it warm and idle
+    f = await fixture(hass, setup_heizplan, {BAD: DEFAULT_PLAN}, current_temperature=23.0)
     await advance(hass, frozen, "2026-12-10T06:00:01+01:00")  # target 21 °C
 
     def thermostat(current: float, action: str) -> None:
@@ -528,7 +529,7 @@ async def test_summer_mode_is_no_demand(
 ) -> None:
     """call_for_heat false: Better Thermostat does not heat (outdoor temperature too high)."""
     climate_calls.update_state = True
-    f = await fixture(hass, setup_heizplan, {BAD: DEFAULT_PLAN})
+    f = await fixture(hass, setup_heizplan, {BAD: DEFAULT_PLAN}, current_temperature=23.0)
     await advance(hass, frozen, "2026-12-10T06:00:01+01:00")  # target 21 °C
     set_climate(
         hass,
@@ -555,7 +556,7 @@ async def test_heat_needed_has_a_hysteresis(
     frozen: FrozenDateTimeFactory,
 ) -> None:
     climate_calls.update_state = True
-    await fixture(hass, setup_heizplan, {BAD: DEFAULT_PLAN})
+    await fixture(hass, setup_heizplan, {BAD: DEFAULT_PLAN}, current_temperature=23.0)
     await advance(hass, frozen, "2026-12-10T06:00:01+01:00")
 
     def thermostat(current: float) -> None:
@@ -698,3 +699,80 @@ async def test_preset_number_change_updates_the_room(
     hass.states.async_set(WOHNZIMMER, STATE_UNAVAILABLE)
     await hass.async_block_till_done()
     assert presets() == {"eco": 16.5}
+
+
+async def test_better_thermostats_without_plan_count(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    climate_calls: ClimateCalls,
+) -> None:
+    """Beta test: a Better Thermostat without a plan heats - the house sensors count it
+    with its own setpoint (Heizplan does not touch it, not even while away)."""
+    f = await fixture(
+        hass,
+        setup_heizplan,
+        {BAD: DEFAULT_PLAN},
+        preset_mode="none",
+        temperature=19.6,
+        current_temperature=19.2,
+        hvac_action="heating",
+        heating_blocked_by=None,
+    )
+    set_climate(hass, BAD, preset_mode="sleep", current_temperature=22.0, hvac_action="idle")
+    await hass.async_block_till_done()
+    rooms = hass.states.get("sensor.heizplan_raume_heizen")
+    demand = hass.states.get("sensor.heizplan_warmebedarf")
+    needed = hass.states.get("binary_sensor.heizplan_heizbedarf")
+    assert rooms is not None
+    assert demand is not None
+    assert needed is not None
+    assert (rooms.state, rooms.attributes["rooms"]) == ("1", [WOHNZIMMER])
+    assert demand.state == "0.4"
+    assert demand.attributes["rooms"] == {WOHNZIMMER: 0.4}
+    assert needed.state == STATE_ON
+    # no per-room entities for a thermostat without a plan
+    assert f.entity_id("sensor", f.wohnzimmer, "room_heat_demand") is None
+
+    # away lowers only rooms with an active plan: the living room keeps its setpoint
+    await f.coordinator.async_set_away(True)
+    await hass.async_block_till_done()
+    assert hass.states.get("sensor.heizplan_warmebedarf").state == "0.4"  # type: ignore[union-attr]
+    assert all(call[0] != WOHNZIMMER for call in climate_calls.all())
+
+    # it stops heating: nothing counts any more
+    set_climate(
+        hass,
+        WOHNZIMMER,
+        preset_mode="none",
+        temperature=19.6,
+        current_temperature=19.7,
+        hvac_action="idle",
+    )
+    await hass.async_block_till_done()
+    assert hass.states.get("sensor.heizplan_raume_heizen").state == "0"  # type: ignore[union-attr]
+    assert hass.states.get("binary_sensor.heizplan_heizbedarf").state == STATE_OFF  # type: ignore[union-attr]
+
+
+async def test_better_thermostat_added_later_counts(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    climate_calls: ClimateCalls,
+) -> None:
+    """A Better Thermostat added after the start is followed without a reload."""
+    f = await fixture(hass, setup_heizplan, {BAD: DEFAULT_PLAN}, current_temperature=23.0)
+    bt = next(e for e in hass.config_entries.async_entries("better_thermostat"))
+    register_thermostat(hass, bt, "kueche", "Küche BT")
+    await hass.async_block_till_done()
+    set_climate(
+        hass,
+        "climate.kueche",
+        preset_mode="none",
+        temperature=21.0,
+        current_temperature=19.0,
+        hvac_action="heating",
+    )
+    await hass.async_block_till_done()
+    rooms = hass.states.get("sensor.heizplan_raume_heizen")
+    assert rooms is not None
+    assert "climate.kueche" in rooms.attributes["rooms"]
+    assert "climate.kueche" in f.coordinator.heat_watch.demands()
