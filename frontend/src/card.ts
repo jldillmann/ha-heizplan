@@ -93,6 +93,8 @@ export class HeizplanCard extends LitElement {
   folds: Record<string, boolean> = {};
   /** range of the Soll/Ist chart per room */
   chartRange: Record<string, "today" | "7d"> = {};
+  /** target set with +/- in "Jetzt manuell" that is not sent yet */
+  manualPending: Record<string, number> = {};
   /** room order while a row is dragged in the settings */
   orderDrag: { entityId: string; list: string[] } | null = null;
   /** the slot boundary being dragged in the editor */

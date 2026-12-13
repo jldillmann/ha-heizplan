@@ -6,6 +6,9 @@ import { presetModes } from "./entities";
 import { fmt, presetName, slotLabel } from "./format";
 import { icon } from "./components";
 
+const DEBOUNCE_MS = 400;
+const timers = new Map<string, ReturnType<typeof setTimeout>>();
+
 export const canBoost = (card: HeizplanCard, entityId: string): boolean =>
   card.data?.decisions[entityId]?.can_boost ?? false;
 
@@ -14,14 +17,30 @@ export function renderManual(card: HeizplanCard, entityId: string): TemplateResu
   const presets = presetModes(card.hass as NonNullable<HeizplanCard["hass"]>, entityId);
   const temps = card.presetTemps(entityId);
   const current = state?.attributes.preset_mode ?? "none";
+  const shown = card.manualPending[entityId] ?? Number(state?.attributes.temperature);
+  // each press moves the pending target; one call goes out when the presses stop
   const step = (delta: number): void => {
-    const t = Number(state?.attributes.temperature);
-    if (Number.isNaN(t)) return;
+    if (Number.isNaN(shown)) return;
     const v = Math.max(
       card.config.min_temp,
-      Math.min(card.config.max_temp, Math.round((t + delta) * 10) / 10),
+      Math.min(card.config.max_temp, Math.round((shown + delta) * 10) / 10),
     );
-    void card.run(() => card.api.setTemperature(entityId, v));
+    card.manualPending[entityId] = v;
+    card.requestUpdate();
+    clearTimeout(timers.get(entityId));
+    timers.set(
+      entityId,
+      setTimeout(() => {
+        timers.delete(entityId);
+        void card
+          .run(() => card.api.setTemperature(entityId, v))
+          .finally(() => {
+            // the target may have been pressed again meanwhile
+            if (card.manualPending[entityId] === v) delete card.manualPending[entityId];
+            card.requestUpdate();
+          });
+      }, DEBOUNCE_MS),
+    );
   };
   return html`<div class="nowctl">
     <div class="stepper">
@@ -34,7 +53,7 @@ export function renderManual(card: HeizplanCard, entityId: string): TemplateResu
         ${icon("minus")}
       </button>
       <span class="tnow"
-        ><span class="live-tgt">${fmt(state?.attributes.temperature)}</span> °C</span
+        ><span class="live-tgt">${fmt(Number.isNaN(shown) ? undefined : shown)}</span> °C</span
       >
       <button
         aria-label="wärmer"

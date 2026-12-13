@@ -182,6 +182,27 @@ test("deleting a plan asks in a native dialog first", async ({ page }) => {
   await expect.poll(deleted).toBe(true);
 });
 
+test("manual +/- sends one call after the presses stop", async ({ page }) => {
+  await open(page);
+  const room = page.locator(WOHNZIMMER_ROOM);
+  await room.locator(".name").click();
+  await room.getByText("Jetzt manuell steuern").click();
+  const warmer = room.getByRole("button", { name: "wärmer" });
+  await warmer.click();
+  await warmer.click();
+  await warmer.click();
+  await expect(room.locator(".live-tgt")).toHaveText("19,5"); // shown at once
+  const sent = (): Promise<unknown[]> =>
+    page.evaluate(() =>
+      (window as unknown as { hass: { calls: { service?: string; data?: unknown }[] } }).hass.calls
+        .filter((c) => c.service === "set_temperature")
+        .map((c) => c.data),
+    );
+  expect(await sent()).toHaveLength(0);
+  await expect.poll(sent).toHaveLength(1);
+  expect(await sent()).toEqual([expect.objectContaining({ temperature: 19.5 })]);
+});
+
 test("exception for today", async ({ page }) => {
   await open(page);
   const room = page.locator('[data-room="climate.wohnzimmer"]');
