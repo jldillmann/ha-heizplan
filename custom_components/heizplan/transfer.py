@@ -35,7 +35,11 @@ def export_payload(data: HeizplanData, *, state: bool = True) -> dict[str, Any]:
     if not state:
         for key in STATE_KEYS:
             del content[key]
-    return {"version": STORAGE_VERSION, "minor_version": STORAGE_MINOR_VERSION, "data": content}
+    return {
+        VERSION_KEY: STORAGE_VERSION,
+        MINOR_VERSION_KEY: STORAGE_MINOR_VERSION,
+        DATA_KEY: content,
+    }
 
 
 def parse_import(raw: Mapping[str, Any]) -> tuple[HeizplanData, bool]:
