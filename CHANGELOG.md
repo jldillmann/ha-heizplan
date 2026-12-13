@@ -7,6 +7,10 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 
 ## [Unreleased]
 
+## [1.0.0] – 2026-12-13
+
+Erste stabile Version; ab hier gilt die Kompatibilitätszusage für 1.x (siehe README).
+
 ### Hinzugefügt
 
 - Hinweis unter „Reparaturen“, wenn Heizplan ein Thermostat nicht stellen kann
@@ -430,4 +434,5 @@ Erste Vorabversion zum Testen in einer echten Installation (Neueinrichtung, kein
 - Diagnose-Test fand seinen Snapshot je nach Ladereihenfolge der pytest-Plugins
   nicht.
 
-[Unreleased]: https://github.com/jldillmann/ha-heizplan/commits/main
+[Unreleased]: https://github.com/jldillmann/ha-heizplan/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/jldillmann/ha-heizplan/releases/tag/v1.0.0

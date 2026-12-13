@@ -283,8 +283,8 @@ ha-heizplan/
 - **Integrationstests** mit `pytest-homeassistant-custom-component`: Die vier heutigen Szenarien (Ablauf, Erinnern und Sicherung, geplante Abwesenheit, Ausfall) werden übernommen und um Neustart, Umbenennen und Import ergänzt. Zeit wird mit `freezer` vorgespult statt gewartet.
 - **Karte:** Playwright-Tests gegen eine Testseite mit simuliertem `hass`-Objekt, Desktop- und Handybreite, wie bisher.
 - **CI (GitHub Actions)** bei jedem Pull Request: ruff, mypy, pytest mit Abdeckungsbericht, `hassfest` und die Marketplace-Validierung, Build der Karte.
-- **Release:** Ein Tag `vX.Y.Z` baut die Karte, setzt die Version in `manifest.json` und erzeugt ein GitHub-Release mit Changelog. Vorabversionen (`-beta`) für eigene Tests vor dem Ausrollen.
-- **Mindestversion:** Home Assistant 2026.12 (Entscheidung vom 10.12.2026), festgelegt in `hacs.json` und `manifest.json`. Eine Prüfung zur Laufzeit gibt es nicht.
+- **Release:** Die Version steht vorher in `manifest.json`, `pyproject.toml` und `frontend/package.json`, die Karte ist gebaut und eingecheckt. Das Release startet von Hand (Actions → Release → Run workflow auf `main`) oder durch einen Tag `v<version>`. Der Workflow prüft, dass die Versionen übereinstimmen, führt Tests, Sicherheitsprüfung sowie hassfest und HACS-Validierung aus und erzeugt das GitHub-Release mit den Notizen aus dem Changelog-Abschnitt der Version. Vorabversionen sind nur Versionen mit `-`.
+- **Mindestversion:** Home Assistant 2026.12 (Entscheidung vom 10.12.2026), festgelegt in `hacs.json`. Eine Prüfung zur Laufzeit gibt es nicht.
 - **Sicherheitsprüfung** bei jedem Pull Request, wöchentlich und als Voraussetzung für jedes Release: Sicherheitsregeln im Linter (bandit), Schwachstellen-Scan der ausgelieferten Abhängigkeiten (Python laut `manifest.json`, npm-Pakete der Karte), Suche nach versehentlich eingecheckten Geheimnissen. Werkzeuge, die nur für Tests gebraucht werden, werden geprüft und gemeldet, blockieren aber nicht.
 - **Struktur-Reviews:** Am Ende jeder Phase, vor Version 1.0 und vor dem Thermen-Modul prüft ein unabhängiger Agent den gesamten Code auf zwei Fragen: Lassen sich die nächsten geplanten Funktionen ohne Umbau des Kerns ergänzen (Erweiterbarkeit)? Und gibt es unnötigen Overhead, der sich vereinfachen oder zusammenfassen lässt (doppelte Logik, toter Code, überflüssige Abstraktionen, unnötig komplexe Funktionen)? Der Code soll so kompakt wie sinnvoll sein; ein Modul wird nur geteilt, wenn es mehrere Aufgaben vermischt oder schwer lesbar wird, nie allein wegen einer Zeilenzahl. Die Komplexitätsprüfung je Funktion (C90) bleibt; eine begründete Ausnahme darf ein gezieltes `# noqa: C901` mit Begründung tragen. Die Befunde landen in einem eigenen Refactoring-Pull-Request, bevor die nächste Phase beginnt.
 
@@ -294,7 +294,7 @@ Am 10.12.2026 gemeinsam festgelegt:
 
 | Frage | Entscheidung |
 | --- | --- |
-| Sichtbarkeit | Erst privat, ab Version 1.0 öffentlich. Bis dahin Installation über den Marketplace mit verbundenem GitHub-Konto. |
+| Sichtbarkeit | Das Repository ist öffentlich; Installation über den Marketplace (HACS) als benutzerdefiniertes Repository. |
 | Repo-Name und Domain | `ha-heizplan`, Domain `heizplan` |
 | Sprache | Code und Bezeichner auf Englisch; Oberfläche, README und Doku nur auf Deutsch |
 | Lizenz | MIT |
