@@ -7,6 +7,10 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 
 ## [Unreleased]
 
+## [0.9.0-beta.2] – 2026-12-13
+
+Zweite Vorabversion mit den Rückmeldungen aus dem ersten Test.
+
 ### Hinzugefügt
 
 - Sensor `sensor.heizplan_nachster_anstieg`: wann die Solltemperatur eines Raums als
