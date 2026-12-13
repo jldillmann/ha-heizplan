@@ -22,7 +22,7 @@ import { storeFor, type StoreSnapshot } from "./store";
 import { ensureStats } from "./stats-view";
 import { cardStyles } from "./styles";
 import type { TimelineContext } from "./timeline";
-import { dateForWeekday, fromIso, isoDate, nowHA, setTimeZone } from "./time";
+import { dateForWeekday, everyMinute, fromIso, isoDate, nowHA, setTimeZone } from "./time";
 import { API_VERSION } from "./types";
 import type { Absence, CardConfig, CardState, ResolvedConfig, RoomPlan, Slot } from "./types";
 import type { HistoryRow, Stats } from "./stats-calc";
@@ -104,7 +104,7 @@ export class HeizplanCard extends LitElement {
 
   readonly api = new HeizplanApi(() => this.hass as HomeAssistant);
   private unsubscribe: (() => void) | null = null;
-  private timer: ReturnType<typeof setInterval> | undefined;
+  private stopClock: (() => void) | undefined;
   private resizeObserver: ResizeObserver | undefined;
   private signature: unknown[] = [];
 
@@ -137,9 +137,9 @@ export class HeizplanCard extends LitElement {
 
   override connectedCallback(): void {
     super.connectedCallback();
-    this.timer = setInterval(() => {
+    this.stopClock = everyMinute(() => {
       this.requestUpdate();
-    }, 60000);
+    });
     this.resizeObserver = new ResizeObserver((entries) => {
       const w = entries[0]?.contentRect.width;
       if (w && Math.abs(w - this.width) > 1) this.width = w;
@@ -150,7 +150,7 @@ export class HeizplanCard extends LitElement {
 
   override disconnectedCallback(): void {
     super.disconnectedCallback();
-    clearInterval(this.timer);
+    this.stopClock?.();
     this.resizeObserver?.disconnect();
     this.unsubscribe?.();
     this.unsubscribe = null;

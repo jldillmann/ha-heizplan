@@ -13,7 +13,7 @@ import { storeFor, type StoreSnapshot } from "./store";
 import { describeStatus, statusContext, statusName } from "./status";
 import { cardStyles } from "./styles";
 import { renderBar } from "./timeline";
-import { pad, setTimeZone } from "./time";
+import { everyMinute, pad, setTimeZone } from "./time";
 import type { CardState } from "./types";
 
 import { FEATURE_TYPE, type FeatureContext } from "./feature-support";
@@ -87,7 +87,7 @@ export class HeizplanTimelineFeature extends LitElement {
   private unsubscribe: (() => void) | null = null;
   private seenState: unknown;
   private shown = false;
-  private timer: ReturnType<typeof setInterval> | undefined;
+  private stopClock: (() => void) | undefined;
 
   static getStubConfig(): FeatureConfig {
     return { type: `custom:${FEATURE_TYPE}` };
@@ -100,15 +100,15 @@ export class HeizplanTimelineFeature extends LitElement {
   override connectedCallback(): void {
     super.connectedCallback();
     // the now line moves once a minute
-    this.timer = setInterval(() => {
+    this.stopClock = everyMinute(() => {
       this.requestUpdate();
-    }, 60000);
+    });
     this.subscribe();
   }
 
   override disconnectedCallback(): void {
     super.disconnectedCallback();
-    clearInterval(this.timer);
+    this.stopClock?.();
     this.unsubscribe?.();
     this.unsubscribe = null;
   }

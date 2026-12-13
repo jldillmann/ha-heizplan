@@ -15,6 +15,9 @@ import { addDays, DAYS, DAYS_LONG, isoDate, weekday } from "./time";
 import type { RoomPlan } from "./types";
 import { rowTooltip, weekRows } from "./week-rows";
 
+const tipId = (entityId: string, day: number): string =>
+  `tip-${entityId.replace(/\W/g, "_")}-${day}`;
+
 const GRID_HOURS = [3, 6, 9, 12, 15, 18, 21];
 
 /** A `<details>` whose open state survives re-renders. */
@@ -61,14 +64,16 @@ export function renderWeekView(
             class="d ${row.isToday ? "today" : ""}"
             style="grid-row:${i + 1}"
             tabindex="0"
-            role="group"
-            aria-label="${DAYS_LONG[row.day]}, ${tip}"
+            role="button"
+            aria-label=${DAYS_LONG[row.day] ?? ""}
+            aria-describedby=${tipId(entityId, row.day)}
             >${DAYS[row.day]}${
               row.holiday ? html`<span class="mk hol">${icon("calendar-star")}</span>` : nothing
             }${
               row.exception ? html`<span class="mk exc">${icon("pencil")}</span>` : nothing
             }${away ? html`<span class="mk away">${icon("bag-suitcase")}</span>` : nothing}<span
               class="tip"
+              id=${tipId(entityId, row.day)}
               role="tooltip"
               >${tip}</span
             ></span
