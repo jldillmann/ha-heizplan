@@ -22,7 +22,7 @@ from typing import TYPE_CHECKING, Any
 
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
-import voluptuous as vol
+import probatio
 
 from .const import ISSUE_NOTIFY_ACTION_MISSING, ISSUE_NOTIFY_ENTITY_MISSING
 from .issues import set_issue
@@ -141,5 +141,5 @@ class Notifier:
         try:
             async with asyncio.timeout(NOTIFY_TIMEOUT):
                 await self.hass.services.async_call(NOTIFY_DOMAIN, service, data, blocking=True)
-        except (HomeAssistantError, vol.Invalid, TimeoutError) as err:
+        except (HomeAssistantError, probatio.Invalid, TimeoutError) as err:
             _LOGGER.warning("Notification via notify.%s failed: %s", service, err)

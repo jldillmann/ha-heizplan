@@ -7,6 +7,53 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 
 ## [Unreleased]
 
+### Hinzugefügt
+
+- Hinweis unter „Reparaturen“, wenn Heizplan ein Thermostat nicht stellen kann
+  („Thermostat lässt sich nicht stellen“): nach drei fehlgeschlagenen Versuchen in Folge
+  oder wenn es seit mindestens 10 Minuten scheitert. Heizplan versucht es dafür alle
+  5 Minuten erneut. Der Hinweis verschwindet, sobald das Stellen wieder klappt, das
+  Thermostat nichts mehr braucht, der Raum keinen Plan mehr hat oder Heizplan entladen
+  wird.
+- Diagnose enthält jetzt die Räume, deren Thermostat sich zuletzt nicht stellen ließ,
+  die aktiven Reparatur-Hinweise von Heizplan, die geladenen Feiertage mit Namen samt
+  Zustand des Feiertagskalenders sowie die Versionen von Integration und Karte.
+- Kategorie `climate.thermostats_heating` im Manifest (behebt die HACS-Warnung
+  „The integration manifest has no categories“).
+
+### Geändert
+
+- Einheitliche Begriffe in allen Texten der Integration: „Geplante Abwesenheit“ statt
+  „Urlaub“ (Status-Sensor, Logbuch, Aktionen), „Abwesend“ für niemand zu Hause und
+  „offline“ für nicht erreichbare Thermostate (Benachrichtigungen „Thermostat offline“ /
+  „Thermostat wieder online“). Die Zustandswerte der Sensoren bleiben gleich.
+- Logbuch: „… wegen geplanter Abwesenheit“ bzw. „… weil niemand zu Hause ist“ statt
+  „wegen Urlaub“ bzw. „wegen Abwesenheit“.
+- Die Aktion „Zurück zum Plan“ heißt jetzt „Manuell oder Boost beenden“ (Name in der
+  Oberfläche; die Aktion `heizplan.reset_override` und ihre Felder bleiben gleich).
+- Releases entstehen nur noch, wenn auch hassfest und die HACS-Prüfung grün sind und die
+  Versionen in `manifest.json`, `pyproject.toml` und `frontend/package.json`
+  übereinstimmen. Die Release-Notizen kommen aus dem passenden Abschnitt dieses
+  Changelogs.
+
+### Behoben
+
+- Die Diagnose verrät nicht mehr, wann eine geplante Abwesenheit beginnt und endet oder
+  wann niemand zu Hause ist: Verlaufseinträge zu geplanten Abwesenheiten enthalten nur
+  noch Ereignis und ID, `start`, `end` und `due` werden in jedem Eintrag geschwärzt, und
+  bei Entscheidungen wegen geplanter Abwesenheit oder Abwesend fehlen „seit“ und „bis“
+  (auch die Zeit der zugehörigen Verlaufseinträge).
+
+### Intern
+
+- Kompatibilitätsvertrag für 1.x mit eingefrorenen Testdaten (Speicherdatei und Export
+  im Schema 1.6), die für immer geladen und importiert werden müssen; Websocket-API
+  Version 1 und die Felder der Aktionen sind festgeschrieben.
+- Gemeinsames Verfolgen der Thermostate mit Plan (`ComponentBase.track_rooms`) statt
+  dreifach kopiertem Code; einheitlich `probatio` statt `voluptuous`; kleinere
+  Aufräumarbeiten in Tests und CI (Zeitlimits für alle Jobs, hassfest bei jedem Pull
+  Request).
+
 ## [0.9.0-beta.2] – 2026-12-13
 
 Zweite Vorabversion mit den Rückmeldungen aus dem ersten Test.

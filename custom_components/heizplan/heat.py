@@ -21,14 +21,12 @@ from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from homeassistant.core import (
-    CALLBACK_TYPE,
     Event,
     EventStateChangedData,
     HomeAssistant,
     callback,
 )
 from homeassistant.helpers import entity_registry as er
-from homeassistant.helpers.event import async_track_state_change_event
 
 from . import engine
 from .runtime import ChangeKind, ClimateState, ComponentBase
@@ -95,20 +93,10 @@ class HeatWatch(ComponentBase):
         super().__init__(coordinator)
         self._demands: dict[str, engine.HeatDemand] = {}
         self._needing: set[str] = set()  # rooms that need heat (with hysteresis)
-        self._tracked: frozenset[str] = frozenset()
-        self._unsub_states: CALLBACK_TYPE | None = None
 
     def on_start(self) -> None:
         """Follow the rooms."""
-        self.track(self.coordinator.async_add_listener(self._subscribe, ChangeKind.ROOMS))
-        self._subscribe()
-
-    def on_stop(self) -> None:
-        """Release the state subscription."""
-        if self._unsub_states is not None:
-            self._unsub_states()
-            self._unsub_states = None
-        self._tracked = frozenset()
+        self.track_rooms(self._async_on_state_change)
 
     # ------------------------------------------------------------------
     # reading
@@ -174,21 +162,6 @@ class HeatWatch(ComponentBase):
     # ------------------------------------------------------------------
     # listeners
     # ------------------------------------------------------------------
-
-    @callback
-    def _subscribe(self, _kind: ChangeKind | None = None) -> None:
-        coordinator = self.coordinator
-        wanted = frozenset(set(coordinator.data.rooms) - coordinator.registry.orphaned)
-        if wanted == self._tracked and self._unsub_states is not None:
-            return
-        if self._unsub_states is not None:
-            self._unsub_states()
-            self._unsub_states = None
-        self._tracked = wanted
-        if wanted:
-            self._unsub_states = async_track_state_change_event(
-                self.hass, sorted(wanted), self._async_on_state_change
-            )
 
     @callback
     def _async_on_state_change(self, event: Event[EventStateChangedData]) -> None:

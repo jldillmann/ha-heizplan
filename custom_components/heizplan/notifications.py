@@ -278,7 +278,7 @@ class Notifications(ComponentBase):
         notice = Notice(
             entity_id,
             "outage",
-            f"⚠ Thermostat nicht erreichbar – {room_name(self.hass, entity_id)}",  # noqa: RUF001
+            f"⚠ Thermostat offline – {room_name(self.hass, entity_id)}",  # noqa: RUF001
             f"Seit {minutes} Minuten keine Verbindung (Batterie oder Funk prüfen). "
             "Der Heizplan kann dort gerade nicht schalten.",
             self._tag(OUTAGE_TAG, entity_id),
@@ -291,7 +291,7 @@ class Notifications(ComponentBase):
         notice = Notice(
             entity_id,
             "outage_cleared",
-            f"✅ Thermostat wieder erreichbar – {room_name(self.hass, entity_id)}",  # noqa: RUF001
+            f"✅ Thermostat wieder online – {room_name(self.hass, entity_id)}",  # noqa: RUF001
             "Der Heizplan kann dort wieder schalten.",
             tag,
             to_action=False,
