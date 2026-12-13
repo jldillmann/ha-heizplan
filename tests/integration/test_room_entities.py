@@ -263,7 +263,7 @@ async def test_heat_demand_of_a_room(
     assert state.attributes["call_for_heat"] is True
     assert state.attributes["state_class"] == SensorStateClass.MEASUREMENT
     assert state.attributes[ATTR_UNIT_OF_MEASUREMENT] == "K"
-    assert "device_class" not in state.attributes  # a difference, not a temperature
+    assert state.attributes["device_class"] == SensorDeviceClass.TEMPERATURE_DELTA
 
     def update(**attributes: Any) -> None:
         set_climate(
@@ -346,6 +346,7 @@ async def test_house_wide_heat_sensors(
     assert demand.attributes["rooms"] == {WOHNZIMMER: 2.0, BAD: 0.8}
     assert demand.attributes["state_class"] == SensorStateClass.MEASUREMENT
     assert demand.attributes[ATTR_UNIT_OF_MEASUREMENT] == "K"
+    assert demand.attributes["device_class"] == SensorDeviceClass.TEMPERATURE_DELTA
     heating = hass.states.get("sensor.heizplan_raume_heizen")
     assert heating is not None
     assert heating.state == "1"

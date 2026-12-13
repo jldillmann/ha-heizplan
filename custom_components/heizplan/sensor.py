@@ -122,8 +122,9 @@ class OfflineSensor(_RoomWatchSensor):
 class HeatDemandSensor(HeizplanEntity, SensorEntity):
     """Largest heat demand of all rooms in K (target minus current temperature)."""
 
+    _attr_device_class = SensorDeviceClass.TEMPERATURE_DELTA  # a difference, not a temperature
     _attr_state_class = SensorStateClass.MEASUREMENT
-    _attr_native_unit_of_measurement = UnitOfTemperature.KELVIN  # a difference: no device class
+    _attr_native_unit_of_measurement = UnitOfTemperature.KELVIN
     _attr_suggested_display_precision = 1
     _unrecorded_attributes = frozenset({"rooms"})
     _change_kinds = ChangeKind.DECISIONS | ChangeKind.STATE
@@ -198,6 +199,7 @@ class StatusSensor(_RoomSensor):
 class RoomHeatDemandSensor(_RoomSensor):
     """Heat demand of the room in K: target minus current temperature."""
 
+    _attr_device_class = SensorDeviceClass.TEMPERATURE_DELTA
     _attr_state_class = SensorStateClass.MEASUREMENT
     _attr_native_unit_of_measurement = UnitOfTemperature.KELVIN
     _attr_suggested_display_precision = 1
