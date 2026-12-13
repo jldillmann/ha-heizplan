@@ -6,8 +6,12 @@ from typing import Any
 
 from homeassistant.components.diagnostics import REDACTED, async_redact_data
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import issue_registry as ir
+from homeassistant.loader import async_get_integration
 
-from .coordinator import HeizplanConfigEntry
+from .const import DOMAIN
+from .coordinator import HeizplanConfigEntry, HeizplanCoordinator
+from .frontend import async_card_version
 
 # Settings that identify people, their devices or their whereabouts.
 TO_REDACT_SETTINGS = {
@@ -27,13 +31,36 @@ TO_REDACT_PRESENCE = {"away_since", "away_due", "changed_at"}
 # caused) keep only their event type: times and details tell when nobody is home.
 PRESENCE_EVENT_PREFIXES = ("presence_", "preheat_")
 PRESENCE_SOURCES = {"presence", "preheat"}
+# Times in any history entry that tell when nobody is at home: the period of a
+# planned absence (``absence_set``, ``absence_started``), when away is due.
+TO_REDACT_HISTORY = {"start", "end", "due"}
 
 
 def _redact_history(entry: dict[str, Any]) -> dict[str, Any]:
     event = str(entry.get("event", ""))
     if event.startswith(PRESENCE_EVENT_PREFIXES) or entry.get("source") in PRESENCE_SOURCES:
         return {"event": event, "time": REDACTED}
-    return entry
+    return {k: REDACTED if k in TO_REDACT_HISTORY else v for k, v in entry.items()}
+
+
+def _issues(hass: HomeAssistant) -> list[dict[str, Any]]:
+    """Active repair issues of Heizplan (ids carry entity ids, never personal data)."""
+    return [
+        {"issue_id": issue.issue_id, "translation_key": issue.translation_key}
+        for (domain, _), issue in sorted(ir.async_get(hass).issues.items())
+        if domain == DOMAIN and issue.active
+    ]
+
+
+def _holidays(hass: HomeAssistant, coordinator: HeizplanCoordinator) -> dict[str, Any]:
+    """Loaded holidays with their names and the state of the calendar."""
+    calendar = coordinator.holiday_calendar
+    state = hass.states.get(calendar.calendar) if calendar.calendar else None
+    return {
+        "calendar": calendar.calendar or None,
+        "calendar_state": state.state if state is not None else None,
+        "names": {d.isoformat(): name for d, name in sorted(calendar.holidays.items())},
+    }
 
 
 async def async_get_config_entry_diagnostics(
@@ -47,6 +74,14 @@ async def async_get_config_entry_diagnostics(
     data = async_redact_data(data, TO_REDACT_PRESENCE)
     runtime = async_redact_data(coordinator.snapshot().as_dict(), TO_REDACT_PRESENCE)
     runtime["history"] = [_redact_history(h) for h in runtime["history"]]
+    runtime["climate_failing"] = coordinator.writer.failing
+    runtime["issues"] = _issues(hass)
+    runtime["holiday_calendar"] = _holidays(hass, coordinator)
+    integration = await async_get_integration(hass, DOMAIN)
+    runtime["versions"] = {
+        "integration": str(integration.version or ""),
+        "card": await async_card_version(hass),
+    }
     return {
         "entry": {
             "version": entry.version,

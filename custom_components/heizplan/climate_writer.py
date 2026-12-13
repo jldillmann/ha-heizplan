@@ -7,34 +7,60 @@ Context tracking
 
 Failures
     A failing or hanging call (``CLIMATE_CALL_TIMEOUT``) stops the actions of
-    that room only; it is logged as a warning once per failure streak.
+    that room only; it is logged as a warning once per failure streak. After
+    :data:`ISSUE_AFTER_FAILURES` failures in a row, or a streak older than
+    :data:`ISSUE_AFTER`, the room gets the repair issue ``climate_unreachable``.
+    It is removed by the next successful call, when the room is no longer
+    planned (:meth:`ClimateWriter.retain`) and when the runtime stops.
 """
 
 from __future__ import annotations
 
 import asyncio
 from collections import deque
+from collections.abc import Collection
+from dataclasses import dataclass
+from datetime import datetime, timedelta
 import logging
 from typing import Any
 
 from homeassistant.const import ATTR_ENTITY_ID, ATTR_TEMPERATURE
 from homeassistant.core import Context, HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.util import dt as dt_util
 import probatio
 
 from .const import (
     ATTR_PRESET_MODE,
     CLIMATE_CALL_TIMEOUT,
     CLIMATE_DOMAIN,
+    ISSUE_CLIMATE_UNREACHABLE,
     SERVICE_SET_PRESET_MODE,
     SERVICE_SET_TEMPERATURE,
 )
 from .engine import Action, SetPreset
-from .runtime import EventLog, describe
+from .issues import set_issue
+from .runtime import EventLog, describe, room_name
 
 _LOGGER = logging.getLogger(__name__)
 
 OWN_CONTEXTS = 64  # remembered context ids of our own climate calls
+ISSUE_AFTER_FAILURES = 3  # failed calls in a row until the repair issue
+ISSUE_AFTER = timedelta(minutes=10)  # ... or this long failing
+
+
+def unreachable_issue_id(entity_id: str) -> str:
+    """Repair issue of a thermostat that cannot be set."""
+    return f"{ISSUE_CLIMATE_UNREACHABLE}_{entity_id}"
+
+
+@dataclass(slots=True)
+class _Streak:
+    """Failed calls in a row of one room."""
+
+    since: datetime
+    count: int = 0
+    issue: bool = False
 
 
 class ClimateWriter:
@@ -44,7 +70,7 @@ class ClimateWriter:
         self.hass = hass
         self._log = log
         self._own_contexts: deque[str] = deque(maxlen=OWN_CONTEXTS)
-        self._failing: set[str] = set()  # rooms whose last climate call failed
+        self._failing: dict[str, _Streak] = {}  # rooms whose last climate call failed
 
     # ------------------------------------------------------------------
     # climate actions
@@ -59,6 +85,20 @@ class ClimateWriter:
     def is_own_context(self, context: Context) -> bool:
         """Whether ``context`` belongs to one of our climate calls."""
         return context.id in self._own_contexts
+
+    @property
+    def failing(self) -> list[str]:
+        """Rooms whose last climate call failed (diagnostics)."""
+        return sorted(self._failing)
+
+    def retain(self, rooms: Collection[str]) -> None:
+        """Forget the failures (and repair issues) of rooms not in ``rooms``."""
+        for entity_id in [e for e in self._failing if e not in rooms]:
+            self._succeeded(entity_id)
+
+    def clear(self) -> None:
+        """Forget all failures and remove their repair issues (runtime stops)."""
+        self.retain(())
 
     async def async_apply(
         self, entity_id: str, actions: list[Action], context: Context | None = None
@@ -94,12 +134,38 @@ class ClimateWriter:
                 error = str(err) or f"no answer within {CLIMATE_CALL_TIMEOUT} s"
                 level = logging.DEBUG if entity_id in self._failing else logging.WARNING
                 _LOGGER.log(level, "Could not set %s (%s): %s", entity_id, describe(action), error)
-                self._failing.add(entity_id)
-                self._log.add(entity_id, "error", action=describe(action), error=error)
+                self._failed(entity_id, action, error)
                 return
             except Exception as err:
                 _LOGGER.exception("Unexpected error setting %s (%s)", entity_id, describe(action))
-                self._failing.add(entity_id)
-                self._log.add(entity_id, "error", action=describe(action), error=repr(err))
+                self._failed(entity_id, action, repr(err))
                 return
-        self._failing.discard(entity_id)
+        self._succeeded(entity_id)
+
+    def _failed(self, entity_id: str, action: Action, error: str) -> None:
+        """Count the failure; raise the repair issue when the streak is long enough."""
+        now = dt_util.utcnow()
+        streak = self._failing.setdefault(entity_id, _Streak(since=now))
+        streak.count += 1
+        self._log.add(entity_id, "error", action=describe(action), error=error)
+        if streak.issue or (
+            streak.count < ISSUE_AFTER_FAILURES and now - streak.since < ISSUE_AFTER
+        ):
+            return
+        streak.issue = True
+        set_issue(
+            self.hass,
+            unreachable_issue_id(entity_id),
+            True,
+            translation_key=ISSUE_CLIMATE_UNREACHABLE,
+            placeholders={
+                "entity_id": entity_id,
+                "room": room_name(self.hass, entity_id),
+                "error": error,
+            },
+        )
+
+    def _succeeded(self, entity_id: str) -> None:
+        streak = self._failing.pop(entity_id, None)
+        if streak is not None and streak.issue:
+            set_issue(self.hass, unreachable_issue_id(entity_id), False)

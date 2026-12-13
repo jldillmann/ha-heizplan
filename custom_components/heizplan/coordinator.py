@@ -147,6 +147,7 @@ class HeizplanCoordinator(ChangeNotifier):
             self._unsub_started = None
         for component in reversed(self.components):
             component.async_stop()
+        self.writer.clear()
         self.notify(ChangeKind.STOPPED)
 
     async def _async_on_started(self, _hass: HomeAssistant) -> None:
@@ -309,6 +310,8 @@ class HeizplanCoordinator(ChangeNotifier):
         """
         if self._stopped:
             return
+        if kind & ChangeKind.ROOMS:
+            self.writer.retain(set(self.data.rooms) - self.registry.orphaned)
         self.scheduler.replan(now)
         deviating = self.deviation_tracker.update(now)
         rooms = None if entity_ids is None else {*entity_ids, *deviating}
