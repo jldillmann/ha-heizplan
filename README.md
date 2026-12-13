@@ -1,8 +1,8 @@
 # Heizplan für Home Assistant
 
-Dynamischer Wochenplan für alle Thermostate von [Better Thermostat](https://github.com/KartoffelToby/better_thermostat), mit eigener Dashboard-Karte, Abwesenheitserkennung, Vorheizen, Urlaubsplanung, Feiertagen, Boost und Fensterhinweisen.
+Dynamischer Wochenplan für alle Thermostate von [Better Thermostat](https://github.com/KartoffelToby/better_thermostat), mit eigener Dashboard-Karte, Abwesenheitserkennung, Vorheizen, geplanten Abwesenheiten, Feiertagen, Boost und Fensterhinweisen.
 
-> **Status:** in Entwicklung, noch keine veröffentlichte Version.
+> **Status:** Beta. Es gibt Vorabversionen (`0.9.0-beta.x`), die du installieren kannst; Version 1.0 steht kurz bevor. Bis dahin können sich Details noch ändern, danach gilt die [Kompatibilität ab 1.0](#kompatibilität-ab-10).
 
 ## Voraussetzungen
 
@@ -15,10 +15,9 @@ Solange das Repository privat ist:
 
 1. In Home Assistant unter **Einstellungen → Marketplace** GitHub verbinden (Konto mit Zugriff auf dieses Repository).
 2. **Add from link** wählen und die Adresse dieses Repositorys eintragen.
-3. Solange es nur Beta-Versionen gibt, beim Herunterladen die Beta- bzw. Vorabversionen einblenden (Schalter im Download-Dialog bzw. im ⋮-Menü des Repositorys) und die neueste Version wählen.
-4. Die gewünschte Release-Version auswählen und installieren.
-5. **Home Assistant neu starten** (**Einstellungen → System → Neu starten**). Das gilt nach der Installation und nach jedem Update.
-6. **Einstellungen → Geräte & Dienste → Integration hinzufügen → Heizplan**. Heizplan steuert danach die Thermostate nach den Plänen, die du in der Karte anlegst.
+3. Solange es nur Beta-Versionen gibt, beim Herunterladen die Vorabversionen einblenden (Schalter im Download-Dialog bzw. im ⋮-Menü des Repositorys); dann die neueste Version auswählen und installieren.
+4. **Home Assistant neu starten** (**Einstellungen → System → Neu starten**). Das gilt nach der Installation und nach jedem Update.
+5. **Einstellungen → Geräte & Dienste → Integration hinzufügen → Heizplan**. Heizplan steuert danach die Thermostate nach den Plänen, die du in der Karte anlegst.
 
 ## Dashboard-Karte
 
@@ -48,19 +47,130 @@ Wer das Dashboard selbst gestalten will, nimmt die Vorlage in [`examples/dashboa
 
 Die Karte liest ihre Daten über die WebSocket-Befehle `heizplan/state` und `heizplan/subscribe` und schreibt über die Aktionen der Integration. Lesen dürfen alle angemeldeten Benutzer, wie bei den Zuständen der Entitäten: Pläne, Abwesenheiten und Einstellungen (darin auch die ausgewählten Personen, Sensoren und Benachrichtigungsziele) sind für alle sichtbar, die das Dashboard sehen. Einstellungen ändern, Pläne löschen und Importieren können nur Administratoren.
 
-## Entitäten je Raum
+## Entitäten und Aktionen
 
-Für jeden Raum mit Plan legt Heizplan Entitäten am Gerät des Better Thermostats an: „Heizplan Soll“, „Heizplan Status“, „Heizplan Wärmebedarf“ und den Schalter „Heizplan aktiv“ (bei neuen Installationen z. B. `sensor.<thermostat>_heizplan_soll`; bestehende Installationen behalten ihre Entitäts-IDs). **Löschst du den Plan eines Raums, werden diese Entitäten entfernt**; Dashboards und Automationen, die sie verwenden, laufen dann ins Leere. Hausweit gibt es Wärmebedarf, Räume heizen, Heizbedarf und den nächsten geplanten Temperaturanstieg (`sensor.heizplan_nachster_anstieg`, mit Raum, Zieltemperatur und Anstieg in K; für Wärmeerzeuger), dazu Logbuch-Einträge und die Aktionen `set_today` und `set_tomorrow`.
+**Hausweit** (Entitäts-IDs für neue Installationen; Home Assistant macht aus „ä“, „ö“, „ü“ ein „a“, „o“, „u“):
+
+| Entität | Bedeutung |
+| --- | --- |
+| `switch.heizplan_aktiv` | Hauptschalter |
+| `switch.heizplan_abwesend` | Abwesend (automatisch erkannt oder von Hand gesetzt) |
+| `sensor.heizplan_nachster_wechsel` | Zeitpunkt des nächsten Schaltwechsels (Attribute `thermostat`, `target`) |
+| `sensor.heizplan_nachster_anstieg` | nächster geplanter Temperaturanstieg (Attribute `thermostat`, `temperature`, `delta`; für Wärmeerzeuger) |
+| `sensor.heizplan_abweichungen` | Anzahl Räume, deren Thermostat nicht auf der Vorgabe steht (Attribut `rooms`) |
+| `sensor.heizplan_fenster_offen` | Anzahl offener Fenster |
+| `sensor.heizplan_thermostate_offline` | Anzahl nicht erreichbarer (offline) Thermostate mit Plan |
+| `sensor.heizplan_warmebedarf` | größte Differenz Soll minus Ist in K (Attribut `rooms`) |
+| `sensor.heizplan_raume_heizen` | Anzahl Räume, deren Thermostat gerade heizt (`hvac_action`; Attribut `rooms`) |
+| `binary_sensor.heizplan_heizbedarf` | an, sobald ein Raum Wärme braucht: mindestens 0,5 K zu kalt oder das Thermostat heizt (aus erst unter 0,2 K) |
+
+**Je Raum** (am Gerät des Better Thermostats; **mit dem Plan eines Raums verschwinden auch diese Entitäten**; bestehende Installationen behalten ihre Entitäts-IDs):
+
+| Entität | Bedeutung |
+| --- | --- |
+| `sensor.<gerät>_heizplan_soll` | gültige Solltemperatur (Attribut `preset`) |
+| `sensor.<gerät>_heizplan_status` | Plan, Manuell, Boost, Geplante Abwesenheit, Abwesend, Offline, Pausiert oder Kein Plan |
+| `sensor.<gerät>_heizplan_warmebedarf` | Soll minus Ist in K; 0 bei offenem Fenster, ausgeschaltetem Thermostat oder Sommerbetrieb, nicht verfügbar, wenn das Thermostat offline ist (Attribute „Heizt“ und „Blockiert durch“) |
+| `switch.<gerät>_heizplan_aktiv` | Plan des Raums aktiv oder pausiert |
+
+Ob ein Raum heizt, liest Heizplan aus `hvac_action` von Better Thermostat („heating“), nicht aus `call_for_heat` – das ist nur das wetterabhängige Abschaltsignal; meldet Better Thermostat `call_for_heat: false` (Sommerbetrieb), hat kein Raum Wärmebedarf. Pausierte Räume zählen beim Wärmebedarf mit dem am Thermostat eingestellten Sollwert mit; bei Abwesend oder einer geplanten Abwesenheit zählt die Abwesend- bzw. Abwesenheitstemperatur. „Blockiert durch“ (aus `heating_blocked_by`, sonst abgeleitet: `hvac_off`, `window`, `no_call_for_heat` = Sommerbetrieb) erscheint nur, wenn wirklich etwas das Heizen verhindert; ein Raum, der sein Ziel erreicht hat und nur ruht, hat es nicht.
+
+**Aktionen** (Domain `heizplan`):
+
+| Aktion | Zweck |
+| --- | --- |
+| `set_plan`, `delete_plan`, `set_order` | Plan eines Raums speichern bzw. löschen, Raumreihenfolge setzen |
+| `set_exception`, `set_today`, `set_tomorrow` | Ausnahme für ein Datum, heute oder morgen |
+| `boost`, `reset_override` | Boost starten, manuelle Änderung oder Boost beenden |
+| `set_absence`, `end_absence` | geplante Abwesenheit anlegen bzw. beenden |
+| `set_settings` | Einstellungen ändern (Feld `values`) |
+| `export`, `import`, `backup` | Daten ausgeben, einspielen, in die Sicherungsdatei schreiben |
+
+Außerdem schreibt Heizplan jede Schaltung ins Logbuch.
 
 ## Sicherung und Wiederherstellung
 
 - **Einrichten (einmalig):** In `configuration.yaml` unter `homeassistant:` den eigenen Ordner freigeben (`allowlist_external_dirs: [/config/heizplan_backup]`) und Home Assistant neu starten. Dann die Integration **File** hinzufügen → **Einrichten eines Benachrichtigungsdienstes**, Dateipfad `/config/heizplan_backup/heizplan_sicherung.log`, Zeitstempel **aus**. Nie ein Verzeichnis unter `/config/www` verwenden, es wäre öffentlich erreichbar. Die Karte zeigt diese Anleitung in den Einstellungen unter **Sicherung**, solange noch keine Datei eingerichtet ist.
-- **Sichern:** Die Datei in den Heizplan-Einstellungen wählen. Mit **Automatisch in Datei sichern** schreibt Heizplan 2 Minuten nach der letzten Änderung von Plänen, Ausnahmen, Urlauben oder Einstellungen und täglich um 03:17 Uhr eine Zeile (nur, wenn sich der Inhalt geändert hat). Sofort sichern geht mit **Jetzt sichern** in der Karte oder der Aktion `heizplan.backup` (nur Administratoren). Eine Zeile ist ein Export mit Schemaversion (`version`, `minor_version`, `data`), ohne Schalter und Überschreibungen. Fehlt die Datei, erscheint ein Reparaturhinweis.
+- **Sichern:** Die Datei in den Heizplan-Einstellungen wählen. Mit **Automatisch in Datei sichern** schreibt Heizplan 2 Minuten nach der letzten Änderung von Plänen, Ausnahmen, geplanten Abwesenheiten oder Einstellungen und täglich um 03:17 Uhr eine Zeile (nur, wenn sich der Inhalt geändert hat). Sofort sichern geht mit **Jetzt sichern** in der Karte oder der Aktion `heizplan.backup` (nur Administratoren). Eine Zeile ist ein Export mit Schemaversion (`version`, `minor_version`, `data`), ohne Schalter und Überschreibungen. Fehlt die Datei, erscheint ein Reparaturhinweis.
 - **Wiederherstellen:** In der Karte die Datei importieren (die neueste Zeile gilt) oder die Aktion `heizplan.import` mit einer Zeile bzw. der Antwort von `heizplan.export` im Feld `data` aufrufen. Ältere Schemaversionen werden beim Import auf den aktuellen Stand gebracht, neuere abgelehnt.
 
-## Entfernen
+## Einstellungsbereiche
 
-Beim Entfernen der Integration bleiben Pläne, Ausnahmen, Urlaube und Einstellungen in der Speicherdatei erhalten. Wird Heizplan später wieder hinzugefügt, ist alles wieder da.
+Karte und Aktion `set_settings` prüfen dieselben Bereiche; gespeicherte Werte außerhalb werden beim Laden und beim Import in den Bereich geholt (mit einer Warnung im Protokoll). Innerhalb von 1.x werden die Bereiche höchstens erweitert.
+
+| Einstellung | Bereich |
+| --- | --- |
+| `away_delay_minutes` (Abwesend nach) | 0–240 min |
+| `away_temperature` | 5–22 °C |
+| `override_hours` (manuelle Änderung) | 0,5–48 h |
+| `preheat_km` | 0,5–50 km |
+| `window_minutes` (Fenster-Hinweis) | 1–120 min |
+| `window_snooze_minutes` (Erinnern) | 5–120 min |
+| `window_outdoor_max` | −20 bis 30 °C |
+| `outage_minutes` (Warnung bei Ausfall) | 15–1440 min |
+| `boost_minutes` | 5–180 min |
+| `boost_temperature` | 15–30 °C |
+
+## Fehlersuche
+
+### Protokoll (Debug)
+
+Über die Oberfläche: **Einstellungen → Geräte & Dienste → Heizplan → ⋮ → Debug-Protokollierung aktivieren**. Nach dem Nachstellen des Problems wieder deaktivieren; das Protokoll wird dann heruntergeladen. Dauerhaft in `configuration.yaml`:
+
+```yaml
+logger:
+  logs:
+    custom_components.heizplan: debug
+```
+
+### Diagnose herunterladen
+
+**Einstellungen → Geräte & Dienste → Heizplan → ⋮ → Diagnose herunterladen** (oder beim Gerät). Die Datei enthält Pläne, Einstellungen, Raumzustände, Entscheidungen, das Ereignisprotokoll, aktive Reparaturhinweise, Räume mit fehlgeschlagenem Stellen, geladene Feiertage und die Versionen von Integration und Karte. Zum Schutz deiner Privatsphäre ersetzt Heizplan durch `**REDACTED**`: Benachrichtigungsziele, ausgewählte Personen, Sicherungsdatei und Sensoren des Vorheizens, Namen sowie Beginn und Ende geplanter Abwesenheiten, alle Zeitpunkte, die verraten, wann niemand zu Hause war (Anwesenheit, Vorheizen, Abwesend, „seit“/„bis“ bei Entscheidungen wegen Abwesenheit) und die Zeiten der zugehörigen Verlaufseinträge. Prüfe die Datei trotzdem, bevor du sie öffentlich in ein Issue stellst: Thermostat-Namen und Pläne bleiben sichtbar.
+
+### Reparaturhinweise
+
+Heizplan meldet Probleme unter **Einstellungen → System → Reparaturen**. Sobald die Ursache behoben ist, verschwindet der Hinweis von selbst.
+
+| Hinweis | Ursache | Lösung |
+| --- | --- | --- |
+| Thermostat für Heizplan fehlt | Das Thermostat gibt es nicht mehr (entfernt oder umbenannt), sein Plan ist verwaist. | Das neue Thermostat wieder auf die alte Entitäts-ID umbenennen oder den Plan mit `set_plan` auf das neue Thermostat übertragen; sonst im Hinweis **Absenden**, um den Plan zu löschen. |
+| Thermostat lässt sich nicht stellen | Heizplan konnte ein Thermostat dreimal hintereinander oder seit mindestens 10 Minuten nicht stellen; es gilt dort nicht die Vorgabe des Heizplans. Heizplan versucht es alle 5 Minuten erneut. | Better Thermostat und Thermostat prüfen (Batterie, Funk, Integration). Der Hinweis verschwindet, sobald das Stellen wieder klappt. |
+| Feiertagskalender fehlt | Der gewählte Kalender existiert nicht. | Kalender (z. B. Integration „Holiday“) wieder einrichten oder in den Einstellungen einen anderen wählen. |
+| Benachrichtigungs-Aktion fehlt | Die Aktion `notify.mobile_app_…` gibt es nicht mehr (Gerät in der Companion App umbenannt). | In den Einstellungen die passende Aktion wählen. |
+| Benachrichtigungs-Entität fehlt | Eine gewählte `notify`-Entität gibt es nicht mehr. | Liste in den Einstellungen anpassen. |
+| Entfernungssensor für das Vorheizen fehlt | Der Proximity-Sensor wurde entfernt. | Neuen Sensor wählen (`set_settings` mit `preheat_sensor`) oder Vorheizen ausschalten. |
+| Heizplan-Karte als Dashboard-Ressource eintragen | Ressourcen werden im YAML-Modus verwaltet. | Die genannte Adresse unter `lovelace: resources:` als `type: module` eintragen. |
+| Sicherungsdatei von Heizplan fehlt | Die automatische Sicherung ist an, die Datei der File-Integration fehlt. | Datei wie unter [Sicherung](#sicherung-und-wiederherstellung) einrichten und in den Einstellungen wählen oder die Sicherung ausschalten. |
+
+### Karte erscheint nicht („Custom element doesn't exist“)
+
+Nach Installation oder Update **Home Assistant neu starten** und danach die Seite im Browser neu laden (bei Bedarf mit Strg+F5 bzw. Cache leeren; in der Companion App „Frontend-Cache zurücksetzen“). Bei YAML-Ressourcen siehe den Reparaturhinweis zur Karte.
+
+## Vollständig entfernen
+
+Beim Entfernen der Integration bleiben Pläne, Ausnahmen, geplante Abwesenheiten und Einstellungen in der Speicherdatei `.storage/heizplan` erhalten. Wird Heizplan später wieder hinzugefügt, ist alles wieder da. Für einen sauberen Neustart:
+
+1. Mit der Aktion `heizplan.export` (oder **Jetzt sichern**) eine Kopie anlegen.
+2. Die Pläne löschen: `heizplan.delete_plan` je Raum, oder `heizplan.import` mit einem leeren Export und `allow_empty: true` (ersetzt alles; mit `include_settings: false` bleiben die Einstellungen):
+
+   ```yaml
+   action: heizplan.import
+   data:
+     allow_empty: true
+     data:
+       version: 1
+       minor_version: 6
+       data:
+         rooms: {}
+   ```
+
+3. Die Integration unter **Einstellungen → Geräte & Dienste** entfernen. Die Karten-Ressource wird dabei gelöscht.
+
+`.storage` darfst du nicht von Hand bearbeiten.
+
+## Kompatibilität ab 1.0
+
+In allen 1.x-Versionen gilt: Speicherdatei und Export bleiben abwärtskompatibel (ältere Schemaversionen werden beim Laden bzw. Import migriert, neuere abgelehnt), die WebSocket-Schnittstelle der Karte bleibt bei `API_VERSION` 1 (neue Schlüssel können hinzukommen), die Felder der Aktionen und die Namen der Einstellungen von `set_settings` bleiben stabil (neue Felder sind optional), und die Einstellungsbereiche werden höchstens erweitert. Entitäts-IDs bestehender Installationen ändern sich nicht.
 
 ## Entwicklung
 

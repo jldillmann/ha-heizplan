@@ -35,7 +35,6 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
   Versionen in `manifest.json`, `pyproject.toml` und `frontend/package.json`
   übereinstimmen. Die Release-Notizen kommen aus dem passenden Abschnitt dieses
   Changelogs.
-
 - Preset-Temperaturen kommen aus einer Quelle: Die Integration liest sie (Attribut
   `bt_preset_temperatures`, auch als JSON-Text älterer Better-Thermostat-Versionen, sonst
   die Preset-Zahlen-Entitäten des Geräts) und schickt sie je Raum mit Plan im
@@ -46,9 +45,9 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 - Einstellungen: Karte und Integration nutzen dieselben Grenzen. Neu sind Obergrenzen,
   z. B. Abwesend nach höchstens 240 min, Fenster-Hinweis 1–120 min, Erinnern 5–120 min,
   Außentemperatur −20 bis 30 °C, Warnung bei Ausfall 15–1440 min, Boost 5–180 min und
-  15–30 °C, Absenktemperatur 5–22 °C. Gespeicherte Werte außerhalb werden beim Laden in den
+  15–30 °C, Absenktemperatur 5–22 °C. Gespeicherte Werte außerhalb werden beim Laden und beim Import in den
   Bereich geholt (mit einer Warnung im Log); die Aktion `heizplan.set_settings` lehnt sie
-  ab. Innerhalb von 1.x werden die Bereiche nur weiter.
+  ab. Innerhalb von 1.x werden die Bereiche höchstens erweitert.
 - Karte: einheitliche Begriffe – „Geplante Abwesenheit“ (statt „Abwesenheit (geplant)“),
   „Abwesend“ für niemand zu Hause (Einstellungsgruppe, „Abwesend automatisch erkennen“),
   „Offline“ als Status bzw. „offline“ im Satz für nicht erreichbare Thermostate (statt
@@ -64,6 +63,11 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
   Raum.
 - Änderungen von `heating_blocked_by` durch Better Thermostat zählen nie als manuelle
   Änderung.
+- Dokumentation: README mit Status Beta, Übersicht der Entitäten und Aktionen, „Fehlersuche“
+  (Debug-Protokoll, Diagnose mit Datenschutzhinweis, Reparaturhinweise, Karte erscheint
+  nicht), „Vollständig entfernen“, Einstellungsbereichen und „Kompatibilität ab 1.0“;
+  Plan mit vollständiger Entitätstabelle, ohne die Angabe einer Versionsprüfung zur
+  Laufzeit, mit einheitlichen Begriffen.
 
 ### Behoben
 

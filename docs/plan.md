@@ -21,7 +21,7 @@ Jede Phase endet mit einem lauffähigen Stand, den du installieren kannst.
 | --- | --- | --- |
 | 0 – Grundlage | Repo, Grundgerüst, CI, Tests der Rechenschicht, Marketplace-Metadaten | Integration lässt sich installieren und einrichten, tut aber noch nichts |
 | 1 – Kern | Speicher, Zeitplaner, Vorrang-Logik, Erkennung manueller Änderungen, Aktionen, Entitäten | Heizplan steuert die Thermostate (Preset und Solltemperatur) |
-| 2 – Funktionsgleich | Anwesenheit, Vorheizen, Urlaub, Feiertage, Boost, Fenster- und Ausfallhinweise, Sicherung, Karte über WebSocket | Anwesenheit, Vorheizen, Urlaub, Feiertage, Boost, Hinweise, Sicherung und Karte vollständig |
+| 2 – Funktionsgleich | Anwesenheit, Vorheizen, geplante Abwesenheit, Feiertage, Boost, Fenster- und Ausfallhinweise, Sicherung, Karte über WebSocket | Anwesenheit, Vorheizen, geplante Abwesenheit, Feiertage, Boost, Hinweise, Sicherung und Karte vollständig |
 | 3 – Aufräumen | Reparaturhinweise, Diagnose, Logbuch, Dashboard auf native Karten, Wärmebedarf-Sensoren sammeln Daten | Version 1.0 |
 | 4 – Therme | Adapter für ebusd oder Hersteller-Integration, Regelung Vorlauf bzw. Heizkurve | erst, wenn du die eBUS-Anbindung hast |
 
@@ -78,7 +78,7 @@ Geplante Abwesenheiten anlegen, beenden und löschen übernimmt `absences.py` (`
 | `SETTINGS` | Einstellungen, Abwesenheiten |
 | `STATE` | Hauptschalter, Abwesend, Überschreibungen |
 | `DECISIONS` | Entscheidungen, nächster Wechsel, Abweichungen |
-| `HEAT` | nur der Wärmebedarf eines Raums (Ist-Temperatur, Fenster, Heizanforderung), nie zusammen mit einer neuen Entscheidung |
+| `HEAT` | nur der Wärmebedarf eines Raums (Ist-Temperatur, Fenster, `hvac_action`, Sommerbetrieb, `heating_blocked_by`), nie zusammen mit einer neuen Entscheidung |
 
 Die Schalter hören auf `STATE`, die Sensoren auf `DECISIONS`, die Wärmebedarf-Entitäten zusätzlich auf `HEAT` (`HeatWatch` hält den Bedarf je Raum im Cache und meldet nur echte Änderungen; der Coordinator aktualisiert ihn vor jeder Benachrichtigung), `OverrideWatch` auf `ROOMS` (welche Thermostate beobachtet werden). Raum-Listener (`async_add_room_listener`) erfahren zusätzlich, welche Räume betroffen sind; Entitäten eines Raums aktualisieren sich nur dann. Die WebSocket-Schnittstelle der Karte nutzt dieselben Änderungsarten und `snapshot()`.
 
@@ -113,30 +113,36 @@ Die Integration stellt echte Entitäten bereit, die du in Dashboards und eigenen
 | Entität | Zweck |
 | --- | --- |
 | `switch.heizplan_aktiv` | Hauptschalter |
-| `switch.heizplan_abwesend` | Abwesend (automatisch gesetzt oder manuell, z. B. per Sprachassistent) |
-| `sensor.heizplan_raume_heizen` | Anzahl Räume mit Heizanforderung von Better Thermostat (Attribut `rooms`) |
+| `switch.heizplan_abwesend` | Abwesend (automatisch gesetzt oder manuell, z. B. per Sprachassistent); Attribute `source`, `since` |
+| `sensor.heizplan_nachster_wechsel` | Zeitpunkt des nächsten Schaltwechsels über alle Räume; Attribute `thermostat`, `target` |
+| `sensor.heizplan_abweichungen` | Anzahl Räume, deren Thermostat nach der Karenzzeit nicht auf der Vorgabe steht (Attribut `rooms`) |
+| `sensor.heizplan_raume_heizen` | Anzahl Räume, deren Thermostat gerade heizt (`hvac_action` „heating“; nur ohne `hvac_action` ersatzweise `call_for_heat`); Attribut `rooms` |
 | `sensor.heizplan_warmebedarf` | größte Differenz Soll minus Ist in K (Attribut `rooms`), `state_class: measurement` für die Langzeitstatistik |
-| `binary_sensor.heizplan_heizbedarf` | an, sobald ein Raum Wärme braucht (mindestens 0,5 K zu kalt oder Heizanforderung); Attribut `rooms` |
-| `sensor.heizplan_nachster_anstieg` | Zeitpunkt des nächsten geplanten Temperaturanstiegs eines Raums; Attribute `thermostat`, `temperature`, `delta`. Zählt Zeitfenster der nächsten 8 Tage, Beginn und Ende von Urlauben und das Ende einer manuellen Änderung oder eines Boosts (verglichen mit dem Sollwert, den das Thermostat gerade hält). Ein Preset zählt mit der Temperatur, die Better Thermostat dafür nennt; ist sie unbekannt, zählt der Wechsel nicht. Solange Abwesend aktiv ist, gilt die Abwesend-Temperatur statt des Plans. |
+| `binary_sensor.heizplan_heizbedarf` | an, sobald ein Raum Wärme braucht (mindestens 0,5 K zu kalt oder das Thermostat heizt); Attribut `rooms` |
+| `sensor.heizplan_nachster_anstieg` | Zeitpunkt des nächsten geplanten Temperaturanstiegs eines Raums; Attribute `thermostat`, `temperature`, `delta`. Zählt Zeitfenster der nächsten 8 Tage, Beginn und Ende geplanter Abwesenheiten und das Ende einer manuellen Änderung oder eines Boosts (verglichen mit dem Sollwert, den das Thermostat gerade hält). Ein Preset zählt mit der Temperatur, die Better Thermostat dafür nennt; ist sie unbekannt, zählt der Wechsel nicht. Solange Abwesend aktiv ist, gilt die Abwesend-Temperatur statt des Plans. |
 | `sensor.heizplan_fenster_offen` | Anzahl offener Fenster |
-| `sensor.heizplan_thermostate_offline` | Anzahl nicht erreichbarer Thermostate mit Plan |
+| `sensor.heizplan_thermostate_offline` | Anzahl nicht erreichbarer (offline) Thermostate mit Plan |
 
 **Je Raum:** Diese Entitäten hängen direkt am Gerät des jeweiligen Thermostats und erscheinen dort auf der Geräteseite. Die Namen beginnen mit „Heizplan“ (Heizplan Soll, Heizplan Status, Heizplan Wärmebedarf, Heizplan aktiv), damit sie auf der Geräteseite des Thermostats eindeutig sind. Bestehende Installationen behalten ihre bisherigen Entitäts-IDs; die IDs hier gelten für neu angelegte Entitäten.
 
-- `sensor.<raum>_heizplan_soll`: aktuell gültige Solltemperatur laut Plan. Bei einem Preset gilt dessen Temperatur, sofern der Thermostat sie über `bt_preset_temperatures` nennt, sonst ist der Wert unbekannt (Attribut `preset`).
-- `sensor.<raum>_heizplan_status`: Plan, manuell, Boost, Abwesend, Urlaub, offline, pausiert oder kein Plan (Attribute `until`, `next_at`, `next_target`).
-- `sensor.<raum>_heizplan_warmebedarf`: Soll minus Ist in K, 0 bei offenem Fenster, ausgeschaltetem oder nicht erreichbarem Thermostat.
-- `switch.<raum>_heizplan_aktiv`: Plan für diesen Raum aktiv oder pausiert.
+- `sensor.<gerät>_heizplan_soll`: aktuell gültige Solltemperatur laut Plan. Bei einem Preset gilt dessen Temperatur, sofern der Thermostat sie über `bt_preset_temperatures` nennt, sonst ist der Wert unbekannt (Attribut `preset`).
+- `sensor.<gerät>_heizplan_status`: Plan, Manuell, Boost, Geplante Abwesenheit, Abwesend, Offline, Pausiert oder Kein Plan (Attribute `until`, `next_at`, `next_target`).
+- `sensor.<gerät>_heizplan_warmebedarf`: Soll minus Ist in K, 0 bei offenem Fenster, ausgeschaltetem Thermostat oder Sommerbetrieb; nicht verfügbar, solange das Thermostat offline ist. Attribute `heating` („Heizt“) und `blocked_by` („Blockiert durch“; nur wenn etwas das Heizen verhindert).
+- `switch.<gerät>_heizplan_aktiv`: Plan für diesen Raum aktiv oder pausiert.
 
-**Löscht du den Plan eines Raums, verschwinden seine Raum-Entitäten** (und Dashboards oder Automationen, die sie nutzen, laufen ins Leere). Der Wärmebedarf ist 0 bei offenem Fenster, ausgeschaltetem oder nicht erreichbarem Thermostat; Soll und Wärmebedarf eines Raums sind „nicht verfügbar“, solange sein Thermostat offline ist. Soll zeigt das wirksame Ziel: das geplante, bei manueller Änderung, Boost oder pausiertem Plan die am Thermostat eingestellte Temperatur; bei einem Preset dessen Temperatur aus `bt_preset_temperatures` oder aus den Number-Entitäten des Geräts. Der Heizbedarf schaltet ab 0,5 K Differenz (oder Heizanforderung) ein und erst unter 0,2 K aus.
+**Löscht du den Plan eines Raums, verschwinden seine Raum-Entitäten** (und Dashboards oder Automationen, die sie nutzen, laufen ins Leere). Der Wärmebedarf ist 0 bei offenem Fenster, ausgeschaltetem Thermostat oder Sommerbetrieb von Better Thermostat (`call_for_heat: false`); Soll und Wärmebedarf eines Raums sind „nicht verfügbar“, solange sein Thermostat offline ist. Soll zeigt das wirksame Ziel: das geplante, bei manueller Änderung, Boost oder pausiertem Plan die am Thermostat eingestellte Temperatur; bei einem Preset dessen Temperatur aus `bt_preset_temperatures` oder aus den Number-Entitäten des Geräts. Der Heizbedarf schaltet ab 0,5 K Differenz (oder wenn das Thermostat heizt) ein und erst unter 0,2 K aus.
+
+Ob ein Raum heizt, kommt aus `hvac_action` („heating“ beim Heizen, „idle“, sobald das Ziel erreicht ist). `call_for_heat` von Better Thermostat ist nur das wetterabhängige Abschaltsignal (Außentemperatur unter der Grenze, für alle Räume an derselben Wetter-Entität gleich) und dient nur als Ersatz, wenn ein Thermostat kein `hvac_action` meldet. Pausierte Räume zählen beim Wärmebedarf mit dem am Thermostat eingestellten Sollwert mit; bei Abwesend oder einer geplanten Abwesenheit zählt die Abwesend- bzw. Abwesenheitstemperatur. `blocked_by` übernimmt `heating_blocked_by` neuerer Better-Thermostat-Versionen (sonst abgeleitet: `hvac_off`, dann `window`, dann `no_call_for_heat` = Sommerbetrieb) und erscheint nur, wenn wirklich etwas blockiert; `null` heißt, nichts blockiert – der Raum ruht nur. Die Karte zeigt dann am Raum den Hinweis „Sommerbetrieb“.
 
 Die Entitäts-IDs entstehen aus den deutschen Namen; Home Assistant macht aus „ä“, „ö“ und „ü“ ein „a“, „o“ und „u“ (`warmebedarf`, `raume_heizen`).
 
-**Aktionen** (Domain `heizplan`): `set_plan`, `delete_plan`, `set_exception`, `set_today`, `set_tomorrow`, `set_settings`, `boost`, `reset_override`, `set_absence`, `end_absence`, `export`, `import`, `backup`. `boost` kann mit `until_next_change: true` bis zum nächsten Zeitfenster des Plans laufen (statt für eine Dauer). `set_today` und `set_tomorrow` halten eine Temperatur oder ein Preset als Datums-Ausnahme: heute ab jetzt, morgen ab dem ersten Zeitfenster des Plans, jeweils bis zum Beginn des letzten Zeitfensters dieses Tages (die Abend- und Nachtabsenkung bleibt). Hat der Tag kein späteres Zeitfenster, endet die Ausnahme um 23:59 Uhr mit dem, was der Plan dann hätte. `set_today` beendet eine laufende manuelle Änderung oder einen Boost des Raums und meldet einen Fehler, wenn von heute nichts mehr übrig ist (ab 23:59 Uhr). Jede Aktion prüft ihre Eingaben beim Aufruf, `export` gibt die Daten mit Schemaversion als Antwort zurück, `import` liest nur dieses Format (ältere Schemaversionen über `store.migrate`).
+**Aktionen** (Domain `heizplan`): `set_plan`, `delete_plan`, `set_order`, `set_exception`, `set_today`, `set_tomorrow`, `set_settings`, `boost`, `reset_override`, `set_absence`, `end_absence`, `export`, `import`, `backup`. `boost` kann mit `until_next_change: true` bis zum nächsten Zeitfenster des Plans laufen (statt für eine Dauer). `set_today` und `set_tomorrow` halten eine Temperatur oder ein Preset als Datums-Ausnahme: heute ab jetzt, morgen ab dem ersten Zeitfenster des Plans, jeweils bis zum Beginn des letzten Zeitfensters dieses Tages (die Abend- und Nachtabsenkung bleibt). Hat der Tag kein späteres Zeitfenster, endet die Ausnahme um 23:59 Uhr mit dem, was der Plan dann hätte. `set_today` beendet eine laufende manuelle Änderung oder einen Boost des Raums und meldet einen Fehler, wenn von heute nichts mehr übrig ist (ab 23:59 Uhr). Jede Aktion prüft ihre Eingaben beim Aufruf, `export` gibt die Daten mit Schemaversion als Antwort zurück, `import` liest nur dieses Format (ältere Schemaversionen über `store.migrate`).
 
 **Karte:** Die Befehle `heizplan/subscribe` und `heizplan/state` liefern der Karte Pläne, Einstellungen und Status. Sie aktualisieren sich bei jeder Änderung sofort. Änderungen schreibt die Karte über die Aktionen; das funktioniert auch für Nutzer ohne Administratorrechte.
 
 **Nachvollziehbarkeit:** Jede Schaltung erscheint im Logbuch, etwa „Wohnzimmer → 21,0 °C nach Plan“ oder „Bad manuell bis 08:30“. Dahinter steht das Ereignis `heizplan_event` (`EventLog.add` für eine feste Liste: Soll gesetzt mit Quelle „nach Plan“, „nach Ausnahme“ oder „heute geändert“, manuelle Änderung erkannt/beendet, Boost, Raum pausiert/fortgesetzt, Ausnahmen, Abwesend, Abwesenheit geplant/beginnt/endet, Überschreibungen beendet, Sicherung) mit dem Kontext des Auslösers; `logbook.py` formuliert die deutschen Texte. Dazu gibt es eine Diagnose-Datei zum Herunterladen.
+
+**Kompatibilität ab 1.0:** In allen 1.x-Versionen bleiben Speicherdatei und Export abwärtskompatibel (ältere Schemaversionen über `store.migrate`, neuere werden abgelehnt), die WebSocket-Schnittstelle bleibt bei `API_VERSION` 1 und die Felder der Aktionen bleiben stabil (neue Felder nur optional) und Einstellungsbereiche werden nur erweitert. Änderungen am Schema brauchen eine Migration.
 
 ## Steuerlogik
 
@@ -145,7 +151,7 @@ Das Herzstück ist eine reine Rechenschicht ohne Home-Assistant-Abhängigkeit (`
 **Vorrang (höchste zuerst)**
 
 1. Manuelle Änderung oder Boost, bis zu ihrem Ablauf
-2. Geplante Abwesenheit (Urlaub)
+2. Geplante Abwesenheit
 3. Automatische oder manuelle Abwesenheit
 4. Einmalige Ausnahme für das Datum
 5. Feiertag: Plan von Samstag oder Sonntag
@@ -157,13 +163,13 @@ Das Herzstück ist eine reine Rechenschicht ohne Home-Assistant-Abhängigkeit (`
 
 - **Zeitplaner:** Er berechnet für alle Räume den nächsten Wechsel aus Zeitfenstern, Ausnahmen, Feiertagen, Abwesenheiten und Ablauf von Überschreibungen. Dann setzt er genau einen Timer. Die Sommerzeit wird über die lokale Zeitzone korrekt behandelt; der Minutentakt entfällt.
 - **Setzen am Thermostat:** Zuerst das Preset, dann bei Bedarf die Temperatur, und nur, wenn sich etwas ändert. Jede eigene Änderung trägt einen gemerkten Kontext.
-- **Erkennung manueller Änderungen:** Die Integration hört nur auf die Thermostate mit Plan. Eigene Änderungen erkennt sie an ihrem Kontext. Wechsel, die Better Thermostat selbst auslöst (Fenster, `call_for_heat`, Heizmodus), zählen nie als manuell.
+- **Erkennung manueller Änderungen:** Die Integration hört nur auf die Thermostate mit Plan. Eigene Änderungen erkennt sie an ihrem Kontext. Wechsel, die Better Thermostat selbst auslöst (Fenster, `call_for_heat`, `heating_blocked_by`, Heizmodus), zählen nie als manuell; `hvac_action` dagegen nicht, weil es sich bei jeder Solländerung mitändert, auch bei einer manuellen.
 - **Anwesenheit:** Sie wertet die Zustände der ausgewählten Personen direkt aus (leer = alle Personen; zu Hause zählt nur der Zustand `home`), mit Verzögerung beim Gehen und sofortiger Reaktion beim Kommen. Kommt jemand heim, endet eine laufende geplante Abwesenheit (abschaltbar). Nach einem Neustart oder Neuladen rechnet sie die verbliebene Wartezeit nach, statt von vorn zu zählen. Weil Home Assistant beim Neustart den letzten Zustandswechsel der Personen auf den Neustart setzt, speichert sie, ob jemand zu Hause ist und seit wann (eigene Datei `.storage/heizplan.presence`; nicht im Export, beim Import zurückgesetzt). Solange die Personen noch im selben Zustand sind, gilt dieser Zeitpunkt – für die Wartezeit wie für den Vergleich mit einem von Hand gesetzten „Abwesend“; sonst (Wechsel während Home Assistant aus war, nach einer Änderung der Einstellungen) zählt der letzte Zustandswechsel der Personen. Wird `presence_auto` eingeschaltet, gilt die Anwesenheit sofort, ohne Wartezeit und auch gegen einen von Hand gesetzten Schalter. Nach dem Start gleicht sie ab: Ist jemand zu Hause, endet eine automatisch gesetzte Abwesenheit; eine danach von Hand gesetzte bleibt. Wer „Abwesend“ zuletzt geschaltet hat (manuell, Anwesenheit, Vorheizen) und wann, steht im Speicher und als Attribut am Schalter. Ausgewählte Personen, die es nicht gibt, zählen nicht.
 - **Vorheizen:** Einfahrt in den Radius mit 45 s Haltezeit, 2 Minuten Fahrt Richtung Zuhause innerhalb des Radius, erneutes Absenken erst ab doppelter Entfernung nach 3 Minuten. Den Proximity-Sensor erkennt sie sprachunabhängig über die Registry (Übersetzungsschlüssel `dist_to_zone`/`nearest_dist_to_zone`); den zugehörigen Richtungssensor findet sie über die eindeutige ID im selben Eintrag und speichert ihn beim Ändern der Einstellungen mit. Wie ein Template-Auslöser löst eine Bedingung nur aus, wenn sie vorher nicht galt; was beim Start oder nach dem Wechsel des Sensors schon gilt, löst nicht aus. Ein geänderter Radius wertet die Bedingungen mit ihrem bisherigen Stand neu aus: Wer dadurch im Radius ist, startet die Haltezeit. Fehlt der Sensor, erscheint ein Reparaturhinweis.
 - **Diagnose:** Zeitpunkte, die verraten, wann niemand zu Hause war (`away_since`, `away_due`, `presence_changed_at`, Beginn und Ende geplanter Abwesenheiten, Einträge von Anwesenheit und Vorheizen im Ereignisprotokoll), werden geschwärzt; von den Einträgen bleibt nur die Art.
 - **Fenster-Hinweis und Ausfall-Warnung:** ein Timer je Raum statt eines Sensors im Minutentakt. Aktionstasten in der Companion App über die Aktion `notify.mobile_app_*`; für einfache Notify-Entitäten über `notify.send_message`. Nach einem Neustart zählen offene Fenster und nicht erreichbare Thermostate ab dem Neustart neu (die Zeiten werden nicht gespeichert). Eine Meldung wird beim Schließen bzw. bei Rückkehr nur entfernt, wenn sie seit dem Neustart gesendet wurde; ältere Meldungen bleiben in der App stehen. Ist ein Thermostat wieder erreichbar, erhalten `notify`-Entitäten (die keine Meldung entfernen können) „wieder erreichbar“.
 - **Feiertage:** Kalender täglich und bei Änderung der Einstellung über `calendar.get_events` laden. Ein mehrtägiger Termin zählt an jedem Tag, den er abdeckt (ganztägige Termine von Beginn bis vor das Ende, Termine mit Uhrzeit an jedem berührten lokalen Datum), begrenzt auf den geladenen Zeitraum heute −8 bis heute +61. Das betrifft z. B. Kalender mit Schulferien.
-- **Reparaturhinweise** statt stiller Fehler, zum Beispiel: Thermostat fehlt, Benachrichtigungsdienst existiert nicht mehr, Proximity-Sensor entfernt, alte Karten-Ressource noch eingetragen.
+- **Reparaturhinweise** statt stiller Fehler, zum Beispiel: Thermostat fehlt, Benachrichtigungsdienst existiert nicht mehr, Proximity-Sensor entfernt, Thermostat lässt sich nicht stellen (nach drei Fehlversuchen oder 10 Minuten, Wiederholung alle 5 Minuten), alte Karten-Ressource noch eingetragen. Die Liste mit Ursache und Lösung steht im README unter „Fehlersuche“.
 
 ## Wärmeerzeuger-Modul (Gastherme über eBUS)
 
@@ -171,9 +177,9 @@ Die Thermensteuerung kommt als eigenes Modul `heat_source` hinzu, das nur über 
 
 **Was der Kern dem Modul liefert**
 
-- Wärmebedarf je Raum: Differenz Soll minus Ist und ob Better Thermostat gerade heizt
+- Wärmebedarf je Raum: Differenz Soll minus Ist, ob das Thermostat gerade heizt (`hvac_action`) und was das Heizen blockiert (`blocked_by`)
 - nächster geplanter Temperaturanstieg (Zeitpunkt, Raum, Höhe)
-- Abwesenheit und Urlaub, Außentemperatur
+- Abwesend, geplante Abwesenheit, Außentemperatur
 
 **Was das Modul später steuern kann** (je nach Therme)
 
@@ -215,9 +221,9 @@ Die Karte bleibt optisch, wie sie ist (Nordisch, 24-Stunden-Zeitstrahl, mobile A
 | Plan | Wochenplan eines Raums, „Plan pausiert“ schaltet ihn ab | – |
 | Manuell | Von Hand geänderter Sollwert, mit Ende („Manuell bis 14:00“) oder „Manuell, ohne Ende“ | „Manuell beenden“ |
 | Boost | Kurzes Aufheizen auf die Boost-Temperatur | „Boost beenden“ |
-| Geplante Abwesenheit | Urlaub mit Beginn und Ende, mit Koffer-Symbol | „Abwesenheit beenden“ |
-| Abwesend | Niemand zu Hause (von Hand oder automatisch erkannt) | Schalter „Zuhause/Abwesend“ |
-| offline | Thermostat nicht erreichbar | – |
+| Geplante Abwesenheit | Abwesenheit mit Beginn und Ende (etwa für eine Reise), mit Koffer-Symbol; in der Oberfläche heißt sie immer so | „Abwesenheit beenden“ |
+| Abwesend | Niemand zu Hause (von Hand oder automatisch erkannt); nicht zu verwechseln mit der geplanten Abwesenheit | Schalter „Zuhause/Abwesend“ |
+| Offline | Thermostat nicht erreichbar. Als alleinstehende Bezeichnung (Status, Badge) groß „Offline“, nur im Satz klein („das Thermostat ist offline“) | – |
 
 Abbrechen heißt immer „Abbrechen“ (Editor, Dialoge, Import); „Verwerfen“ und „Zurück zum Plan“ gibt es nicht mehr. Schriftgrößen der Karte: 12 / 14 / 16 / 22 px, kleinste Schrift 12 px; Eingabeelemente und Tippflächen mindestens 40 px.
 
@@ -273,12 +279,12 @@ ha-heizplan/
 
 ## Qualitätssicherung: Tests, CI, Releases
 
-- **Rechenschicht:** Tabellentests für Vorrang, Feiertage, Ausnahmen, Urlaub sowie Mitternacht und Sommer-/Winterzeit. Laufen in Sekunden.
+- **Rechenschicht:** Tabellentests für Vorrang, Feiertage, Ausnahmen, geplante Abwesenheit sowie Mitternacht und Sommer-/Winterzeit. Laufen in Sekunden.
 - **Integrationstests** mit `pytest-homeassistant-custom-component`: Die vier heutigen Szenarien (Ablauf, Erinnern und Sicherung, geplante Abwesenheit, Ausfall) werden übernommen und um Neustart, Umbenennen und Import ergänzt. Zeit wird mit `freezer` vorgespult statt gewartet.
 - **Karte:** Playwright-Tests gegen eine Testseite mit simuliertem `hass`-Objekt, Desktop- und Handybreite, wie bisher.
 - **CI (GitHub Actions)** bei jedem Pull Request: ruff, mypy, pytest mit Abdeckungsbericht, `hassfest` und die Marketplace-Validierung, Build der Karte.
 - **Release:** Ein Tag `vX.Y.Z` baut die Karte, setzt die Version in `manifest.json` und erzeugt ein GitHub-Release mit Changelog. Vorabversionen (`-beta`) für eigene Tests vor dem Ausrollen.
-- **Mindestversion:** Home Assistant 2026.12 (Entscheidung vom 10.12.2026). Die Version prüft die Integration beim Start.
+- **Mindestversion:** Home Assistant 2026.12 (Entscheidung vom 10.12.2026), festgelegt in `hacs.json` und `manifest.json`. Eine Prüfung zur Laufzeit gibt es nicht.
 - **Sicherheitsprüfung** bei jedem Pull Request, wöchentlich und als Voraussetzung für jedes Release: Sicherheitsregeln im Linter (bandit), Schwachstellen-Scan der ausgelieferten Abhängigkeiten (Python laut `manifest.json`, npm-Pakete der Karte), Suche nach versehentlich eingecheckten Geheimnissen. Werkzeuge, die nur für Tests gebraucht werden, werden geprüft und gemeldet, blockieren aber nicht.
 - **Struktur-Reviews:** Am Ende jeder Phase, vor Version 1.0 und vor dem Thermen-Modul prüft ein unabhängiger Agent den gesamten Code auf zwei Fragen: Lassen sich die nächsten geplanten Funktionen ohne Umbau des Kerns ergänzen (Erweiterbarkeit)? Und gibt es unnötigen Overhead, der sich vereinfachen oder zusammenfassen lässt (doppelte Logik, toter Code, überflüssige Abstraktionen, unnötig komplexe Funktionen)? Der Code soll so kompakt wie sinnvoll sein; ein Modul wird nur geteilt, wenn es mehrere Aufgaben vermischt oder schwer lesbar wird, nie allein wegen einer Zeilenzahl. Die Komplexitätsprüfung je Funktion (C90) bleibt; eine begründete Ausnahme darf ein gezieltes `# noqa: C901` mit Begründung tragen. Die Befunde landen in einem eigenen Refactoring-Pull-Request, bevor die nächste Phase beginnt.
 
