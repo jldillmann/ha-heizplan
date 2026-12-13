@@ -16,7 +16,7 @@ A change of the decision alone never ends up as ``HEAT``.
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
@@ -79,6 +79,15 @@ def device_preset_temperatures(hass: HomeAssistant, entity_id: str) -> dict[str,
             if preset not in found and any(word in text for word in words):
                 found[preset] = value
     return found
+
+
+def preset_temperatures(
+    hass: HomeAssistant, entity_id: str, climate: ClimateState
+) -> Mapping[str, float]:
+    """Preset temperatures of a thermostat: Better Thermostat's, else its number entities."""
+    if climate.preset_temperatures:
+        return climate.preset_temperatures
+    return device_preset_temperatures(hass, entity_id)
 
 
 class HeatWatch(ComponentBase):

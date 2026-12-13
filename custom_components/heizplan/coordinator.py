@@ -610,6 +610,7 @@ class HeizplanCoordinator(ChangeNotifier):
             away_due=self.presence.away_due,
             backup_last=self.backup.last,
             heat=self.heat_watch.demands(),
+            next_rise=self.scheduler.next_rise,
         )
 
 

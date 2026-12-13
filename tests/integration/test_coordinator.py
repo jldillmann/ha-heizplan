@@ -763,6 +763,28 @@ async def test_sensors(
     assert state.attributes["target"] == 21.0
 
 
+async def test_next_rise_sensor(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    climate_calls: ClimateCalls,
+) -> None:
+    """The night preset counts with the temperature Better Thermostat tells for it."""
+    set_climate(hass, WOHNZIMMER, preset_mode="sleep")
+    entry = await setup_heizplan()
+    state = hass.states.get("sensor.heizplan_nachster_anstieg")
+    assert state is not None
+    assert state.state == "unknown"  # temperature of "sleep" unknown: no rise to tell
+
+    set_climate(hass, WOHNZIMMER, preset_mode="sleep", bt_preset_temperatures={"Sleep": 17})
+    await coordinator_of(entry).async_evaluate()
+    state = hass.states.get("sensor.heizplan_nachster_anstieg")
+    assert state is not None
+    assert state.state == "2026-12-10T05:00:00+00:00"
+    assert state.attributes["thermostat"] == WOHNZIMMER
+    assert state.attributes["temperature"] == 21.0
+    assert state.attributes["delta"] == 4.0
+
+
 async def test_next_change_without_plan_or_with_absence(
     hass: HomeAssistant,
     setup_heizplan: SetupHeizplan,

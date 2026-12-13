@@ -13,6 +13,7 @@
     "windows_open",
     "thermostats_offline",
     "heat",
+    "next_rise",
     "away_source",
     "away_since",
     "away_due",
@@ -127,6 +128,12 @@
     "at",
     "entity_id",
     "target"
+  ],
+  "next_rise": [
+    "at",
+    "entity_id",
+    "temperature",
+    "delta"
   ],
   "enums": {
     "away_source": [

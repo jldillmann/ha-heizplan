@@ -26,7 +26,7 @@ Holidays:
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence, Set
+from collections.abc import Iterator, Mapping, Sequence, Set
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, time, timedelta, tzinfo
 from enum import StrEnum
@@ -45,6 +45,7 @@ PRESET_NONE = "none"
 # keeps the house-wide "needs heat" from flickering around the thermostat's own hysteresis.
 HEAT_ON_THRESHOLD = 0.5
 HEAT_OFF_THRESHOLD = 0.2
+_JUST_BEFORE = timedelta(seconds=1)  # next_rise: the target before a change
 
 
 class Reason(StrEnum):
@@ -296,18 +297,23 @@ def next_slot_change(
 
     Searches today and the following 7 days.
     """
+    start = next(_slot_starts(plan, now, tz, holidays, settings), None)
+    return start.astimezone(tz) if start is not None else None
+
+
+def _slot_starts(
+    plan: RoomPlan, now: datetime, tz: tzinfo, holidays: Holidays, settings: Settings
+) -> Iterator[datetime]:
+    """Slot starts (UTC) strictly after ``now``, in order, today and the following 7 days."""
     now_utc = now.astimezone(UTC)
     today = now.astimezone(tz).date()
     for ahead in range(LOOKAHEAD_DAYS):
         day = today + timedelta(days=ahead)
-        starts = [
+        yield from sorted(
             instant
             for slot in day_slots(plan, day, holidays, settings)
             if (instant := _slot_instant(day, slot, tz)) > now_utc
-        ]
-        if starts:
-            return min(starts).astimezone(tz)
-    return None
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -468,6 +474,89 @@ def due_times(data: HeizplanData, now: datetime, tz: tzinfo, holidays: Holidays)
         rooms={entity_id: min(times) for entity_id, times in candidates.items()},
         all_rooms=min(bounds) if bounds else None,
     )
+
+
+def _temperature_at(
+    entity_id: str,
+    inputs: DecisionInputs,
+    at: datetime,
+    tz: tzinfo,
+    traits: tuple[Mapping[str, Sequence[str]], Mapping[str, Mapping[str, float]]],
+) -> float | None:
+    """Temperature :func:`resolve` decides for a room at ``at`` (None: none or unknown)."""
+    preset_modes, preset_temperatures = traits
+    decision = resolve(
+        entity_id,
+        inputs.data,
+        at.astimezone(tz),
+        tz,
+        inputs.holidays,
+        away=inputs.data.away,
+        preset_modes=preset_modes.get(entity_id, ()),
+    )
+    return target_temperature(decision.target, preset_temperatures.get(entity_id, {}))
+
+
+@dataclass(frozen=True, slots=True)
+class Rise:
+    """The next planned rise of a target temperature. See :func:`next_rise`."""
+
+    at: datetime  # in ``tz``
+    entity_id: str
+    temperature: float  # target from ``at`` on
+    delta: float  # K above the target just before ``at``
+
+    def as_dict(self) -> dict[str, str | float]:
+        return {
+            "at": self.at.isoformat(),
+            "entity_id": self.entity_id,
+            "temperature": self.temperature,
+            "delta": self.delta,
+        }
+
+
+def next_rise(
+    data: HeizplanData,
+    now: datetime,
+    tz: tzinfo,
+    holidays: Holidays,
+    *,
+    preset_modes: Mapping[str, Sequence[str]],
+    preset_temperatures: Mapping[str, Mapping[str, float]],
+) -> Rise | None:
+    """The earliest instant after ``now`` at which a room's target temperature goes up.
+
+    Looks at the slot starts of the coming days and the ends of manual changes and planned
+    absences, and compares what :func:`resolve` decides at that instant with what it decides
+    just before (the away state stays as it is now). A preset counts with its temperature in
+    ``preset_temperatures`` (per room, preset in lower case); a change from or to a target
+    whose temperature is unknown (a preset without temperature, a manual change) is no rise.
+    On the same instant the first room in the room order wins.
+    """
+    traits = (preset_modes, preset_temperatures)
+    inputs = DecisionInputs(data, holidays)
+    now_utc = now.astimezone(UTC)
+    absence_bounds = [
+        instant for a in data.absences for instant in _absence_bounds(a, tz) if instant > now_utc
+    ]
+    best: Rise | None = None
+    for entity_id in data.ordered(data.rooms):
+        plan = data.rooms[entity_id]
+        if not plan.enabled:
+            continue
+        instants = [*_slot_starts(plan, now, tz, holidays, data.settings), *absence_bounds]
+        override = data.overrides.get(entity_id)
+        if override is not None and override.until is not None and override.until > now_utc:
+            instants.append(override.until.astimezone(UTC))
+        for instant in sorted(set(instants)):
+            if best is not None and instant >= best.at:
+                break
+            after = _temperature_at(entity_id, inputs, instant, tz, traits)
+            before = _temperature_at(entity_id, inputs, instant - _JUST_BEFORE, tz, traits)
+            if after is not None and before is not None and after - before > TEMPERATURE_TOLERANCE:
+                best = Rise(instant.astimezone(tz), entity_id, after, round(after - before, 1))
+                break
+    return best
 
 
 def quick_exception(
@@ -634,6 +723,7 @@ __all__ = [
     "Holidays",
     "Outlook",
     "Reason",
+    "Rise",
     "RoomStatus",
     "SetPreset",
     "SetTemperature",
@@ -649,6 +739,7 @@ __all__ = [
     "heat_demand",
     "localize",
     "needs_heat",
+    "next_rise",
     "next_slot_change",
     "outlook",
     "override_until",
