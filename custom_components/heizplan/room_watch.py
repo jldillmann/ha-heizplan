@@ -104,7 +104,7 @@ class RoomWatch(ComponentBase):
         """Track the rooms."""
         self._started = True
         self._refresh()
-        self.track_rooms(self._async_on_state, extra=self._better_thermostats)
+        self.track_rooms(self._async_on_state, extra=lambda: better_thermostats(self.hass))
 
     def on_stop(self) -> None:
         """Nothing is followed any more."""
@@ -147,15 +147,12 @@ class RoomWatch(ComponentBase):
     # tracking
     # ------------------------------------------------------------------
 
-    def _better_thermostats(self) -> set[str]:
-        return better_thermostats(self.hass)
-
     def _refresh(self) -> None:
         """Follow the rooms with a plan (and all Better Thermostats for windows)."""
         if not self._started:
             return
         self._rooms = self.planned_rooms()
-        wanted = self._rooms | frozenset(self._better_thermostats())
+        wanted = self._rooms | frozenset(better_thermostats(self.hass))
         changed = self._drop(self.windows, wanted, WatchKind.WINDOW)
         changed |= self._drop(self.offline, self._rooms, WatchKind.OFFLINE)
         for entity_id in wanted:

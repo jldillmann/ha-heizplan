@@ -776,3 +776,31 @@ async def test_better_thermostat_added_later_counts(
     assert rooms is not None
     assert "climate.kueche" in rooms.attributes["rooms"]
     assert "climate.kueche" in f.coordinator.heat_watch.demands()
+
+
+async def test_disabled_better_thermostat_drops_out_at_once(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    climate_calls: ClimateCalls,
+) -> None:
+    """Disabling a Better Thermostat updates the house sensors right away."""
+    f = await fixture(
+        hass,
+        setup_heizplan,
+        {BAD: DEFAULT_PLAN},
+        preset_mode="none",
+        temperature=21.0,
+        current_temperature=19.0,
+        hvac_action="heating",
+    )
+    set_climate(hass, BAD, preset_mode="sleep", current_temperature=22.0, hvac_action="idle")
+    await hass.async_block_till_done()
+    assert hass.states.get("binary_sensor.heizplan_heizbedarf").state == STATE_ON  # type: ignore[union-attr]
+
+    er.async_get(hass).async_update_entity(
+        f.wohnzimmer.entity_id, disabled_by=er.RegistryEntryDisabler.USER
+    )
+    await hass.async_block_till_done()
+    assert hass.states.get("sensor.heizplan_raume_heizen").state == "0"  # type: ignore[union-attr]
+    assert hass.states.get("binary_sensor.heizplan_heizbedarf").state == STATE_OFF  # type: ignore[union-attr]
+    assert WOHNZIMMER not in f.coordinator.heat_watch.demands()

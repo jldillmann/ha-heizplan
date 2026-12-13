@@ -1,7 +1,9 @@
 """Heat demand of the rooms.
 
-:class:`HeatWatch` keeps the heat demand of every room with a plan (planned target
-from the decision, the rest from the state of its Better Thermostat) in a cache that
+:class:`HeatWatch` keeps the heat demand of every room with a plan and of every enabled
+Better Thermostat without one (planned target from the decision; without a plan or with a
+paused one the thermostat's own setpoint; the rest from the state of its thermostat) in a
+cache that
 the room and house sensors, the card and diagnostics read: nobody recomputes it.
 
 The cache is refreshed in two places. The coordinator calls :meth:`HeatWatch.refresh`
@@ -116,6 +118,7 @@ class HeatWatch(ComponentBase):
         self._demands: dict[str, engine.HeatDemand] = {}
         self._needing: set[str] = set()  # rooms that need heat (with hysteresis)
         self._numbers: dict[str, str] = {}  # number entity on a room's device -> room
+        self._bts: frozenset[str] = frozenset()  # enabled Better Thermostats (re-read on re-track)
 
     def on_start(self) -> None:
         """Follow the rooms and the number entities on their devices (preset temperatures)."""
@@ -133,8 +136,10 @@ class HeatWatch(ComponentBase):
         """Besides the planned rooms: Better Thermostats without a plan (they heat too)
         and the number entities on the devices of all of them (preset temperatures).
 
-        Rebuilds :attr:`_numbers` (number entity -> room) on every re-track.
+        Re-reads the Better Thermostats and rebuilds :attr:`_numbers` (number entity -> room)
+        on every re-track, so :meth:`_rooms` never scans the registry.
         """
+        self._bts = frozenset(better_thermostats(self.hass))
         rooms = self._rooms()
         self._numbers = {
             number.entity_id: room for room in rooms for number in device_numbers(self.hass, room)
@@ -172,7 +177,7 @@ class HeatWatch(ComponentBase):
             self._store(entity_id)
 
     def _rooms(self) -> list[str]:
-        return self.coordinator.data.ordered(self.planned_rooms() | better_thermostats(self.hass))
+        return self.coordinator.data.ordered(self.planned_rooms() | self._bts)
 
     def _compute(self, entity_id: str) -> engine.HeatDemand:
         decision = self.coordinator.decisions.get(entity_id)
@@ -209,7 +214,13 @@ class HeatWatch(ComponentBase):
 
     @callback
     def _async_on_registry_updated(self, _event: Event[er.EventEntityRegistryUpdatedData]) -> None:
+        before = self._bts
         self.retrack_rooms()
+        if changed := before ^ self._bts:
+            # a Better Thermostat added, removed or disabled: the house sensors follow now,
+            # not only at the next state change
+            self.refresh()
+            self.coordinator.notify(ChangeKind.HEAT, changed)
 
     @callback
     def _async_on_state_change(self, event: Event[EventStateChangedData]) -> None:
@@ -218,7 +229,8 @@ class HeatWatch(ComponentBase):
         if room is not None:  # a preset number of a room's device
             if self._store(room):
                 self.coordinator.notify(ChangeKind.HEAT, {room})
-                self.coordinator.thermostat_traits_changed(room)
+                if room in self.coordinator.data.rooms:  # next rise: planned rooms only
+                    self.coordinator.thermostat_traits_changed(room)
             return
         if self._store(entity_id):
             self.coordinator.notify(ChangeKind.HEAT, {entity_id})
@@ -226,7 +238,7 @@ class HeatWatch(ComponentBase):
         overridden = entity_id in self.coordinator.data.overrides
         old = _rise_traits(ClimateState.from_state(event.data["old_state"]), overridden)
         new = _rise_traits(ClimateState.from_state(event.data["new_state"]), overridden)
-        if old != new:
+        if old != new and entity_id in self.coordinator.data.rooms:
             self.coordinator.thermostat_traits_changed(entity_id)
 
 
