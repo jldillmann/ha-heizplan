@@ -75,17 +75,27 @@ views:
             # all_climate: true
             # step: 0.5
 
-      # Optional je Raum eine Kachel zum schnellen Eingreifen (Solltemperatur, Preset):
-      # - type: grid
-      #   cards:
-      #     - type: heading
-      #       heading: Räume
-      #       heading_style: subtitle
-      #     - type: tile
-      #       entity: climate.wohnzimmer
-      #       grid_options:
-      #         columns: 6
-      #       features:
-      #         - type: target-temperature
-      #         - type: climate-preset-modes
-      #           style: dropdown
+      # Je Raum eine Thermostat-Kachel mit dem Heizplan-Zeitstrahl: Plan des Tages mit
+      # Jetzt-Linie, nächster Schaltpunkt und Status. Das Feature erscheint nur bei
+      # Klima-Entitäten, für die ein Plan angelegt ist.
+      - type: grid
+        cards:
+          - type: heading
+            heading: Räume
+            heading_style: subtitle
+          - type: tile
+            entity: climate.wohnzimmer
+            grid_options:
+              columns: 6
+            features:
+              - type: target-temperature
+              - type: custom:heizplan-timeline
+              - type: climate-preset-modes
+                style: dropdown
+          - type: tile
+            entity: climate.kinderzimmer
+            grid_options:
+              columns: 6
+            features:
+              - type: target-temperature
+              - type: custom:heizplan-timeline
