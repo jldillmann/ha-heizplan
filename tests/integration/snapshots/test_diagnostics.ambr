@@ -153,6 +153,8 @@
       'away_since': None,
       'away_source': None,
       'backup_last': None,
+      'climate_failing': list([
+      ]),
       'decisions': dict({
         'climate.wohnzimmer': dict({
           'actions': list([
@@ -195,7 +197,27 @@
           'trigger': 'start',
         }),
       ]),
+      'holiday_calendar': dict({
+        'calendar': None,
+        'calendar_state': None,
+        'names': dict({
+        }),
+      }),
       'holidays': list([
+      ]),
+      'issues': list([
+        dict({
+          'issue_id': 'notify_action_missing',
+          'translation_key': 'notify_action_missing',
+        }),
+        dict({
+          'issue_id': 'notify_entity_missing',
+          'translation_key': 'notify_entity_missing',
+        }),
+        dict({
+          'issue_id': 'preheat_sensor_missing',
+          'translation_key': 'preheat_sensor_missing',
+        }),
       ]),
       'next_change': dict({
         'at': '2026-12-10T22:00:00+01:00',

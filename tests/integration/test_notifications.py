@@ -552,7 +552,7 @@ async def test_outage_notice_and_recovery(
     await at(hass, frozen, "2026-12-10T05:59:59+01:00")
     assert notify.action == []
     await at(hass, frozen, "2026-12-10T06:00:00+01:00")
-    title = "⚠ Thermostat nicht erreichbar – Wohnzimmer"  # noqa: RUF001
+    title = "⚠ Thermostat offline – Wohnzimmer"  # noqa: RUF001
     message = (
         "Seit 60 Minuten keine Verbindung (Batterie oder Funk prüfen). "
         "Der Heizplan kann dort gerade nicht schalten."
@@ -572,7 +572,7 @@ async def test_outage_notice_and_recovery(
     ]
     assert notify.entities[0].data == {
         "entity_id": [ENTITY],
-        "title": "✅ Thermostat wieder erreichbar – Wohnzimmer",  # noqa: RUF001
+        "title": "✅ Thermostat wieder online – Wohnzimmer",  # noqa: RUF001
         "message": "Der Heizplan kann dort wieder schalten.",
     }
     state = hass.states.get(OFFLINE_SENSOR)

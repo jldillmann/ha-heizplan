@@ -27,12 +27,23 @@ import re
 from typing import TYPE_CHECKING, Any, Protocol
 
 from homeassistant.const import ATTR_TEMPERATURE, STATE_UNAVAILABLE, STATE_UNKNOWN
-from homeassistant.core import CALLBACK_TYPE, Context, HomeAssistant, State, callback
+from homeassistant.core import (
+    CALLBACK_TYPE,
+    Context,
+    Event,
+    EventStateChangedData,
+    HomeAssistant,
+    State,
+    callback,
+)
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
-from homeassistant.helpers.event import async_track_point_in_utc_time
+from homeassistant.helpers.event import (
+    async_track_point_in_utc_time,
+    async_track_state_change_event,
+)
 from homeassistant.helpers.start import async_at_started
 from homeassistant.util import dt as dt_util
 
@@ -196,6 +207,8 @@ class ComponentBase:
     * :meth:`async_start` calls :meth:`on_start` (subscribe to what is
       needed right away) and :meth:`on_started` once Home Assistant runs
       (a callback; before the coordinator's first evaluation).
+    * :meth:`track_rooms` follows the state changes of the planned
+      thermostats (re-subscribed when the rooms change, released on stop).
     """
 
     def __init__(self, coordinator: HeizplanCoordinator) -> None:
@@ -203,6 +216,10 @@ class ComponentBase:
         self.hass: HomeAssistant = coordinator.hass
         self._unsubs: list[CALLBACK_TYPE] = []
         self._timers: list[Timer] = []
+        self._room_action: Callable[[Event[EventStateChangedData]], None] | None = None
+        self._room_extra: Callable[[], Iterable[str]] | None = None
+        self._tracked_rooms: frozenset[str] | None = None  # None: no subscription
+        self._unsub_rooms: CALLBACK_TYPE | None = None
 
     async def async_start(self) -> None:
         """Subscribe (:meth:`on_start`); :meth:`on_started` once Home Assistant runs."""
@@ -237,6 +254,71 @@ class ComponentBase:
         timer = Timer(self.hass, action)
         self._timers.append(timer)
         return timer
+
+    def planned_rooms(self) -> frozenset[str]:
+        """Thermostats with a plan that exist (rooms minus orphaned)."""
+        coordinator = self.coordinator
+        return frozenset(set(coordinator.data.rooms) - coordinator.registry.orphaned)
+
+    @property
+    def tracked_rooms(self) -> frozenset[str]:
+        """The thermostats :meth:`track_rooms` currently follows."""
+        return self._tracked_rooms or frozenset()
+
+    def track_rooms(
+        self,
+        action: Callable[[Event[EventStateChangedData]], None],
+        *,
+        extra: Callable[[], Iterable[str]] | None = None,
+    ) -> None:
+        """Call ``action`` on every state change of the planned thermostats.
+
+        ``extra`` adds more entities to follow. On ``ChangeKind.ROOMS``
+        :meth:`on_rooms_changed` runs (default: re-subscribe); call
+        :meth:`retrack_rooms` when ``extra`` changes for other reasons. The
+        subscription is released on stop.
+        """
+        self._room_action = action
+        self._room_extra = extra
+        self.track(
+            self.coordinator.async_add_listener(self._async_retrack_on_rooms, ChangeKind.ROOMS)
+        )
+        self.track(self._release_rooms)
+        self.retrack_rooms()
+
+    def retrack_rooms(self) -> None:
+        """Follow the current planned thermostats (no-op if they did not change)."""
+        if self._room_action is None:
+            return
+        wanted = self.planned_rooms()
+        if self._room_extra is not None:
+            wanted |= frozenset(self._room_extra())
+        if wanted == self._tracked_rooms:
+            return
+        self._release_rooms()
+        self._tracked_rooms = wanted
+        if wanted:
+            self._unsub_rooms = async_track_state_change_event(
+                self.hass, sorted(wanted), self._room_action
+            )
+
+    def on_rooms_changed(self) -> None:
+        """Hook: the rooms changed (after :meth:`track_rooms`); re-subscribes by default.
+
+        An override must call :meth:`retrack_rooms` itself.
+        """
+        self.retrack_rooms()
+
+    @callback
+    def _async_retrack_on_rooms(self, _kind: ChangeKind) -> None:
+        self.on_rooms_changed()
+
+    @callback
+    def _release_rooms(self) -> None:
+        if self._unsub_rooms is not None:
+            self._unsub_rooms()
+            self._unsub_rooms = None
+        self._tracked_rooms = None
 
     @callback
     def _async_on_ha_started(self, _hass: HomeAssistant) -> None:
