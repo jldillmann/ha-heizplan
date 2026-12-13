@@ -165,6 +165,26 @@ export const STATE = {
   orphaned: [],
   windows_open: { "climate.arbeitszimmer": "2026-12-10T09:10:00+00:00" },
   thermostats_offline: {},
+  heat: {
+    "climate.wohnzimmer": {
+      current_temperature: 20.4,
+      target_temperature: 18,
+      demand: 0,
+      call_for_heat: false,
+    },
+    "climate.bad": {
+      current_temperature: 22.1,
+      target_temperature: 24,
+      demand: 1.9,
+      call_for_heat: true,
+    },
+    "climate.arbeitszimmer": {
+      current_temperature: 18.2,
+      target_temperature: 17,
+      demand: 0,
+      call_for_heat: false,
+    },
+  },
 };
 
 export function createHass(onChange) {

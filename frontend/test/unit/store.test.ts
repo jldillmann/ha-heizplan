@@ -24,6 +24,19 @@ function fake() {
 }
 
 describe("HeizplanStore", () => {
+  it("publishes an update of the heat kind (heat demand changes only)", () => {
+    const { server, store } = fake();
+    const seen: StoreSnapshot[] = [];
+    store.subscribe((s) => seen.push(s));
+    server.handlers?.update({
+      kinds: ["heat"],
+      entity_ids: ["climate.bad"],
+      state: { version: "heat" } as unknown as CardState,
+    });
+    expect(seen).toHaveLength(1);
+    expect(seen[0]?.state?.version).toBe("heat");
+  });
+
   it("uses one server subscription for many listeners", () => {
     const { server, store } = fake();
     const a: StoreSnapshot[] = [];

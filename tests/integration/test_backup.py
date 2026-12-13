@@ -10,10 +10,11 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import issue_registry as ir
 import pytest
-from pytest_homeassistant_custom_component.common import async_mock_service
+from pytest_homeassistant_custom_component.common import async_capture_events, async_mock_service
 
 from custom_components.heizplan.const import (
     DOMAIN,
+    EVENT_HEIZPLAN,
     ISSUE_BACKUP_TARGET_MISSING,
     STORAGE_MINOR_VERSION,
     STORAGE_VERSION,
@@ -48,9 +49,11 @@ async def test_action_writes_one_line_of_the_export(
     """The action sends one JSON line through notify.send_message; import reads it back."""
     coordinator = await setup_backup(hass, setup_heizplan)
     sent = async_mock_service(hass, "notify", "send_message")
+    events = async_capture_events(hass, EVENT_HEIZPLAN)
 
     response = await hass.services.async_call(DOMAIN, "backup", blocking=True, return_response=True)
     assert response == {"rooms": 1}
+    assert [(e.data["event"], e.data["rooms"]) for e in events] == [("backup", 1)]  # logbook
     assert len(sent) == 1
     assert sent[0].data["entity_id"] == TARGET
     message = sent[0].data["message"]

@@ -94,7 +94,7 @@ async def _subscribe(hass: HomeAssistant, hass_ws_client: WebSocketGenerator) ->
     assert msg["success"]
     first = await client.receive_json()
     assert first["type"] == "event"
-    assert first["event"]["kinds"] == ["rooms", "settings", "state", "decisions"]
+    assert first["event"]["kinds"] == ["rooms", "settings", "state", "decisions", "heat"]
     assert first["event"]["entity_ids"] is None
     assert first["event"]["state"]["api_version"] == API_VERSION
     return client
@@ -215,6 +215,7 @@ def test_kind_names() -> None:
         "settings",
         "state",
         "decisions",
+        "heat",
     ]
     assert kind_names(ChangeKind.STOPPED) == []
 
@@ -234,3 +235,39 @@ async def test_subscribe_as_non_admin(
         assert (await client.receive_json())["success"]
     event = (await client.receive_json())["event"]
     assert event["state"]["rooms"]
+
+
+async def test_state_carries_the_heat_demand(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    hass_ws_client: WebSocketGenerator,
+    climate_calls: ClimateCalls,
+) -> None:
+    """Per room: current and target temperature, demand and call for heat."""
+    set_climate(hass, WOHNZIMMER, preset_mode="sleep", current_temperature=16.5)
+    set_climate(hass, BAD, preset_mode="sleep", current_temperature=21.0)
+    await setup_heizplan({WOHNZIMMER: DEFAULT_PLAN, BAD: DEFAULT_PLAN})
+    hass.states.async_set(
+        WOHNZIMMER,
+        "heat",
+        {
+            "temperature": 20.0,
+            "preset_mode": "sleep",
+            "preset_modes": ["none", "sleep"],
+            "current_temperature": 16.5,
+            "bt_preset_temperatures": {"sleep": 18.0},
+            "call_for_heat": True,
+        },
+    )
+    await hass.async_block_till_done()
+    client = await hass_ws_client(hass)
+    await client.send_json_auto_id({"type": "heizplan/state"})
+    heat = (await client.receive_json())["result"]["heat"]
+    assert heat[WOHNZIMMER] == {
+        "current_temperature": 16.5,
+        "target_temperature": 18.0,
+        "demand": 1.5,
+        "call_for_heat": True,
+    }
+    assert heat[BAD]["current_temperature"] == 21.0
+    assert heat[BAD]["demand"] == 0.0

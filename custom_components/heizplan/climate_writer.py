@@ -60,14 +60,19 @@ class ClimateWriter:
         """Whether ``context`` belongs to one of our climate calls."""
         return context.id in self._own_contexts
 
-    async def async_apply(self, entity_id: str, actions: list[Action]) -> None:
-        """Execute ``actions`` (in order; stops at the first failure)."""
-        if actions:
-            await self._async_execute(entity_id, actions)
+    async def async_apply(
+        self, entity_id: str, actions: list[Action], context: Context | None = None
+    ) -> None:
+        """Execute ``actions`` (in order; stops at the first failure).
 
-    async def _async_execute(self, entity_id: str, actions: list[Action]) -> None:
+        ``context``: one made by :meth:`new_context` (so that the event log can
+        refer to it), else a new one.
+        """
+        if actions:
+            await self._async_execute(entity_id, actions, context or self.new_context())
+
+    async def _async_execute(self, entity_id: str, actions: list[Action], context: Context) -> None:
         """Call the climate actions in order; stop at the first failure."""
-        context = self.new_context()
         for action in actions:
             if isinstance(action, SetPreset):
                 service = SERVICE_SET_PRESET_MODE

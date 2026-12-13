@@ -12,10 +12,11 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 - Karte (Phase 3, Optik): Alle Farben kommen aus Token `--hp-*`, die standardmäßig dem
   Home-Assistant-Theme folgen (hell und dunkel); das Farbschema Nordisch bleibt als
   Akzent (inaktiv sanft, aktiv kräftig). HA-Icons (`ha-icon`) statt Emojis, `ha-switch`
-  und ein natives `<dialog>` für Rückfragen (`ha-icon` und `ha-switch` mit Rückfall, wenn die Komponente nicht geladen ist),
-  Touch-Ziele mindestens 40 px.
-- Raumzeile: Ring um die Flamme zeigt den Wärmebedarf (Soll minus Ist aus den
-  Attributen des Thermostats, leer bei erreichtem Soll); die Jetzt-Linie wandert
+  (mit Rückfall, wenn die Komponente nicht geladen ist) und ein natives `<dialog>` für
+  Rückfragen; Touch-Ziele mindestens 40 px.
+- Raumzeile: Ring um die Flamme zeigt den Wärmebedarf (aus dem Zustand der Integration
+  für Räume mit Plan, sonst Soll minus Ist aus den Attributen des Thermostats; leer bei
+  erreichtem Soll), die Flamme leuchtet bei Wärmeanforderung (`call_for_heat`); die Jetzt-Linie wandert
   jede Minute mit, Segmentwechsel blenden weich über. Keine Ziehgriffe in der
   normalen Ansicht.
 - Aufgeklappter Raum als reine Ansicht: immer Mo bis So, jede Zeile zeigt das nächste
@@ -37,6 +38,49 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
   Status; nutzt dieselbe Verbindung wie die Karte. `examples/dashboard.yaml` zeigt es.
 - Karte im Sections-Layout mit sinnvollen `getGridOptions`; geprüft bei 390 px ohne
   waagerechtes Scrollen und im dunklen Theme (Screenshots unter `docs/screenshots/`).
+
+- Entitäten je Raum am Gerät des Better-Thermostats (nur für Räume mit Plan, sie
+  erscheinen und verschwinden mit dem Plan, Umbenennen des Thermostats ändert nichts):
+  `sensor.<raum>_soll` (aktuell gültige Solltemperatur, Preset über
+  `bt_preset_temperatures` aufgelöst, sonst unbekannt mit Attribut `preset`),
+  `sensor.<raum>_status` (Aufzählung Plan, Manuell, Boost, Urlaub, Abwesend, Offline,
+  Pausiert, Kein Plan; Attribute `until`, `next_at`, `next_target`),
+  `sensor.<raum>_waermebedarf` (Soll minus Ist in K) und `switch.<raum>_plan_aktiv`
+  (Plan des Raums pausieren oder fortsetzen).
+- Wärmebedarf hausweit: `sensor.heizplan_warmebedarf` (größter Bedarf in K, Attribut
+  `rooms`), `sensor.heizplan_raume_heizen` (Anzahl Räume mit Heizanforderung von Better
+  Thermostat) und `binary_sensor.heizplan_heizbedarf` (an, sobald ein Raum mindestens
+  0,5 K zu kalt ist oder heizen soll). Der Bedarf ist 0 bei offenem Fenster, ausgeschaltetem
+  oder nicht erreichbarem Thermostat. Die Messwerte haben `state_class: measurement`
+  und gehen damit in die Langzeitstatistik.
+- Raum-Entitäten verschwinden, wenn der Plan des Raums gelöscht wird; Dashboards und
+  Automationen, die sie nutzen, laufen dann ins Leere (siehe README).
+- Soll und Wärmebedarf eines Raums sind „nicht verfügbar“, solange das Thermostat offline ist;
+  Soll zeigt das wirksame Ziel (bei manueller Änderung, Boost oder pausiertem Plan die am
+  Thermostat eingestellte Temperatur, bei Presets deren Temperatur aus `bt_preset_temperatures`
+  oder den Number-Entitäten des Geräts). Wärmebedarf-Sensoren haben `device_class:
+  temperature_delta`; der Heizbedarf schaltet ab 0,5 K ein und unter 0,2 K aus.
+- Neue Änderungsart `heat` (nur Wärmebedarf) für die Karte; Ist-Temperatur-Änderungen melden
+  nicht mehr „decisions“.
+- Kartenzustand: neues Feld `heat` (Ist-Temperatur, Soll-Temperatur, Bedarf und Heizanforderung
+  je Raum; Schnittstellenversion bleibt 1).
+- Aktion `heizplan.boost` mit `until_next_change`: der Boost endet, wenn das nächste
+  Zeitfenster des Plans beginnt (nicht zusammen mit `minutes`; ohne nächsten Wechsel gilt
+  die Dauer).
+- Aktionen `heizplan.set_today` und `heizplan.set_tomorrow`: halten eine Temperatur oder
+  ein Preset als Datums-Ausnahme, heute ab jetzt, morgen ab dem ersten Zeitfenster des Plans,
+  jeweils bis zum Beginn des letzten Zeitfensters des Tages (die Abend- und Nachtabsenkung
+  bleibt). Ohne späteres Zeitfenster endet sie um 23:59 Uhr. `set_today` ersetzt eine laufende
+  manuelle Änderung oder einen Boost des Raums und meldet einen Fehler, wenn von heute nichts
+  mehr übrig ist; `set_exception` bleibt für freie Zeitfenster.
+- Logbuch: Heizplan sendet das Ereignis `heizplan_event` (Soll gesetzt mit Quelle „nach Plan“,
+  „nach Ausnahme“ oder „heute geändert“, manuelle Änderung erkannt und beendet, Boost
+  gestartet und beendet, Raum pausiert und fortgesetzt, Ausnahmen, Abwesend an/aus mit Quelle,
+  Abwesenheit geplant, begonnen und beendet, Überschreibungen durch automatisches Abwesend beendet,
+  Sicherung geschrieben) im Kontext dessen, der es ausgelöst hat (Aufruf von Heizplan,
+  Benutzer am Thermostat). Das Logbuch zeigt deutsche Texte, z. B.
+  „Wohnzimmer → 21,0 °C nach Plan“ oder „Bad manuell bis 08:30“, und verknüpft sie
+  mit dem Thermostat.
 
 - Aktion `heizplan.backup` (nur Administratoren): hängt Pläne, Ausnahmen, Abwesenheiten,
   Einstellungen und Reihenfolge als eine JSON-Zeile im Format des Exports (mit

@@ -35,6 +35,9 @@ test("overview: rooms, status and timeline", async ({ page }, info) => {
   const wohnzimmer = card.locator('[data-room="climate.wohnzimmer"]');
   await expect(wohnzimmer.locator(".curpill")).toHaveText("18,0°");
   await expect(wohnzimmer.locator(".seg.cur")).toHaveCount(1);
+  // the flame follows the call for heat of the integration, not the hvac action of the thermostat
+  await expect(wohnzimmer.locator(".ring")).not.toHaveClass(/heating/);
+  await expect(card.locator('[data-room="climate.bad"] .ring')).toHaveClass(/heating/);
   expect(await noHorizontalScroll(page)).toBe(true);
   await page.screenshot({ path: info.outputPath("overview.png"), fullPage: true });
 });

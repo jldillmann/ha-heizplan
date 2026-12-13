@@ -6,10 +6,11 @@ from typing import Any
 
 from homeassistant.components.switch import SwitchEntity
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .coordinator import HeizplanConfigEntry
-from .entity import HeizplanEntity
+from .entity import HeizplanEntity, HeizplanRoomEntity, async_setup_room_entities
 from .runtime import ChangeKind
 
 PARALLEL_UPDATES = 0
@@ -22,6 +23,13 @@ async def async_setup_entry(
 ) -> None:
     """Set up the switches."""
     async_add_entities([ActiveSwitch(entry, "active"), AwaySwitch(entry, "away")])
+    async_setup_room_entities(entry, async_add_entities, "switch", _room_switches)
+
+
+def _room_switches(
+    entry: HeizplanConfigEntry, climate: er.RegistryEntry
+) -> list[HeizplanRoomEntity]:
+    return [PlanSwitch(entry, climate, "plan_enabled")]
 
 
 class ActiveSwitch(HeizplanEntity, SwitchEntity):
@@ -64,3 +72,19 @@ class AwaySwitch(HeizplanEntity, SwitchEntity):
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         await self.coordinator.async_set_away(False)
+
+
+class PlanSwitch(HeizplanRoomEntity, SwitchEntity):
+    """Plan of one room: on = Heizplan sets the thermostat, off = it leaves it alone."""
+
+    _change_kinds = ChangeKind.DECISIONS
+
+    @property
+    def is_on(self) -> bool:
+        return self.room.enabled
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        await self.coordinator.async_set_room_enabled(self.climate_entity_id, True)
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        await self.coordinator.async_set_room_enabled(self.climate_entity_id, False)

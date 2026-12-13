@@ -24,7 +24,13 @@ ATTR_PRESET_MODE: Final = "preset_mode"
 ATTR_PRESET_MODES: Final = "preset_modes"
 ATTR_WINDOW_OPEN: Final = "window_open"  # Better Thermostat
 ATTR_CALL_FOR_HEAT: Final = "call_for_heat"  # Better Thermostat
+ATTR_CURRENT_TEMPERATURE: Final = "current_temperature"
+ATTR_BT_PRESET_TEMPERATURES: Final = "bt_preset_temperatures"  # Better Thermostat: preset -> °C
+HVAC_OFF: Final = "off"  # state of a climate entity that does not heat
 CLIMATE_CALL_TIMEOUT: Final = 30  # seconds per climate action
+
+# Bus event of the logbook (see ``logbook.py``): one per notable runtime event.
+EVENT_HEIZPLAN: Final = f"{DOMAIN}_event"
 
 # A room counts as deviating if its thermostat still differs from the decided
 # target this long after the target started to apply.

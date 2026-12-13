@@ -15,7 +15,7 @@ import { describeStatus, statusContext } from "./status";
 import { isoDate } from "./time";
 import { renderWeekView } from "./week";
 import { icon, renderSwitch } from "./components";
-import { heatDemand, renderRing } from "./ring";
+import { heatView, renderRing } from "./ring";
 import { renderBar, renderTicks } from "./timeline";
 
 function pill(text: string, bg: string): TemplateResult {
@@ -63,7 +63,7 @@ export function renderRoom(
   const open = !!card.expanded[entityId];
   const today = card.now;
   const enabled = stored?.enabled ?? false;
-  const heating = state.attributes.hvac_action === "heating";
+  const heat = heatView(card.data.heat[entityId], state.attributes);
   const currentPreset = state.attributes.preset_mode ?? "none";
   const exceptionToday = plan.exceptions[isoDate(today)] !== undefined;
   const holidayToday = holidayName(today, card.holidays);
@@ -79,9 +79,9 @@ export function renderRoom(
     <div class="head">
       <div class="title" @click=${toggle}>
         ${renderRing(
-          heatDemand(state.attributes.current_temperature, state.attributes.temperature),
-          activeColor({ t: "00:00", temp: state.attributes.temperature ?? 20 }, card.scheme),
-          heating,
+          heat.demand,
+          activeColor({ t: "00:00", temp: heat.target ?? 20 }, card.scheme),
+          heat.flame,
         )}
         <div class="tt">
           <div class="name">

@@ -159,7 +159,7 @@ class OverrideWatch(ComponentBase):
             if not _relevant_change(old, new):
                 return
             if _changed_target(old, new) and self._is_manual(entity_id, event.context):
-                self._handle_manual_change(entity_id)
+                self._handle_manual_change(entity_id, event.context)
                 return
         self.coordinator.async_update_deviations()
 
@@ -181,7 +181,7 @@ class OverrideWatch(ComponentBase):
             and override.active(dt_util.utcnow())
         )
 
-    def _handle_manual_change(self, entity_id: str) -> None:
+    def _handle_manual_change(self, entity_id: str, context: Context) -> None:
         coordinator = self.coordinator
         now = dt_util.utcnow()
         data = coordinator.data
@@ -193,6 +193,9 @@ class OverrideWatch(ComponentBase):
             data.settings,
         )
         coordinator.history.add(
-            entity_id, "manual_change", until=until.isoformat() if until else None
+            entity_id,
+            "manual_change",
+            context=context,
+            until=until.isoformat() if until else None,
         )
         coordinator.async_set_manual_override(entity_id, now, until)
