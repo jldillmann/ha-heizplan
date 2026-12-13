@@ -2,6 +2,7 @@
 
 import { html, type TemplateResult } from "lit";
 import type { HeizplanCard } from "./card";
+import { icon, renderSwitch as renderHaSwitch } from "./components";
 import type { Option } from "./entities";
 import { fmt } from "./format";
 import type { Settings } from "./types";
@@ -20,18 +21,14 @@ export function renderSwitch(
   label: string,
 ): TemplateResult {
   const on = card.data?.settings[key] ?? false;
-  return html`<button
-    class="switch ${on ? "on" : ""}"
-    role="switch"
-    aria-checked=${on ? "true" : "false"}
-    aria-label=${label}
-    ?disabled=${readOnly(card)}
-    @click=${() => {
-      setSetting(card, { [key]: !on });
-    }}
-  >
-    <span></span>
-  </button>`;
+  return renderHaSwitch({
+    checked: on,
+    label,
+    disabled: readOnly(card),
+    onChange: (checked) => {
+      setSetting(card, { [key]: checked });
+    },
+  });
 }
 
 export function renderChoice<K extends keyof Settings>(
@@ -78,7 +75,7 @@ export function renderNumber(
         change(-step);
       }}
     >
-      −
+      ${icon("minus")}
     </button>
     <span class="tnow">${Number.isInteger(step) ? value.toFixed(0) : fmt(value)} ${unit}</span>
     <button
@@ -88,7 +85,7 @@ export function renderNumber(
         change(step);
       }}
     >
-      +
+      ${icon("plus")}
     </button>
   </div>`;
 }

@@ -171,6 +171,39 @@ test("absences and settings", async ({ page }, info) => {
   await page.screenshot({ path: info.outputPath("absences-settings.png"), fullPage: true });
 });
 
+test("room order: drag only in the settings, up/down for the keyboard", async ({ page }, info) => {
+  await open(page);
+  const card = page.locator("heizplan-card");
+  // no drag handles in the normal view
+  await expect(card.locator(".ohandle")).toHaveCount(0);
+  await card.getByRole("button", { name: "Einstellungen" }).click();
+  const order = card.getByRole("button", { name: /^Reihenfolge der Räume/ });
+  if ((await order.getAttribute("aria-expanded")) === "false") await order.click();
+  const names = (): Promise<string[]> => card.locator(".orow .oname").allTextContents();
+  expect(await names()).toEqual(["Arbeitszimmer", "Badezimmer", "Wohnzimmer"]);
+  // drag Arbeitszimmer below Wohnzimmer
+  const first = await card.locator(".orow .ohandle").first().boundingBox();
+  const last = await card.locator(".orow").last().boundingBox();
+  if (!first || !last) throw new Error("no layout");
+  await page.mouse.move(first.x + first.width / 2, first.y + first.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(first.x + 10, last.y + last.height / 2 + 6, { steps: 6 });
+  await expect(card.locator(".orow.lift")).toContainText("wird verschoben");
+  await page.screenshot({ path: info.outputPath("order-dragging.png"), fullPage: true });
+  await page.mouse.up();
+  await expect.poll(names).toEqual(["Badezimmer", "Wohnzimmer", "Arbeitszimmer"]);
+  const calls = await page.evaluate(
+    () => (window as unknown as { hass: { calls: { service?: string }[] } }).hass.calls,
+  );
+  expect(calls).toContainEqual(
+    expect.objectContaining({ domain: "heizplan", service: "set_order" }),
+  );
+  // keyboard: arrow keys on the handle
+  await card.locator(".orow .ohandle").last().focus();
+  await page.keyboard.press("ArrowUp");
+  await expect.poll(names).toEqual(["Badezimmer", "Arbeitszimmer", "Wohnzimmer"]);
+});
+
 test("renders only when a shown entity changes", async ({ page }) => {
   await open(page);
   const renders = (): Promise<number> =>

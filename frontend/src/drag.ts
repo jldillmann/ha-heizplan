@@ -35,3 +35,10 @@ export function dragBoundary(times: readonly number[], i: number, raw: number): 
 /** Keyboard: move boundary `i` by `delta` minutes (snapped to the grid, limited). */
 export const nudgeBoundary = (times: readonly number[], i: number, delta: number): number =>
   dragBoundary(times, i, (times[i] ?? 0) + delta);
+
+/** Row index a pointer at `y` is over, given the vertical centres of the rows. */
+export function rowIndexAt(y: number, centers: readonly number[]): number {
+  let index = 0;
+  for (const c of centers) if (y > c) index += 1;
+  return Math.min(index, Math.max(0, centers.length - 1));
+}

@@ -802,6 +802,10 @@ export const cardStyles = css`
     align-items: center;
   }
   .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: var(--hp-touch);
     padding: 4px 10px;
     border-radius: 14px;
     border: 1px solid var(--hp-divider);
@@ -859,29 +863,70 @@ export const cardStyles = css`
   .olist {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    position: relative;
   }
   .orow {
     display: flex;
     align-items: center;
-    gap: 4px;
-    padding: 2px 4px 2px 8px;
+    gap: 6px;
+    min-height: 48px;
+    padding: 0 4px;
+    border-bottom: 1px solid var(--hp-divider);
     border-radius: 8px;
     background: var(--hp-surface);
-    border: 1px solid var(--hp-divider);
+    transition:
+      box-shadow 0.15s,
+      background 0.15s;
   }
-  .orow .onr {
-    width: 20px;
+  .orow:last-child {
+    border-bottom: none;
+  }
+  .orow.lift {
+    background: var(--hp-surface-2);
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22);
+    border-bottom-color: transparent;
+    position: relative;
+    z-index: 1;
+  }
+  .ohandle {
+    width: var(--hp-touch);
+    height: var(--hp-touch);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     color: var(--hp-text-2);
-    font-size: 0.8rem;
-    font-variant-numeric: tabular-nums;
+    cursor: grab;
+    touch-action: none;
+    border-radius: 8px;
+    flex: none;
+  }
+  .orow.lift .ohandle {
+    cursor: grabbing;
+  }
+  .ohandle .ic {
+    --mdc-icon-size: 22px;
+    width: 22px;
+    height: 22px;
+    vertical-align: 0;
   }
   .orow .oname {
     flex: 1;
-    font-size: 0.9rem;
+    font-size: 1rem;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+  /* up/down buttons stay reachable by keyboard and screen reader, shown on focus */
+  .oact {
+    display: inline-flex;
+  }
+  .oact:not(:focus-within) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
   .setup {
     background: var(--hp-surface);
@@ -1399,6 +1444,10 @@ export const cardStyles = css`
       padding: 8px 4px;
     }
     .chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      min-height: var(--hp-touch);
       padding: 7px 12px;
     }
     .nowctl {

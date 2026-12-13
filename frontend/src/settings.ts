@@ -16,7 +16,9 @@ import {
   proximitySensors,
 } from "./entities";
 import { DIRECTIONS, fmt } from "./format";
-import { moveInOrder } from "./plan";
+import { icon } from "./components";
+import { rowIndexAt } from "./drag";
+import { moveInOrder, moveToIndex } from "./plan";
 import {
   renderChoice,
   renderNumber,
@@ -82,8 +84,9 @@ function group(
         card.requestUpdate();
       }}
     >
-      <span>${title}</span><span class="sinfo">${groupInfo(key, data.settings, data.order)}</span
-      ><span class="gchev">▾</span>
+      <span>${title}</span
+      ><span class="sinfo">${groupInfo(key, data.settings, data.order)}</span
+      >${icon("chevron-down", "gchev")}
     </button>
     <div class="sbody">${body}</div>
   </div>`;
@@ -263,7 +266,7 @@ function notifications(card: HeizplanCard, s: Settings): TemplateResult {
         }
       </div>
     </div>
-    <div class="sub2">🪟 Fenster offen</div>
+    <div class="sub2">${icon("window-open-variant")} Fenster offen</div>
     <div class="srow">
       <span>Hinweis bei offenem Fenster</span
       >${renderSwitch(card, "window_notice", "Hinweis bei offenem Fenster")}
@@ -292,7 +295,7 @@ function notifications(card: HeizplanCard, s: Settings): TemplateResult {
       In der Companion App mit Tasten „Erinnern“ und „Ignorieren“; die Meldung verschwindet, sobald
       das Fenster zu ist.
     </div>
-    <div class="sub2">⚠ Thermostat nicht erreichbar</div>
+    <div class="sub2">${icon("alert")} Thermostat nicht erreichbar</div>
     <div class="srow">
       <span>Warnung bei Ausfall</span>${renderSwitch(card, "outage_notice", "Warnung bei Ausfall")}
     </div>
@@ -363,47 +366,97 @@ function order(card: HeizplanCard, data: CardState): TemplateResult {
       Die Reihenfolge ist in der Kartenkonfiguration (<code>entities:</code>) festgelegt.
     </div>`;
   }
-  const list = card.entities;
-  const move = (e: string, delta: number | "top"): void =>
-    void card.setOrder(moveInOrder(list, e, delta));
-  return html`<div class="olist">
+  const drag = card.orderDrag;
+  const list = drag?.list ?? card.entities;
+  const move = (e: string, delta: number): void => void card.setOrder(moveInOrder(list, e, delta));
+  const onPointerDown = (ev: PointerEvent, entityId: string): void => {
+    const handle = ev.currentTarget as HTMLElement;
+    const container = handle.closest(".olist");
+    if (!container || (ev.pointerType === "mouse" && ev.button !== 0)) return;
+    ev.preventDefault();
+    handle.setPointerCapture(ev.pointerId);
+    const original = [...list];
+    card.orderDrag = { entityId, list: original };
+    card.requestUpdate();
+    const onMove = (m: PointerEvent): void => {
+      const rows = [...container.querySelectorAll<HTMLElement>(".orow")];
+      const centers = rows.map((r) => {
+        const box = r.getBoundingClientRect();
+        return box.top + box.height / 2;
+      });
+      const next = moveToIndex(
+        card.orderDrag?.list ?? original,
+        entityId,
+        rowIndexAt(m.clientY, centers),
+      );
+      if (card.orderDrag && next.some((e, i) => e !== card.orderDrag?.list[i])) {
+        card.orderDrag = { entityId, list: next };
+        card.requestUpdate();
+      }
+    };
+    const end = (): void => {
+      handle.removeEventListener("pointermove", onMove);
+      handle.removeEventListener("pointerup", end);
+      handle.removeEventListener("pointercancel", end);
+      const result = card.orderDrag?.list ?? original;
+      card.orderDrag = null;
+      if (result.some((e, i) => e !== original[i])) void card.setOrder(result);
+      else card.requestUpdate();
+    };
+    handle.addEventListener("pointermove", onMove);
+    handle.addEventListener("pointerup", end);
+    handle.addEventListener("pointercancel", end);
+  };
+  return html`<div class="olist" role="list">
       ${list.map(
         (e, i) =>
-          html`<div class="orow">
-            <span class="onr">${i + 1}</span><span class="oname">${card.name(e)}</span>
+          html`<div
+            class="orow ${drag?.entityId === e ? "lift" : ""}"
+            role="listitem"
+            data-entity=${e}
+          >
             <button
-              class="icon"
-              title="ganz nach oben"
-              aria-label="ganz nach oben"
-              ?disabled=${i === 0}
-              @click=${() => {
-                move(e, "top");
+              class="ohandle"
+              aria-label="${card.name(e)} verschieben (Pfeiltasten oder ziehen)"
+              aria-keyshortcuts="ArrowUp ArrowDown"
+              @pointerdown=${(ev: PointerEvent) => {
+                onPointerDown(ev, e);
+              }}
+              @keydown=${(ev: KeyboardEvent) => {
+                const delta = ev.key === "ArrowUp" ? -1 : ev.key === "ArrowDown" ? 1 : 0;
+                if (!delta) return;
+                ev.preventDefault();
+                move(e, delta);
               }}
             >
-              ⤒
+              ${icon("drag")}
             </button>
-            <button
-              class="icon"
-              title="nach oben"
-              aria-label="nach oben"
-              ?disabled=${i === 0}
-              @click=${() => {
-                move(e, -1);
-              }}
-            >
-              ↑
-            </button>
-            <button
-              class="icon"
-              title="nach unten"
-              aria-label="nach unten"
-              ?disabled=${i === list.length - 1}
-              @click=${() => {
-                move(e, 1);
-              }}
-            >
-              ↓
-            </button>
+            <span class="oname">${card.name(e)}</span>
+            ${drag?.entityId === e ? html`<span class="sub">wird verschoben …</span>` : nothing}
+            <span class="oact">
+              <button
+                class="icon"
+                title="nach oben"
+                aria-label="nach oben"
+                ?disabled=${i === 0}
+                @click=${() => {
+                  move(e, -1);
+                }}
+              >
+                ${icon("arrow-up")}
+              </button>
+              <button
+                class="icon"
+                title="nach unten"
+                aria-label="nach unten"
+                ?disabled=${i === list.length - 1}
+                @click=${() => {
+                  move(e, 1);
+                }}
+              >
+                ${icon("arrow-down")}
+              </button>
+            </span>
           </div>`,
       )}
     </div>
@@ -428,7 +481,7 @@ export function renderSettings(card: HeizplanCard, data: CardState): TemplateRes
     ${group(card, data, "pre", "Vorheizen bei Heimkehr", preheat(card, s))}
     ${group(card, data, "win", "Benachrichtigungen", notifications(card, s))}
     ${group(card, data, "ft", "Feiertage", holidays(card, data))}
-    ${group(card, data, "boost", "Boost 🚀", boost(card))}
+    ${group(card, data, "boost", "Boost", boost(card))}
     ${group(card, data, "ord", "Reihenfolge der Räume", order(card, data))}
     ${group(card, data, "bak", "Sicherung", renderBackup(card, data, s))}
   </div>`;

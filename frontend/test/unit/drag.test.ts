@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { boundaryLimits, dragBoundary, minutesAt, nudgeBoundary, snap } from "../../src/drag";
+import {
+  boundaryLimits,
+  dragBoundary,
+  minutesAt,
+  nudgeBoundary,
+  rowIndexAt,
+  snap,
+} from "../../src/drag";
 
 describe("snap", () => {
   it("rounds to the nearest quarter of an hour", () => {
@@ -47,5 +54,16 @@ describe("nudgeBoundary", () => {
     expect(nudgeBoundary([360, 510], 0, -15)).toBe(345);
     expect(nudgeBoundary([360, 375], 0, 15)).toBe(360);
     expect(nudgeBoundary([360, 510], 1, 60)).toBe(570);
+  });
+});
+
+describe("rowIndexAt", () => {
+  const centers = [20, 70, 120, 170];
+  it("is the row whose centre the pointer has passed", () => {
+    expect(rowIndexAt(0, centers)).toBe(0);
+    expect(rowIndexAt(60, centers)).toBe(1);
+    expect(rowIndexAt(125, centers)).toBe(3);
+    expect(rowIndexAt(900, centers)).toBe(3);
+    expect(rowIndexAt(10, [])).toBe(0);
   });
 });

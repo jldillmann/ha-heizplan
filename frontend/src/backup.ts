@@ -9,6 +9,7 @@
 import { html, nothing, type TemplateResult } from "lit";
 import { errorText } from "./api";
 import type { HeizplanCard } from "./card";
+import { icon } from "./components";
 import { fileTargets } from "./entities";
 import { renderSelect, renderSwitch } from "./settings-controls";
 import { dShort, hhmmOf, isoDate, toHA } from "./time";
@@ -188,12 +189,16 @@ export function renderBackup(card: HeizplanCard, data: CardState, s: Settings): 
   const targets = card.hass ? fileTargets(card.hass) : [];
   return html`
     <div class="chips">
-      <button class="chip" @click=${() => void exportFile(card, false)}>⬇ Exportieren</button>
-      <button class="chip" @click=${() => void exportFile(card, true)}>⧉ Kopieren</button>
+      <button class="chip" @click=${() => void exportFile(card, false)}>
+        ${icon("download")}Exportieren
+      </button>
+      <button class="chip" @click=${() => void exportFile(card, true)}>
+        ${icon("content-copy")}Kopieren
+      </button>
       ${
         card.isAdmin
           ? html`<label class="chip filebtn"
-              >⬆ Importieren<input
+              >${icon("upload")}Importieren<input
                 type="file"
                 accept=".json,.log,.txt,application/json,text/plain"
                 hidden

@@ -123,7 +123,7 @@ export function persons(hass: HomeAssistant): string[] {
 export function notifyActions(hass: HomeAssistant): Option[] {
   return Object.keys(hass.services.notify ?? {})
     .filter((s) => s.startsWith("mobile_app_"))
-    .map((s) => ({ value: `notify.${s}`, label: `📱 ${s.slice("mobile_app_".length)}` }));
+    .map((s) => ({ value: `notify.${s}`, label: s.slice("mobile_app_".length) }));
 }
 
 /** notify.* entities (used through notify.send_message). */
@@ -155,9 +155,11 @@ export function calendars(hass: HomeAssistant): Option[] {
     .filter((e) => e.startsWith("calendar."))
     .map((e) => ({
       value: e,
-      label: `${hass.entities[e]?.platform === "holiday" ? "🎉 " : ""}${label(hass, e)}`,
+      label: label(hass, e),
+      holiday: hass.entities[e]?.platform === "holiday",
     }))
-    .sort((a, b) => Number(b.label.startsWith("🎉")) - Number(a.label.startsWith("🎉")));
+    .sort((a, b) => Number(b.holiday) - Number(a.holiday))
+    .map(({ value, label: text }) => ({ value, label: text }));
 }
 
 /** notify.* entities of the File integration (backup file). */
