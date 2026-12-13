@@ -150,7 +150,7 @@ export function renderRoom(
           ? renderEditView(card, entityId, plan, entities)
           : renderWeekView(card, entityId, plan)
         : html`<div class="mini" @click=${toggle}>
-            ${renderBar(card.timeline, entityId, plan, today, { live: true, big: false })}
+            ${renderBar(card.timeline, entityId, plan, today, { live: true, big: false, labels: false })}
             ${renderTicks()}
           </div>`
     }

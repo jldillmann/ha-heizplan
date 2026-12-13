@@ -67,6 +67,18 @@ describe("renderBar", () => {
     expect(html).toContain("left:50%");
   });
 
+  it("writes no temperatures into thin bars when labels are off", () => {
+    const withLabels = flatten(
+      renderBar(context(), ROOM, plan(), THURSDAY_NOON, { live: true, big: false }),
+    );
+    const without = flatten(
+      renderBar(context(), ROOM, plan(), THURSDAY_NOON, { live: true, big: false, labels: false }),
+    );
+    expect(withLabels).toContain('class="sl"');
+    expect(without).not.toContain('class="sl"');
+    expect(without).toContain("06:00–22:00 · 21,0° (jetzt)");
+  });
+
   it("marks the taller bar of the week view", () => {
     const big = flatten(
       renderBar(context(), ROOM, plan(), THURSDAY_NOON, { live: false, big: true }),

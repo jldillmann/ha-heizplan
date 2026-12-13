@@ -65,6 +65,9 @@
         align-items: center;
         justify-content: center;
       }
+      .tile .features {
+        padding: 0 12px 12px;
+      }
       .tile .n {
         font-weight: 500;
       }
@@ -115,7 +118,11 @@
           el.setConfig({ type: "custom:heizplan-timeline" });
           el.context = { entity_id: entity };
           el.hass = hass;
-          tile.appendChild(el);
+          // the tile card puts its features into a padded container
+          const box = document.createElement("div");
+          box.className = "features";
+          box.appendChild(el);
+          tile.appendChild(box);
         }
       }
     </script>

@@ -203,6 +203,54 @@ test("manual +/- sends one call after the presses stop", async ({ page }) => {
   expect(await sent()).toEqual([expect.objectContaining({ temperature: 19.5 })]);
 });
 
+test("tile feature: fits the feature height and hides itself without a plan", async ({ page }) => {
+  await page.clock.setFixedTime(NOW);
+  await page.goto("/frontend/test/e2e/tile.html");
+  const features = page.locator("heizplan-timeline");
+  await expect(features.locator(".tf")).toHaveCount(2);
+  for (const feature of await features.all()) {
+    const shown = (await feature.getAttribute("empty")) === null;
+    if (!shown) continue;
+    const box = await feature.boundingBox();
+    expect(box?.height).toBeLessThanOrEqual(42);
+    await expect(feature.locator(".ticks2")).toHaveCount(0);
+    await expect(feature.locator(".seg .sl")).toHaveCount(0);
+  }
+  // Küche has no plan: the element is there but hidden
+  await expect(features.nth(2)).toHaveAttribute("empty", "");
+  await expect(features.nth(2)).toBeHidden();
+  // a state change of another entity does not redraw the feature
+  await page.evaluate(() => {
+    const w = window as unknown as { renders: number };
+    w.renders = 0;
+    const el = document.querySelector("heizplan-timeline") as unknown as { updated: () => void };
+    const original = el.updated.bind(el);
+    el.updated = () => {
+      w.renders += 1;
+      original();
+    };
+  });
+  const setState = (entityId: string, state: string): Promise<void> =>
+    page.evaluate(
+      async ([id, value]) => {
+        const w = window as unknown as {
+          hass: { states: Record<string, { state: string } | undefined> };
+        };
+        const old = w.hass.states[id] ?? { entity_id: id, attributes: {} };
+        const hass = { ...w.hass, states: { ...w.hass.states, [id]: { ...old, state: value } } };
+        document.querySelectorAll("heizplan-timeline").forEach((el) => {
+          (el as unknown as { hass: unknown }).hass = hass;
+        });
+        await new Promise((r) => setTimeout(r, 50));
+      },
+      [entityId, state] as const,
+    );
+  await setState("light.flur", "on");
+  expect(await page.evaluate(() => (window as unknown as { renders: number }).renders)).toBe(0);
+  await setState("climate.wohnzimmer", "off");
+  expect(await page.evaluate(() => (window as unknown as { renders: number }).renders)).toBe(1);
+});
+
 test("exception for today", async ({ page }) => {
   await open(page);
   const room = page.locator('[data-room="climate.wohnzimmer"]');

@@ -24,6 +24,8 @@ export interface BarOptions {
   live: boolean;
   /** taller bar of the week view (segment labels, no hour ruler of its own) */
   big: boolean;
+  /** write the temperature into the segments (default); off for thin bars */
+  labels?: boolean;
 }
 
 /**
@@ -47,7 +49,7 @@ export function renderBar(
   entityId: string,
   plan: RoomPlan,
   date: Date,
-  { live, big }: BarOptions,
+  { live, big, labels = true }: BarOptions,
 ): TemplateResult {
   const now = ctx.now;
   const nowMin = minutesOf(now);
@@ -63,7 +65,7 @@ export function renderBar(
     const segPx = (widthPct / 100) * px;
     const label = slotLabel(seg.slot, temps);
     const current = live && !absenceNow && nowMin >= seg.from && nowMin < seg.to;
-    const text = labelVariants(seg.slot, temps).find((t) => fits(t, segPx)) ?? "";
+    const text = labels ? (labelVariants(seg.slot, temps).find((t) => fits(t, segPx)) ?? "") : "";
     const bg = current && seg.slot ? activeColor(seg.slot, scheme) : slotColor(seg.slot, scheme);
     const fg = textOn(bg);
     const classes = [
