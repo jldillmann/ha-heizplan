@@ -9,8 +9,9 @@ import type { HeizplanCard } from "./card";
 import { activeColor, textOn } from "./colors";
 import { renderEditView } from "./edit-view";
 import { fmt, presetName } from "./format";
-import { canBoost } from "./manual";
-import { holidayName } from "./plan";
+import { canBoost, renderQuickStep, shownTarget } from "./manual";
+import { clone, holidayName } from "./plan";
+import type { RoomPlan } from "./types";
 import { describeStatus, statusContext, type StatusView } from "./status";
 import { isoDate } from "./time";
 import { renderWeekView } from "./week";
@@ -29,15 +30,18 @@ function renderStatus(
   view: StatusView,
   extra: TemplateResult,
 ): TemplateResult {
+  // compact, as high as the chip beside it; the touch target is larger than what is drawn
   const reset = view.reset
     ? html`<button
-        class="link"
+        class="endbtn"
+        title=${view.reset}
+        aria-label=${view.reset}
         @click=${(e: Event) => {
           e.stopPropagation();
           void card.run(() => card.api.resetOverride(entityId), entityId);
         }}
       >
-        ${view.reset}
+        <span class="endbody">${icon("close")}Beenden</span>
       </button>`
     : nothing;
   return html`${extra}${
@@ -49,6 +53,24 @@ function renderStatus(
   }${reset}${view.note ? html`<span class="sub">${view.note}</span>` : nothing}${
     view.current ? pill(view.current.label, activeColor(view.current.slot, card.scheme)) : nothing
   }${view.next ? html`<span class="sub">→ ${view.next}</span>` : nothing}`;
+}
+
+/**
+ * The plan switch of a room without a stored plan: save the plan shown (the
+ * draft, else the default template) as an enabled plan.
+ */
+async function adoptPlan(card: HeizplanCard, entityId: string): Promise<void> {
+  const draft = card.drafts[entityId];
+  const plan: RoomPlan = { ...clone(card.plan(entityId)), enabled: true };
+  if (draft) draft.enabled = true;
+  // while the editor is open its draft stays; otherwise the draft is done
+  await card.save(entityId, plan, !card.edit[entityId]);
+  if (!card.error) {
+    card.info = draft
+      ? `Plan für ${card.name(entityId)} übernommen und aktiviert.`
+      : `Standardplan für ${card.name(entityId)} übernommen und aktiviert. Anpassen mit „Wochenplan bearbeiten“.`;
+    card.requestUpdate();
+  }
 }
 
 export function renderRoom(
@@ -78,6 +100,8 @@ export function renderRoom(
     statusContext(card.data, state, entityId, card.now, card.presetTemps(entityId)),
   );
   const offline = view.badge?.kind === "offline";
+  // −/+ needs a reachable thermostat with a target temperature
+  const adjustable = !offline && shownTarget(card, entityId) !== undefined;
   const badges = html`${dirty ? html`<span class="badge warn">ungespeichert</span>` : nothing}${
     exceptionToday
       ? html`<span class="badge ex">${icon("pencil")}heute geändert</span>`
@@ -91,7 +115,7 @@ export function renderRoom(
   }`;
   const name = card.name(entityId);
   return html`<div
-    class="room ${open ? "open" : ""} ${stored && !enabled ? "paused" : ""} ${offline ? "offline" : ""}"
+    class="room ${open ? "open" : ""} ${stored && !enabled ? "paused" : ""} ${offline ? "offline" : ""} ${stored ? "" : "template"}"
     data-room=${entityId}
   >
     <div class="head">
@@ -109,12 +133,13 @@ export function renderRoom(
       <div class="temps" @click=${toggle}>
         <span class="big">${fmt(state.attributes.current_temperature)}°</span>
         <span class="sub"
-          >${offline ? "zuletzt " : "Soll "}${fmt(state.attributes.temperature)}°${
+          >${offline ? "zuletzt " : "Soll "}${fmt(offline ? state.attributes.temperature : shownTarget(card, entityId))}°${
             currentPreset !== "none" && !offline ? ` · ${presetName(currentPreset)}` : ""
           }</span
         >
       </div>
       <div class="status" @click=${toggle}>${renderStatus(card, entityId, view, badges)}</div>
+      ${adjustable ? renderQuickStep(card, entityId, "head") : nothing}
       <div class="ctl">
         ${
           canBoost(card, entityId)
@@ -131,11 +156,18 @@ export function renderRoom(
         ${renderSwitch({
           checked: enabled,
           label: `Plan aktiv: ${name}`,
-          title: stored ? (enabled ? "Plan pausieren" : "Plan aktivieren") : "Erst Plan anlegen",
-          disabled: !stored,
+          title: stored
+            ? enabled
+              ? "Plan pausieren"
+              : "Plan aktivieren"
+            : "Vorlage als Plan übernehmen und aktivieren",
+          disabled: !!card.busy[entityId],
           onChange: () => {
             const base = card.stored(entityId);
-            if (!base) return;
+            if (!base) {
+              void adoptPlan(card, entityId);
+              return;
+            }
             base.enabled = !base.enabled;
             const draft = card.drafts[entityId];
             if (draft) draft.enabled = base.enabled;
@@ -156,7 +188,7 @@ export function renderRoom(
       open
         ? card.edit[entityId]
           ? renderEditView(card, entityId, plan, entities)
-          : renderWeekView(card, entityId, plan)
+          : renderWeekView(card, entityId, plan, adjustable)
         : html`<div class="mini" @click=${toggle}>
             ${renderBar(card.timeline, entityId, plan, today, { live: true, big: false, labels: false })}
             ${renderTicks()}

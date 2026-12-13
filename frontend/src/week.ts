@@ -1,14 +1,15 @@
 /**
  * The opened room, read-only: the week as seven bars (Monday to Sunday, each
  * the next occurrence of its weekday), the actions and the folds for the
- * history and the manual control. Editing is a separate mode (edit-view.ts).
+ * history and the preset. On narrow cards the −/+ of the target comes first
+ * (wide cards have it in the room head). Editing is a separate mode (edit-view.ts).
  */
 
 import { html, nothing, type TemplateResult } from "lit";
 import type { HeizplanCard } from "./card";
 import { icon } from "./components";
 import { renderHistory } from "./history-view";
-import { canBoost, renderManual } from "./manual";
+import { canBoost, renderPreset, renderQuickStep } from "./manual";
 import { minutesAt, SNAP_MINUTES } from "./drag";
 import { describeDay, effectiveAbsences, renderBar, renderTicks } from "./timeline";
 import { addDays, DAYS, DAYS_LONG, isoDate, weekday } from "./time";
@@ -48,6 +49,7 @@ export function renderWeekView(
   card: HeizplanCard,
   entityId: string,
   plan: RoomPlan,
+  adjustable: boolean,
 ): TemplateResult {
   const today = card.now;
   const stored = card.data?.rooms[entityId];
@@ -55,6 +57,7 @@ export function renderWeekView(
   const tomorrow = addDays(today, 1);
   const boostMinutes = card.data?.settings.boost_minutes ?? 30;
   return html`<div class="week">
+    ${adjustable ? renderQuickStep(card, entityId, "top") : nothing}
     <div class="wk">
       ${rows.map((row, i) => {
         const tip = rowTooltip(row, card.holidays);
@@ -210,8 +213,8 @@ export function renderWeekView(
     ${fold(card, `${entityId}|history`, html`${icon("chart-line")}Verlauf Soll/Ist`, () =>
       renderHistory(card, entityId),
     )}
-    ${fold(card, `${entityId}|manual`, html`${icon("thermometer")}Jetzt manuell steuern`, () =>
-      renderManual(card, entityId),
+    ${fold(card, `${entityId}|manual`, html`${icon("thermometer")}Preset jetzt wählen`, () =>
+      renderPreset(card, entityId),
     )}
   </div>`;
 }

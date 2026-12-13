@@ -93,6 +93,7 @@
     <div id="root"></div>
     <script type="module">
       if (location.search.includes("dark")) document.documentElement.classList.add("dark");
+      await import("./ha-icon.js");
       import { createHass, STATE } from "./mock-hass.js";
       import { scenario } from "./scenarios.js";
       await import("../../../custom_components/heizplan/www/heizplan-card.js");
