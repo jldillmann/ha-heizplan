@@ -8,6 +8,7 @@
 import { isPreset } from "./format";
 import { segments, type HolidayRule } from "./plan";
 import type { HistoryRow } from "./stats-calc";
+import { dayEnd, dayStart, instantAtWall, windowStart } from "./stats-calc";
 import { UNAVAILABLE_STATES, type RoomPlan } from "./types";
 
 export type ChartRange = "24h" | "7d";
@@ -39,6 +40,11 @@ export interface ChartData {
   /** value range of everything drawn (without padding) */
   min: number;
   max: number;
+}
+
+/** Time window of a range: today (24 h) or the last 6 days plus today (7 days), midnight to midnight in the HA zone. */
+export function chartWindow(range: ChartRange, nowMs: number): { from: number; to: number } {
+  return { from: range === "24h" ? dayStart(nowMs) : windowStart(nowMs), to: dayEnd(nowMs) };
 }
 
 const rowTime = (row: HistoryRow): number =>
@@ -139,7 +145,7 @@ export function mapHistory(
 export function plannedSpans(
   plan: RoomPlan | null,
   day: Date,
-  dayStart: number,
+  dayStartMs: number,
   holidays: HolidayRule,
   presetTemps: Record<string, number>,
   now: number,
@@ -152,7 +158,12 @@ export function plannedSpans(
     if (!slot) continue;
     const v = isPreset(slot) ? presetTemps[slot.preset] : slot.temp;
     if (v === undefined) continue;
-    const part = clip(dayStart + seg.from * 60000, dayStart + seg.to * 60000, now, to);
+    const part = clip(
+      instantAtWall(dayStartMs, seg.from),
+      instantAtWall(dayStartMs, seg.to),
+      now,
+      to,
+    );
     if (part) out.push({ from: part[0], to: part[1], v });
   }
   return out;

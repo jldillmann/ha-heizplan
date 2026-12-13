@@ -1,5 +1,14 @@
-import { describe, expect, it } from "vitest";
-import { chartData, istAt, mapHistory, plannedSpans, valueAt, yAxis } from "../../src/chart-data";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { setTimeZone } from "../../src/time";
+import {
+  chartData,
+  chartWindow,
+  istAt,
+  mapHistory,
+  plannedSpans,
+  valueAt,
+  yAxis,
+} from "../../src/chart-data";
 import { NO_HOLIDAYS } from "../../src/plan";
 import type { HistoryRow } from "../../src/stats-calc";
 import type { RoomPlan } from "../../src/types";
@@ -131,5 +140,58 @@ describe("chartData, axis and lookups", () => {
     expect(valueAt(d.soll, at(11))).toBeNull();
     expect(istAt(d.ist, at(7.5))).toBe(19.5);
     expect(istAt(d.ist, at(11))).toBeNull();
+  });
+});
+
+describe("DST (Europe/Berlin)", () => {
+  beforeEach(() => {
+    setTimeZone("Europe/Berlin");
+  });
+  afterEach(() => {
+    setTimeZone(null);
+  });
+  const iso = (ms: number): string => new Date(ms).toISOString();
+
+  it("the day of the spring change (last Sunday of March) is 23 h long", () => {
+    const now = Date.parse("2026-03-29T12:00:00+02:00");
+    const { from, to } = chartWindow("24h", now);
+    expect(iso(from)).toBe("2026-03-28T23:00:00.000Z"); // 00:00 CET
+    expect(iso(to)).toBe("2026-03-29T22:00:00.000Z"); // 00:00 CEST of Monday
+    expect((to - from) / H).toBe(23);
+  });
+
+  it("the day of the autumn change (last Sunday of October) is 25 h long", () => {
+    const now = Date.parse("2026-10-25T12:00:00+01:00");
+    const { from, to } = chartWindow("24h", now);
+    expect(iso(from)).toBe("2026-10-24T22:00:00.000Z");
+    expect(iso(to)).toBe("2026-10-25T23:00:00.000Z");
+    expect((to - from) / H).toBe(25);
+  });
+
+  it("the 7-day window starts at local midnight even across the change", () => {
+    const now = Date.parse("2026-03-31T12:00:00+02:00");
+    expect(iso(chartWindow("7d", now).from)).toBe("2026-03-24T23:00:00.000Z");
+    const autumn = Date.parse("2026-10-27T12:00:00+01:00");
+    expect(iso(chartWindow("7d", autumn).from)).toBe("2026-10-20T22:00:00.000Z");
+  });
+
+  it("planned slots are placed by wall-clock time on a change day", () => {
+    const plan: RoomPlan = {
+      enabled: true,
+      days: Array.from({ length: 7 }, () => [
+        { t: "01:00", temp: 17 },
+        { t: "06:00", temp: 21 },
+      ]),
+      exceptions: {},
+    };
+    const day = new Date(2026, 2, 29);
+    const start = Date.parse("2026-03-28T23:00:00Z");
+    const end = Date.parse("2026-03-29T22:00:00Z");
+    const spans = plannedSpans(plan, day, start, NO_HOLIDAYS, {}, start, end);
+    // 06:00 CEST = 04:00Z although only 5 h of the day have passed since 01:00 CET
+    expect(iso(spans.find((s) => s.v === 21 && s.from > start)?.from ?? 0)).toBe(
+      "2026-03-29T04:00:00.000Z",
+    );
+    expect(iso(spans[spans.length - 1]?.to ?? 0)).toBe("2026-03-29T22:00:00.000Z");
   });
 });

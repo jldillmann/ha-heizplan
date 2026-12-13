@@ -4,6 +4,7 @@ import { html, nothing, svg, type TemplateResult } from "lit";
 import type { HeizplanCard } from "./card";
 import {
   chartData,
+  chartWindow,
   istAt,
   plannedSpans,
   valueAt,
@@ -14,7 +15,7 @@ import {
   type TimedValue,
 } from "./chart-data";
 import { fmt } from "./format";
-import { dayStart, DAY, windowStart, type HistoryRow } from "./stats-calc";
+import { dayStart, DAY, instantAtWall, type HistoryRow } from "./stats-calc";
 import { DAYS, pad, toHA, weekday } from "./time";
 
 const HOUR = 3600000;
@@ -24,12 +25,6 @@ export const RANGES: { id: ChartRange; label: string }[] = [
   { id: "24h", label: "24 h" },
   { id: "7d", label: "7 Tage" },
 ];
-
-/** Time window of a range: today (24 h) or the last 6 days plus today (7 days). */
-export function chartWindow(range: ChartRange, nowMs: number): { from: number; to: number } {
-  const today = dayStart(nowMs);
-  return { from: range === "24h" ? today : windowStart(nowMs), to: today + DAY };
-}
 
 const pathOf = (points: readonly { x: number; y: number }[]): string =>
   points.map((p, i) => `${i ? "L" : "M"}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
@@ -88,19 +83,20 @@ export function renderChart(
   const grid: TemplateResult[] = [];
   if (range === "24h") {
     for (let i = 0; i <= 8; i++) {
-      const t = from + i * 3 * HOUR;
-      const hour = i === 8 ? 24 : toHA(t).getHours();
+      const hour = i * 3;
+      const t = instantAtWall(from, hour * 60);
       grid.push(svg`<line class="cg" x1=${x(t)} x2=${x(t)} y1=${PAD.top} y2=${PAD.top + plotH} />
         <text class="cx" x=${x(t)} y=${H - 26} text-anchor="middle">${hour}</text>`);
     }
   } else {
     for (let i = 0; i <= 7; i++) {
-      const t = from + i * DAY;
+      const t = i === 7 ? to : instantAtWall(dayStart(from + i * DAY + 2 * HOUR), 0);
       grid.push(svg`<line class="cg" x1=${x(t)} x2=${x(t)} y1=${PAD.top} y2=${PAD.top + plotH} />`);
       if (i < 7) {
+        const next = i === 6 ? to : instantAtWall(dayStart(from + (i + 1) * DAY + 2 * HOUR), 0);
         const label = DAYS[weekday(toHA(t + 12 * HOUR))];
         grid.push(
-          svg`<text class="cx" x=${x(t + DAY / 2)} y=${H - 26} text-anchor="middle">${label}</text>`,
+          svg`<text class="cx" x=${x((t + next) / 2)} y=${H - 26} text-anchor="middle">${label}</text>`,
         );
       }
     }
