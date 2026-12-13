@@ -280,10 +280,10 @@ def _as_float(value: Any) -> float | None:
 
 
 def _preset_temperatures(value: Any) -> dict[str, float]:
-    """``bt_preset_temperatures`` of Better Thermostat (preset -> °C), without unusable entries."""
+    """``bt_preset_temperatures`` (preset in lower case -> °C), without unusable entries."""
     if not isinstance(value, Mapping):
         return {}
-    return {str(k): t for k, v in value.items() if (t := _as_float(v)) is not None}
+    return {str(k).lower(): t for k, v in value.items() if (t := _as_float(v)) is not None}
 
 
 @dataclass(frozen=True, slots=True)

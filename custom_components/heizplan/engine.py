@@ -538,6 +538,7 @@ class HeatDemand:
 
     current_temperature: float | None  # measured by the thermostat
     target_temperature: float | None  # planned target in °C (None: unknown, e.g. unknown preset)
+    goal: float | None  # effective target: the planned one, the setpoint without a plan target
     kelvin: float  # target - current, 0 if it is not heating, a window is open or it is offline
     call_for_heat: bool  # Better Thermostat calls for heat (and may heat at all)
     online: bool = True  # the thermostat is reachable
@@ -565,7 +566,7 @@ def target_temperature(
     if target.temperature is not None:
         return target.temperature
     assert target.preset is not None  # noqa: S101 - type narrowing, guaranteed by Target
-    return preset_temperatures.get(target.preset)
+    return preset_temperatures.get(target.preset.lower())
 
 
 def heat_demand(
@@ -579,23 +580,26 @@ def heat_demand(
     online: bool = True,
     call_for_heat: bool | None = None,
 ) -> HeatDemand:
-    """Heat demand of a room: planned target minus current temperature, in K (never negative).
+    """Heat demand of a room: target minus current temperature, in K (never negative).
 
-    The demand is 0 while the thermostat is off, a window is open, the thermostat
-    is offline or a temperature is unknown. ``target`` without a known temperature
-    (a preset the thermostat does not tell) falls back to the ``setpoint`` the
-    thermostat regulates to. ``call_for_heat`` is Better Thermostat's own request,
-    false in the same cases.
+    The target is the planned one (``target``; a preset has the temperature in
+    ``preset_temperatures``). Without a planned target (manual change, boost, paused
+    room, no slot) the thermostat's ``setpoint`` is the ``goal``; a preset whose
+    temperature is unknown has none (the demand then uses the setpoint). The demand is 0
+    while the thermostat is off, a window is open, it is offline or a temperature is
+    unknown. ``call_for_heat`` is Better Thermostat's own request, false in the same
+    cases.
     """
     planned = target_temperature(target, preset_temperatures or {})
     if not online:
-        return HeatDemand(None, planned, 0.0, False, online=False)
+        return HeatDemand(None, planned, None, 0.0, False, online=False)
+    goal = setpoint if target is None else planned
     heating = hvac_on and not window_open
-    goal = planned if planned is not None else setpoint
+    reference = goal if goal is not None else setpoint
     kelvin = 0.0
-    if heating and goal is not None and current is not None:
-        kelvin = round(max(0.0, goal - current), 1)
-    return HeatDemand(current, planned, kelvin, heating and bool(call_for_heat))
+    if heating and reference is not None and current is not None:
+        kelvin = round(max(0.0, reference - current), 1)
+    return HeatDemand(current, planned, goal, kelvin, heating and bool(call_for_heat))
 
 
 __all__ = [

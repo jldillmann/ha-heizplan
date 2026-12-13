@@ -161,7 +161,7 @@ class _RoomSensor(HeizplanRoomEntity, SensorEntity):
 
 
 class TargetSensor(_RoomSensor):
-    """Target temperature that applies to the room now (planned or of the preset)."""
+    """Target temperature of the room now: planned, else what its thermostat is set to."""
 
     _attr_device_class = SensorDeviceClass.TEMPERATURE
     _attr_state_class = SensorStateClass.MEASUREMENT
@@ -171,9 +171,10 @@ class TargetSensor(_RoomSensor):
     def _update_from_coordinator(self) -> None:
         room = self.room
         target = room.decision.target if room.decision is not None else None
-        # a preset target has the temperature the thermostat tells for it, else none
+        # the planned target (a preset: its temperature, if known); without a planned target
+        # (manual change, boost, paused) what the thermostat is set to
         self._attr_available = room.heat.online
-        self._attr_native_value = room.heat.target_temperature
+        self._attr_native_value = room.heat.goal
         self._attr_extra_state_attributes = {"preset": target.preset if target else None}
 
 

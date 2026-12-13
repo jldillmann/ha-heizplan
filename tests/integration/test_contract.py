@@ -85,7 +85,7 @@ def contract() -> dict[str, Any]:
         "absence": _keys(Absence(id="a", start=NOW, end=NOW).to_dict()),
         "decision": _keys(decision.as_dict()),
         "deviation": _keys(deviation.as_dict()),
-        "heat": _keys(HeatDemand(20.0, 21.0, 1.0, True).as_dict()),
+        "heat": _keys(HeatDemand(20.0, 21.0, 21.0, 1.0, True).as_dict()),
         "next_change": _keys(NextChange(at=NOW, entity_id=None, target=target).as_dict()),
         "enums": {
             "away_source": [s.value for s in AwaySource],

@@ -21,11 +21,12 @@ def test_target_temperature() -> None:
     assert target_temperature(Target(preset="eco"), PRESETS) == 18.0
     assert target_temperature(Target(preset="boost"), PRESETS) is None  # not told
     assert target_temperature(Target(preset="eco"), {}) is None
+    assert target_temperature(Target(preset="Eco"), PRESETS) == 18.0  # keys are lower case
 
 
 def test_demand_is_target_minus_current() -> None:
     demand = heat_demand(Target(temperature=21.0), current=19.25, call_for_heat=True)
-    assert demand == HeatDemand(19.25, 21.0, 1.8, True)  # rounded to 0.1 K
+    assert demand == HeatDemand(19.25, 21.0, 21.0, 1.8, True)  # rounded to 0.1 K
     assert demand.as_dict() == {
         "current_temperature": 19.25,
         "target_temperature": 21.0,
@@ -57,6 +58,9 @@ def test_no_demand_when_there_is_nothing_to_heat(case: dict[str, object]) -> Non
     assert demand.kelvin == 0.0
     assert not demand.call_for_heat
     assert not demand.needs_heat
+    assert demand.online == (case.get("online", True))
+    if not demand.online:
+        assert demand.goal is None
 
 
 def test_unknown_current_temperature_is_no_demand_but_keeps_the_call_for_heat() -> None:
@@ -66,11 +70,14 @@ def test_unknown_current_temperature_is_no_demand_but_keeps_the_call_for_heat() 
 
 def test_unknown_preset_temperature_falls_back_to_the_setpoint() -> None:
     demand = heat_demand(Target(preset="boost"), current=19.0, setpoint=24.0)
-    assert demand.target_temperature is None
+    assert (demand.target_temperature, demand.goal) == (None, None)  # unknown
     assert demand.kelvin == 5.0
-    # without any target: what the thermostat regulates to
-    assert heat_demand(None, current=19.0, setpoint=20.0).kelvin == 1.0
+    # without a planned target (manual change, paused): what the thermostat is set to
+    without = heat_demand(None, current=19.0, setpoint=20.0)
+    assert (without.target_temperature, without.goal, without.kelvin) == (None, 20.0, 1.0)
     assert heat_demand(None, current=19.0).kelvin == 0.0
+    # the planned target wins over the setpoint
+    assert heat_demand(Target(temperature=21.0), current=19.0, setpoint=25.0).goal == 21.0
 
 
 def test_needs_heat() -> None:

@@ -24,6 +24,7 @@ from custom_components.heizplan.const import DOMAIN
 from custom_components.heizplan.coordinator import HeizplanCoordinator
 from custom_components.heizplan.engine import RoomStatus
 from custom_components.heizplan.entity import entity_unique_id
+from custom_components.heizplan.runtime import ChangeKind
 
 from .conftest import (
     BAD,
@@ -389,3 +390,67 @@ async def test_sensors_without_rooms(
     assert hass.states.get("sensor.heizplan_warmebedarf").state == "0.0"  # type: ignore[union-attr]
     assert hass.states.get("sensor.heizplan_raume_heizen").state == "0"  # type: ignore[union-attr]
     assert hass.states.get("binary_sensor.heizplan_heizbedarf").state == STATE_OFF  # type: ignore[union-attr]
+
+
+async def test_target_without_a_planned_target_is_the_setpoint(
+    hass: HomeAssistant, setup_heizplan: SetupHeizplan, climate_calls: ClimateCalls
+) -> None:
+    """Manual change, boost and paused room: the Soll sensor shows what the thermostat is set to."""
+    f = await fixture(hass, setup_heizplan, temperature=20.0)
+    assert f.state("sensor", "target").state == "17.0"  # planned: preset sleep
+    set_climate(
+        hass,
+        WOHNZIMMER,
+        preset_mode="none",
+        temperature=23.0,
+        current_temperature=19.0,
+        bt_preset_temperatures=PRESET_TEMPERATURES,
+    )
+    await hass.async_block_till_done()
+    assert f.state("sensor", "status").state == "manual"
+    assert f.state("sensor", "target").state == "23.0"
+    assert f.state("sensor", "room_heat_demand").state == "4.0"
+
+    await f.coordinator.async_set_room_enabled(WOHNZIMMER, False)
+    await hass.async_block_till_done()
+    assert f.state("sensor", "status").state == "paused"
+    assert f.state("sensor", "target").state == "23.0"
+
+
+async def test_preset_temperature_from_the_number_entities_of_the_device(
+    hass: HomeAssistant, setup_heizplan: SetupHeizplan, climate_calls: ClimateCalls
+) -> None:
+    """Without ``bt_preset_temperatures`` the presets' number entities tell; the attribute wins."""
+    f = await fixture(hass, setup_heizplan, bt_preset_temperatures=None)
+    assert f.state("sensor", "target").state == STATE_UNKNOWN
+    registry = er.async_get(hass)
+
+    def number(object_id: str, value: str, name: str | None = None) -> None:
+        registry.async_get_or_create(
+            "number",
+            "better_thermostat",
+            object_id,
+            suggested_object_id=object_id,
+            device_id=f.wohnzimmer.device_id,
+        )
+        hass.states.async_set(f"number.{object_id}", value, {"friendly_name": name or object_id})
+
+    number("wohnzimmer_bt_eco_preset", "18.0")  # another preset
+    number("something_else_schlaf", "12.0")  # not a preset
+    number("wohnzimmer_bt_sleep_preset", "unavailable")  # not usable
+    await hass.async_block_till_done()
+    f.coordinator.notify(ChangeKind.DECISIONS, {WOHNZIMMER})
+    await hass.async_block_till_done()
+    assert f.state("sensor", "target").state == STATE_UNKNOWN
+
+    number("wohnzimmer_bt_schlaf_voreinstellung", "16.5", "Voreinstellung Schlafen")
+    f.coordinator.notify(ChangeKind.DECISIONS, {WOHNZIMMER})
+    await hass.async_block_till_done()
+    state = f.state("sensor", "target")
+    assert state.state == "16.5"
+    assert state.attributes["preset"] == "sleep"
+
+    # the attribute of Better Thermostat wins
+    set_climate(hass, WOHNZIMMER, preset_mode="sleep", bt_preset_temperatures={"Sleep": 17.0})
+    await hass.async_block_till_done()
+    assert f.state("sensor", "target").state == "17.0"
