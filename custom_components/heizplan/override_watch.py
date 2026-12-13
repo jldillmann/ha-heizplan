@@ -24,20 +24,18 @@ from typing import TYPE_CHECKING
 
 from homeassistant.const import ATTR_TEMPERATURE
 from homeassistant.core import (
-    CALLBACK_TYPE,
     Context,
     Event,
     EventStateChangedData,
     State,
     callback,
 )
-from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.util import dt as dt_util
 
 from . import engine
 from .const import ATTR_CALL_FOR_HEAT, ATTR_PRESET_MODE, ATTR_WINDOW_OPEN, MANUAL_SETTLE_SECONDS
 from .models import OverrideKind
-from .runtime import UNAVAILABLE_STATES, ChangeKind, ComponentBase
+from .runtime import UNAVAILABLE_STATES, ComponentBase
 
 if TYPE_CHECKING:
     from .coordinator import HeizplanCoordinator
@@ -78,26 +76,14 @@ class OverrideWatch(ComponentBase):
     def __init__(self, coordinator: HeizplanCoordinator) -> None:
         super().__init__(coordinator)
         self._settled = False  # manual changes are detected (see "Settle delay")
-        self._tracked: frozenset[str] = frozenset()
-        self._unsub_states: CALLBACK_TYPE | None = None
         self._settle = self.timer(self._on_settled)
 
     def on_start(self) -> None:
         """Track the rooms; the settle delay starts once Home Assistant runs."""
-        self.track(
-            self.coordinator.async_add_listener(self._async_on_rooms_changed, ChangeKind.ROOMS)
-        )
-        self._subscribe()
-
-    def on_stop(self) -> None:
-        """Release the state subscription."""
-        if self._unsub_states is not None:
-            self._unsub_states()
-            self._unsub_states = None
-        self._tracked = frozenset()
+        self.track_rooms(self._async_on_state_change)
 
     # ------------------------------------------------------------------
-    # settle delay and subscriptions
+    # settle delay
     # ------------------------------------------------------------------
 
     def on_started(self) -> None:
@@ -111,24 +97,6 @@ class OverrideWatch(ComponentBase):
     def _on_settled(self, _now: datetime) -> None:
         self._settled = True
         _LOGGER.debug("Heizplan: detecting manual changes from now on")
-
-    @callback
-    def _async_on_rooms_changed(self, _kind: ChangeKind) -> None:
-        self._subscribe()
-
-    def _subscribe(self) -> None:
-        coordinator = self.coordinator
-        wanted = frozenset(set(coordinator.data.rooms).difference(coordinator.registry.orphaned))
-        if wanted == self._tracked and self._unsub_states is not None:
-            return
-        if self._unsub_states is not None:
-            self._unsub_states()
-            self._unsub_states = None
-        self._tracked = wanted
-        if wanted:
-            self._unsub_states = async_track_state_change_event(
-                self.hass, sorted(wanted), self._async_on_state_change
-            )
 
     # ------------------------------------------------------------------
     # state changes

@@ -10,7 +10,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
-from custom_components.heizplan.runtime import ComponentBase, Timer
+from custom_components.heizplan.runtime import ChangeKind, ChangeNotifier, ComponentBase, Timer
 
 
 async def test_timer_fires_once_and_can_be_rearmed(
@@ -89,3 +89,52 @@ async def test_component_base_stops_what_it_tracks(
     async_fire_time_changed(hass)
     await hass.async_block_till_done()
     assert "fired" not in events
+
+
+async def test_track_rooms_follows_planned_thermostats(hass: HomeAssistant) -> None:
+    """``track_rooms`` follows rooms minus orphaned (and extras), re-subscribes, releases."""
+    notifier = ChangeNotifier()
+    coordinator = MagicMock()
+    coordinator.hass = hass
+    coordinator.data.rooms = {"climate.a": None, "climate.b": None}
+    coordinator.registry.orphaned = {"climate.b"}
+    coordinator.async_add_listener = notifier.async_add_listener
+    seen: list[str] = []
+    extra = {"climate.x"}
+
+    class Probe(ComponentBase):
+        def on_start(self) -> None:
+            self.track_rooms(
+                lambda event: seen.append(event.data["entity_id"]), extra=lambda: extra
+            )
+
+    probe = Probe(coordinator)
+    await probe.async_start()
+    assert probe.tracked_rooms == {"climate.a", "climate.x"}
+    for entity_id in ("climate.a", "climate.b", "climate.x"):
+        hass.states.async_set(entity_id, "heat")
+    await hass.async_block_till_done()
+    assert sorted(seen) == ["climate.a", "climate.x"]
+
+    # rooms change: re-subscribed
+    coordinator.registry.orphaned = set()
+    notifier.notify(ChangeKind.ROOMS)
+    assert probe.tracked_rooms == {"climate.a", "climate.b", "climate.x"}
+    # an extra that changes for other reasons is picked up on demand
+    extra.clear()
+    probe.retrack_rooms()
+    assert probe.tracked_rooms == {"climate.a", "climate.b"}
+    seen.clear()
+    for entity_id in ("climate.a", "climate.b", "climate.x"):
+        hass.states.async_set(entity_id, "off")
+    await hass.async_block_till_done()
+    assert sorted(seen) == ["climate.a", "climate.b"]
+
+    # released on stop, rooms changes are no longer followed
+    probe.async_stop()
+    assert probe.tracked_rooms == frozenset()
+    notifier.notify(ChangeKind.ROOMS)
+    assert probe.tracked_rooms == frozenset()
+    hass.states.async_set("climate.a", "heat")
+    await hass.async_block_till_done()
+    assert sorted(seen) == ["climate.a", "climate.b"]

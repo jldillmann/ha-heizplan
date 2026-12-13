@@ -31,7 +31,6 @@ from homeassistant.core import (
     callback,
 )
 from homeassistant.helpers import entity_registry as er
-from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.util import dt as dt_util
 
 from .const import ATTR_WINDOW_OPEN, CLIMATE_DOMAIN
@@ -79,9 +78,7 @@ class RoomWatch(ComponentBase):
         self.offline: dict[str, datetime] = {}  # entity_id -> unreachable since
         self._listeners: list[WatchListener] = []
         self._rooms: frozenset[str] = frozenset()  # thermostats with a plan
-        self._tracked: frozenset[str] = frozenset()
         self._started = False
-        self._unsub_states: CALLBACK_TYPE | None = None
 
     @callback
     def add_listener(self, listener: WatchListener) -> CALLBACK_TYPE:
@@ -109,13 +106,11 @@ class RoomWatch(ComponentBase):
     def on_started(self) -> None:
         """Track the rooms."""
         self._started = True
-        self._subscribe()
+        self._refresh()
+        self.track_rooms(self._async_on_state, extra=self._better_thermostats)
 
     def on_stop(self) -> None:
-        """Release the state subscription."""
-        if self._unsub_states is not None:
-            self._unsub_states()
-            self._unsub_states = None
+        """Nothing is followed any more."""
         self._started = False
 
     # ------------------------------------------------------------------
@@ -124,7 +119,7 @@ class RoomWatch(ComponentBase):
 
     @callback
     def _async_on_rooms(self, _kind: ChangeKind) -> None:
-        self._subscribe()
+        self._refresh()
 
     @callback
     def _registry_filter(self, data: er.EventEntityRegistryUpdatedData) -> bool:
@@ -132,7 +127,7 @@ class RoomWatch(ComponentBase):
         if not self._started:
             return False
         entity_ids = {data["entity_id"], data.get("old_entity_id")}
-        if self._tracked.intersection(entity_ids):
+        if self.tracked_rooms.intersection(entity_ids):
             return True
         entry = er.async_get(self.hass).async_get(data["entity_id"])
         return (
@@ -143,7 +138,7 @@ class RoomWatch(ComponentBase):
 
     @callback
     def _async_on_registry(self, _event: Event[er.EventEntityRegistryUpdatedData]) -> None:
-        self._subscribe()
+        self._refresh()
 
     @callback
     def _async_on_state(self, event: Event[EventStateChangedData]) -> None:
@@ -162,29 +157,20 @@ class RoomWatch(ComponentBase):
             if entry.platform == BETTER_THERMOSTAT and entry.domain == CLIMATE_DOMAIN
         }
 
-    def _subscribe(self) -> None:
+    def _refresh(self) -> None:
         """Follow the rooms with a plan (and all Better Thermostats for windows)."""
         if not self._started:
             return
-        coordinator = self.coordinator
-        self._rooms = frozenset(
-            set(coordinator.data.rooms).difference(coordinator.registry.orphaned)
-        )
+        self._rooms = self.planned_rooms()
         wanted = self._rooms | frozenset(self._better_thermostats())
         changed = self._drop(self.windows, wanted, WatchKind.WINDOW)
         changed |= self._drop(self.offline, self._rooms, WatchKind.OFFLINE)
         for entity_id in wanted:
             if self._update(entity_id, self.hass.states.get(entity_id)):
                 changed.add(entity_id)
-        if wanted != self._tracked or self._unsub_states is None:
-            if self._unsub_states is not None:
-                self._unsub_states()
-            self._tracked = frozenset(wanted)
-            self._unsub_states = async_track_state_change_event(
-                self.hass, sorted(wanted), self._async_on_state
-            )
+        self.retrack_rooms()
         if changed:
-            coordinator.notify(ChangeKind.STATE, changed)
+            self.coordinator.notify(ChangeKind.STATE, changed)
 
     def _drop(
         self, watches: dict[str, datetime], keep: frozenset[str], kind: WatchKind
