@@ -34,6 +34,20 @@ describe("boundaryLimits", () => {
   });
 });
 
+describe("limits off the grid or without room", () => {
+  it("rounds the limits inwards to the 15-minute grid", () => {
+    // neighbours at 06:10 and 08:20: 06:25 -> 06:30 and 08:05 -> 08:00
+    expect(boundaryLimits([370, 400, 500], 1)).toEqual({ min: 390, max: 480 });
+  });
+  it("does not move a boundary that has no room", () => {
+    // 06:00, 06:10, 06:20: nothing fits between the neighbours
+    const times = [360, 370, 380];
+    expect(boundaryLimits(times, 1).min).toBeGreaterThan(boundaryLimits(times, 1).max);
+    expect(dragBoundary(times, 1, 600)).toBe(370);
+    expect(nudgeBoundary(times, 1, 15)).toBe(370);
+  });
+});
+
 describe("dragBoundary", () => {
   const times = [360, 510, 990];
   it("snaps to 15 minutes", () => {

@@ -12,7 +12,11 @@ export function minutesAt(x: number, left: number, width: number): number {
   return Math.max(0, Math.min(1, (x - left) / width)) * DAY_MINUTES;
 }
 
-/** Lowest and highest time boundary `i` may take: one step away from its neighbours. */
+/**
+ * Lowest and highest time boundary `i` may take: one step away from its
+ * neighbours, rounded inwards to the grid (so a neighbour at 06:10 gives 06:30
+ * as the lowest, not 06:25). `min > max` means there is no room to move.
+ */
 export function boundaryLimits(
   times: readonly number[],
   i: number,
@@ -20,15 +24,15 @@ export function boundaryLimits(
 ): { min: number; max: number } {
   const before = times[i - 1];
   const after = times[i + 1];
-  return {
-    min: before === undefined ? step : before + step,
-    max: after === undefined ? DAY_MINUTES - step : after - step,
-  };
+  const min = before === undefined ? step : Math.ceil((before + step) / step) * step;
+  const max = after === undefined ? DAY_MINUTES - step : Math.floor((after - step) / step) * step;
+  return { min, max };
 }
 
-/** The snapped, limited time for boundary `i` when it is dragged to `raw` minutes. */
+/** The snapped, limited time for boundary `i` when it is dragged to `raw` minutes; unchanged without room. */
 export function dragBoundary(times: readonly number[], i: number, raw: number): number {
   const { min, max } = boundaryLimits(times, i);
+  if (min > max) return times[i] ?? 0;
   return Math.max(min, Math.min(max, snap(raw)));
 }
 
