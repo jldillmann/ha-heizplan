@@ -28,6 +28,7 @@ from pathlib import Path
 from typing import Any
 
 from homeassistant.core import HomeAssistant
+import probatio
 import pytest
 import yaml
 
@@ -77,11 +78,40 @@ ACTION_FIELDS_1_0 = {
 SETTINGS_1_0 = set(
     json.loads((FIXTURES / "storage_v1.6_full.json").read_text())["data"]["settings"]
 )
+# Settings renamed since 1.6 (old name -> current name); a rename needs a migration.
+RENAMED_SETTINGS: dict[str, str] = {}
+# Top-level keys of the websocket/diagnostics runtime state in 1.0 (more may come).
+SNAPSHOT_KEYS_1_0 = {
+    "active",
+    "away",
+    "holidays",
+    "next_change",
+    "decisions",
+    "deviations",
+    "orphaned",
+    "windows_open",
+    "thermostats_offline",
+    "heat",
+    "next_rise",
+    "history",
+    "away_source",
+    "away_since",
+    "away_due",
+    "backup_last",
+}
 
 
 def _storage(name: str) -> dict[str, Any]:
     raw: dict[str, Any] = json.loads((FIXTURES / name).read_text(encoding="utf-8"))
     return raw
+
+
+def assert_settings(data: HeizplanData, name: str) -> None:
+    """Every setting of the fixture arrives with its value (under its current name)."""
+    stored = _storage(name)["data"]["settings"]
+    loaded = data.settings.to_dict()
+    for key, value in stored.items():
+        assert loaded[RENAMED_SETTINGS.get(key, key)] == value, key
 
 
 def _export_line(name: str) -> dict[str, Any]:
@@ -128,6 +158,7 @@ def assert_baseline(data: HeizplanData) -> None:
     assert settings.override_mode is OverrideMode.DURATION
     assert settings.override_hours == 2.0
     assert settings.boost_minutes == 30  # not in the file: default
+    assert_settings(data, "storage_v1.6_baseline.json")
 
 
 def assert_full(data: HeizplanData, *, state: bool = True) -> None:
@@ -155,6 +186,7 @@ def assert_full(data: HeizplanData, *, state: bool = True) -> None:
         5,
     )
     assert (settings.backup, settings.backup_target) == (True, "notify.heizplan_sicherung")
+    assert_settings(data, "storage_v1.6_full.json")
     if not state:
         return
     assert (data.active, data.away, data.away_source) == (True, True, AwaySource.PRESENCE)
@@ -285,6 +317,33 @@ def test_action_fields_are_stable() -> None:
     for action, fields in ACTION_FIELDS_1_0.items():
         assert action in services, action
         assert fields <= set((services[action] or {}).get("fields", {})), action
+
+
+async def test_new_action_fields_are_optional(
+    hass: HomeAssistant, setup_heizplan: SetupHeizplan, climate_calls: ClimateCalls
+) -> None:
+    """A field added to an action of 1.0 must not be required (old calls keep working)."""
+    await setup_heizplan()
+    services = yaml.safe_load(SERVICES_YAML.read_text(encoding="utf-8"))
+    registered = hass.services.async_services_for_domain(DOMAIN)
+    for action, fields in ACTION_FIELDS_1_0.items():
+        described = (services[action] or {}).get("fields", {})
+        for name, field in described.items():
+            if name not in fields:
+                assert not field.get("required"), f"{action}.{name}"
+        schema = registered[action].schema
+        assert schema is not None
+        required = {str(k) for k in schema.schema if isinstance(k, probatio.Required)}
+        assert required <= fields, action
+
+
+async def test_snapshot_keys_are_stable(
+    hass: HomeAssistant, setup_heizplan: SetupHeizplan, climate_calls: ClimateCalls
+) -> None:
+    """The runtime state the card and diagnostics read keeps every key of 1.0."""
+    set_climate(hass, WOHNZIMMER)
+    entry = await setup_heizplan()
+    assert set(entry.runtime_data.snapshot().as_dict()) >= SNAPSHOT_KEYS_1_0
 
 
 def test_setting_names_are_stable() -> None:
