@@ -25,11 +25,32 @@ from .runtime import room_name
 
 NAME = "Heizplan"
 
+# a scheduled target comes from the plan, from an exception or from a quick action
+SOURCES_OF_TARGET = {
+    "plan": "nach Plan",
+    "exception": "nach Ausnahme",
+    "quick": "heute geändert",
+}
 REASONS = {
-    "schedule": "nach Plan",
-    "no_slot": "nach Plan",
     "absence": "wegen Urlaub",
     "away": "wegen Abwesenheit",
+}
+# what applies once an override is over
+FOLLOWING = {
+    "plan": "Plan gilt wieder",
+    "away": "Abwesend gilt",
+    "absence": "Urlaub gilt",
+}
+PRESETS = {
+    "comfort": "Komfort",
+    "eco": "Eco",
+    "sleep": "Schlafen",
+    "away": "Abwesend",
+    "boost": "Boost",
+    "home": "Zuhause",
+    "activity": "Aktivität",
+    "baby": "Baby",
+    "none": "Kein Preset",
 }
 SOURCES = {
     "manual": "von Hand",
@@ -50,7 +71,7 @@ def _target(value: Any) -> str:
     """A temperature (number) or a preset (text)."""
     if isinstance(value, int | float):
         return _temperature(float(value))
-    return f"Preset „{value}“"
+    return PRESETS.get(str(value).lower(), str(value))
 
 
 def _local(value: Any) -> datetime | None:
@@ -83,8 +104,12 @@ def _kind_text(data: Mapping[str, Any], manual: str, boost: str) -> str:
 
 
 def _set(hass: HomeAssistant, room: str, data: Mapping[str, Any]) -> str:
-    reason = REASONS.get(str(data.get("reason")), "")
-    return f"{room} → {_target(data.get('target'))} {reason}".rstrip()
+    reason = str(data.get("reason"))
+    if reason in ("schedule", "no_slot"):
+        why = SOURCES_OF_TARGET.get(str(data.get("source")), SOURCES_OF_TARGET["plan"])
+    else:
+        why = REASONS.get(reason, "")
+    return f"{room} → {_target(data.get('target'))} {why}".rstrip()
 
 
 def _manual_change(hass: HomeAssistant, room: str, data: Mapping[str, Any]) -> str:
@@ -98,8 +123,9 @@ def _boost(hass: HomeAssistant, room: str, data: Mapping[str, Any]) -> str:
 
 
 def _expired(hass: HomeAssistant, room: str, data: Mapping[str, Any]) -> str:
-    text = _kind_text(data, "manuelle Änderung beendet, Plan gilt wieder", "Boost beendet")
-    return f"{room}: {text}"
+    text = _kind_text(data, "manuelle Änderung beendet", "Boost beendet")
+    following = FOLLOWING.get(str(data.get("following")), FOLLOWING["plan"])
+    return f"{room}: {text}, {following}"
 
 
 def _reset(hass: HomeAssistant, room: str, data: Mapping[str, Any]) -> str:
@@ -120,6 +146,32 @@ def _cleared(hass: HomeAssistant, room: str, data: Mapping[str, Any]) -> str:
     return f"Manuelle Änderungen und Boosts beendet ({rooms}): Abwesend durch {source}"
 
 
+def _paused(hass: HomeAssistant, room: str, data: Mapping[str, Any]) -> str:
+    return f"{room}: Plan pausiert"
+
+
+def _resumed(hass: HomeAssistant, room: str, data: Mapping[str, Any]) -> str:
+    return f"{room}: Plan fortgesetzt"
+
+
+def _day(data: Mapping[str, Any]) -> str:
+    day = _local(data.get("day"))
+    return f"{day:%d.%m.}" if day is not None else ""
+
+
+def _exception(hass: HomeAssistant, room: str, data: Mapping[str, Any]) -> str:
+    via, day = data.get("via"), _day(data)
+    if via == "today":
+        return f"{room}: heute geändert auf {_target(data.get('target'))}"
+    if via == "tomorrow":
+        return f"{room}: morgen ({day}) auf {_target(data.get('target'))}"
+    return f"{room}: Ausnahme für {day} {'entfernt' if data.get('removed') else 'gesetzt'}"
+
+
+def _absence_started(hass: HomeAssistant, room: str, data: Mapping[str, Any]) -> str:
+    return f"Abwesenheit beginnt{_period(data)}"
+
+
 def _absence_set(hass: HomeAssistant, room: str, data: Mapping[str, Any]) -> str:
     return f"Abwesenheit geplant{_period(data)}"
 
@@ -127,7 +179,7 @@ def _absence_set(hass: HomeAssistant, room: str, data: Mapping[str, Any]) -> str
 def _absence_ended(hass: HomeAssistant, room: str, data: Mapping[str, Any]) -> str:
     if not data.get("ended"):
         return "Abwesenheit gelöscht"
-    source = SOURCES.get(str(data.get("source")))
+    source = SOURCES.get(str(data.get("source")))  # none: it ran out by itself
     return "Abwesenheit beendet" + (f" ({source})" if source else "")
 
 
@@ -145,6 +197,10 @@ DESCRIBERS: dict[str, Describer] = {
     "away": _away,
     "overrides_cleared": _cleared,
     "absence_set": _absence_set,
+    "absence_started": _absence_started,
+    "room_paused": _paused,
+    "room_resumed": _resumed,
+    "exception_set": _exception,
     "absence_ended": _absence_ended,
     "backup": _backup,
 }

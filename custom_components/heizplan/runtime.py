@@ -65,7 +65,11 @@ LOGBOOK_EVENTS = frozenset(
         "away",  # away switched on or off
         "overrides_cleared",  # manual changes and boosts ended by an automatic away
         "absence_set",  # absence planned
-        "absence_ended",  # absence ended or deleted
+        "absence_started",  # a planned absence begins
+        "absence_ended",  # absence ended (by itself, by an action) or deleted
+        "room_paused",  # plan of a room paused
+        "room_resumed",  # plan of a room resumed
+        "exception_set",  # exception of a day set or removed (action, quick action)
         "backup",  # backup file written
     }
 )

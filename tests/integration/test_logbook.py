@@ -66,12 +66,36 @@ async def test_messages(hass: HomeAssistant, frozen: FrozenDateTimeFactory) -> N
         "Bad → 18,5 °C nach Plan"
     )
     assert message(hass, event="set", entity_id=BAD, reason="away", target="eco") == (
-        "Bad → Preset „eco“ wegen Abwesenheit"
+        "Bad → Eco wegen Abwesenheit"
     )
     assert message(hass, event="set", entity_id=BAD, reason="absence", target=16) == (
         "Bad → 16,0 °C wegen Urlaub"
     )
     assert message(hass, event="set", entity_id=BAD, target=16.0) == "Bad → 16,0 °C"
+    # where a scheduled target comes from
+    for source, text in (
+        ("plan", "nach Plan"),
+        ("exception", "nach Ausnahme"),
+        ("quick", "heute geändert"),
+    ):
+        assert (
+            message(hass, event="set", entity_id=BAD, reason="schedule", source=source, target=20.0)
+            == f"Bad → 20,0 °C {text}"
+        )
+    # German names of the presets (an unknown one as it is)
+    for preset, name in (
+        ("comfort", "Komfort"),
+        ("eco", "Eco"),
+        ("sleep", "Schlafen"),
+        ("away", "Abwesend"),
+        ("boost", "Boost"),
+        ("home", "Zuhause"),
+        ("activity", "Aktivität"),
+        ("party", "party"),
+    ):
+        assert message(hass, event="set", entity_id=BAD, reason="away", target=preset) == (
+            f"Bad → {name} wegen Abwesenheit"
+        )
     # manual change: with the time, on another day with the date, without end
     assert message(
         hass, event="manual_change", entity_id=BAD, time=day, until="2026-12-10T07:30:00+00:00"
@@ -89,11 +113,18 @@ async def test_messages(hass: HomeAssistant, frozen: FrozenDateTimeFactory) -> N
     assert message(hass, event="boost", entity_id=WOHNZIMMER, until=None) == "Wohnzimmer Boost"
     # ends of manual changes and boosts
     assert message(hass, event="override_expired", entity_id=BAD, kind="boost") == (
-        "Bad: Boost beendet"
+        "Bad: Boost beendet, Plan gilt wieder"
     )
     assert message(hass, event="override_expired", entity_id=BAD, kind="manual") == (
         "Bad: manuelle Änderung beendet, Plan gilt wieder"
     )
+    # what applies afterwards
+    assert message(
+        hass, event="override_expired", entity_id=BAD, kind="manual", following="away"
+    ) == ("Bad: manuelle Änderung beendet, Abwesend gilt")
+    assert message(
+        hass, event="override_expired", entity_id=BAD, kind="boost", following="absence"
+    ) == ("Bad: Boost beendet, Urlaub gilt")
     assert message(hass, event="override_reset", entity_id=BAD, kind="boost") == (
         "Bad: Boost vorzeitig beendet"
     )
@@ -121,6 +152,27 @@ async def test_messages(hass: HomeAssistant, frozen: FrozenDateTimeFactory) -> N
         "Abwesenheit beendet (Anwesenheitserkennung)"
     )
     assert message(hass, event="absence_ended", ended=[], deleted=["a"]) == "Abwesenheit gelöscht"
+    assert message(
+        hass, event="absence_started", start="2027-02-01T08:00:00", end="2027-02-08T18:00:00"
+    ) == ("Abwesenheit beginnt: 01.02. 08:00 bis 08.02. 18:00")
+    assert message(hass, event="absence_ended", ended=["a"], deleted=[], source="schedule") == (
+        "Abwesenheit beendet"
+    )
+    # pause, resume, exceptions
+    assert message(hass, event="room_paused", entity_id=BAD) == "Bad: Plan pausiert"
+    assert message(hass, event="room_resumed", entity_id=BAD) == "Bad: Plan fortgesetzt"
+    assert message(
+        hass, event="exception_set", entity_id=BAD, via="exception", day="2026-12-24", removed=False
+    ) == ("Bad: Ausnahme für 24.12. gesetzt")
+    assert message(
+        hass, event="exception_set", entity_id=BAD, via="exception", day="2026-12-24", removed=True
+    ) == ("Bad: Ausnahme für 24.12. entfernt")
+    assert message(
+        hass, event="exception_set", entity_id=BAD, via="today", day="2026-12-10", target=22.0
+    ) == ("Bad: heute geändert auf 22,0 °C")
+    assert message(
+        hass, event="exception_set", entity_id=BAD, via="tomorrow", day="2026-12-11", target="eco"
+    ) == ("Bad: morgen (11.12.) auf Eco")
     # backup
     assert message(hass, event="backup", rooms=3) == "Sicherung geschrieben (3 Räume)"
     assert message(hass, event="backup", rooms=1) == "Sicherung geschrieben (1 Raum)"
@@ -167,7 +219,7 @@ async def test_events_of_a_day(
     assert first.data["trigger"] == "start"
     call_contexts = {call.context.id for call in climate_calls.calls}
     assert first.context.id in call_contexts
-    assert message(hass, **first.data) == "climate.wohnzimmer → Preset „sleep“ nach Plan"
+    assert message(hass, **first.data) == "climate.wohnzimmer → Schlafen nach Plan"
 
     # 06:00: the plan
     events.clear()
@@ -244,7 +296,117 @@ async def test_absence_end_event(
     await coordinator.absences.async_end(response["id"])
     assert [e.data["event"] for e in events if e.data["event"].startswith("absence")] == [
         "absence_set",
+        "absence_started",
         "absence_ended",
     ]
     ended = next(e for e in events if e.data["event"] == "absence_ended")
     assert ended.data["ended"] == [response["id"]]
+
+
+async def test_absence_begins_and_ends_by_itself(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    climate_calls: ClimateCalls,
+    frozen: FrozenDateTimeFactory,
+) -> None:
+    set_climate(hass, WOHNZIMMER, preset_mode="sleep")
+    await setup_heizplan()
+    events = async_capture_events(hass, EVENT_HEIZPLAN)
+    await call(hass, "set_absence", {"start": "2026-12-10T08:00:00", "end": "2026-12-10T12:00:00"})
+    await advance(hass, frozen, "2026-12-10T08:00:30+01:00")
+    await advance(hass, frozen, "2026-12-10T12:00:30+01:00")
+    names = [e.data["event"] for e in events if e.data["event"].startswith("absence")]
+    assert names == ["absence_set", "absence_started", "absence_ended"]
+    ended = events[-1] if events[-1].data["event"] == "absence_ended" else None
+    assert ended is None or ended.data["source"] == "schedule"
+
+
+async def test_a_running_absence_is_not_a_beginning_after_a_restart(
+    hass: HomeAssistant, setup_heizplan: SetupHeizplan, climate_calls: ClimateCalls
+) -> None:
+    events = async_capture_events(hass, EVENT_HEIZPLAN)
+    set_climate(hass, WOHNZIMMER, preset_mode="sleep")
+    await setup_heizplan(
+        absences=[
+            {
+                "id": "a1",
+                "name": "",
+                "start": "2026-12-09T08:00",
+                "end": "2026-12-12T18:00",
+                "temp": 16.0,
+                "temps": {},
+            }
+        ]
+    )
+    assert "absence_started" not in [e.data["event"] for e in events]
+
+
+async def test_pause_resume_exception_and_source_events(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    climate_calls: ClimateCalls,
+    frozen: FrozenDateTimeFactory,
+) -> None:
+    climate_calls.update_state = True
+    set_climate(hass, WOHNZIMMER, preset_mode="sleep")
+    entry = await setup_heizplan()
+    coordinator: HeizplanCoordinator = entry.runtime_data
+    events = async_capture_events(hass, EVENT_HEIZPLAN)
+
+    await coordinator.async_set_room_enabled(WOHNZIMMER, False)
+    await coordinator.async_set_room_enabled(WOHNZIMMER, True)
+    assert [e.data["event"] for e in events if e.data["event"].startswith("room_")] == [
+        "room_paused",
+        "room_resumed",
+    ]
+
+    def sources() -> list[str]:
+        return [e.data["source"] for e in events if e.data["event"] == "set"]
+
+    # an exception of the day by hand: "nach Ausnahme"
+    events.clear()
+    await call(
+        hass,
+        "set_exception",
+        {"entity_id": WOHNZIMMER, "date": "2026-12-10", "slots": [{"t": "04:00", "temp": 19.0}]},
+    )
+    exception = next(e for e in events if e.data["event"] == "exception_set")
+    assert (exception.data["via"], exception.data["day"], exception.data["removed"]) == (
+        "exception",
+        "2026-12-10",
+        False,
+    )
+    assert sources() == ["exception"]
+
+    # a quick action: "heute geändert"
+    events.clear()
+    await call(hass, "set_today", {"entity_id": WOHNZIMMER, "temperature": 22.0})
+    quick = next(e for e in events if e.data["event"] == "exception_set")
+    assert (quick.data["via"], quick.data["target"]) == ("today", 22.0)
+    assert sources() == ["quick"]
+    assert "heute geändert" in message(
+        hass, **next(e for e in events if e.data["event"] == "set").data
+    )
+
+    # removing the exception: the plan again
+    events.clear()
+    await call(hass, "set_exception", {"entity_id": WOHNZIMMER, "date": "2026-12-10"})
+    assert sources() == ["plan"]
+
+
+async def test_expired_override_tells_what_follows(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    climate_calls: ClimateCalls,
+    frozen: FrozenDateTimeFactory,
+) -> None:
+    set_climate(hass, WOHNZIMMER, preset_mode="sleep")
+    entry = await setup_heizplan()
+    coordinator: HeizplanCoordinator = entry.runtime_data
+    events = async_capture_events(hass, EVENT_HEIZPLAN)
+    await call(hass, "boost", {"entity_id": WOHNZIMMER, "minutes": 10})
+    await coordinator.async_set_away(True)
+    await advance(hass, frozen, "2026-12-10T05:15:00+01:00")
+    expired = next(e for e in events if e.data["event"] == "override_expired")
+    assert expired.data["following"] == "away"
+    assert message(hass, **expired.data).endswith("Boost beendet, Abwesend gilt")

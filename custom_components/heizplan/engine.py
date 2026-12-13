@@ -282,6 +282,13 @@ def scheduled_target(
     return None
 
 
+def exception_applies(plan: RoomPlan, now: datetime, tz: tzinfo) -> bool:
+    """Whether the exception of today (if any) has a slot that has started at ``now``."""
+    local = now.astimezone(tz)
+    slots = plan.exceptions.get(local.date())
+    return slots is not None and len(slots) > 0 and slots[0].start <= local.time()
+
+
 def next_slot_change(
     plan: RoomPlan, now: datetime, tz: tzinfo, holidays: Holidays, settings: Settings
 ) -> datetime | None:
@@ -629,6 +636,7 @@ __all__ = [
     "due_times",
     "end_absences",
     "ended_absences",
+    "exception_applies",
     "heat_demand",
     "localize",
     "needs_heat",
