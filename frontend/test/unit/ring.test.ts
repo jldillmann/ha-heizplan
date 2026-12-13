@@ -22,18 +22,27 @@ describe("heatView", () => {
     current_temperature: 19,
     target_temperature: 21,
     demand: 1.5,
-    call_for_heat: true,
+    heating: true,
+    blocked_by: null,
     preset_temperatures: {},
   };
 
   it("takes ring and flame of a room with a plan from the integration", () => {
     const view = heatView(heat, { temperature: 99, current_temperature: 99, hvac_action: "idle" });
-    expect(view).toEqual({ demand: 0.5, flame: true, target: 21 });
+    expect(view).toEqual({ demand: 0.5, flame: true, target: 21, summer: false });
   });
 
-  it("lights the flame by the call for heat, not by the hvac action", () => {
-    const quiet = { ...heat, demand: 0, call_for_heat: false };
-    expect(heatView(quiet, { hvac_action: "heating" }).flame).toBe(false);
+  it("lights the flame by the integration's heating, not by the raw attributes", () => {
+    const quiet = { ...heat, demand: 0, heating: false };
+    expect(heatView(quiet, { hvac_action: "heating", call_for_heat: true }).flame).toBe(false);
+  });
+
+  it("shows summer mode only for no_call_for_heat", () => {
+    const summer = { ...heat, demand: 0, heating: false, blocked_by: "no_call_for_heat" };
+    expect(heatView(summer, {}).summer).toBe(true);
+    // window and off have their own display
+    expect(heatView({ ...summer, blocked_by: "window" }, {}).summer).toBe(false);
+    expect(heatView({ ...summer, blocked_by: "hvac_off" }, {}).summer).toBe(false);
   });
 
   it("uses the attribute target when the integration does not know it", () => {
@@ -46,13 +55,40 @@ describe("heatView", () => {
       demand: 0.5,
       flame: false,
       target: 21,
+      summer: false,
     });
     expect(heatView(undefined, { hvac_action: "heating", temperature: 21 }).flame).toBe(true);
-    expect(heatView(undefined, { call_for_heat: false, hvac_action: "heating" }).flame).toBe(false);
+  });
+
+  it("follows hvac_action before call_for_heat", () => {
+    // the beta-test case: BT calls for heat (outdoor temperature), the room is satisfied
+    expect(heatView(undefined, { call_for_heat: true, hvac_action: "idle" }).flame).toBe(false);
+    expect(heatView(undefined, { call_for_heat: true, hvac_action: "heating" }).flame).toBe(true);
+    // without hvac_action call_for_heat stands in
     expect(heatView(undefined, { call_for_heat: true }).flame).toBe(true);
   });
 
+  it("neither heats nor shows a demand in summer mode, with an open window or off", () => {
+    const base = { hvac_action: "heating", current_temperature: 19, temperature: 21 };
+    const summer = heatView(undefined, { ...base, call_for_heat: false });
+    expect(summer).toEqual({ demand: 0, flame: false, target: 21, summer: true });
+    expect(heatView(undefined, { ...base, heating_blocked_by: "no_call_for_heat" }).summer).toBe(
+      true,
+    );
+    expect(heatView(undefined, { ...base, window_open: true })).toMatchObject({
+      demand: 0,
+      flame: false,
+      summer: false,
+    });
+    expect(heatView(undefined, base, true)).toMatchObject({ demand: 0, flame: false });
+  });
+
   it("is empty without any values", () => {
-    expect(heatView(undefined, {})).toEqual({ demand: 0, flame: false, target: null });
+    expect(heatView(undefined, {})).toEqual({
+      demand: 0,
+      flame: false,
+      target: null,
+      summer: false,
+    });
   });
 });

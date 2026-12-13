@@ -52,6 +52,8 @@ from .const import (
     ATTR_BT_PRESET_TEMPERATURES,
     ATTR_CALL_FOR_HEAT,
     ATTR_CURRENT_TEMPERATURE,
+    ATTR_HEATING_BLOCKED_BY,
+    ATTR_HVAC_ACTION,
     ATTR_PRESET_MODE,
     ATTR_PRESET_MODES,
     ATTR_WINDOW_OPEN,
@@ -98,7 +100,7 @@ class ChangeKind(Flag):
     SETTINGS = auto()  # settings, absences
     STATE = auto()  # master switch, away, overrides
     DECISIONS = auto()  # decisions, next change, deviations
-    HEAT = auto()  # heat demand only: current temperature, window, call for heat
+    HEAT = auto()  # heat demand only: current temperature, window, hvac action, summer mode
     ALL = ROOMS | SETTINGS | STATE | DECISIONS | HEAT
     # The runtime stopped (unload); not part of ALL, ask for it explicitly.
     STOPPED = auto()
@@ -417,7 +419,9 @@ class ClimateState:
     temperature: float | None
     preset_modes: list[str]
     current_temperature: float | None = None  # measured by the thermostat
-    call_for_heat: bool | None = None  # Better Thermostat calls for heat
+    call_for_heat: bool | None = None  # BT: outdoor temperature below the cut-off (not summer)
+    hvac_action: str | None = None  # "heating" while it heats, "idle" once satisfied
+    heating_blocked_by: str | None = None  # newer BT: why it may not heat (None: nothing)
     window_open: bool = False  # Better Thermostat window detection
     hvac_on: bool = True  # the thermostat is not switched off
     preset_temperatures: Mapping[str, float] = field(default_factory=dict)  # BT: preset -> °C
@@ -429,12 +433,16 @@ class ClimateState:
             return None
         attributes = state.attributes
         call_for_heat = attributes.get(ATTR_CALL_FOR_HEAT)
+        hvac_action = attributes.get(ATTR_HVAC_ACTION)
+        blocked_by = attributes.get(ATTR_HEATING_BLOCKED_BY)
         return cls(
             preset=attributes.get(ATTR_PRESET_MODE),
             temperature=_as_float(attributes.get(ATTR_TEMPERATURE)),
             preset_modes=list(attributes.get(ATTR_PRESET_MODES) or []),
             current_temperature=_as_float(attributes.get(ATTR_CURRENT_TEMPERATURE)),
             call_for_heat=None if call_for_heat is None else bool(call_for_heat),
+            hvac_action=None if hvac_action is None else str(hvac_action),
+            heating_blocked_by=str(blocked_by) if blocked_by else None,
             window_open=bool(attributes.get(ATTR_WINDOW_OPEN)),
             hvac_on=state.state != HVAC_OFF,
             preset_temperatures=parse_preset_temperatures(
@@ -456,6 +464,8 @@ class ClimateState:
             hvac_on=self.hvac_on,
             window_open=self.window_open,
             call_for_heat=self.call_for_heat,
+            hvac_action=self.hvac_action,
+            blocked_by=self.heating_blocked_by,
         )
 
 
@@ -590,7 +600,7 @@ class RoomSnapshot:
     window_open_since: datetime | None
     offline_since: datetime | None
     enabled: bool  # plan of the room runs (False: paused or no plan)
-    heat: HeatDemand  # planned and current temperature, demand, call for heat
+    heat: HeatDemand  # planned and current temperature, demand, heating, blocked by
 
 
 @dataclass(frozen=True, slots=True)

@@ -18,34 +18,52 @@ export function heatDemand(current: unknown, target: unknown): number {
   return Math.max(0, Math.min(1, (t - c) / FULL_RING_GAP));
 }
 
+/** `blocked_by` of Better Thermostat in summer mode (outdoor temperature above its cut-off) */
+export const SUMMER_MODE = "no_call_for_heat";
+
 export interface HeatView {
   /** ring fill, 0 = target reached, 1 = full */
   demand: number;
-  /** the flame is lit: Better Thermostat calls for heat */
+  /** the flame is lit: the thermostat heats now */
   flame: boolean;
   /** planned target in °C (colour of the ring), if known */
   target: number | null;
+  /** Better Thermostat does not heat because it is warm outside */
+  summer: boolean;
 }
 
 /**
  * What the ring and the flame show. A room with a plan comes from the
- * integration (`data.heat`: demand and call for heat); for other rooms the
- * card falls back to the climate attributes of the thermostat.
+ * integration (`data.heat`: demand, heating, blocked by); for other rooms the
+ * card falls back to the climate attributes of the thermostat, by the same rule
+ * as `engine.heat_demand`: the flame by `hvac_action`, else `call_for_heat`;
+ * neither flame nor demand in summer mode, with an open window or switched off
+ * (`hvacOff`).
  */
-export function heatView(heat: RoomHeat | undefined, attributes: HassEntityAttributes): HeatView {
+export function heatView(
+  heat: RoomHeat | undefined,
+  attributes: HassEntityAttributes,
+  hvacOff = false,
+): HeatView {
   if (heat) {
     return {
       demand: Math.max(0, Math.min(1, heat.demand / FULL_RING_GAP)),
-      flame: heat.call_for_heat,
+      flame: heat.heating,
       target: heat.target_temperature ?? attributes.temperature ?? null,
+      summer: heat.blocked_by === SUMMER_MODE,
     };
   }
   const target = attributes.temperature ?? null;
   const call = attributes.call_for_heat;
+  const action = attributes.hvac_action;
+  const summer = call === false || attributes.heating_blocked_by === SUMMER_MODE;
+  const reported = action != null ? action === "heating" : call === true;
+  const mayHeat = !summer && !attributes.window_open && !hvacOff;
   return {
-    demand: heatDemand(attributes.current_temperature, target),
-    flame: typeof call === "boolean" ? call : attributes.hvac_action === "heating",
+    demand: mayHeat ? heatDemand(attributes.current_temperature, target) : 0,
+    flame: mayHeat && reported,
     target,
+    summer,
   };
 }
 

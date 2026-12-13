@@ -53,9 +53,26 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
   „Abwesend“ für niemand zu Hause (Einstellungsgruppe, „Abwesend automatisch erkennen“),
   „Offline“ als Status bzw. „offline“ im Satz für nicht erreichbare Thermostate (statt
   „Nicht erreichbar“, auch im Badge des Dashboards).
+- Wärmebedarf je Raum: Das Attribut `call_for_heat` von „Heizplan Wärmebedarf“ heißt jetzt
+  `heating` („Heizt“); neu ist `blocked_by` („Blockiert durch“, z. B. `window`,
+  `hvac_off`, `no_call_for_heat` = Sommerbetrieb), solange Better Thermostat nicht heizen
+  darf – aus `heating_blocked_by` neuerer Versionen, sonst abgeleitet. Im
+  WebSocket-Zustand (`heat`) heißt der Schlüssel `call_for_heat` ebenso `heating`, neu ist
+  `blocked_by`; `API_VERSION` bleibt 1 (Umbenennung vor dem Einfrieren für 1.0). Auch die
+  Diagnose enthält beide Werte.
+- Die Karte zeigt bei Sommerbetrieb von Better Thermostat den Hinweis „Sommerbetrieb“ am
+  Raum.
+- Änderungen von `heating_blocked_by` durch Better Thermostat zählen nie als manuelle
+  Änderung.
 
 ### Behoben
 
+- „Räume heizen“ / „Heizbedarf“ nutzen jetzt `hvac_action` von Better Thermostat statt
+  `call_for_heat` (das nur das wetterabhängige Abschaltsignal ist). Ein Raum zählt als
+  heizend, solange `hvac_action` „heating“ meldet; nur Thermostate ohne `hvac_action`
+  fallen auf `call_for_heat` zurück. Meldet Better Thermostat Sommerbetrieb
+  (`call_for_heat` aus), hat der Raum keinen Wärmebedarf – wie bei offenem Fenster oder
+  ausgeschaltetem Thermostat. Die Flamme der Karte folgt derselben Regel.
 - Die Diagnose verrät nicht mehr, wann eine geplante Abwesenheit beginnt und endet oder
   wann niemand zu Hause ist: Verlaufseinträge zu geplanten Abwesenheiten enthalten nur
   noch Ereignis und ID, `start`, `end` und `due` werden in jedem Eintrag geschwärzt, und

@@ -155,7 +155,7 @@ class HeatDemandSensor(HeizplanEntity, SensorEntity):
 
 
 class RoomsHeatingSensor(HeizplanEntity, SensorEntity):
-    """Number of rooms whose thermostat calls for heat."""
+    """Number of rooms whose thermostat heats now (``hvac_action``)."""
 
     _attr_state_class = SensorStateClass.MEASUREMENT
     _unrecorded_attributes = frozenset({"rooms"})
@@ -163,7 +163,7 @@ class RoomsHeatingSensor(HeizplanEntity, SensorEntity):
 
     def _update_from_coordinator(self) -> None:
         demands = self.coordinator.heat_watch.demands()
-        heating = [e for e, d in demands.items() if d.call_for_heat]
+        heating = [e for e, d in demands.items() if d.heating]
         self._attr_native_value = len(heating)
         self._attr_extra_state_attributes = {"rooms": heating}
 
@@ -228,4 +228,7 @@ class RoomHeatDemandSensor(_RoomSensor):
         heat = self.room.heat
         self._attr_available = heat.online
         self._attr_native_value = heat.kelvin
-        self._attr_extra_state_attributes = {"call_for_heat": heat.call_for_heat}
+        attributes: dict[str, bool | str] = {"heating": heat.heating}
+        if heat.blocked_by is not None:
+            attributes["blocked_by"] = heat.blocked_by
+        self._attr_extra_state_attributes = attributes

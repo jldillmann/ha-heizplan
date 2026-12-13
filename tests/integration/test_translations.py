@@ -62,7 +62,8 @@ async def test_room_entity_attributes_are_translated(
     name: str,
 ) -> None:
     """The attributes of the binary sensor and the room entities have translations."""
-    f = await fixture(hass, setup_heizplan)
+    # summer mode of Better Thermostat: the heat demand sensor also has blocked_by
+    f = await fixture(hass, setup_heizplan, call_for_heat=False)
     entity = _load(name)["entity"]
     checks = {
         ("binary_sensor", "heat_needed"): hass.states.get("binary_sensor.heizplan_heizbedarf"),

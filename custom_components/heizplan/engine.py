@@ -30,7 +30,7 @@ from collections.abc import Iterator, Mapping, Sequence, Set
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, time, timedelta, tzinfo
 from enum import StrEnum
-from typing import Any
+from typing import Any, Final
 
 from .models import Absence, HeizplanData, OverrideKind, RoomPlan, Slot
 from .settings import WEEKDAYS, AwayMode, OverrideMode, Settings
@@ -662,6 +662,13 @@ def apply_steps(
 # ---------------------------------------------------------------------------
 
 
+# why Better Thermostat does not heat a room (``heating_blocked_by``), as far as Heizplan
+# derives it from older versions without that attribute
+BLOCKED_HVAC_OFF: Final = "hvac_off"
+BLOCKED_WINDOW: Final = "window"
+BLOCKED_NO_CALL_FOR_HEAT: Final = "no_call_for_heat"  # summer mode (outdoor temperature)
+
+
 @dataclass(frozen=True, slots=True)
 class HeatDemand:
     """How much a room needs heat. See :func:`heat_demand`."""
@@ -669,8 +676,9 @@ class HeatDemand:
     current_temperature: float | None  # measured by the thermostat
     target_temperature: float | None  # planned target in °C (None: unknown, e.g. unknown preset)
     goal: float | None  # effective target: the planned one, the setpoint without a plan target
-    kelvin: float  # target - current, 0 if it is not heating, a window is open or it is offline
-    call_for_heat: bool  # Better Thermostat calls for heat (and may heat at all)
+    kelvin: float  # target - current, 0 if it may not heat (off, window, summer, offline)
+    heating: bool  # the thermostat heats now (``hvac_action``), see :func:`_is_heating`
+    blocked_by: str | None = None  # why it may not heat (``heating_blocked_by`` of BT)
     online: bool = True  # the thermostat is reachable
     # temperatures of the thermostat's presets (lower case -> °C), as far as it tells them
     preset_temperatures: Mapping[str, float] = field(default_factory=dict)
@@ -680,17 +688,48 @@ class HeatDemand:
             "current_temperature": self.current_temperature,
             "target_temperature": self.target_temperature,
             "demand": self.kelvin,
-            "call_for_heat": self.call_for_heat,
+            "heating": self.heating,
+            "blocked_by": self.blocked_by,
             "preset_temperatures": dict(sorted(self.preset_temperatures.items())),
         }
 
 
 def needs_heat(demand: HeatDemand, was_needed: bool) -> bool:
-    """Whether a room needs heat, with hysteresis: on from ``HEAT_ON_THRESHOLD`` K or a call
-    for heat, off again below ``HEAT_OFF_THRESHOLD`` K without one (``was_needed``: before)."""
-    if demand.call_for_heat or demand.kelvin >= HEAT_ON_THRESHOLD:
+    """Whether a room needs heat, with hysteresis: on from ``HEAT_ON_THRESHOLD`` K or while
+    it heats, off again below ``HEAT_OFF_THRESHOLD`` K when it does not (``was_needed``:
+    before)."""
+    if demand.heating or demand.kelvin >= HEAT_ON_THRESHOLD:
         return True
     return was_needed and demand.kelvin >= HEAT_OFF_THRESHOLD
+
+
+def _is_heating(hvac_action: str | None, call_for_heat: bool | None) -> bool:
+    """Whether the thermostat reports that it heats.
+
+    ``hvac_action`` is the documented signal ("heating" while heating, "idle" once the
+    target is reached). Only without it ``call_for_heat`` of Better Thermostat stands
+    in - which is just the weather-based shutdown flag (outdoor temperature below the
+    cut-off), the same for all rooms on one weather entity.
+    """
+    if hvac_action is not None:
+        return hvac_action == "heating"
+    return bool(call_for_heat)
+
+
+def _blocked_reason(
+    blocked_by: str | None, *, hvac_on: bool, window_open: bool, summer: bool
+) -> str | None:
+    """Why a room may not heat: Better Thermostat's ``heating_blocked_by`` if it tells one,
+    else derived (off, then window, then summer mode)."""
+    if blocked_by:
+        return blocked_by
+    if not hvac_on:
+        return BLOCKED_HVAC_OFF
+    if window_open:
+        return BLOCKED_WINDOW
+    if summer:
+        return BLOCKED_NO_CALL_FOR_HEAT
+    return None
 
 
 def target_temperature(
@@ -715,6 +754,8 @@ def heat_demand(
     window_open: bool = False,
     online: bool = True,
     call_for_heat: bool | None = None,
+    hvac_action: str | None = None,
+    blocked_by: str | None = None,
 ) -> HeatDemand:
     """Heat demand of a room: target minus current temperature, in K (never negative).
 
@@ -722,9 +763,11 @@ def heat_demand(
     ``preset_temperatures``). Without a planned target (manual change, boost, paused
     room, no slot) the thermostat's ``setpoint`` is the ``goal``; a preset whose
     temperature is unknown has none (the demand then uses the setpoint). The demand is 0
-    while the thermostat is off, a window is open, it is offline or a temperature is
-    unknown. ``call_for_heat`` is Better Thermostat's own request, false in the same
-    cases.
+    and the room does not heat while the thermostat is off, a window is open, Better
+    Thermostat is in summer mode (``call_for_heat`` false), it is offline or a
+    temperature is unknown. ``heating`` follows ``hvac_action`` (see :func:`_is_heating`);
+    ``blocked_by`` is ``heating_blocked_by`` of Better Thermostat, else derived (see
+    :func:`_blocked_reason`).
     """
     presets = dict(preset_temperatures or {})
     planned = target_temperature(target, presets)
@@ -733,17 +776,27 @@ def heat_demand(
             None, planned, None, 0.0, False, online=False, preset_temperatures=presets
         )
     goal = setpoint if target is None else planned
-    heating = hvac_on and not window_open
+    summer = call_for_heat is False
+    may_heat = hvac_on and not window_open and not summer
     reference = goal if goal is not None else setpoint
     kelvin = 0.0
-    if heating and reference is not None and current is not None:
+    if may_heat and reference is not None and current is not None:
         kelvin = round(max(0.0, reference - current), 1)
     return HeatDemand(
-        current, planned, goal, kelvin, heating and bool(call_for_heat), preset_temperatures=presets
+        current,
+        planned,
+        goal,
+        kelvin,
+        may_heat and _is_heating(hvac_action, call_for_heat),
+        _blocked_reason(blocked_by, hvac_on=hvac_on, window_open=window_open, summer=summer),
+        preset_temperatures=presets,
     )
 
 
 __all__ = [
+    "BLOCKED_HVAC_OFF",
+    "BLOCKED_NO_CALL_FOR_HEAT",
+    "BLOCKED_WINDOW",
     "HEAT_OFF_THRESHOLD",
     "HEAT_ON_THRESHOLD",
     "AbsenceEnd",

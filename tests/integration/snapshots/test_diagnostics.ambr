@@ -175,9 +175,10 @@
       }),
       'heat': dict({
         'climate.wohnzimmer': dict({
-          'call_for_heat': False,
+          'blocked_by': None,
           'current_temperature': None,
           'demand': 0.0,
+          'heating': False,
           'preset_temperatures': dict({
           }),
           'target_temperature': 21.0,

@@ -16,7 +16,8 @@ function addRoom(hass, STATE, id, name, extra = {}, dec = {}) {
     current_temperature: st.attributes.current_temperature,
     target_temperature: 18,
     demand: dec.demand ?? 0,
-    call_for_heat: false,
+    heating: false,
+    blocked_by: null,
     preset_temperatures: { ...st.attributes.bt_preset_temperatures },
   };
 }
@@ -60,7 +61,7 @@ function absenceFixture(hass, STATE) {
       ...STATE.heat[id],
       target_temperature: temp,
       demand: 0,
-      call_for_heat: false,
+      heating: false,
     };
   }
 }
@@ -95,6 +96,14 @@ export function scenario(s, hass, STATE) {
     case "window":
       hass.states["climate.wohnzimmer"].attributes.window_open = true;
       STATE.windows_open = { "climate.wohnzimmer": "2026-12-10T09:20:00+00:00" };
+      break;
+    case "summer":
+      // Better Thermostat in summer mode: warm outside, no room heats
+      for (const [id, heat] of Object.entries(STATE.heat)) {
+        hass.states[id].attributes.call_for_heat = false;
+        hass.states[id].attributes.hvac_action = "idle";
+        STATE.heat[id] = { ...heat, demand: 0, heating: false, blocked_by: "no_call_for_heat" };
+      }
       break;
     case "many": {
       const names = [
