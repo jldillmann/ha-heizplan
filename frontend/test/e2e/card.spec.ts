@@ -189,13 +189,14 @@ test("deleting a plan asks in a native dialog first", async ({ page }) => {
 test("manual +/- sends one call after the presses stop", async ({ page }) => {
   await open(page);
   const room = page.locator(WOHNZIMMER_ROOM);
+  // wide: −/+ in the head; narrow: on top of the opened room
   await room.locator(".name").click();
-  await room.getByText("Jetzt manuell steuern").click();
-  const warmer = room.getByRole("button", { name: "wärmer" });
+  const warmer = room.getByRole("button", { name: "Wohnzimmer wärmer" });
+  await expect(warmer).toHaveCount(1);
   await warmer.click();
   await warmer.click();
   await warmer.click();
-  await expect(room.locator(".live-tgt")).toHaveText("19,5"); // shown at once
+  await expect(room.locator(".temps .sub")).toContainText("Soll 19,5°"); // shown at once
   const sent = (): Promise<unknown[]> =>
     page.evaluate(() =>
       (window as unknown as { hass: { calls: { service?: string; data?: unknown }[] } }).hass.calls
@@ -204,7 +205,9 @@ test("manual +/- sends one call after the presses stop", async ({ page }) => {
     );
   expect(await sent()).toHaveLength(0);
   await expect.poll(sent).toHaveLength(1);
-  expect(await sent()).toEqual([expect.objectContaining({ temperature: 19.5 })]);
+  expect(await sent()).toEqual([
+    expect.objectContaining({ entity_id: "climate.wohnzimmer", temperature: 19.5 }),
+  ]);
 });
 
 test("tile feature: fits the feature height and hides itself without a plan", async ({ page }) => {

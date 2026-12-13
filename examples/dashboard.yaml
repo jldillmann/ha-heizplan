@@ -1,15 +1,30 @@
-# Dashboard „Heizung“ – Entwurf zum Einfügen
+# Dashboard „Heizung“
 #
-# Neues Dashboard anlegen (Einstellungen → Dashboards → Dashboard hinzufügen →
-# „Neues Dashboard von Grund auf“), dann oben rechts ⋮ → „Raw-Konfigurationseditor“
-# und diesen Inhalt einfügen.
+# Empfohlen – ohne YAML: Einstellungen → Dashboards → Dashboard hinzufügen → unter
+# den Community-Dashboards „Heizplan“ wählen. Der Eintrag erscheint erst, wenn die
+# Integration eingerichtet ist und die Seite danach neu geladen wurde. Heizplan baut
+# das Dashboard selbst zusammen (Überschrift mit Badges, Heizplan-Karte, je Raum mit Plan eine Kachel)
+# und ergänzt neue Räume beim nächsten Öffnen von allein.
 #
-# Braucht nichts aus dem Marketplace außer Heizplan selbst: Die Karte
-# „custom:heizplan-card“ liefert die Integration mit und trägt sie automatisch als
-# Dashboard-Ressource ein. Alle Einstellungen: ⚙ oben in der Heizplan-Karte.
+# Dasselbe im Raw-Konfigurationseditor eines Dashboards (⋮ → „Raw-Konfigurationseditor“):
+#
+#   strategy:
+#     type: custom:heizplan
+#     # show_rooms: false   # ohne die Raumkacheln
+#
+# ---------------------------------------------------------------------------------
+# OPTIONAL: Vorlage zum Selbstanpassen
+#
+# Nur nötig, wenn du das Dashboard von Hand gestalten willst. Inhalt in den
+# Raw-Konfigurationseditor eines neuen, leeren Dashboards einfügen und alle Stellen
+# mit „ANPASSEN“ an deine Installation angleichen: Die Raum-Entitäten
+# (climate.wohnzimmer, climate.kinderzimmer) gibt es so bei dir nicht. Die Entitäts-IDs
+# der Schalter und Sensoren findest du unter Einstellungen → Geräte & Dienste →
+# Heizplan → Entitäten.
 #
 # Die Badges „Fenster offen“ und „Offline“ erscheinen nur, wenn ein Fenster offen
 # bzw. ein Thermostat mit Plan nicht erreichbar ist.
+# ---------------------------------------------------------------------------------
 title: Heizung
 views:
   - title: Heizplan
@@ -29,7 +44,7 @@ views:
               columns: full
             badges:
               - type: entity
-                entity: switch.heizplan_aktiv
+                entity: switch.heizplan_aktiv # ANPASSEN, falls bei dir anders
                 name: Aktiv
                 show_state: true
                 show_icon: true
@@ -37,7 +52,7 @@ views:
                 tap_action:
                   action: toggle
               - type: entity
-                entity: switch.heizplan_abwesend
+                entity: switch.heizplan_abwesend # ANPASSEN, falls bei dir anders
                 name: Abwesend
                 show_state: true
                 show_icon: true
@@ -45,24 +60,24 @@ views:
                 tap_action:
                   action: toggle
               - type: entity
-                entity: sensor.heizplan_fenster_offen
+                entity: sensor.heizplan_fenster_offen # ANPASSEN, falls bei dir anders
                 name: Fenster offen
                 show_state: true
                 show_icon: true
                 color: light-blue
                 visibility:
                   - condition: numeric_state
-                    entity: sensor.heizplan_fenster_offen
+                    entity: sensor.heizplan_fenster_offen # ANPASSEN (wie oben)
                     above: 0
               - type: entity
-                entity: sensor.heizplan_thermostate_offline
+                entity: sensor.heizplan_thermostate_offline # ANPASSEN, falls bei dir anders
                 name: Offline
                 show_state: true
                 show_icon: true
                 color: red
                 visibility:
                   - condition: numeric_state
-                    entity: sensor.heizplan_thermostate_offline
+                    entity: sensor.heizplan_thermostate_offline # ANPASSEN (wie oben)
                     above: 0
 
           - type: custom:heizplan-card
@@ -84,7 +99,7 @@ views:
             heading: Räume
             heading_style: subtitle
           - type: tile
-            entity: climate.wohnzimmer
+            entity: climate.wohnzimmer # ANPASSEN: deine Klima-Entität
             grid_options:
               columns: 6
             features:
@@ -93,9 +108,11 @@ views:
               - type: climate-preset-modes
                 style: dropdown
           - type: tile
-            entity: climate.kinderzimmer
+            entity: climate.kinderzimmer # ANPASSEN: deine Klima-Entität (oder Kachel löschen)
             grid_options:
               columns: 6
             features:
               - type: target-temperature
               - type: custom:heizplan-timeline
+              - type: climate-preset-modes
+                style: dropdown

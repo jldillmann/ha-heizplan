@@ -22,7 +22,7 @@ export function renderEditView(
   if (!target) return html``;
   const today = card.now;
   const stored = card.data?.rooms[entityId];
-  const dirty = !!card.drafts[entityId];
+  const dirty = card.isDirty(entityId);
   const busy = card.busy[entityId] ?? false;
   const date = target.date ? fromIso(target.date) : dateForWeekday(target.day, today);
   const slots = target.date

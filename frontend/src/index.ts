@@ -1,8 +1,10 @@
-/** Entry point: registers <heizplan-card> and its entry in the card picker. */
+/** Entry point: registers <heizplan-card>, the tile feature and the dashboard strategy. */
 
 import { CARD_VERSION, HeizplanCard } from "./card";
 import "./editor";
 import { FEATURE_TYPE, featureSupported } from "./feature-support";
+import { STRATEGY_ELEMENT, STRATEGY_TYPE } from "./strategy";
+import { HeizplanDashboardStrategy } from "./strategy-element";
 import { HeizplanTimelineFeature } from "./tile-feature";
 
 if (!customElements.get("heizplan-card")) {
@@ -31,5 +33,18 @@ if (!customElements.get(FEATURE_TYPE)) {
     name: "Heizplan-Zeitstrahl",
     supported: featureSupported,
     configurable: false,
+  });
+}
+
+// dashboard strategy: `strategy: { type: custom:heizplan }`, listed under "Dashboard hinzufügen"
+if (!customElements.get(STRATEGY_ELEMENT)) {
+  customElements.define(STRATEGY_ELEMENT, HeizplanDashboardStrategy);
+  window.customStrategies = window.customStrategies ?? [];
+  window.customStrategies.push({
+    type: STRATEGY_TYPE,
+    strategyType: "dashboard",
+    name: "Heizplan",
+    description: "Heizung mit Wochenplan und allen Räumen",
+    documentationURL: "https://github.com/jldillmann/ha-heizplan",
   });
 }

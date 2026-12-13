@@ -18,9 +18,29 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
   Abwesend-Temperatur statt des Plans. Ändert Better Thermostat Presets oder Sollwert,
   wird der Anstieg sofort neu berechnet. Auch in der Diagnose und im WebSocket-Zustand
   (`next_rise`) – Grundlage für die spätere Thermensteuerung.
+- Dashboard ohne YAML: **Dashboard hinzufügen → Heizplan** legt das Dashboard „Heizung“
+  an (Überschrift mit Badges, Heizplan-Karte, je Raum mit Plan eine Thermostat-Kachel
+  mit Zeitstrahl). Im YAML-Modus: `strategy: {type: custom:heizplan}`, Option
+  `show_rooms: false` blendet die Raumkacheln aus. Entitäten werden über die Integration
+  ermittelt, nicht über feste Namen.
+- Karte: −/+ für die Solltemperatur direkt in der Raumzeile (schmale Karten: oben im
+  aufgeklappten Raum). Setzt den Sollwert des Thermostats – Heizplan wertet das wie eine
+  Änderung am Gerät als manuelle Änderung mit der eingestellten Dauer. Schnelle Klicks
+  werden zusammengefasst, Grenzen des Thermostats (min/max) gelten; ausgeblendet, solange
+  das Thermostat offline ist.
+- Eigenes Icon der Integration (Heizkörper mit Uhr), mitgeliefert in `brand/`.
 
 ### Geändert
 
+- Karte: Symbole sitzen mittig – Flamme im Ring, Symbole in Knöpfen, Chips und Badges
+  (auch mit den Symbolen von Home Assistant).
+- Karte: „Manuell beenden“ und „Boost beenden“ sind ein kompakter Knopf „Beenden“ in
+  Höhe des Status-Chips.
+- Karte: Ein Raum ohne gespeicherten Plan zeigt die Vorlage gedimmt und gestrichelt mit
+  dem Status „Vorlage – nicht aktiv“. Der Schalter ist nicht mehr gesperrt: Einschalten
+  übernimmt die angezeigte Vorlage als Plan und aktiviert ihn.
+- Karte: Die Falte „Jetzt manuell steuern“ heißt „Preset jetzt wählen“ und enthält nur
+  noch die Preset-Auswahl.
 - Raum-Entitäten heißen jetzt „Heizplan Soll“, „Heizplan Status“, „Heizplan Wärmebedarf“
   und „Heizplan aktiv“, damit sie auf der Geräteseite des Thermostats eindeutig sind.
   Bestehende Installationen behalten ihre Entitäts-IDs, neue bekommen z. B.
@@ -38,9 +58,9 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 ### Entfernt
 
 - Reste des früheren YAML-Pakets und des Beobachtungsmodus: Reparaturhinweis „Alte
-  Heizplan-Karte entfernen“, Migration der Option „Betriebsart“, Entfernen des alten Sensors
-  „Betriebsart“, Aufräumen eines alten Import-Hinweises sowie die zugehörigen Hinweise in README, Dokumentation und
-  Einrichtungsdialog.
+  Heizplan-Karte entfernen“, Migration der Option „Betriebsart“, Entfernen des alten
+  Sensors „Betriebsart“, Aufräumen eines alten Import-Hinweises sowie die zugehörigen
+  Hinweise in README, Dokumentation und Einrichtungsdialog.
 
 ## [0.9.0-beta.1] – 2026-12-13
 

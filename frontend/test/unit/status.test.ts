@@ -38,9 +38,9 @@ afterEach(() => {
 });
 
 describe("a room without a plan", () => {
-  it('is "kein Plan", or unreachable when the thermostat is unavailable', () => {
+  it("is the inactive template, or unreachable when the thermostat is unavailable", () => {
     const noPlan = { hasPlan: false, now: NOW, presetTemps: {} };
-    expect(describeStatus(undefined, noPlan).badge?.text).toBe("kein Plan");
+    expect(describeStatus(undefined, noPlan).badge?.text).toBe("Vorlage – nicht aktiv");
     const down = { ...noPlan, unavailableSince: "2026-12-10T10:00:00+01:00" };
     expect(describeStatus(undefined, down).badge).toMatchObject({ kind: "offline" });
     expect(describeStatus(decision({ status: "no_plan" }), down).badge?.text).toContain(
@@ -70,7 +70,7 @@ describe("status of a room", () => {
   it("has no plan without a decision and without a stored plan", () => {
     expect(describeStatus(undefined, { ...ctx, hasPlan: false }).badge).toEqual({
       kind: "muted",
-      text: "kein Plan",
+      text: "Vorlage – nicht aktiv",
     });
     expect(describeStatus(undefined, ctx)).toEqual({});
   });

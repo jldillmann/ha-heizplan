@@ -16,6 +16,7 @@ import { baseSlots, clone, defaultPlan, normPlan, sortByOrder, type HolidayRule 
 import { renderAbsencePanel } from "./absences";
 import { icon } from "./components";
 import { renderAlerts, renderTop } from "./header";
+import { ManualControl } from "./manual";
 import { renderRoom } from "./room";
 import { holidayRule, timelineContext } from "./room-context";
 import { renderSettings } from "./settings";
@@ -94,8 +95,8 @@ export class HeizplanCard extends LitElement {
   folds: Record<string, boolean> = {};
   /** range of the Soll/Ist chart per room */
   chartRange: Record<string, "today" | "7d"> = {};
-  /** target set with +/- in "Jetzt manuell" that is not sent yet */
-  manualPending: Record<string, number> = {};
+  /** −/+ of the room targets (pending values and their timers, per card) */
+  readonly manual = new ManualControl(this);
   /** room order while a row is dragged in the settings */
   orderDrag: { entityId: string; list: string[] } | null = null;
   /** the slot boundary being dragged in the editor */
@@ -166,6 +167,7 @@ export class HeizplanCard extends LitElement {
   override disconnectedCallback(): void {
     super.disconnectedCallback();
     document.removeEventListener("pointerdown", this.closeWeekPick, true);
+    this.manual.flush();
     this.stopClock?.();
     this.resizeObserver?.disconnect();
     this.unsubscribe?.();
@@ -201,6 +203,7 @@ export class HeizplanCard extends LitElement {
       setTimeZone(this.hass.config.time_zone);
       storeFor(this.hass); // hands the newest hass to the shared store
       this.subscribe();
+      this.manual.sync();
     }
   }
 
@@ -289,6 +292,14 @@ export class HeizplanCard extends LitElement {
   draft(entityId: string): RoomPlan {
     this.drafts[entityId] ??= clone(this.plan(entityId));
     return this.drafts[entityId];
+  }
+
+  /** The draft of a room differs from its stored plan (a room without one: any draft). */
+  isDirty(entityId: string): boolean {
+    const draft = this.drafts[entityId];
+    if (!draft) return false;
+    const stored = this.stored(entityId);
+    return !stored || JSON.stringify(normPlan(draft, this.now)) !== JSON.stringify(stored);
   }
 
   /** Slots the day editor currently edits (creates the exception if needed). */

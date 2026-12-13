@@ -92,9 +92,19 @@ export interface CustomCardFeatureEntry {
   configurable?: boolean;
 }
 
+/** Entry of `window.customStrategies` (Home Assistant 2026.5+: "Dashboard hinzufügen"). */
+export interface CustomStrategyEntry {
+  type: string;
+  strategyType: "dashboard" | "view";
+  name: string;
+  description?: string;
+  documentationURL?: string;
+}
+
 declare global {
   interface Window {
     customCards?: CustomCardEntry[];
+    customStrategies?: CustomStrategyEntry[];
     customCardFeatures?: CustomCardFeatureEntry[];
   }
 }

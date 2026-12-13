@@ -24,8 +24,25 @@ Solange das Repository privat ist:
 
 Die Karte `custom:heizplan-card` wird mit der Integration ausgeliefert und beim Einrichten automatisch als Dashboard-Ressource eingetragen; nach einem Update zieht die Adresse von selbst mit. Kein Kopieren nach `/config/www`, kein Loader, keine Ressource von Hand. Nach dem ersten Einrichten einmal die Seite neu laden.
 
+### Dashboard „Heizung“ ohne YAML (empfohlen)
+
+**Einstellungen → Dashboards → Dashboard hinzufügen → Heizplan** (unter den Community-Dashboards). „Heizplan“ erscheint dort erst, wenn die Integration eingerichtet ist und die Seite danach einmal neu geladen wurde. Heizplan baut das Dashboard selbst: Überschrift mit den Badges „Aktiv“, „Abwesend“, „Fenster offen“ und „Offline“ (die beiden letzten nur, wenn etwas zu melden ist), die Heizplan-Karte und je Raum mit Plan eine Thermostat-Kachel mit Solltemperatur, Heizplan-Zeitstrahl und Presets – in der Raumreihenfolge aus den Heizplan-Einstellungen. Neue Räume erscheinen beim nächsten Öffnen von selbst; Entitäts-IDs musst du nirgends eintragen.
+
+Im Raw-Konfigurationseditor eines Dashboards geht dasselbe mit:
+
+```yaml
+strategy:
+  type: custom:heizplan
+  # show_rooms: false   # ohne die Raumkacheln
+```
+
+Wer das Dashboard selbst gestalten will, nimmt die Vorlage in [`examples/dashboard.yaml`](examples/dashboard.yaml) (Raum-Entitäten an den mit „ANPASSEN“ markierten Stellen ersetzen).
+
+### Karte
+
 - Karte hinzufügen: Dashboard bearbeiten → **Karte hinzufügen** → **Heizplan** (mit visuellem Editor).
-- Ein fertiger Entwurf mit Überschrift und Badges liegt in [`examples/dashboard.yaml`](examples/dashboard.yaml) (Abschnittsansicht, nur eingebaute Karten außer der Heizplan-Karte).
+- Manuell steuern: −/+ neben der Temperatur eines Raums (auf schmalen Karten oben im aufgeklappten Raum) stellt den Sollwert des Thermostats; Heizplan behandelt das wie eine Änderung am Gerät (manuelle Änderung mit der eingestellten Dauer). Schrittweite: Option `step` der Karte (Standard 0,5 K).
+- Ein Raum ohne Plan zeigt die Standardvorlage gedimmt („Vorlage – nicht aktiv“). Der Schalter „Plan aktiv“ übernimmt sie als Plan; anpassen mit **Wochenplan bearbeiten**.
 - Werden die Dashboard-Ressourcen im YAML-Modus verwaltet (`lovelace: resource_mode: yaml`), kann Heizplan sie nicht selbst eintragen. Ein Reparaturhinweis nennt dann die Adresse `/heizplan_static/heizplan-card.js`, die unter `resources:` als `type: module` eingetragen werden muss; sie bleibt bei Updates gleich.
 - Beim Entfernen der Integration wird die Ressource wieder gelöscht.
 

@@ -10,6 +10,9 @@ import { dayDiff, DAYS, hhmmOf, isoDate, parseStamp, sinceLabel, toHA, weekday }
 import type { HassEntity } from "./hass";
 import { UNAVAILABLE_STATES, type CardState, type Decision, type Slot } from "./types";
 
+/** Badge of a room without a stored plan: the card shows the default template, nothing is controlled. */
+export const NO_PLAN = "Vorlage – nicht aktiv";
+
 export type BadgeKind = "offline" | "muted" | "boost" | "hand" | "away";
 
 export interface StatusView {
@@ -38,7 +41,7 @@ export function targetSlot(target: number | string | null | undefined): Slot | n
 }
 
 export interface StatusContext {
-  /** a plan is stored for the room (without a decision: "kein Plan") */
+  /** a plan is stored for the room (without one the card shows the template: NO_PLAN) */
   hasPlan: boolean;
   /** since when the thermostat is unreachable (ISO), if known */
   offlineSince?: string | undefined;
@@ -116,13 +119,13 @@ export function describeStatus(decision: Decision | undefined, ctx: StatusContex
     return offlineView(ctx.unavailableSince, now);
   }
   if (!decision) {
-    return ctx.hasPlan ? {} : { badge: { kind: "muted", text: "kein Plan" } };
+    return ctx.hasPlan ? {} : { badge: { kind: "muted", text: NO_PLAN } };
   }
   switch (decision.status) {
     case "offline":
       return offlineView(ctx.offlineSince ?? decision.timestamp, now);
     case "no_plan":
-      return { badge: { kind: "muted", text: "kein Plan" } };
+      return { badge: { kind: "muted", text: NO_PLAN } };
     case "paused":
       return { badge: { kind: "muted", text: "pausiert" } };
     case "boost":
