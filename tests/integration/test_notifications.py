@@ -630,10 +630,12 @@ async def test_dropped_room_removes_its_notices(
 ) -> None:
     """Deleting the plan of a reported room removes its window and outage notices."""
     set_climate(hass, BAD)
-    entry = await setup(hass, setup_heizplan, rooms={WOHNZIMMER: PLAN, BAD: PLAN}, outage_minutes=5)
+    entry = await setup(
+        hass, setup_heizplan, rooms={WOHNZIMMER: PLAN, BAD: PLAN}, outage_minutes=15
+    )
     open_window(hass)
     hass.states.async_set(BAD, STATE_UNAVAILABLE)
-    await at(hass, frozen, "2026-12-10T05:10:00+01:00")
+    await at(hass, frozen, "2026-12-10T05:20:00+01:00")
     assert len(notify.action) == 2
     notify.clear()
 

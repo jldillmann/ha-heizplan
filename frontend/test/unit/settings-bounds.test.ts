@@ -1,0 +1,23 @@
+import { describe, expect, it } from "vitest";
+import contract from "../fixtures/contract.json";
+import { SETTING_BOUNDS, stepSetting } from "../../src/settings-bounds";
+import { SETTINGS_KEYS } from "../../src/types";
+
+describe("ranges of the settings", () => {
+  it("are the integration's (settings.SETTING_BOUNDS)", () => {
+    expect(SETTING_BOUNDS).toEqual(contract.settings_bounds);
+    for (const key of Object.keys(SETTING_BOUNDS)) {
+      expect(SETTINGS_KEYS).toContain(key);
+    }
+  });
+
+  it("keep a stepped value in range", () => {
+    expect(stepSetting("boost_minutes", 30, 1)).toBe(35);
+    expect(stepSetting("boost_minutes", 180, 1)).toBe(180);
+    expect(stepSetting("away_temperature", 5, -1)).toBe(5);
+    expect(stepSetting("away_temperature", 17, 1)).toBe(17.5);
+    expect(stepSetting("window_outdoor_max", -20, -1)).toBe(-20);
+    // a value from an action outside the range comes back into it
+    expect(stepSetting("away_temperature", 25, -1)).toBe(22);
+  });
+});

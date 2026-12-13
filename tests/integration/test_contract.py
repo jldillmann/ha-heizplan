@@ -7,7 +7,8 @@ key lists in ``types.ts`` match it. When this test fails after a change of
 ``UPDATE_CONTRACT=1 pytest tests/integration/test_contract.py``, then update
 ``types.ts`` until ``npm test`` passes.
 
-Besides keys the file holds vectors for reading preset temperatures of a
+Besides keys the file holds data both sides share: the ranges of the numeric
+settings (the card's steppers) and vectors for reading preset temperatures of a
 thermostat (the card reads them itself for rooms without a plan).
 """
 
@@ -40,7 +41,7 @@ from custom_components.heizplan.runtime import (
     RoomDecision,
     parse_preset_temperatures,
 )
-from custom_components.heizplan.settings import AwayMode, OverrideMode, Settings
+from custom_components.heizplan.settings import SETTING_BOUNDS, AwayMode, OverrideMode, Settings
 from custom_components.heizplan.websocket import (
     API_VERSION,
     SWITCH_KEYS,
@@ -149,6 +150,7 @@ def contract() -> dict[str, Any]:
         "heat": _keys(HeatDemand(20.0, 21.0, 21.0, 1.0, True).as_dict()),
         "next_change": _keys(NextChange(at=NOW, entity_id=None, target=target).as_dict()),
         "next_rise": _keys(Rise(NOW, WOHNZIMMER, 21.0, 4.0).as_dict()),
+        "settings_bounds": {name: b.as_dict() for name, b in SETTING_BOUNDS.items()},
         "preset_temperatures": _preset_vectors(),
         "enums": {
             "away_source": [s.value for s in AwaySource],
