@@ -125,12 +125,12 @@ Die Integration stellt echte Entitäten bereit, die du in Dashboards und eigenen
 
 **Je Raum:** Diese Entitäten hängen direkt am Gerät des jeweiligen Thermostats und erscheinen dort auf der Geräteseite. Die Namen beginnen mit „Heizplan“ (Heizplan Soll, Heizplan Status, Heizplan Wärmebedarf, Heizplan aktiv), damit sie auf der Geräteseite des Thermostats eindeutig sind. Bestehende Installationen behalten ihre bisherigen Entitäts-IDs; die IDs hier gelten für neu angelegte Entitäten.
 
-- `sensor.<raum>_heizplan_soll`: aktuell gültige Solltemperatur laut Plan. Bei einem Preset gilt dessen Temperatur, sofern der Thermostat sie über `bt_preset_temperatures` nennt, sonst ist der Wert unbekannt (Attribut `preset`).
-- `sensor.<raum>_heizplan_status`: Plan, Manuell, Boost, Geplante Abwesenheit, Abwesend, Offline, Pausiert oder Kein Plan (Attribute `until`, `next_at`, `next_target`).
-- `sensor.<raum>_heizplan_warmebedarf`: Soll minus Ist in K, 0 bei offenem Fenster, ausgeschaltetem oder nicht erreichbarem Thermostat.
-- `switch.<raum>_heizplan_aktiv`: Plan für diesen Raum aktiv oder pausiert.
+- `sensor.<gerät>_heizplan_soll`: aktuell gültige Solltemperatur laut Plan. Bei einem Preset gilt dessen Temperatur, sofern der Thermostat sie über `bt_preset_temperatures` nennt, sonst ist der Wert unbekannt (Attribut `preset`).
+- `sensor.<gerät>_heizplan_status`: Plan, Manuell, Boost, Geplante Abwesenheit, Abwesend, Offline, Pausiert oder Kein Plan (Attribute `until`, `next_at`, `next_target`).
+- `sensor.<gerät>_heizplan_warmebedarf`: Soll minus Ist in K, 0 bei offenem Fenster oder ausgeschaltetem Thermostat; nicht verfügbar, solange das Thermostat offline ist.
+- `switch.<gerät>_heizplan_aktiv`: Plan für diesen Raum aktiv oder pausiert.
 
-**Löscht du den Plan eines Raums, verschwinden seine Raum-Entitäten** (und Dashboards oder Automationen, die sie nutzen, laufen ins Leere). Der Wärmebedarf ist 0 bei offenem Fenster, ausgeschaltetem oder nicht erreichbarem Thermostat; Soll und Wärmebedarf eines Raums sind „nicht verfügbar“, solange sein Thermostat offline ist. Soll zeigt das wirksame Ziel: das geplante, bei manueller Änderung, Boost oder pausiertem Plan die am Thermostat eingestellte Temperatur; bei einem Preset dessen Temperatur aus `bt_preset_temperatures` oder aus den Number-Entitäten des Geräts. Der Heizbedarf schaltet ab 0,5 K Differenz (oder Heizanforderung) ein und erst unter 0,2 K aus.
+**Löscht du den Plan eines Raums, verschwinden seine Raum-Entitäten** (und Dashboards oder Automationen, die sie nutzen, laufen ins Leere). Der Wärmebedarf ist 0 bei offenem Fenster oder ausgeschaltetem Thermostat; Soll und Wärmebedarf eines Raums sind „nicht verfügbar“, solange sein Thermostat offline ist. Soll zeigt das wirksame Ziel: das geplante, bei manueller Änderung, Boost oder pausiertem Plan die am Thermostat eingestellte Temperatur; bei einem Preset dessen Temperatur aus `bt_preset_temperatures` oder aus den Number-Entitäten des Geräts. Der Heizbedarf schaltet ab 0,5 K Differenz (oder Heizanforderung) ein und erst unter 0,2 K aus.
 
 Die Entitäts-IDs entstehen aus den deutschen Namen; Home Assistant macht aus „ä“, „ö“ und „ü“ ein „a“, „o“ und „u“ (`warmebedarf`, `raume_heizen`).
 
@@ -140,7 +140,7 @@ Die Entitäts-IDs entstehen aus den deutschen Namen; Home Assistant macht aus �
 
 **Nachvollziehbarkeit:** Jede Schaltung erscheint im Logbuch, etwa „Wohnzimmer → 21,0 °C nach Plan“ oder „Bad manuell bis 08:30“. Dahinter steht das Ereignis `heizplan_event` (`EventLog.add` für eine feste Liste: Soll gesetzt mit Quelle „nach Plan“, „nach Ausnahme“ oder „heute geändert“, manuelle Änderung erkannt/beendet, Boost, Raum pausiert/fortgesetzt, Ausnahmen, Abwesend, Abwesenheit geplant/beginnt/endet, Überschreibungen beendet, Sicherung) mit dem Kontext des Auslösers; `logbook.py` formuliert die deutschen Texte. Dazu gibt es eine Diagnose-Datei zum Herunterladen.
 
-**Kompatibilität ab 1.0:** In allen 1.x-Versionen bleiben Speicherdatei und Export abwärtskompatibel (ältere Schemaversionen über `store.migrate`, neuere werden abgelehnt), die WebSocket-Schnittstelle bleibt bei `API_VERSION` 1 und die Felder der Aktionen bleiben stabil (neue Felder nur optional). Änderungen am Schema brauchen eine Migration.
+**Kompatibilität ab 1.0:** In allen 1.x-Versionen bleiben Speicherdatei und Export abwärtskompatibel (ältere Schemaversionen über `store.migrate`, neuere werden abgelehnt), die WebSocket-Schnittstelle bleibt bei `API_VERSION` 1 und die Felder der Aktionen bleiben stabil (neue Felder nur optional) und Einstellungsbereiche werden nur erweitert. Änderungen am Schema brauchen eine Migration.
 
 ## Steuerlogik
 

@@ -15,10 +15,9 @@ Solange das Repository privat ist:
 
 1. In Home Assistant unter **Einstellungen → Marketplace** GitHub verbinden (Konto mit Zugriff auf dieses Repository).
 2. **Add from link** wählen und die Adresse dieses Repositorys eintragen.
-3. Solange es nur Beta-Versionen gibt, beim Herunterladen die Beta- bzw. Vorabversionen einblenden (Schalter im Download-Dialog bzw. im ⋮-Menü des Repositorys) und die neueste Version wählen.
-4. Die gewünschte Release-Version auswählen und installieren.
-5. **Home Assistant neu starten** (**Einstellungen → System → Neu starten**). Das gilt nach der Installation und nach jedem Update.
-6. **Einstellungen → Geräte & Dienste → Integration hinzufügen → Heizplan**. Heizplan steuert danach die Thermostate nach den Plänen, die du in der Karte anlegst.
+3. Solange es nur Beta-Versionen gibt, beim Herunterladen die Vorabversionen einblenden (Schalter im Download-Dialog bzw. im ⋮-Menü des Repositorys); dann die neueste Version auswählen und installieren.
+4. **Home Assistant neu starten** (**Einstellungen → System → Neu starten**). Das gilt nach der Installation und nach jedem Update.
+5. **Einstellungen → Geräte & Dienste → Integration hinzufügen → Heizplan**. Heizplan steuert danach die Thermostate nach den Plänen, die du in der Karte anlegst.
 
 ## Dashboard-Karte
 
@@ -61,7 +60,7 @@ Die Karte liest ihre Daten über die WebSocket-Befehle `heizplan/state` und `hei
 | `sensor.heizplan_abweichungen` | Anzahl Räume, deren Thermostat nicht auf der Vorgabe steht (Attribut `rooms`) |
 | `sensor.heizplan_fenster_offen` | Anzahl offener Fenster |
 | `sensor.heizplan_thermostate_offline` | Anzahl nicht erreichbarer (offline) Thermostate mit Plan |
-| `sensor.heizplan_warmebedarf` | größte Differenz Soll minus Ist in K |
+| `sensor.heizplan_warmebedarf` | größte Differenz Soll minus Ist in K (Attribut `rooms`) |
 | `sensor.heizplan_raume_heizen` | Anzahl Räume mit Heizanforderung |
 | `binary_sensor.heizplan_heizbedarf` | an, sobald ein Raum Wärme braucht |
 
@@ -69,10 +68,10 @@ Die Karte liest ihre Daten über die WebSocket-Befehle `heizplan/state` und `hei
 
 | Entität | Bedeutung |
 | --- | --- |
-| `sensor.<thermostat>_heizplan_soll` | gültige Solltemperatur (Attribut `preset`) |
-| `sensor.<thermostat>_heizplan_status` | Plan, Manuell, Boost, Geplante Abwesenheit, Abwesend, Offline, Pausiert oder Kein Plan |
-| `sensor.<thermostat>_heizplan_warmebedarf` | Soll minus Ist in K |
-| `switch.<thermostat>_heizplan_aktiv` | Plan des Raums aktiv oder pausiert |
+| `sensor.<gerät>_heizplan_soll` | gültige Solltemperatur (Attribut `preset`) |
+| `sensor.<gerät>_heizplan_status` | Plan, Manuell, Boost, Geplante Abwesenheit, Abwesend, Offline, Pausiert oder Kein Plan |
+| `sensor.<gerät>_heizplan_warmebedarf` | Soll minus Ist in K |
+| `switch.<gerät>_heizplan_aktiv` | Plan des Raums aktiv oder pausiert |
 
 **Aktionen** (Domain `heizplan`):
 
@@ -95,7 +94,7 @@ Außerdem schreibt Heizplan jede Schaltung ins Logbuch.
 
 ## Einstellungsbereiche
 
-Karte und Aktion `set_settings` prüfen dieselben Bereiche; gespeicherte Werte außerhalb werden beim Laden in den Bereich geholt (mit einer Warnung im Protokoll). Innerhalb von 1.x werden die Bereiche nur weiter.
+Karte und Aktion `set_settings` prüfen dieselben Bereiche; gespeicherte Werte außerhalb werden beim Laden und beim Import in den Bereich geholt (mit einer Warnung im Protokoll). Innerhalb von 1.x werden die Bereiche höchstens erweitert.
 
 | Einstellung | Bereich |
 | --- | --- |
@@ -132,7 +131,7 @@ Heizplan meldet Probleme unter **Einstellungen → System → Reparaturen**. Sob
 
 | Hinweis | Ursache | Lösung |
 | --- | --- | --- |
-| Thermostat für Heizplan fehlt | Das Thermostat gibt es nicht mehr (entfernt oder umbenannt), sein Plan ist verwaist. | Thermostat wieder in der alten Entität benennen oder den Plan mit `set_plan` auf das neue Thermostat übertragen; sonst im Hinweis **Absenden**, um den Plan zu löschen. |
+| Thermostat für Heizplan fehlt | Das Thermostat gibt es nicht mehr (entfernt oder umbenannt), sein Plan ist verwaist. | Das neue Thermostat wieder auf die alte Entitäts-ID umbenennen oder den Plan mit `set_plan` auf das neue Thermostat übertragen; sonst im Hinweis **Absenden**, um den Plan zu löschen. |
 | Thermostat lässt sich nicht stellen | Heizplan konnte ein Thermostat dreimal hintereinander oder seit mindestens 10 Minuten nicht stellen; es gilt dort nicht die Vorgabe des Heizplans. Heizplan versucht es alle 5 Minuten erneut. | Better Thermostat und Thermostat prüfen (Batterie, Funk, Integration). Der Hinweis verschwindet, sobald das Stellen wieder klappt. |
 | Feiertagskalender fehlt | Der gewählte Kalender existiert nicht. | Kalender (z. B. Integration „Holiday“) wieder einrichten oder in den Einstellungen einen anderen wählen. |
 | Benachrichtigungs-Aktion fehlt | Die Aktion `notify.mobile_app_…` gibt es nicht mehr (Gerät in der Companion App umbenannt). | In den Einstellungen die passende Aktion wählen. |
@@ -169,7 +168,7 @@ Beim Entfernen der Integration bleiben Pläne, Ausnahmen, geplante Abwesenheiten
 
 ## Kompatibilität ab 1.0
 
-In allen 1.x-Versionen gilt: Speicherdatei und Export bleiben abwärtskompatibel (ältere Schemaversionen werden beim Laden bzw. Import migriert, neuere abgelehnt), die WebSocket-Schnittstelle der Karte bleibt bei `API_VERSION` 1, und die Felder der Aktionen bleiben stabil (neue Felder sind optional). Entitäts-IDs bestehender Installationen ändern sich nicht.
+In allen 1.x-Versionen gilt: Speicherdatei und Export bleiben abwärtskompatibel (ältere Schemaversionen werden beim Laden bzw. Import migriert, neuere abgelehnt), die WebSocket-Schnittstelle der Karte bleibt bei `API_VERSION` 1 (neue Schlüssel können hinzukommen), die Felder der Aktionen und die Namen der Einstellungen von `set_settings` bleiben stabil (neue Felder sind optional), und die Einstellungsbereiche werden höchstens erweitert. Entitäts-IDs bestehender Installationen ändern sich nicht.
 
 ## Entwicklung
 
