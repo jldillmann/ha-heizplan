@@ -70,9 +70,18 @@ export const cardStyles = css`
     font-size: 0.85rem;
     background: var(--hp-surface);
   }
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-height: var(--hp-touch);
+    box-sizing: border-box;
+  }
+  /* away: a tinted surface, not just another label */
   .pill.away {
-    background: rgba(120, 144, 156, 0.18);
+    background: color-mix(in srgb, #78909c 30%, var(--hp-surface));
     border-color: #78909c;
+    font-weight: 600;
   }
   .alert {
     background: color-mix(in srgb, var(--hp-danger) 12%, transparent);
@@ -172,41 +181,63 @@ export const cardStyles = css`
   .room.paused:not(.open) {
     opacity: 0.7;
   }
+  /*
+   * Head of a room. Wide: ring | name + status | temperatures | controls.
+   * Narrow (see the container query below): row 1 ring, name (up to two
+   * lines), temperatures; row 2 the badges (they wrap) and the controls.
+   */
   .head {
-    display: flex;
+    display: grid;
+    grid-template-columns: 40px minmax(0, 1fr) auto auto;
+    grid-template-areas:
+      "ring tt temps ctl"
+      "ring status temps ctl";
+    column-gap: 10px;
     align-items: center;
-    gap: 10px;
   }
-  .title {
-    flex: 1;
-    display: flex;
-    align-items: center;
-    gap: 10px;
+  .ringcell {
+    grid-area: ring;
     cursor: pointer;
-    min-width: 0;
+    display: flex;
   }
   .tt {
+    grid-area: tt;
     min-width: 0;
+    cursor: pointer;
+    align-self: end;
   }
   .name {
     font-weight: 600;
     font-size: 1rem;
-    white-space: nowrap;
+    line-height: 1.25;
     overflow: hidden;
-    text-overflow: ellipsis;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow-wrap: anywhere;
   }
   .status {
+    grid-area: status;
     display: flex;
     align-items: center;
     gap: 6px;
     flex-wrap: wrap;
     margin-top: 2px;
+    min-width: 0;
+    align-self: start;
+  }
+  .ctl {
+    grid-area: ctl;
+    display: flex;
+    align-items: center;
+    gap: 2px;
   }
   .sub {
     color: var(--hp-text-2);
     font-size: 0.82rem;
   }
   .temps {
+    grid-area: temps;
     display: flex;
     flex-direction: column;
     align-items: flex-end;
@@ -274,13 +305,28 @@ export const cardStyles = css`
   .ring .flame .ic {
     vertical-align: 0;
   }
+  /* unreachable: no target colour, no flame */
+  .ring.off .flame {
+    color: var(--hp-text-2);
+    opacity: 0.7;
+  }
+  .room.offline .big {
+    color: var(--hp-text-2);
+  }
+  .room.offline .mini {
+    opacity: 0.45;
+    filter: grayscale(0.7);
+  }
   .badge {
     font-size: 0.72rem;
     font-weight: 600;
     padding: 2px 8px;
     border-radius: 10px;
     vertical-align: middle;
-    white-space: nowrap;
+    /* a badge is never cut off: its text wraps instead */
+    white-space: normal;
+    max-width: 100%;
+    line-height: 1.3;
   }
   .badge.warn {
     background: color-mix(in srgb, #ff9800 20%, transparent);
@@ -369,11 +415,32 @@ export const cardStyles = css`
     cursor: default;
     opacity: 0.4;
   }
+  /* disabled buttons stay readable: an outline with grey text instead of a faded fill */
+  .btn:disabled,
+  .btn.primary:disabled,
+  .primary:disabled,
+  .chip:disabled {
+    opacity: 1;
+    background: transparent;
+    border: 1px solid var(--hp-divider);
+    color: var(--hp-text-2);
+  }
+  /* outlined action in the status line: a real 40 px target that does not make the line taller */
   .link {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--hp-touch);
+    margin: -8px 0;
+    padding: 0 14px;
+    border: 1px solid color-mix(in srgb, var(--hp-primary) 50%, transparent);
+    border-radius: 20px;
     color: var(--hp-primary);
-    font-size: 0.8rem;
+    font-size: 0.82rem;
     font-weight: 600;
-    padding: 0 2px;
+    white-space: nowrap;
+  }
+  .link:hover {
+    background: color-mix(in srgb, var(--hp-primary) 10%, transparent);
   }
   .icon {
     width: var(--hp-touch);
@@ -488,13 +555,6 @@ export const cardStyles = css`
       background-color 0.5s ease,
       box-shadow 0.3s;
   }
-  .seg.pre {
-    background-image: repeating-linear-gradient(
-      135deg,
-      rgba(255, 255, 255, 0.14) 0 6px,
-      transparent 6px 12px
-    ) !important;
-  }
   .seg.none {
     background: repeating-linear-gradient(
       45deg,
@@ -508,25 +568,10 @@ export const cardStyles = css`
     text-shadow: none;
     border-right-color: rgba(0, 0, 0, 0.12);
   }
-  .seg.dark.pre {
-    background-image: repeating-linear-gradient(
-      135deg,
-      rgba(0, 0, 0, 0.06) 0 6px,
-      transparent 6px 12px
-    ) !important;
-  }
+  /* the active segment is told by its saturated colour and the now line, not by a frame */
   .bar.live .seg.cur {
     z-index: 1;
-    box-shadow:
-      inset 0 0 0 2px rgba(255, 255, 255, 0.75),
-      0 0 0 1px rgba(0, 0, 0, 0.08);
     font-weight: 700;
-  }
-  .bar.live .seg.cur.dark {
-    box-shadow: inset 0 0 0 2px rgba(0, 0, 0, 0.25);
-  }
-  .mini .bar.live .seg.cur {
-    box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.75);
   }
   .curpill {
     font-size: 0.78rem;
@@ -607,18 +652,27 @@ export const cardStyles = css`
     position: relative;
     z-index: 3;
     display: flex;
-    flex-direction: column;
     align-items: center;
+    justify-content: center;
+    gap: 2px;
     line-height: 1.05;
     overflow: hidden;
     max-width: 100%;
     padding: 0 2px;
     box-sizing: border-box;
   }
-  .seg .sl small {
-    font-size: 0.6rem;
-    font-weight: 500;
-    opacity: 0.85;
+  /* label of a segment that is partly under an absence: only the visible part */
+  .seg .sl.part {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    max-width: none;
+  }
+  .seg .sl .ic {
+    --mdc-icon-size: 15px;
+    width: 15px;
+    height: 15px;
+    vertical-align: 0;
   }
   .seg .sl b {
     font-weight: 600;
@@ -653,7 +707,8 @@ export const cardStyles = css`
     background: var(--hp-surface);
   }
   .seg-ctl button {
-    padding: 5px 12px;
+    min-height: var(--hp-touch);
+    padding: 5px 14px;
     font-size: 0.85rem;
   }
   .seg-ctl button.on {
@@ -683,12 +738,49 @@ export const cardStyles = css`
     background: var(--hp-primary);
     color: var(--hp-on-primary);
   }
+  /* a slot: fixed columns dot | time | kind | delete, so nothing moves while dragging or editing */
   .slot {
-    display: flex;
+    display: grid;
+    grid-template-columns: 12px max-content minmax(0, 1fr) var(--hp-touch);
+    column-gap: 8px;
+    row-gap: 4px;
     align-items: center;
-    gap: 8px;
-    padding: 4px 0;
-    flex-wrap: wrap;
+    padding: 8px 0;
+    max-width: 560px;
+    border-bottom: 1px solid var(--hp-divider);
+  }
+  .slot > .dot {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .slot > .hhmm {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .slot > .kind {
+    grid-column: 3;
+    grid-row: 1;
+  }
+  .slot > .del {
+    grid-column: 4;
+    grid-row: 1;
+    margin: 0;
+  }
+  .slot > .slbl {
+    grid-column: 2;
+    grid-row: 2;
+    font-size: 0.8rem;
+    color: var(--hp-text-2);
+    text-align: right;
+  }
+  .slot > .stepper {
+    grid-column: 3;
+    grid-row: 2;
+    justify-self: start;
+  }
+  .slot > .dhint {
+    grid-column: 2 / 4;
+    grid-row: 3;
   }
   .dot {
     width: 10px;
@@ -704,6 +796,8 @@ export const cardStyles = css`
     border: 1px solid var(--hp-divider);
     border-radius: 8px;
     padding: 6px 8px;
+    min-height: var(--hp-touch);
+    box-sizing: border-box;
   }
   select.wide {
     width: 100%;
@@ -723,18 +817,8 @@ export const cardStyles = css`
   .colon {
     font-weight: 600;
   }
-  .uhr {
-    font-size: 0.8rem;
-    color: var(--hp-text-2);
-    margin-left: 4px;
-  }
   select.kind {
-    max-width: 190px;
-  }
-  .pname {
-    font-size: 0.9rem;
-    font-weight: 500;
-    padding: 0 4px;
+    width: 100%;
   }
   .stepper {
     display: flex;
@@ -742,15 +826,15 @@ export const cardStyles = css`
     gap: 2px;
   }
   .stepper button {
-    width: 30px;
-    height: 30px;
+    width: var(--hp-touch);
+    height: var(--hp-touch);
     border-radius: 8px;
     background: var(--hp-surface);
     border: 1px solid var(--hp-divider);
     font-size: 1.1rem;
   }
   .tval {
-    width: 46px;
+    width: 56px;
     text-align: center;
     padding: 6px 2px;
   }
@@ -763,6 +847,7 @@ export const cardStyles = css`
     margin-left: auto;
   }
   .ghost {
+    min-height: var(--hp-touch);
     padding: 6px 12px;
     border-radius: 8px;
     color: var(--hp-primary);
@@ -782,7 +867,8 @@ export const cardStyles = css`
     font-weight: 600;
   }
   .primary.small {
-    padding: 4px 12px;
+    min-height: var(--hp-touch);
+    padding: 4px 14px;
     font-size: 0.85rem;
   }
   .copy {
@@ -997,9 +1083,13 @@ export const cardStyles = css`
     display: grid;
     grid-template-columns: 52px 1fr;
     column-gap: 10px;
-    row-gap: 7px;
+    row-gap: 0;
     align-items: center;
     margin-top: 4px;
+  }
+  /* a row is one touch target: label and bar share the handlers on this wrapper */
+  .wk .wrow {
+    display: contents;
   }
   .wk .d {
     grid-column: 1;
@@ -1010,7 +1100,7 @@ export const cardStyles = css`
     font-size: 0.88rem;
     font-weight: 500;
     color: var(--hp-text-2);
-    min-height: 28px;
+    min-height: var(--hp-touch);
     white-space: nowrap;
     cursor: default;
     outline-offset: 2px;
@@ -1083,10 +1173,13 @@ export const cardStyles = css`
     display: none;
     pointer-events: none;
   }
-  .wk .d:hover .tip,
-  .wk .d:focus .tip,
-  .wk .d:focus-visible .tip {
+  /* details of a week row: above the bar, aligned to the pointer */
+  .tip.rowtip {
     display: block;
+    top: auto;
+    bottom: calc(100% + 4px);
+    max-width: min(300px, 90%);
+    z-index: 30;
   }
   .btn {
     display: inline-flex;
@@ -1364,9 +1457,53 @@ export const cardStyles = css`
   .dhint {
     font-size: 0.8rem;
     color: var(--hp-text-2);
-    display: inline-flex;
+    display: flex;
     align-items: center;
-    gap: 4px;
+    gap: 6px;
+  }
+  .dhint .link {
+    margin: 0;
+    min-height: var(--hp-touch);
+    border: none;
+    padding: 0 8px;
+  }
+  /* rare editor actions behind "Mehr", Cancel | Save always at the bottom */
+  .more {
+    margin-top: 10px;
+    border-top: 1px solid var(--hp-divider);
+  }
+  .more summary {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: var(--hp-touch);
+    color: var(--hp-text-2);
+    font-weight: 500;
+    cursor: pointer;
+  }
+  .morebody {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding-bottom: 8px;
+  }
+  .footbar {
+    position: sticky;
+    bottom: 0;
+    z-index: 10;
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    margin: 6px -12px 0;
+    padding: 8px 12px;
+    background: var(--hp-surface);
+    border-top: 1px solid var(--hp-divider);
+  }
+  .footbar .btn {
+    flex: 0 1 auto;
+    min-width: 120px;
+    justify-content: center;
   }
   .dhint .ic {
     --mdc-icon-size: 14px;
@@ -1376,15 +1513,43 @@ export const cardStyles = css`
   }
 
   /* ---------- schmale Karten / Handy ---------- */
+  @container (max-width: 440px) {
+    .head {
+      grid-template-columns: 40px minmax(0, 1fr) auto;
+      grid-template-areas:
+        "ring tt temps"
+        "status status ctl";
+      row-gap: 4px;
+      align-items: start;
+    }
+    .tt {
+      align-self: center;
+    }
+    .temps {
+      align-self: center;
+    }
+    .status {
+      align-self: center;
+      margin-top: 0;
+      min-height: var(--hp-touch);
+    }
+    .ctl {
+      align-self: center;
+    }
+    .top {
+      flex-wrap: wrap;
+    }
+    .topctl {
+      gap: 4px;
+      margin-left: auto;
+    }
+  }
   @container (max-width: 560px) {
     ha-card {
       padding: 10px 8px 4px;
     }
     .room {
       padding: 10px;
-    }
-    .head {
-      gap: 6px;
     }
     .head-only {
       display: none;
@@ -1394,13 +1559,6 @@ export const cardStyles = css`
     }
     .temps .sub {
       font-size: 0.74rem;
-    }
-    .chev {
-      width: 28px;
-    }
-    .icon {
-      width: 36px;
-      height: 36px;
     }
     .status .sub {
       font-size: 0.78rem;
@@ -1429,39 +1587,13 @@ export const cardStyles = css`
       flex: 1;
       padding: 8px 6px;
     }
-    .slot {
-      display: grid;
-      grid-template-columns: 12px auto 1fr 36px;
-      gap: 6px 8px;
-      padding: 6px 0;
-      border-bottom: 1px solid var(--hp-divider);
-    }
-    .slot .del {
-      grid-column: 4;
-      grid-row: 1;
-      margin: 0;
-    }
-    .slot .stepper {
-      grid-column: 2 / 4;
-      grid-row: 2;
-    }
-    .slot .pname,
-    .uhr {
-      display: none;
-    }
     select.kind {
-      max-width: none;
-      width: 100%;
       font-size: 0.9rem;
       padding: 6px 2px 6px 6px;
     }
-    .stepper button {
-      width: 38px;
-      height: 38px;
-    }
     .hhmm select {
-      min-width: 56px;
-      padding: 8px 4px;
+      min-width: 52px;
+      padding: 6px 2px;
     }
     .chip {
       display: inline-flex;
@@ -1476,13 +1608,10 @@ export const cardStyles = css`
     .actions {
       gap: 6px;
     }
-    .actions .savebtn {
-      order: -1;
-      flex: 1 1 100%;
-      padding: 11px;
-      font-size: 1rem;
+    .footbar .btn {
+      flex: 1 1 0;
     }
-    .actions select {
+    .morebody select {
       flex: 1 1 100%;
     }
     .exlist {
@@ -1506,21 +1635,16 @@ export const cardStyles = css`
   .suit.active {
     background: rgba(120, 144, 156, 0.22);
   }
-  .suit .cnt {
+  /* an absence is running right now (no counter: that looked like an unread message) */
+  .suit .dot {
     position: absolute;
-    top: 2px;
-    right: 0;
-    min-width: 15px;
-    height: 15px;
-    border-radius: 8px;
+    top: 7px;
+    right: 7px;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
     background: var(--hp-primary);
-    color: var(--hp-on-primary);
-    font-size: 0.62rem;
-    font-weight: 700;
-    line-height: 15px;
-    text-align: center;
-    padding: 0 3px;
-    box-sizing: border-box;
+    box-shadow: 0 0 0 2px var(--hp-surface);
   }
   .upanel {
     border: 1px solid var(--hp-divider);

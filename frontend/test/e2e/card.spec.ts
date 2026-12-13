@@ -92,7 +92,7 @@ test("editor: drag a boundary (snaps to 15 min), keyboard and exact input", asyn
   await expect(knob.locator(".tip")).toHaveText("06:15 · 21,0°");
   await page.mouse.up();
   await expect(knob).toHaveAttribute("aria-valuenow", "375");
-  await expect(room.getByText("per Ziehen geändert (vorher 06:00)")).toBeVisible();
+  await expect(room.getByText("gezogen, vorher 06:00")).toBeVisible();
   await expect(room.getByLabel("Stunde").first()).toHaveValue("06");
   await expect(room.getByLabel("Minute").first()).toHaveValue("15");
   // a boundary cannot cross its neighbour (08:30): stops 15 min before
@@ -161,6 +161,7 @@ test("deleting a plan asks in a native dialog first", async ({ page }) => {
   const room = page.locator(WOHNZIMMER_ROOM);
   await room.locator(".name").click();
   await room.getByRole("button", { name: "Wochenplan bearbeiten" }).click();
+  await room.getByText("Mehr", { exact: true }).click(); // rare actions
   await room.getByRole("button", { name: "Plan löschen" }).click();
   const dialog = page.locator("heizplan-card dialog.hpdialog");
   await expect(dialog).toBeVisible();

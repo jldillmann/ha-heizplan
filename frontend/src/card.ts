@@ -99,6 +99,8 @@ export class HeizplanCard extends LitElement {
   orderDrag: { entityId: string; list: string[] } | null = null;
   /** the slot boundary being dragged in the editor */
   dragging: { entityId: string; index: number } | null = null;
+  /** the row of the week view whose details are shown (hover, tap or focus) */
+  weekPick: { entityId: string; day: number; minute: number | null } | null = null;
   /** the last slot moved by dragging (time now / before) per room */
   dragHint: Record<string, { t: string; before: string }> = {};
 

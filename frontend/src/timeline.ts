@@ -6,9 +6,19 @@
 
 import { html, nothing, type TemplateResult } from "lit";
 import { styleMap } from "lit/directives/style-map.js";
-import { activeColor, slotColor, textOn, type Scheme } from "./colors";
+import { activeColor, isLightText, slotColor, textOn, type Scheme } from "./colors";
 import { icon } from "./components";
-import { fits, fmt, isPreset, labelVariants, slotLabel } from "./format";
+import {
+  compactTemp,
+  ICON_WIDTH,
+  fitsPart,
+  fmt,
+  isPreset,
+  labelParts,
+  presetName,
+  slotLabel,
+  type LabelPart,
+} from "./format";
 import { absenceOnDay, absenceTemp, segments, upcomingAbsences, type HolidayRule } from "./plan";
 import { fromMin, localStamp, minutesOf } from "./time";
 import type { Absence, RoomPlan } from "./types";
@@ -44,6 +54,84 @@ export interface TimelineContext {
   absences(entityId: string): Absence[] | null;
 }
 
+interface Span {
+  from: number;
+  to: number;
+}
+
+/** Spans of `from`..`to` that no cover touches (covers sorted and merged). */
+export function uncovered(from: number, to: number, covers: readonly Span[]): Span[] {
+  const out: Span[] = [];
+  let start = from;
+  for (const c of covers) {
+    if (c.to <= start || c.from >= to) continue;
+    if (c.from > start) out.push({ from: start, to: c.from });
+    start = Math.max(start, c.to);
+  }
+  if (start < to) out.push({ from: start, to });
+  return out;
+}
+
+/** Union of the spans, sorted. */
+function merge(spans: readonly Span[]): Span[] {
+  const out: Span[] = [];
+  for (const s of [...spans].sort((x, y) => x.from - y.from)) {
+    const last = out[out.length - 1];
+    if (last && s.from <= last.to) last.to = Math.max(last.to, s.to);
+    else out.push({ ...s });
+  }
+  return out;
+}
+
+/** Planned absences that reach `date`, with the part of the day they cover. */
+function dayAbsences(
+  ctx: TimelineContext,
+  entityId: string,
+  date: Date,
+): { absence: Absence; part: Span }[] {
+  return upcomingAbsences(ctx.absences(entityId) ?? [], ctx.now).flatMap((absence) => {
+    const part = absenceOnDay(absence, date);
+    return part ? [{ absence, part }] : [];
+  });
+}
+
+const degrees = (t: number): string => `${Number.isInteger(t) ? t : fmt(t)} Grad`.replace(".", ",");
+
+/**
+ * The timeline of a day as a sentence for screen readers: "Heute: bis 06:00
+ * Schlafen 17 Grad, bis 08:30 21 Grad, ab 22:00 …".
+ */
+export function describeDay(
+  ctx: TimelineContext,
+  entityId: string,
+  plan: RoomPlan,
+  date: Date,
+  title: string,
+): string {
+  const temps = ctx.presetTemps(entityId);
+  const segs = segments(plan, date, ctx.holidays);
+  const parts = segs.map((seg, i) => {
+    const slot = seg.slot;
+    const what = !slot
+      ? "ohne Vorgabe"
+      : isPreset(slot)
+        ? `${presetName(slot.preset)}${temps[slot.preset] !== undefined ? ` ${degrees(temps[slot.preset] as number)}` : ""}`
+        : degrees(slot.temp);
+    return i === segs.length - 1 && segs.length > 1
+      ? `ab ${fromMin(seg.from)} ${what}`
+      : `bis ${seg.to === 1440 ? "24:00" : fromMin(seg.to)} ${what}`;
+  });
+  const away = dayAbsences(ctx, entityId, date).map(
+    ({ absence, part }) =>
+      `geplante Abwesenheit${absence.name ? ` ${absence.name}` : ""} von ${fromMin(part.from)} bis ${part.to === 1440 ? "24:00" : fromMin(part.to)}, ${degrees(absenceTemp(absence, entityId))}`,
+  );
+  return `${title}: ${[...parts, ...away].join(", ")}.`;
+}
+
+function labelContent(part: LabelPart): TemplateResult {
+  return html`${part.icon ? icon(part.icon) : nothing}${part.text ? html`<b>${part.text}</b>` : nothing}`;
+}
+
 export function renderBar(
   ctx: TimelineContext,
   entityId: string,
@@ -56,38 +144,51 @@ export function renderBar(
   const scheme = ctx.scheme;
   const temps = ctx.presetTemps(entityId);
   const px = barWidth(ctx.width);
-  const absences = upcomingAbsences(ctx.absences(entityId) ?? [], now);
+  const absences = dayAbsences(ctx, entityId, date);
+  const covers = merge(absences.map((a) => a.part));
   const stamp = localStamp(now);
-  const absenceNow = live && absences.some((a) => a.start <= stamp && stamp < a.end);
+  const absenceNow =
+    live &&
+    upcomingAbsences(ctx.absences(entityId) ?? [], now).some(
+      (a) => a.start <= stamp && stamp < a.end,
+    );
 
   const segs = segments(plan, date, ctx.holidays).map((seg) => {
     const widthPct = ((seg.to - seg.from) / 1440) * 100;
-    const segPx = (widthPct / 100) * px;
     const label = slotLabel(seg.slot, temps);
     const current = live && !absenceNow && nowMin >= seg.from && nowMin < seg.to;
-    const text = labels ? (labelVariants(seg.slot, temps).find((t) => fits(t, segPx)) ?? "") : "";
+    // under a planned absence the plan's labels stay hidden: the widest visible part carries it
+    const visible = labels
+      ? uncovered(seg.from, seg.to, covers).sort((x, y) => y.to - y.from - (x.to - x.from))[0]
+      : undefined;
+    const visiblePx = visible ? ((visible.to - visible.from) / 1440) * px : 0;
+    const part = visible
+      ? labelParts(seg.slot, temps).find((p) => fitsPart(p, visiblePx))
+      : undefined;
+    const partial = visible && (visible.from !== seg.from || visible.to !== seg.to);
     const bg = current && seg.slot ? activeColor(seg.slot, scheme) : slotColor(seg.slot, scheme);
     const fg = textOn(bg);
     const classes = [
       "seg",
       seg.slot ? "" : "none",
-      seg.slot && isPreset(seg.slot) ? "pre" : "",
-      fg === "#fff" ? "" : "dark",
+      isLightText(fg) ? "" : "dark",
       live ? (current ? "cur" : "rest") : "",
     ].join(" ");
     const to = seg.to === 1440 ? "24:00" : fromMin(seg.to);
+    const labelStyle =
+      visible && partial
+        ? `left:${((visible.from - seg.from) / (seg.to - seg.from)) * 100}%;width:${((visible.to - visible.from) / (seg.to - seg.from)) * 100}%`
+        : "";
     return html`<div
       class=${classes}
       style=${styleMap({ left: pct(seg.from), width: `${widthPct}%`, background: bg, color: fg })}
       title="${fromMin(seg.from)}–${to} · ${label}${current ? " (jetzt)" : ""}"
     >
-      ${text ? html`<span class="sl"><b>${text}</b></span>` : nothing}
+      ${part ? html`<span class="sl ${partial ? "part" : ""}" style=${labelStyle || nothing}>${labelContent(part)}</span>` : nothing}
     </div>`;
   });
 
-  const overlays = absences.map((absence) => {
-    const part = absenceOnDay(absence, date);
-    if (!part) return nothing;
+  const overlays = absences.map(({ absence, part }) => {
     const widthPct = ((part.to - part.from) / 1440) * 100;
     const t = absenceTemp(absence, entityId);
     const active = live && absence.start <= stamp && stamp < absence.end;
@@ -95,12 +196,15 @@ export function renderBar(
       ? activeColor({ t: "00:00", temp: t }, scheme)
       : slotColor({ t: "00:00", temp: t }, scheme);
     const fg = textOn(bg);
+    const text = compactTemp(t);
+    const wide =
+      labels && ((part.to - part.from) / 1440) * px >= text.length * 6.6 + ICON_WIDTH + 12;
     return html`<div
-      class="seg uov ${fg === "#fff" ? "" : "dark"} ${active ? "cur" : ""}"
+      class="seg uov ${isLightText(fg) ? "" : "dark"} ${active ? "cur" : ""}"
       style=${styleMap({ left: pct(part.from), width: `${widthPct}%`, backgroundColor: bg, color: fg })}
       title="${absence.name || "Abwesenheit"} · ${fmt(t)} °C"
     >
-      ${widthPct > 9 ? html`<span>${icon("bag-suitcase")} ${fmt(t)}°</span>` : nothing}
+      ${wide ? html`<span class="sl">${icon("bag-suitcase")}<b>${text}</b></span>` : nothing}
     </div>`;
   });
 

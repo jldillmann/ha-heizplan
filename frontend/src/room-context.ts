@@ -29,6 +29,7 @@ export function timelineContext(
     width,
     holidays: holidayRule(data),
     presetTemps: (e) => (hass ? presetTemperatures(hass, e) : {}),
-    absences: (e) => (data?.rooms[e] ? data.absences : null),
+    // a room without a plan or with a paused plan is never lowered (engine.resolve)
+    absences: (e) => (data?.rooms[e]?.enabled ? data.absences : null),
   };
 }

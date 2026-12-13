@@ -5,14 +5,21 @@
  */
 
 import { fmt, slotLabel } from "./format";
-import { dayDiff, DAYS, hhmmOf, instantLabel, isoDate, sinceLabel, toHA, weekday } from "./time";
+import { dayDiff, DAYS, hhmmOf, isoDate, sinceLabel, toHA, weekday } from "./time";
 import type { HassEntity } from "./hass";
 import { UNAVAILABLE_STATES, type CardState, type Decision, type Slot } from "./types";
 
 export type BadgeKind = "offline" | "muted" | "boost" | "hand" | "away";
 
 export interface StatusView {
-  badge?: { kind: BadgeKind; text: string; /** mdi icon name */ icon?: string };
+  badge?: {
+    kind: BadgeKind;
+    text: string;
+    /** mdi icon name */
+    icon?: string;
+    /** longer explanation (tooltip) */
+    hint?: string;
+  };
   /** label of the button that ends the manual change or boost */
   reset?: string;
   /** the target that applies now (plan, planned absence) */
@@ -61,9 +68,8 @@ export function statusContext(
   };
 }
 
-/** "bis 08:30", "bis Mi 08:30" (another day) or "bis Zurücksetzen" (no end). */
-export function untilLabel(until: string | null, now: Date): string {
-  if (until === null) return "bis Zurücksetzen";
+/** "bis 08:30" or "bis Mi 08:30" (another day). */
+export function untilLabel(until: string, now: Date): string {
   const end = toHA(until);
   const day = isoDate(end) === isoDate(now) ? "" : `${DAYS[weekday(end)]} `;
   return `bis ${day}${hhmmOf(until)}`;
@@ -74,7 +80,8 @@ function offlineView(since: string, now: Date): StatusView {
     badge: {
       kind: "offline",
       icon: "alert",
-      text: `nicht erreichbar seit ${sinceLabel(since, now)}`,
+      text: `offline seit ${sinceLabel(since, now)}`,
+      hint: "Thermostat nicht erreichbar – Batterie und Funk prüfen. Der Plan wird nachgeholt, sobald es wieder da ist.",
     },
   };
 }
@@ -101,16 +108,19 @@ export function describeStatus(decision: Decision | undefined, ctx: StatusContex
           icon: "rocket-launch",
           text: `Boost bis ${hhmmOf(decision.until ?? "")}`,
         },
-        reset: "Beenden",
+        reset: "Boost beenden",
       };
     case "manual":
       return {
         badge: {
           kind: "hand",
           icon: "hand-back-right",
-          text: `Manuell ${untilLabel(decision.until, now)}`,
+          text:
+            decision.until === null
+              ? "Manuell, ohne Ende"
+              : `Manuell ${untilLabel(decision.until, now)}`,
         },
-        reset: "Zurück zum Plan",
+        reset: "Manuell beenden",
       };
     case "absence": {
       const slot = targetSlot(decision.target);
@@ -118,7 +128,7 @@ export function describeStatus(decision: Decision | undefined, ctx: StatusContex
         badge: {
           kind: "away",
           icon: "bag-suitcase",
-          text: `bis ${instantLabel(decision.until ?? "")}`,
+          text: decision.until ? untilLabel(decision.until, now) : "Abwesenheit",
         },
         current: { slot, label: `${fmt(decision.target)}°` },
       };

@@ -1,0 +1,168 @@
+const clone = (o) => JSON.parse(JSON.stringify(o));
+function addRoom(hass, STATE, id, name, extra = {}, dec = {}) {
+  const st = clone(hass.states["climate.wohnzimmer"]);
+  st.entity_id = id;
+  st.attributes.friendly_name = name;
+  st.attributes.hvac_action = "idle";
+  Object.assign(st.attributes, extra);
+  hass.states[id] = st;
+  const area = id.split(".")[1];
+  hass.entities[id] = { entity_id: id, platform: "better_thermostat", area_id: area };
+  hass.areas[area] = { area_id: area, name };
+  STATE.rooms[id] = clone(STATE.rooms["climate.wohnzimmer"]);
+  STATE.rooms[id].exceptions = {};
+  STATE.decisions[id] = { ...clone(STATE.decisions["climate.wohnzimmer"]), ...dec };
+  STATE.heat[id] = {
+    current_temperature: st.attributes.current_temperature,
+    target_temperature: 18,
+    demand: dec.demand ?? 0,
+    call_for_heat: false,
+  };
+}
+export function scenario(s, hass, STATE) {
+  switch (s) {
+    case "empty":
+      for (const id of Object.keys(hass.states))
+        if (id.startsWith("climate.")) delete hass.states[id];
+      for (const id of Object.keys(hass.entities))
+        if (id.startsWith("climate.")) delete hass.entities[id];
+      STATE.rooms = {};
+      STATE.decisions = {};
+      STATE.heat = {};
+      STATE.overrides = {};
+      STATE.windows_open = {};
+      STATE.absences = [];
+      break;
+    case "loading":
+      // a subscription that never delivers the state
+      hass.connection.subscribeMessage = () => new Promise(() => undefined);
+      break;
+    case "offline":
+      STATE.thermostats_offline = { "climate.bad": "2026-12-10T06:10:00+00:00" };
+      STATE.decisions["climate.bad"] = {
+        ...STATE.decisions["climate.bad"],
+        status: "offline",
+        until: null,
+      };
+      STATE.overrides = {};
+      hass.states["climate.bad"].attributes.preset_mode = "none";
+      break;
+    case "window":
+      hass.states["climate.wohnzimmer"].attributes.window_open = true;
+      STATE.windows_open = { "climate.wohnzimmer": "2026-12-10T09:20:00+00:00" };
+      break;
+    case "many": {
+      const names = [
+        "Kinderzimmer Emilia (Dachgeschoss)",
+        "Gästezimmer Souterrain",
+        "Schlafzimmer Eltern",
+        "Hauswirtschaftsraum",
+        "Esszimmer mit Wintergarten",
+      ];
+      names.forEach((n, i) =>
+        addRoom(
+          hass,
+          STATE,
+          `climate.r${i}`,
+          n,
+          { current_temperature: 19.3 + i * 0.4 },
+          { demand: i * 0.6 },
+        ),
+      );
+      // 3 + 5 = 8 rooms
+      hass.areas.wohnzimmer.name = "Wohnzimmer und offene Küche";
+      break;
+    }
+    case "away":
+      STATE.away = true;
+      STATE.away_source = "presence";
+      hass.states["switch.heizplan_abwesend"].state = "on";
+      STATE.overrides = {};
+      for (const id of ["climate.wohnzimmer", "climate.bad"])
+        STATE.decisions[id] = {
+          ...STATE.decisions[id],
+          status: "away",
+          reason: "away",
+          target: "away",
+          until: null,
+          next_at: null,
+        };
+      hass.states["climate.bad"].attributes.preset_mode = "away";
+      hass.states["climate.wohnzimmer"].attributes.preset_mode = "away";
+      break;
+    case "absence":
+      STATE.absences = [
+        {
+          id: "a1",
+          name: "Skiurlaub",
+          start: "2026-12-10T08:00",
+          end: "2026-12-14T18:00",
+          temp: 16,
+          temps: { "climate.bad": 18 },
+        },
+        {
+          id: "a2",
+          name: "Weihnachten bei Oma",
+          start: "2026-12-23T10:00",
+          end: "2026-12-27T16:00",
+          temp: 15,
+          temps: {},
+        },
+      ];
+      STATE.overrides = {};
+      for (const id of ["climate.wohnzimmer", "climate.bad"])
+        STATE.decisions[id] = {
+          ...STATE.decisions[id],
+          status: "absence",
+          reason: "absence",
+          target: id === "climate.bad" ? 18 : 16,
+          until: "2026-12-14T17:00:00+00:00",
+          next_at: null,
+        };
+      break;
+    case "holiday":
+      STATE.absences = [];
+      STATE.holidays = {
+        "2026-12-11": "Testfeiertag",
+        "2026-12-25": "1. Weihnachtstag",
+        "2026-12-26": "2. Weihnachtstag",
+      };
+      STATE.rooms["climate.wohnzimmer"].exceptions = {
+        "2026-12-15": [
+          { t: "06:00", temp: 21 },
+          { t: "09:00", temp: 18 },
+          { t: "13:00", temp: 21 },
+          { t: "22:00", preset: "sleep" },
+        ],
+      };
+      break;
+    case "holidaydefault":
+      STATE.holidays = { "2026-12-11": "Testfeiertag" };
+      STATE.rooms["climate.wohnzimmer"].exceptions = {
+        "2026-12-15": [
+          { t: "06:00", temp: 21 },
+          { t: "13:00", temp: 21 },
+        ],
+      };
+      break;
+    case "incompatible":
+      STATE.api_version = 99;
+      break;
+    case "manual":
+      STATE.overrides = {
+        "climate.wohnzimmer": {
+          since: "2026-12-10T09:00:00+00:00",
+          until: null,
+          kind: "manual",
+          temperature: 23,
+        },
+      };
+      STATE.decisions["climate.wohnzimmer"] = {
+        ...STATE.decisions["climate.wohnzimmer"],
+        status: "manual",
+        until: null,
+        target: 23,
+      };
+      break;
+  }
+}

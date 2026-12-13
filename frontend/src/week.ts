@@ -9,11 +9,12 @@ import type { HeizplanCard } from "./card";
 import { icon } from "./components";
 import { renderHistory } from "./history-view";
 import { canBoost, renderManual } from "./manual";
+import { minutesAt } from "./drag";
 import { absenceOnDay, upcomingAbsences } from "./plan";
-import { renderBar, renderTicks } from "./timeline";
+import { describeDay, renderBar, renderTicks } from "./timeline";
 import { addDays, DAYS, DAYS_LONG, isoDate, weekday } from "./time";
 import type { RoomPlan } from "./types";
-import { rowTooltip, weekRows } from "./week-rows";
+import { rowTooltip, segmentInfo, weekRows } from "./week-rows";
 
 const tipId = (entityId: string, day: number): string =>
   `tip-${entityId.replace(/\W/g, "_")}-${day}`;
@@ -52,7 +53,8 @@ export function renderWeekView(
   const today = card.now;
   const stored = card.data?.rooms[entityId];
   const rows = weekRows(today, plan, card.holidays);
-  const absences = stored ? upcomingAbsences(card.data?.absences ?? [], today) : [];
+  // a paused plan is not lowered during an absence (engine.resolve), so it shows none
+  const absences = stored?.enabled ? upcomingAbsences(card.data?.absences ?? [], today) : [];
   const tomorrow = addDays(today, 1);
   const boostMinutes = card.data?.settings.boost_minutes ?? 30;
   return html`<div class="week">
@@ -60,27 +62,103 @@ export function renderWeekView(
       ${rows.map((row, i) => {
         const tip = rowTooltip(row, card.holidays);
         const away = absences.some((a) => absenceOnDay(a, row.date));
-        return html`<span
+        const picked =
+          card.weekPick?.entityId === entityId && card.weekPick.day === row.day
+            ? card.weekPick
+            : null;
+        const title = row.isToday ? "Heute" : (DAYS_LONG[row.day] ?? "");
+        const detail =
+          picked && picked.minute !== null
+            ? segmentInfo(
+                row,
+                plan,
+                card.holidays,
+                card.presetTemps(entityId),
+                card.timeline.absences(entityId) ?? [],
+                entityId,
+                picked.minute,
+                today,
+              )
+            : null;
+        // the pointer position as a fraction: the tip is aligned to it and stays inside the bar
+        const at = picked && picked.minute !== null ? picked.minute / 1440 : 0;
+        const pick = (e: PointerEvent): void => {
+          const bar = (e.currentTarget as HTMLElement).querySelector(".b");
+          const box = bar?.getBoundingClientRect();
+          const minute =
+            box && e.clientX >= box.left && e.clientX <= box.right
+              ? Math.floor(minutesAt(e.clientX, box.left, box.width))
+              : null;
+          const same = card.weekPick?.entityId === entityId && card.weekPick.day === row.day;
+          if (e.type === "pointerdown" && e.pointerType !== "mouse" && same && minute === null) {
+            card.weekPick = null; // a second tap on the label closes the details
+          } else {
+            card.weekPick = { entityId, day: row.day, minute };
+          }
+          card.requestUpdate();
+        };
+        return html`<div
+          class="wrow"
+          @pointerdown=${pick}
+          @pointermove=${(e: PointerEvent) => {
+            if (e.pointerType === "mouse") pick(e);
+          }}
+          @pointerleave=${(e: PointerEvent) => {
+            if (e.pointerType === "mouse" && card.weekPick?.day === row.day) {
+              card.weekPick = null;
+              card.requestUpdate();
+            }
+          }}
+        >
+          <span
             class="d ${row.isToday ? "today" : ""}"
             style="grid-row:${i + 1}"
             tabindex="0"
             role="button"
-            aria-label=${DAYS_LONG[row.day] ?? ""}
-            aria-describedby=${tipId(entityId, row.day)}
+            aria-label="${title}, ${tip}"
+            aria-expanded=${picked ? "true" : "false"}
+            @focus=${() => {
+              card.weekPick = { entityId, day: row.day, minute: null };
+              card.requestUpdate();
+            }}
+            @blur=${() => {
+              if (card.weekPick?.day === row.day) {
+                card.weekPick = null;
+                card.requestUpdate();
+              }
+            }}
+            @keydown=${(e: KeyboardEvent) => {
+              if (e.key === "Escape" && card.weekPick) {
+                card.weekPick = null;
+                card.requestUpdate();
+              }
+            }}
             >${DAYS[row.day]}${
               row.holiday ? html`<span class="mk hol">${icon("calendar-star")}</span>` : nothing
             }${
               row.exception ? html`<span class="mk exc">${icon("pencil")}</span>` : nothing
-            }${away ? html`<span class="mk away">${icon("bag-suitcase")}</span>` : nothing}<span
-              class="tip"
-              id=${tipId(entityId, row.day)}
-              role="tooltip"
-              >${tip}</span
-            ></span
+            }${away ? html`<span class="mk away">${icon("bag-suitcase")}</span>` : nothing}</span
           >
-          <div class="b ${row.isToday ? "today" : ""}" style="grid-row:${i + 1}">
+          <div
+            class="b ${row.isToday ? "today" : ""}"
+            style="grid-row:${i + 1}"
+            role="img"
+            aria-label=${describeDay(card.timeline, entityId, plan, row.date, title)}
+          >
             ${renderBar(card.timeline, entityId, plan, row.date, { live: row.isToday, big: true })}
-          </div>`;
+            ${
+              picked
+                ? html`<span
+                    class="tip rowtip"
+                    id=${tipId(entityId, row.day)}
+                    role="tooltip"
+                    style="left:${at * 100}%;transform:translateX(-${at * 100}%)"
+                    >${tip}${detail ? html`<br /><b>${detail}</b>` : nothing}</span
+                  >`
+                : nothing
+            }
+          </div>
+        </div>`;
       })}
       <div class="gridlines" style="grid-row:1 / span 7" aria-hidden="true">
         ${GRID_HOURS.map((h) => html`<i class="gl" style="left:${(h / 24) * 100}%"></i>`)}

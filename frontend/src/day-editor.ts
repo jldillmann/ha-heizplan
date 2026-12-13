@@ -64,7 +64,14 @@ function renderSlot(card: HeizplanCard, entityId: string, slot: Slot, i: number)
       update(card, entityId, i, { t: slot.t, temp: clamp(card, slot.temp + delta) });
   };
   const hint = card.dragHint[entityId];
-  return html`<div class="slot">
+  const undo = (): void => {
+    if (!hint) return;
+    update(card, entityId, i, { ...slot, t: hint.before });
+    delete card.dragHint[entityId];
+    card.requestUpdate();
+  };
+  // fixed columns (dot | time | kind | delete); the temperature and the drag hint get their own rows
+  return html`<div class="slot ${isPreset(slot) ? "preset" : ""}">
     <span class="dot" style="background:${slotColor(slot, card.scheme)}"></span>
     <span class="hhmm">
       <select
@@ -84,15 +91,7 @@ function renderSlot(card: HeizplanCard, entityId: string, slot: Slot, i: number)
       >
         ${minuteOptions(mm).map((m) => html`<option ?selected=${m === mm}>${m}</option>`)}
       </select>
-      <span class="uhr">Uhr</span>
     </span>
-    ${
-      hint?.t === slot.t
-        ? html`<span class="dhint"
-            >${icon("arrow-left")}per Ziehen geändert (vorher ${hint.before})</span
-          >`
-        : nothing
-    }
     ${
       presets.length
         ? html`<select
@@ -120,50 +119,59 @@ function renderSlot(card: HeizplanCard, entityId: string, slot: Slot, i: number)
           </select>`
         : nothing
     }
-    ${
-      isPreset(slot)
-        ? nothing
-        : html`<div class="stepper">
-            <button
-              aria-label="kälter"
-              @click=${() => {
-                step(-card.config.step);
-              }}
-            >
-              ${icon("minus")}
-            </button>
-            <input
-              class="tval"
-              inputmode="decimal"
-              aria-label="Temperatur"
-              value=${fmt(slot.temp)}
-              @change=${(e: Event) => {
-                const v = parseFloat((e.target as HTMLInputElement).value.replace(",", "."));
-                if (!Number.isNaN(v))
-                  update(card, entityId, i, { t: slot.t, temp: clamp(card, v) });
-                else card.requestUpdate();
-              }}
-            /><span class="unit">°C</span>
-            <button
-              aria-label="wärmer"
-              @click=${() => {
-                step(card.config.step);
-              }}
-            >
-              ${icon("plus")}
-            </button>
-          </div>`
-    }
     <button
       class="icon del"
       title="Zeitfenster löschen"
-      aria-label="Zeitfenster löschen"
+      aria-label="Zeitfenster ${hh}:${mm} löschen"
       @click=${() => {
         update(card, entityId, i, null);
       }}
     >
       ${icon("close")}
     </button>
+    ${
+      isPreset(slot)
+        ? nothing
+        : html`<span class="slbl">Temperatur</span>
+            <div class="stepper">
+              <button
+                aria-label="kälter"
+                @click=${() => {
+                  step(-card.config.step);
+                }}
+              >
+                ${icon("minus")}
+              </button>
+              <input
+                class="tval"
+                inputmode="decimal"
+                aria-label="Temperatur"
+                value=${fmt(slot.temp)}
+                @change=${(e: Event) => {
+                  const v = parseFloat((e.target as HTMLInputElement).value.replace(",", "."));
+                  if (!Number.isNaN(v))
+                    update(card, entityId, i, { t: slot.t, temp: clamp(card, v) });
+                  else card.requestUpdate();
+                }}
+              /><span class="unit">°C</span>
+              <button
+                aria-label="wärmer"
+                @click=${() => {
+                  step(card.config.step);
+                }}
+              >
+                ${icon("plus")}
+              </button>
+            </div>`
+    }
+    ${
+      hint?.t === slot.t
+        ? html`<div class="dhint">
+            ${icon("pencil")}<span>gezogen, vorher ${hint.before}</span>
+            <button class="link small" @click=${undo}>Rückgängig</button>
+          </div>`
+        : nothing
+    }
   </div>`;
 }
 

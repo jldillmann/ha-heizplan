@@ -44,7 +44,7 @@ describe("a room without a plan", () => {
     const down = { ...noPlan, unavailableSince: "2026-12-10T10:00:00+01:00" };
     expect(describeStatus(undefined, down).badge).toMatchObject({ kind: "offline" });
     expect(describeStatus(decision({ status: "no_plan" }), down).badge?.text).toContain(
-      "nicht erreichbar seit",
+      "offline seit",
     );
     // a room with a plan is judged by the integration alone
     expect(describeStatus(decision({ status: "plan" }), down).badge).toBeUndefined();
@@ -63,7 +63,6 @@ describe("until label", () => {
   it("names the day only when it is not today", () => {
     expect(untilLabel("2026-12-10T14:30:00+01:00", NOW)).toBe("bis 14:30");
     expect(untilLabel("2026-12-11T08:00:00+01:00", NOW)).toBe("bis Fr 08:00");
-    expect(untilLabel(null, NOW)).toBe("bis Zurücksetzen");
   });
 });
 
@@ -82,13 +81,14 @@ describe("status of a room", () => {
       ...ctx,
       offlineSince: "2026-12-10T08:15:00+01:00",
     });
-    expect(offline.badge).toEqual({
+    expect(offline.badge).toMatchObject({
       kind: "offline",
       icon: "alert",
-      text: "nicht erreichbar seit 08:15",
+      text: "offline seit 08:15",
     });
+    expect(offline.badge?.hint).toContain("Batterie");
     expect(describeStatus(decision({ status: "offline" }), ctx).badge?.text).toBe(
-      "nicht erreichbar seit 11:00",
+      "offline seit 11:00",
     );
   });
 
@@ -98,14 +98,19 @@ describe("status of a room", () => {
       ctx,
     );
     expect(boost.badge).toEqual({ kind: "boost", icon: "rocket-launch", text: "Boost bis 12:30" });
-    expect(boost.reset).toBe("Beenden");
+    expect(boost.reset).toBe("Boost beenden");
     const manual = describeStatus(decision({ status: "manual", until: null }), ctx);
     expect(manual.badge).toEqual({
       kind: "hand",
       icon: "hand-back-right",
-      text: "Manuell bis Zurücksetzen",
+      text: "Manuell, ohne Ende",
     });
-    expect(manual.reset).toBe("Zurück zum Plan");
+    expect(manual.reset).toBe("Manuell beenden");
+    const until = describeStatus(
+      decision({ status: "manual", until: "2026-12-10T14:00:00+01:00" }),
+      ctx,
+    );
+    expect(until.badge?.text).toBe("Manuell bis 14:00");
   });
 
   it("shows a planned absence with its temperature", () => {
@@ -116,7 +121,7 @@ describe("status of a room", () => {
     expect(view.badge).toEqual({
       kind: "away",
       icon: "bag-suitcase",
-      text: "bis Sa 12.12. 18:00",
+      text: "bis Sa 18:00",
     });
     expect(view.current).toEqual({ slot: { t: "00:00", temp: 16 }, label: "16,0°" });
     expect(describeStatus(decision({ status: "away" }), ctx).badge?.text).toBe("Abwesend");
