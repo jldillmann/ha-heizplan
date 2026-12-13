@@ -620,7 +620,7 @@ async def test_irrelevant_thermostat_updates_write_nothing(
         hass, WOHNZIMMER, preset_mode="sleep", current_temperature=19.2, call_for_heat=False
     )
     await hass.async_block_till_done()
-    assert [kind for kind, _ in notified] == [ChangeKind.HEAT]  # no call for heat any more
+    assert [kind for kind, _ in notified] == [ChangeKind.HEAT]  # summer mode of BT
     notified.clear()
 
     # the window opens and Better Thermostat leaves the target: a new deviation
@@ -692,6 +692,17 @@ async def test_manual_change_creates_override(
     assert WOHNZIMMER in hass_storage["heizplan"]["data"]["overrides"]
 
 
+async def test_manual_change_that_starts_heating_is_manual(
+    hass: HomeAssistant, setup_heizplan: SetupHeizplan, climate_calls: ClimateCalls
+) -> None:
+    """hvac_action follows the new target in the same update; that keeps it manual."""
+    set_climate(hass, WOHNZIMMER, preset_mode="sleep", hvac_action="idle")
+    entry = await setup_heizplan()
+    set_climate(hass, WOHNZIMMER, preset_mode="none", temperature=23.0, hvac_action="heating")
+    await hass.async_block_till_done()
+    assert coordinator_of(entry).data.overrides[WOHNZIMMER].kind is OverrideKind.MANUAL
+
+
 async def test_manual_override_expires_with_next_slot(
     hass: HomeAssistant,
     setup_heizplan: SetupHeizplan,
@@ -715,6 +726,9 @@ async def test_manual_override_expires_with_next_slot(
         pytest.param({"window_open": False}, {"window_open": True}, id="window_opened"),
         pytest.param({"window_open": True}, {"window_open": True}, id="window_open"),
         pytest.param({"call_for_heat": True}, {"call_for_heat": False}, id="call_for_heat"),
+        pytest.param(
+            {"heating_blocked_by": None}, {"heating_blocked_by": "window"}, id="heating_blocked_by"
+        ),
         pytest.param({"state": "heat"}, {"state": "off"}, id="hvac_mode"),
         pytest.param({}, {"temperature": 20.0, "current_temperature": 19.5}, id="no_target"),
     ],
@@ -726,7 +740,7 @@ async def test_better_thermostat_changes_are_not_manual(
     old: dict[str, Any],
     new: dict[str, Any],
 ) -> None:
-    """Window, call_for_heat and hvac changes of Better Thermostat are never manual."""
+    """Window, call_for_heat, hvac and blocking changes of Better Thermostat are never manual."""
     set_climate(hass, WOHNZIMMER, preset_mode="sleep", **old)
     entry = await setup_heizplan()
     changed = {"temperature": 23.0, **new} if "temperature" not in new else new

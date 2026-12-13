@@ -122,7 +122,8 @@
     "current_temperature",
     "target_temperature",
     "demand",
-    "call_for_heat",
+    "heating",
+    "blocked_by",
     "preset_temperatures"
   ],
   "next_change": [

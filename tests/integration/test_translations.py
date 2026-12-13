@@ -27,6 +27,17 @@ SENSORS = {
     "heat_demand": "sensor.heizplan_warmebedarf",
     "rooms_heating": "sensor.heizplan_raume_heizen",
 }
+# heating_blocked_by of Better Thermostat (also derived by Heizplan: hvac_off, window,
+# no_call_for_heat); unknown future values are shown as they are
+BLOCKED_BY = {
+    "hvac_off",
+    "window",
+    "no_call_for_heat",
+    "door",
+    "devices_released",
+    "valve_maintenance",
+    "startup",
+}
 # set by Home Assistant itself, not translated by the integration
 BUILT_IN = {"device_class", "friendly_name", "state_class", "options", "unit_of_measurement"}
 
@@ -62,7 +73,8 @@ async def test_room_entity_attributes_are_translated(
     name: str,
 ) -> None:
     """The attributes of the binary sensor and the room entities have translations."""
-    f = await fixture(hass, setup_heizplan)
+    # summer mode of Better Thermostat: the heat demand sensor also has blocked_by
+    f = await fixture(hass, setup_heizplan, call_for_heat=False)
     entity = _load(name)["entity"]
     checks = {
         ("binary_sensor", "heat_needed"): hass.states.get("binary_sensor.heizplan_heizbedarf"),
@@ -76,6 +88,9 @@ async def test_room_entity_attributes_are_translated(
         assert set(entity[platform][key].get("state_attributes", {})) == attributes, key
     # every state of the status sensor has a name
     assert set(entity["sensor"]["status"]["state"]) == set(map(str, RoomStatus))
+    # every reason Better Thermostat (or Heizplan) reports for a blocked room has a name
+    blocked_by = entity["sensor"]["room_heat_demand"]["state_attributes"]["blocked_by"]
+    assert set(blocked_by["state"]) == BLOCKED_BY
 
 
 def test_translation_files_are_identical() -> None:

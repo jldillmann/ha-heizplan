@@ -74,7 +74,7 @@ class CardState(TypedDict):
     orphaned: list[str]  # rooms whose thermostat is missing
     windows_open: dict[str, str]  # entity_id -> open since (ISO)
     thermostats_offline: dict[str, str]  # entity_id -> unreachable since (ISO)
-    heat: dict[str, Any]  # entity_id -> HeatDemand.as_dict() (current/target temperature, demand)
+    heat: dict[str, Any]  # entity_id -> HeatDemand.as_dict() (demand, heating, ...)
     next_rise: dict[str, Any] | None  # engine.Rise.as_dict()
     away_source: str | None  # models.AwaySource: who set away last
     away_since: str | None  # ISO timestamp of the last away change

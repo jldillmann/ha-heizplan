@@ -243,7 +243,7 @@ async def test_state_carries_the_heat_demand(
     hass_ws_client: WebSocketGenerator,
     climate_calls: ClimateCalls,
 ) -> None:
-    """Per room: current and target temperature, demand and call for heat."""
+    """Per room: current and target temperature, demand, heating and why it may not heat."""
     set_climate(hass, WOHNZIMMER, preset_mode="sleep", current_temperature=16.5)
     set_climate(hass, BAD, preset_mode="sleep", current_temperature=21.0)
     await setup_heizplan({WOHNZIMMER: DEFAULT_PLAN, BAD: DEFAULT_PLAN})
@@ -257,8 +257,10 @@ async def test_state_carries_the_heat_demand(
             "current_temperature": 16.5,
             "bt_preset_temperatures": {"sleep": 18.0},
             "call_for_heat": True,
+            "hvac_action": "heating",
         },
     )
+    set_climate(hass, BAD, preset_mode="sleep", current_temperature=21.0, call_for_heat=False)
     await hass.async_block_till_done()
     client = await hass_ws_client(hass)
     await client.send_json_auto_id({"type": "heizplan/state"})
@@ -267,8 +269,11 @@ async def test_state_carries_the_heat_demand(
         "current_temperature": 16.5,
         "target_temperature": 18.0,
         "demand": 1.5,
-        "call_for_heat": True,
+        "heating": True,
+        "blocked_by": None,
         "preset_temperatures": {"sleep": 18.0},
     }
     assert heat[BAD]["current_temperature"] == 21.0
     assert heat[BAD]["demand"] == 0.0
+    # Better Thermostat in summer mode (outdoor temperature above the cut-off)
+    assert (heat[BAD]["heating"], heat[BAD]["blocked_by"]) == (False, "no_call_for_heat")

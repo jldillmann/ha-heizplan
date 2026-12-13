@@ -91,7 +91,7 @@ export function renderRoom(
   const open = !!card.expanded[entityId];
   const today = card.now;
   const enabled = stored?.enabled ?? false;
-  const heat = heatView(card.data.heat[entityId], state.attributes);
+  const heat = heatView(card.data.heat[entityId], state.attributes, state.state === "off");
   const currentPreset = state.attributes.preset_mode ?? "none";
   const exceptionToday = plan.exceptions[isoDate(today)] !== undefined;
   const holidayToday = holidayName(today, card.holidays);
@@ -116,6 +116,12 @@ export function renderRoom(
   }${
     state.attributes.window_open
       ? html`<span class="badge win">${icon("window-open-variant")}Fenster offen</span>`
+      : nothing
+  }${
+    heat.summer
+      ? html`<span class="badge muted" title="Better Thermostat heizt nicht: draußen zu warm"
+          >${icon("weather-sunny")}Sommerbetrieb</span
+        >`
       : nothing
   }`;
   const name = card.name(entityId);

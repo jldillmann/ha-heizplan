@@ -147,6 +147,7 @@ def set_climate(
         "preset_modes": PRESET_MODES,
         "window_open": False,
         "call_for_heat": True,
+        "hvac_action": "idle",
         **attributes,
     }
     hass.states.async_set(entity_id, state, attrs, context=context)

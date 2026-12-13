@@ -8,7 +8,7 @@ The cache is refreshed in two places. The coordinator calls :meth:`HeatWatch.ref
 before it tells the listeners about new decisions (they are told ``DECISIONS`` anyway).
 Better Thermostat writes its state every few seconds; the component follows the
 thermostats and tells the listeners ``ChangeKind.HEAT`` (only that room) when the
-demand of a room really changed: another temperature, demand, call for heat or goal.
+demand of a room really changed: another temperature, demand, heating, blocked by or goal.
 A change of the decision alone never ends up as ``HEAT``.
 
 ``needing`` tells the rooms that need heat, with hysteresis (:func:`.engine.needs_heat`).
