@@ -6,6 +6,7 @@
 
 import { css, html, LitElement, nothing, type PropertyValues, type TemplateResult } from "lit";
 import { schemeOf } from "./colors";
+import { icon } from "./components";
 import type { HomeAssistant } from "./hass";
 import { normPlan } from "./plan";
 import { timelineContext } from "./room-context";
@@ -162,12 +163,15 @@ export class HeizplanTimelineFeature extends LitElement {
     );
     // one statement: the plan with what comes next, or the status that overrides it
     const status = decision?.status ?? "plan";
+    const absence = status === "absence";
     const line =
       status === "plan"
         ? view.next
           ? `Plan · ${view.next}`
           : "Plan"
-        : (view.badge?.text ?? statusName(status));
+        : absence
+          ? `Abwesenheit ${view.badge?.text ?? ""}`.trim()
+          : (view.badge?.text ?? statusName(status));
     return html`<div class="tf">
       <div
         class="mini"
@@ -175,7 +179,9 @@ export class HeizplanTimelineFeature extends LitElement {
       >
         ${renderBar(ctx, entityId, plan, ctx.now, { live: true, big: false, labels: false })}
       </div>
-      <div class="meta"><span>${line}</span></div>
+      <div class="meta">
+        <span>${absence ? icon("bag-suitcase") : nothing}${line}</span>
+      </div>
     </div>`;
   }
 }

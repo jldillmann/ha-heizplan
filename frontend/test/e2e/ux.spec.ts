@@ -419,6 +419,15 @@ test.describe("settings", () => {
   });
 });
 
+test('tile: a planned absence reads "Abwesenheit bis …" with the suitcase', async ({ page }) => {
+  await page.clock.setFixedTime(NOW);
+  await page.goto("/frontend/test/e2e/tile.html?s=absence");
+  const tile = page.locator("heizplan-timeline").first();
+  await expect(tile).toContainText("Abwesenheit bis Mo 18:00");
+  await expect(tile.locator(".meta svg")).toBeVisible();
+  await expect(tile).not.toContainText("Status:");
+});
+
 test("dark theme: selected chips are tinted with normal text", async ({ page }) => {
   await open(page, "base", true);
   const room = page.locator(WOHNZIMMER);
