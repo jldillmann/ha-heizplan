@@ -9,7 +9,7 @@ import type { HeizplanCard } from "./card";
 import { icon } from "./components";
 import { renderHistory } from "./history-view";
 import { canBoost, renderManual } from "./manual";
-import { minutesAt } from "./drag";
+import { minutesAt, SNAP_MINUTES } from "./drag";
 import { describeDay, effectiveAbsences, renderBar, renderTicks } from "./timeline";
 import { addDays, DAYS, DAYS_LONG, isoDate, weekday } from "./time";
 import type { RoomPlan } from "./types";
@@ -80,20 +80,32 @@ export function renderWeekView(
             : null;
         // the pointer position as a fraction: the tip is aligned to it and stays inside the bar
         const at = picked && picked.minute !== null ? picked.minute / 1440 : 0;
+        const isPicked = (): boolean =>
+          card.weekPick?.entityId === entityId && card.weekPick.day === row.day;
+        const setPick = (minute: number | null): void => {
+          card.weekPick = { entityId, day: row.day, minute };
+          card.requestUpdate();
+        };
+        const close = (): void => {
+          card.weekPick = null;
+          card.requestUpdate();
+        };
         const pick = (e: PointerEvent): void => {
           const bar = (e.currentTarget as HTMLElement).querySelector(".b");
           const box = bar?.getBoundingClientRect();
+          // quarter hours: the tip only redraws when the pointer reaches the next step
           const minute =
             box && e.clientX >= box.left && e.clientX <= box.right
-              ? Math.floor(minutesAt(e.clientX, box.left, box.width))
+              ? Math.floor(minutesAt(e.clientX, box.left, box.width) / SNAP_MINUTES) * SNAP_MINUTES
               : null;
-          const same = card.weekPick?.entityId === entityId && card.weekPick.day === row.day;
-          if (e.type === "pointerdown" && e.pointerType !== "mouse" && same && minute === null) {
-            card.weekPick = null; // a second tap on the label closes the details
-          } else {
-            card.weekPick = { entityId, day: row.day, minute };
-          }
-          card.requestUpdate();
+          if (
+            e.type === "pointerdown" &&
+            e.pointerType !== "mouse" &&
+            isPicked() &&
+            minute === null
+          )
+            close(); // a second tap on the label closes the details
+          else if (!(isPicked() && card.weekPick?.minute === minute)) setPick(minute);
         };
         return html`<div
           class="wrow"
@@ -102,10 +114,7 @@ export function renderWeekView(
             if (e.pointerType === "mouse") pick(e);
           }}
           @pointerleave=${(e: PointerEvent) => {
-            if (e.pointerType === "mouse" && card.weekPick?.day === row.day) {
-              card.weekPick = null;
-              card.requestUpdate();
-            }
+            if (e.pointerType === "mouse" && isPicked()) close();
           }}
         >
           <span
@@ -116,19 +125,17 @@ export function renderWeekView(
             aria-label="${title}, ${tip}"
             aria-expanded=${picked ? "true" : "false"}
             @focus=${() => {
-              card.weekPick = { entityId, day: row.day, minute: null };
-              card.requestUpdate();
+              if (!isPicked()) setPick(null);
             }}
             @blur=${() => {
-              if (card.weekPick?.day === row.day) {
-                card.weekPick = null;
-                card.requestUpdate();
-              }
+              if (isPicked()) close();
             }}
             @keydown=${(e: KeyboardEvent) => {
-              if (e.key === "Escape" && card.weekPick) {
-                card.weekPick = null;
-                card.requestUpdate();
+              if (e.key === "Escape" && card.weekPick) close();
+              else if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault(); // role=button: Enter and Space toggle the details
+                if (isPicked()) close();
+                else setPick(null);
               }
             }}
             >${DAYS[row.day]}${

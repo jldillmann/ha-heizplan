@@ -148,11 +148,24 @@ export class HeizplanCard extends LitElement {
       if (w && Math.abs(w - this.width) > 1) this.width = w;
     });
     this.resizeObserver.observe(this);
+    document.addEventListener("pointerdown", this.closeWeekPick, true);
     this.subscribe();
   }
 
+  /** A press outside the week rows closes their details (tap on a phone, where nothing "leaves"). */
+  private readonly closeWeekPick = (e: PointerEvent): void => {
+    if (!this.weekPick) return;
+    const inRow = e
+      .composedPath()
+      .some((el) => el instanceof Element && el.classList.contains("wrow"));
+    if (inRow) return;
+    this.weekPick = null;
+    this.requestUpdate();
+  };
+
   override disconnectedCallback(): void {
     super.disconnectedCallback();
+    document.removeEventListener("pointerdown", this.closeWeekPick, true);
     this.stopClock?.();
     this.resizeObserver?.disconnect();
     this.unsubscribe?.();

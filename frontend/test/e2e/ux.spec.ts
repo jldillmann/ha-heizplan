@@ -329,6 +329,53 @@ test.describe("week view", () => {
     await expect(bar).toHaveAttribute("aria-label", /^Montag: bis 06:00 /);
   });
 
+  test("details of a row: Enter toggles, a press outside closes, moving inside a quarter hour does not redraw", async ({
+    page,
+  }) => {
+    await open(page);
+    const room = page.locator(WOHNZIMMER);
+    await room.locator(".name").click();
+    const row = room.locator(".wk .wrow").nth(1);
+    const label = row.locator(".d");
+    const tip = row.locator(".tip.rowtip");
+    // keyboard: focus shows the details, Enter hides them, Space shows them again
+    await label.focus();
+    await expect(tip).toBeVisible();
+    await page.keyboard.press("Enter");
+    await expect(tip).toHaveCount(0);
+    await page.keyboard.press("Space");
+    await expect(tip).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(tip).toHaveCount(0);
+    // pointer: a redraw only when the quarter hour changes
+    await label.blur();
+    const box = await boxOf(row.locator(".b"));
+    const y = box.y + box.height / 2;
+    const x = (minute: number): number => box.x + (minute / 1440) * box.width;
+    await page.mouse.move(x(7 * 60 + 1), y);
+    await expect(tip).toBeVisible();
+    await page.evaluate(() => {
+      const w = window as unknown as { card: { requestUpdate(): void }; updates: number };
+      w.updates = 0;
+      const original = w.card.requestUpdate.bind(w.card);
+      w.card.requestUpdate = (...args: []) => {
+        w.updates++;
+        return original(...args);
+      };
+    });
+    const updates = (): Promise<number> =>
+      page.evaluate(() => (window as unknown as { updates: number }).updates);
+    await page.mouse.move(x(7 * 60 + 6), y);
+    expect(await updates()).toBe(0);
+    await page.mouse.move(x(7 * 60 + 40), y);
+    expect(await updates()).toBeGreaterThan(0);
+    // a press outside the rows closes the details (phones have no pointer leave)
+    await page.mouse.down();
+    await page.mouse.up();
+    await page.locator("heizplan-card .h1").click();
+    await expect(tip).toHaveCount(0);
+  });
+
   test("the active segment has no inner frame, today's row keeps its blue frame", async ({
     page,
   }) => {
