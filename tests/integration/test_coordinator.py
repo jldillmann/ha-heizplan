@@ -13,14 +13,17 @@ from homeassistant.const import STATE_UNAVAILABLE, EntityCategory
 from homeassistant.core import CoreState, HomeAssistant, ServiceCall
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import issue_registry as ir
 import pytest
 from pytest_homeassistant_custom_component.common import (
     async_fire_time_changed,
     async_mock_service,
 )
 
+from custom_components.heizplan.climate_writer import unreachable_issue_id
+from custom_components.heizplan.const import DOMAIN
 from custom_components.heizplan.coordinator import HeizplanCoordinator
-from custom_components.heizplan.engine import Reason, RoomStatus, Target
+from custom_components.heizplan.engine import Reason, RoomStatus, SetPreset, Target
 from custom_components.heizplan.models import Absence, Override, OverrideKind, RoomPlan
 from custom_components.heizplan.runtime import ChangeKind
 
@@ -319,6 +322,143 @@ async def test_climate_error_is_logged_once_and_others_continue(
         r for r in caplog.records if r.levelno == logging.WARNING and "offline" in r.message
     ]
     assert coordinator_of(entry).history[-1]["event"] == "error"
+
+
+async def test_climate_unreachable_issue(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    frozen: FrozenDateTimeFactory,
+    issue_registry: ir.IssueRegistry,
+) -> None:
+    """Repeated write failures raise a repair issue; a success clears it."""
+    failing = async_mock_service(
+        hass, "climate", "set_preset_mode", raise_exception=HomeAssistantError("offline")
+    )
+    set_climate(hass, WOHNZIMMER, preset_mode="eco")
+    entry = await setup_heizplan()
+    coordinator = coordinator_of(entry)
+    issue_id = unreachable_issue_id(WOHNZIMMER)
+    await coordinator.async_evaluate([WOHNZIMMER])
+    assert len(failing) == 2
+    assert issue_registry.async_get_issue(DOMAIN, issue_id) is None  # two failures: not yet
+
+    await coordinator.async_evaluate([WOHNZIMMER])
+    issue = issue_registry.async_get_issue(DOMAIN, issue_id)
+    assert issue is not None
+    assert issue.translation_key == "climate_unreachable"
+    assert issue.translation_placeholders == {
+        "entity_id": WOHNZIMMER,
+        "room": WOHNZIMMER,
+        "error": "offline",
+    }
+    assert coordinator.writer.failing == [WOHNZIMMER]
+
+    async_mock_service(hass, "climate", "set_preset_mode")
+    await coordinator.async_evaluate([WOHNZIMMER])
+    assert issue_registry.async_get_issue(DOMAIN, issue_id) is None
+    assert coordinator.writer.failing == []
+
+
+async def test_failing_rooms_are_retried_and_get_the_issue_after_ten_minutes(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    frozen: FrozenDateTimeFactory,
+    issue_registry: ir.IssueRegistry,
+) -> None:
+    """Failing rooms are re-evaluated every 5 min; at 10 min the issue appears by time alone."""
+    failing = async_mock_service(
+        hass, "climate", "set_preset_mode", raise_exception=HomeAssistantError("offline")
+    )
+    set_climate(hass, WOHNZIMMER, preset_mode="eco")
+    with patch("custom_components.heizplan.climate_writer.ISSUE_AFTER_FAILURES", 99):
+        entry = await setup_heizplan()  # 05:00: first failure
+        coordinator = coordinator_of(entry)
+        issue_id = unreachable_issue_id(WOHNZIMMER)
+        assert len(failing) == 1
+
+        await advance(hass, frozen, "2026-12-10T05:04:59+01:00")
+        assert len(failing) == 1  # not yet retried
+        await advance(hass, frozen, "2026-12-10T05:05:00+01:00")
+        assert len(failing) == 2
+        assert issue_registry.async_get_issue(DOMAIN, issue_id) is None  # 5 min: not yet
+
+        await advance(hass, frozen, "2026-12-10T05:10:00+01:00")
+        assert len(failing) == 3
+        assert issue_registry.async_get_issue(DOMAIN, issue_id) is not None
+
+        # the retry sets the thermostat once it works again; then no more retries
+        succeeding = async_mock_service(hass, "climate", "set_preset_mode")
+        await advance(hass, frozen, "2026-12-10T05:15:00+01:00")
+        assert len(succeeding) == 1
+        assert issue_registry.async_get_issue(DOMAIN, issue_id) is None
+        assert coordinator.writer.failing == []
+        assert not coordinator.retry._retry.armed
+
+
+async def test_climate_unreachable_issue_ends_with_the_plan(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    issue_registry: ir.IssueRegistry,
+) -> None:
+    """Removing the plan of a failing room clears its streak and issue."""
+    async_mock_service(
+        hass, "climate", "set_preset_mode", raise_exception=HomeAssistantError("offline")
+    )
+    set_climate(hass, WOHNZIMMER, preset_mode="eco")
+    entry = await setup_heizplan()
+    coordinator = coordinator_of(entry)
+    for _ in range(2):
+        await coordinator.async_evaluate([WOHNZIMMER])
+    issue_id = unreachable_issue_id(WOHNZIMMER)
+    assert issue_registry.async_get_issue(DOMAIN, issue_id) is not None
+
+    await coordinator.async_delete_plan(WOHNZIMMER)
+    assert issue_registry.async_get_issue(DOMAIN, issue_id) is None
+    assert coordinator.writer.failing == []
+
+
+async def test_failing_room_that_needs_no_call_any_more_ends_the_streak(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+) -> None:
+    """The thermostat reached its target without us (e.g. set by hand): nothing fails."""
+    async_mock_service(
+        hass, "climate", "set_preset_mode", raise_exception=HomeAssistantError("offline")
+    )
+    set_climate(hass, WOHNZIMMER, preset_mode="eco")
+    entry = await setup_heizplan()
+    coordinator = coordinator_of(entry)
+    assert coordinator.writer.failing == [WOHNZIMMER]
+
+    set_climate(hass, WOHNZIMMER, preset_mode="sleep")
+    await coordinator.async_evaluate([WOHNZIMMER])
+    assert coordinator.writer.failing == []
+
+
+async def test_climate_unreachable_issue_cleared_on_unload(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    issue_registry: ir.IssueRegistry,
+) -> None:
+    """Nothing writes once Heizplan is unloaded: the issue goes with it."""
+    async_mock_service(
+        hass, "climate", "set_preset_mode", raise_exception=HomeAssistantError("offline")
+    )
+    set_climate(hass, WOHNZIMMER, preset_mode="eco")
+    entry = await setup_heizplan()
+    writer = coordinator_of(entry).writer
+    for _ in range(2):
+        await coordinator_of(entry).async_evaluate([WOHNZIMMER])
+    assert issue_registry.async_get_issue(DOMAIN, unreachable_issue_id(WOHNZIMMER)) is not None
+
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    assert issue_registry.async_get_issue(DOMAIN, unreachable_issue_id(WOHNZIMMER)) is None
+
+    # a call that fails after the unload no longer counts
+    for _ in range(3):
+        await writer.async_apply(WOHNZIMMER, [SetPreset("sleep")])
+    assert writer.failing == []
+    assert issue_registry.async_get_issue(DOMAIN, unreachable_issue_id(WOHNZIMMER)) is None
 
 
 async def test_unexpected_climate_error_keeps_others_and_timer(

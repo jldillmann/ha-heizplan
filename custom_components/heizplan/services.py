@@ -83,6 +83,9 @@ SET_EXCEPTION_SCHEMA = probatio.Schema(
         probatio.Optional(ATTR_SLOTS): probatio.Any(None, [dict]),
     }
 )
+_TEMPERATURE = probatio.All(
+    probatio.Coerce(float), probatio.Range(min=MIN_TEMPERATURE, max=MAX_TEMPERATURE)
+)
 SET_SETTINGS_SCHEMA = probatio.Schema({probatio.Required(ATTR_VALUES): dict})
 BOOST_SCHEMA = probatio.Schema(
     {
@@ -90,23 +93,16 @@ BOOST_SCHEMA = probatio.Schema(
         probatio.Optional(ATTR_MINUTES): probatio.All(
             probatio.Coerce(int), probatio.Range(min=1, max=1440)
         ),
-        probatio.Optional(ATTR_TEMPERATURE): probatio.All(
-            probatio.Coerce(float), probatio.Range(min=MIN_TEMPERATURE, max=MAX_TEMPERATURE)
-        ),
+        probatio.Optional(ATTR_TEMPERATURE): _TEMPERATURE,
         probatio.Optional(ATTR_UNTIL_NEXT_CHANGE, default=False): cv.boolean,
     }
 )
 QUICK_SCHEMA = probatio.Schema(
     {
         probatio.Required(ATTR_ENTITY_ID): _CLIMATE,
-        probatio.Optional(ATTR_TEMPERATURE): probatio.All(
-            probatio.Coerce(float), probatio.Range(min=MIN_TEMPERATURE, max=MAX_TEMPERATURE)
-        ),
+        probatio.Optional(ATTR_TEMPERATURE): _TEMPERATURE,
         probatio.Optional(ATTR_PRESET): cv.string,
     }
-)
-_ABSENCE_TEMPERATURE = probatio.All(
-    probatio.Coerce(float), probatio.Range(min=MIN_TEMPERATURE, max=MAX_TEMPERATURE)
 )
 SET_ABSENCE_SCHEMA = probatio.Schema(
     {
@@ -114,8 +110,8 @@ SET_ABSENCE_SCHEMA = probatio.Schema(
         probatio.Optional(ATTR_NAME): cv.string,
         probatio.Required(ATTR_START): cv.datetime,
         probatio.Required(ATTR_END): cv.datetime,
-        probatio.Optional(ATTR_TEMPERATURE): _ABSENCE_TEMPERATURE,
-        probatio.Optional(ATTR_TEMPERATURES): {_CLIMATE: _ABSENCE_TEMPERATURE},
+        probatio.Optional(ATTR_TEMPERATURE): _TEMPERATURE,
+        probatio.Optional(ATTR_TEMPERATURES): {_CLIMATE: _TEMPERATURE},
     }
 )
 END_ABSENCE_SCHEMA = probatio.Schema({probatio.Optional(ATTR_ID): cv.string})

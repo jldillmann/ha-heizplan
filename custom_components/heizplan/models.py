@@ -212,7 +212,7 @@ class Override:
 
 @dataclass(frozen=True, slots=True)
 class Absence:
-    """Planned absence (holiday): one temperature per room for a period.
+    """Planned absence (e.g. a vacation): one temperature per room for a period.
 
     ``start`` and ``end`` are naive local wall-clock times; active while
     ``start <= now < end``, compared as instants after localizing both

@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import hashlib
 from pathlib import Path
+import re
 from typing import Any, Final
 from urllib.parse import urlsplit
 
@@ -41,6 +42,8 @@ _STATIC_URLS: HassKey[set[str]] = HassKey(f"{DOMAIN}_static_urls")
 
 
 HASH_LENGTH: Final = 8
+# first line of the bundle, written by frontend/build.mjs
+BANNER: Final = re.compile(r"/\* heizplan-card (\S+) ")
 STABLE_URL: Final = f"{URL_BASE}/{CARD_FILE}"  # YAML mode: no update needed
 
 
@@ -53,6 +56,21 @@ def is_card_url(url: str) -> bool:
     """Whether ``url`` points to the card of any Heizplan version."""
     path = urlsplit(url).path
     return path.startswith(f"{URL_BASE}/") and path.endswith(f"/{CARD_FILE}")
+
+
+def _bundle_version() -> str | None:
+    """Version in the banner of the bundle (blocking: run in the executor)."""
+    with CARD_PATH.open(encoding="utf-8") as bundle:
+        match = BANNER.match(bundle.readline())
+    return match.group(1) if match else None
+
+
+async def async_card_version(hass: HomeAssistant) -> str | None:
+    """Version the installed card was built for (diagnostics); None if unknown."""
+    try:
+        return await hass.async_add_executor_job(_bundle_version)
+    except OSError:
+        return None
 
 
 def _bundle_hash() -> str:

@@ -32,14 +32,14 @@ SOURCES_OF_TARGET = {
     "quick": "heute geändert",
 }
 REASONS = {
-    "absence": "wegen Urlaub",
-    "away": "wegen Abwesenheit",
+    "absence": "wegen geplanter Abwesenheit",
+    "away": "weil niemand zu Hause ist",
 }
 # what applies once an override is over
 FOLLOWING = {
     "plan": "Plan gilt wieder",
     "away": "Abwesend gilt",
-    "absence": "Urlaub gilt",
+    "absence": "Geplante Abwesenheit gilt",
 }
 PRESETS = {
     "comfort": "Komfort",
@@ -169,18 +169,18 @@ def _exception(hass: HomeAssistant, room: str, data: Mapping[str, Any]) -> str:
 
 
 def _absence_started(hass: HomeAssistant, room: str, data: Mapping[str, Any]) -> str:
-    return f"Abwesenheit beginnt{_period(data)}"
+    return f"Geplante Abwesenheit beginnt{_period(data)}"
 
 
 def _absence_set(hass: HomeAssistant, room: str, data: Mapping[str, Any]) -> str:
-    return f"Abwesenheit geplant{_period(data)}"
+    return f"Geplante Abwesenheit angelegt{_period(data)}"
 
 
 def _absence_ended(hass: HomeAssistant, room: str, data: Mapping[str, Any]) -> str:
     if not data.get("ended"):
-        return "Abwesenheit gelöscht"
+        return "Geplante Abwesenheit gelöscht"
     source = SOURCES.get(str(data.get("source")))  # none: it ran out by itself
-    return "Abwesenheit beendet" + (f" ({source})" if source else "")
+    return "Geplante Abwesenheit beendet" + (f" ({source})" if source else "")
 
 
 def _backup(hass: HomeAssistant, room: str, data: Mapping[str, Any]) -> str:

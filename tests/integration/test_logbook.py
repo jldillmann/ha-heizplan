@@ -66,10 +66,10 @@ async def test_messages(hass: HomeAssistant, frozen: FrozenDateTimeFactory) -> N
         "Bad → 18,5 °C nach Plan"
     )
     assert message(hass, event="set", entity_id=BAD, reason="away", target="eco") == (
-        "Bad → Eco wegen Abwesenheit"
+        "Bad → Eco weil niemand zu Hause ist"
     )
     assert message(hass, event="set", entity_id=BAD, reason="absence", target=16) == (
-        "Bad → 16,0 °C wegen Urlaub"
+        "Bad → 16,0 °C wegen geplanter Abwesenheit"
     )
     assert message(hass, event="set", entity_id=BAD, target=16.0) == "Bad → 16,0 °C"
     # where a scheduled target comes from
@@ -94,7 +94,7 @@ async def test_messages(hass: HomeAssistant, frozen: FrozenDateTimeFactory) -> N
         ("party", "party"),
     ):
         assert message(hass, event="set", entity_id=BAD, reason="away", target=preset) == (
-            f"Bad → {name} wegen Abwesenheit"
+            f"Bad → {name} weil niemand zu Hause ist"
         )
     # manual change: with the time, on another day with the date, without end
     assert message(
@@ -124,7 +124,7 @@ async def test_messages(hass: HomeAssistant, frozen: FrozenDateTimeFactory) -> N
     ) == ("Bad: manuelle Änderung beendet, Abwesend gilt")
     assert message(
         hass, event="override_expired", entity_id=BAD, kind="boost", following="absence"
-    ) == ("Bad: Boost beendet, Urlaub gilt")
+    ) == ("Bad: Boost beendet, Geplante Abwesenheit gilt")
     assert message(hass, event="override_reset", entity_id=BAD, kind="boost") == (
         "Bad: Boost vorzeitig beendet"
     )
@@ -146,17 +146,20 @@ async def test_messages(hass: HomeAssistant, frozen: FrozenDateTimeFactory) -> N
     # absences
     assert message(
         hass, event="absence_set", start="2027-02-01T08:00:00", end="2027-02-08T18:00:00"
-    ) == ("Abwesenheit geplant: 01.02. 08:00 bis 08.02. 18:00")
-    assert message(hass, event="absence_set") == "Abwesenheit geplant"
+    ) == ("Geplante Abwesenheit angelegt: 01.02. 08:00 bis 08.02. 18:00")
+    assert message(hass, event="absence_set") == "Geplante Abwesenheit angelegt"
     assert message(hass, event="absence_ended", ended=["a"], deleted=[], source="presence") == (
-        "Abwesenheit beendet (Anwesenheitserkennung)"
+        "Geplante Abwesenheit beendet (Anwesenheitserkennung)"
     )
-    assert message(hass, event="absence_ended", ended=[], deleted=["a"]) == "Abwesenheit gelöscht"
+    assert (
+        message(hass, event="absence_ended", ended=[], deleted=["a"])
+        == "Geplante Abwesenheit gelöscht"
+    )
     assert message(
         hass, event="absence_started", start="2027-02-01T08:00:00", end="2027-02-08T18:00:00"
-    ) == ("Abwesenheit beginnt: 01.02. 08:00 bis 08.02. 18:00")
+    ) == ("Geplante Abwesenheit beginnt: 01.02. 08:00 bis 08.02. 18:00")
     assert message(hass, event="absence_ended", ended=["a"], deleted=[], source="schedule") == (
-        "Abwesenheit beendet"
+        "Geplante Abwesenheit beendet"
     )
     # pause, resume, exceptions
     assert message(hass, event="room_paused", entity_id=BAD) == "Bad: Plan pausiert"

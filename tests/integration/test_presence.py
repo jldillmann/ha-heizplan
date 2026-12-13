@@ -416,8 +416,10 @@ async def test_diagnostics_hide_presence_times(
         {"event": "presence_nobody", "time": REDACTED},
         {"event": "away", "time": REDACTED},
     ]
-    # other entries keep their details
-    assert any(h["event"] == "set" and "time" in h and h["time"] != REDACTED for h in history)
+    # targets set because nobody is at home hide their time; the details stay
+    away_sets = [h for h in history if h["event"] == "set" and h["reason"] == "away"]
+    assert away_sets
+    assert all(h["time"] == REDACTED and h["target"] is not None for h in away_sets)
 
 
 async def test_ha_restart_resumes_from_stored_time(
