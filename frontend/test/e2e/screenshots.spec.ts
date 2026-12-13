@@ -91,7 +91,9 @@ for (const theme of ["light", "dark"] as const) {
       await shot("ux-absence-week");
 
       await open(page, "index.html", "absence-boost");
-      await expect(card.locator(".room .status", { hasText: "danach Abwesenheit" })).toBeVisible();
+      await expect(
+        card.locator(".room .status", { hasText: "danach geplante Abwesenheit" }),
+      ).toBeVisible();
       await shot("ux-absence-boost");
 
       await open(page, "index.html", "offline");

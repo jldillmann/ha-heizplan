@@ -122,7 +122,8 @@
     "current_temperature",
     "target_temperature",
     "demand",
-    "call_for_heat"
+    "call_for_heat",
+    "preset_temperatures"
   ],
   "next_change": [
     "at",
@@ -134,6 +135,131 @@
     "entity_id",
     "temperature",
     "delta"
+  ],
+  "preset_temperatures": [
+    {
+      "attribute": {
+        "Eco": 18,
+        "sleep": "17.5",
+        "boost": 24.0
+      },
+      "numbers": [],
+      "expected": {
+        "eco": 18.0,
+        "sleep": 17.5,
+        "boost": 24.0
+      }
+    },
+    {
+      "attribute": "{\"eco\": 18.5, \"Comfort\": \" 21 \"}",
+      "numbers": [],
+      "expected": {
+        "eco": 18.5,
+        "comfort": 21.0
+      }
+    },
+    {
+      "attribute": "{\"eco\": NaN, \"sleep\": 17}",
+      "numbers": [],
+      "expected": {}
+    },
+    {
+      "attribute": "kein JSON",
+      "numbers": [],
+      "expected": {}
+    },
+    {
+      "attribute": "[18, 19]",
+      "numbers": [],
+      "expected": {}
+    },
+    {
+      "attribute": [
+        18,
+        19
+      ],
+      "numbers": [],
+      "expected": {}
+    },
+    {
+      "attribute": null,
+      "numbers": [],
+      "expected": {}
+    },
+    {
+      "attribute": {
+        "eco": null,
+        "away": true,
+        "sleep": "",
+        "home": "warm",
+        "comfort": "1e999",
+        "baby": "19,5",
+        "activity": "+2.5e1",
+        "boost": ".5",
+        "Zuhause": "\u0661\u0668"
+      },
+      "numbers": [],
+      "expected": {
+        "activity": 25.0,
+        "boost": 0.5
+      }
+    },
+    {
+      "attribute": null,
+      "numbers": [
+        [
+          "number.wz_eco_preset",
+          "16.5"
+        ],
+        [
+          "number.wz_preset_komfort",
+          "21"
+        ],
+        [
+          "number.wz_voreinstellung_schlaf",
+          "unavailable"
+        ],
+        [
+          "number.wz_schlaf",
+          "17"
+        ],
+        [
+          "number.wz_preset_eco_2",
+          "15"
+        ],
+        [
+          "number.wz_preset_abwesend",
+          ""
+        ],
+        [
+          "number.wz_preset_zuhause",
+          "nan"
+        ]
+      ],
+      "expected": {
+        "eco": 16.5,
+        "comfort": 21.0
+      }
+    },
+    {
+      "attribute": {
+        "eco": 18
+      },
+      "numbers": [
+        [
+          "number.wz_eco_preset",
+          "16"
+        ],
+        [
+          "number.wz_boost_preset",
+          "25"
+        ]
+      ],
+      "expected": {
+        "eco": 18.0,
+        "boost": 25.0
+      }
+    }
   ],
   "enums": {
     "away_source": [

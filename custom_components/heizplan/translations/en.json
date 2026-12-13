@@ -373,11 +373,11 @@
         },
         "minutes": {
           "name": "Dauer",
-          "description": "Dauer in Minuten. Ohne Angabe gilt die eingestellte Boost-Dauer."
+          "description": "Dauer in Minuten, 1 bis 1440 (weiter als die Einstellung „Boost-Dauer“, 5 bis 180). Ohne Angabe gilt die eingestellte Boost-Dauer."
         },
         "temperature": {
           "name": "Temperatur",
-          "description": "Solltemperatur während des Boosts. Ohne Angabe wird das Preset „boost“ des Thermostats genutzt, sonst die eingestellte Boost-Temperatur."
+          "description": "Solltemperatur während des Boosts, 5 bis 30 °C (weiter als die Einstellung „Boost-Temperatur“, 15 bis 30 °C). Ohne Angabe wird das Preset „boost“ des Thermostats genutzt, sonst die eingestellte Boost-Temperatur."
         },
         "until_next_change": {
           "name": "Bis zum nächsten Wechsel",

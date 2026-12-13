@@ -27,7 +27,6 @@ export const cardStyles = css`
     --hp-heat: #d9703c;
     --hp-soll: #e3b34a;
     --hp-boost: #c0434c;
-    --hp-exception: #d9a000;
     --hp-holiday: #c28a00;
     --hp-touch: 40px;
     /* height of a status chip (badge) and of the button next to it */
@@ -738,13 +737,6 @@ export const cardStyles = css`
     min-width: 64px;
     text-align: center;
     font-weight: 600;
-  }
-  .ticks {
-    flex: 1;
-    display: flex;
-    justify-content: space-between;
-    font-size: var(--hp-fs-s);
-    color: var(--hp-text-2);
   }
   .ticks2 {
     flex: 1;

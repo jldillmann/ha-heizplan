@@ -568,3 +568,41 @@ async def test_preset_temperature_from_the_number_entities_of_the_device(
     set_climate(hass, WOHNZIMMER, preset_mode="sleep", bt_preset_temperatures={"Sleep": 17.0})
     await hass.async_block_till_done()
     assert f.state("sensor", "target").state == "17.0"
+
+
+async def test_preset_number_change_updates_the_room(
+    hass: HomeAssistant, setup_heizplan: SetupHeizplan, climate_calls: ClimateCalls
+) -> None:
+    """A preset number entity of the device is followed: no climate change needed."""
+    f = await fixture(hass, setup_heizplan, bt_preset_temperatures=None)
+    er.async_get(hass).async_get_or_create(
+        "number",
+        "better_thermostat",
+        "wz_eco_preset",
+        suggested_object_id="wz_eco_preset",
+        device_id=f.wohnzimmer.device_id,
+    )
+    hass.states.async_set("number.wz_eco_preset", "18.0")
+    await hass.async_block_till_done()
+
+    def presets() -> object:
+        return f.coordinator.snapshot().as_dict(detail=False)["heat"][WOHNZIMMER][
+            "preset_temperatures"
+        ]
+
+    assert presets() == {"eco": 18.0}
+    hass.states.async_set("number.wz_eco_preset", "16.5")
+    await hass.async_block_till_done()
+    assert presets() == {"eco": 16.5}
+
+    # a number without a state yet counts for nothing
+    er.async_get(hass).async_get_or_create(
+        "number", "better_thermostat", "wz_boost_preset", device_id=f.wohnzimmer.device_id
+    )
+    await hass.async_block_till_done()
+    assert presets() == {"eco": 16.5}
+
+    # an offline thermostat keeps the temperatures its number entities tell
+    hass.states.async_set(WOHNZIMMER, STATE_UNAVAILABLE)
+    await hass.async_block_till_done()
+    assert presets() == {"eco": 16.5}
