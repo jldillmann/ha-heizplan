@@ -61,8 +61,8 @@ Die Karte liest ihre Daten über die WebSocket-Befehle `heizplan/state` und `hei
 | `sensor.heizplan_fenster_offen` | Anzahl offener Fenster |
 | `sensor.heizplan_thermostate_offline` | Anzahl nicht erreichbarer (offline) Thermostate mit Plan |
 | `sensor.heizplan_warmebedarf` | größte Differenz Soll minus Ist in K (Attribut `rooms`) |
-| `sensor.heizplan_raume_heizen` | Anzahl Räume mit Heizanforderung |
-| `binary_sensor.heizplan_heizbedarf` | an, sobald ein Raum Wärme braucht |
+| `sensor.heizplan_raume_heizen` | Anzahl Räume, deren Thermostat gerade heizt (`hvac_action`; Attribut `rooms`) |
+| `binary_sensor.heizplan_heizbedarf` | an, sobald ein Raum Wärme braucht: mindestens 0,5 K zu kalt oder das Thermostat heizt (aus erst unter 0,2 K) |
 
 **Je Raum** (am Gerät des Better Thermostats; **mit dem Plan eines Raums verschwinden auch diese Entitäten**; bestehende Installationen behalten ihre Entitäts-IDs):
 
@@ -70,8 +70,10 @@ Die Karte liest ihre Daten über die WebSocket-Befehle `heizplan/state` und `hei
 | --- | --- |
 | `sensor.<gerät>_heizplan_soll` | gültige Solltemperatur (Attribut `preset`) |
 | `sensor.<gerät>_heizplan_status` | Plan, Manuell, Boost, Geplante Abwesenheit, Abwesend, Offline, Pausiert oder Kein Plan |
-| `sensor.<gerät>_heizplan_warmebedarf` | Soll minus Ist in K |
+| `sensor.<gerät>_heizplan_warmebedarf` | Soll minus Ist in K; 0 bei offenem Fenster, ausgeschaltetem Thermostat oder Sommerbetrieb, nicht verfügbar, wenn das Thermostat offline ist (Attribute „Heizt“ und „Blockiert durch“; 0 auch, solange Better Thermostat das Heizen aus einem anderen Grund blockiert) |
 | `switch.<gerät>_heizplan_aktiv` | Plan des Raums aktiv oder pausiert |
+
+Ob ein Raum heizt, liest Heizplan nur aus `hvac_action` von Better Thermostat („heating“ oder „preheating“); ohne `hvac_action` zählt ein Raum nicht als heizend. `call_for_heat` ist nur das wetterabhängige Abschaltsignal (für alle Räume gleich) und dient Heizplan allein als Kennzeichen für Sommerbetrieb: Meldet Better Thermostat `call_for_heat: false`, hat kein Raum Wärmebedarf. Dasselbe gilt für jeden Grund in `heating_blocked_by` (z. B. Tür offen, Geräte freigegeben, Ventilwartung, Start). Pausierte Räume zählen beim Wärmebedarf mit dem am Thermostat eingestellten Sollwert mit; bei Abwesend oder einer geplanten Abwesenheit zählt die Abwesend- bzw. Abwesenheitstemperatur. „Blockiert durch“ (aus `heating_blocked_by`, sonst abgeleitet: `hvac_off`, `window`, `no_call_for_heat` = Sommerbetrieb; unbekannte neue Werte erscheinen unübersetzt) erscheint nur, wenn wirklich etwas das Heizen verhindert; ein Raum, der sein Ziel erreicht hat und nur ruht, hat es nicht.
 
 **Aktionen** (Domain `heizplan`):
 

@@ -142,14 +142,18 @@ export interface Deviation {
   since: string;
 }
 
-/** heat demand of a room (`engine.HeatDemand`); K = target - current, 0 if not heating */
+/** heat demand of a room (`engine.HeatDemand`); K = target - current, 0 if it may not heat */
 export interface RoomHeat {
   current_temperature: number | null;
   /** planned target in °C (null: unknown, e.g. a preset the thermostat does not tell) */
   target_temperature: number | null;
   demand: number;
-  /** Better Thermostat calls for heat */
-  call_for_heat: boolean;
+  /** the thermostat heats now (`hvac_action` "heating"/"preheating"; never from `call_for_heat`) */
+  heating: boolean;
+  /** why it may not heat (`heating_blocked_by` of Better Thermostat, e.g. `door`,
+   * `startup`; else derived: `hvac_off`, `window`, `no_call_for_heat` = summer mode);
+   * null: nothing blocks (the room may simply be idle) */
+  blocked_by: string | null;
   /** preset (lower case) -> °C, as far as the thermostat tells (resolved by the integration) */
   preset_temperatures: Record<string, number>;
 }
@@ -319,7 +323,8 @@ export const HEAT_KEYS = [
   "current_temperature",
   "target_temperature",
   "demand",
-  "call_for_heat",
+  "heating",
+  "blocked_by",
   "preset_temperatures",
 ] as const satisfies readonly (keyof RoomHeat)[];
 export const CARD_STOPPED_KEYS = ["stopped"] as const satisfies readonly (keyof CardStopped)[];

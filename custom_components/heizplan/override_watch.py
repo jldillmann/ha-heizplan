@@ -1,7 +1,8 @@
 """State changes of the thermostats: manual changes and thermostats coming back.
 
 Manual changes
-    Changes caused by Better Thermostat (hvac state, window, call for heat)
+    Changes caused by Better Thermostat (hvac state, window, call for heat,
+    heating blocked by)
     or by Heizplan itself (own context) are never manual. A manual change
     becomes an override until the next slot (or as configured).
 
@@ -33,7 +34,13 @@ from homeassistant.core import (
 from homeassistant.util import dt as dt_util
 
 from . import engine
-from .const import ATTR_CALL_FOR_HEAT, ATTR_PRESET_MODE, ATTR_WINDOW_OPEN, MANUAL_SETTLE_SECONDS
+from .const import (
+    ATTR_CALL_FOR_HEAT,
+    ATTR_HEATING_BLOCKED_BY,
+    ATTR_PRESET_MODE,
+    ATTR_WINDOW_OPEN,
+    MANUAL_SETTLE_SECONDS,
+)
 from .models import OverrideKind
 from .runtime import UNAVAILABLE_STATES, ComponentBase
 
@@ -44,9 +51,10 @@ _LOGGER = logging.getLogger(__name__)
 
 # Better Thermostat writes its state every few seconds (current_temperature,
 # valve position, ...). Only these attributes (and the hvac state) matter.
-RELEVANT_ATTRIBUTES = (ATTR_PRESET_MODE, ATTR_TEMPERATURE, ATTR_WINDOW_OPEN, ATTR_CALL_FOR_HEAT)
-# Attributes Better Thermostat changes itself; a change of them is never manual.
-BETTER_THERMOSTAT_ATTRIBUTES = (ATTR_WINDOW_OPEN, ATTR_CALL_FOR_HEAT)
+# Attributes Better Thermostat changes itself; a change of them is never manual. Not
+# hvac_action: it follows every target change, a manual one too.
+BETTER_THERMOSTAT_ATTRIBUTES = (ATTR_WINDOW_OPEN, ATTR_CALL_FOR_HEAT, ATTR_HEATING_BLOCKED_BY)
+RELEVANT_ATTRIBUTES = (ATTR_PRESET_MODE, ATTR_TEMPERATURE, *BETTER_THERMOSTAT_ATTRIBUTES)
 
 
 def _relevant_change(old: State, new: State) -> bool:

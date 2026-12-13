@@ -216,8 +216,20 @@
       "room_heat_demand": {
         "name": "Heizplan Wärmebedarf",
         "state_attributes": {
-          "call_for_heat": {
-            "name": "Heizanforderung"
+          "heating": {
+            "name": "Heizt"
+          },
+          "blocked_by": {
+            "name": "Blockiert durch",
+            "state": {
+              "hvac_off": "Ausgeschaltet",
+              "window": "Fenster offen",
+              "no_call_for_heat": "Sommerbetrieb",
+              "door": "Tür offen",
+              "devices_released": "Geräte freigegeben",
+              "valve_maintenance": "Ventilwartung",
+              "startup": "Startet"
+            }
           }
         }
       }

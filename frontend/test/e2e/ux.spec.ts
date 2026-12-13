@@ -27,7 +27,16 @@ async function boxOf(
 test.describe("narrow cards", () => {
   test.use({ viewport: { width: 320, height: 700 }, isMobile: true, hasTouch: true });
 
-  for (const scenario of ["base", "many", "offline", "window", "manual", "absence", "away"]) {
+  for (const scenario of [
+    "base",
+    "many",
+    "offline",
+    "window",
+    "summer",
+    "manual",
+    "absence",
+    "away",
+  ]) {
     test(`no horizontal scroll at 320 px: overview (${scenario})`, async ({ page }) => {
       await open(page, scenario);
       await expect(page.locator("heizplan-card .room").first()).toBeVisible();
@@ -239,6 +248,15 @@ test.describe("states", () => {
     await expect(
       page.locator("heizplan-card").getByRole("button", { name: "Seite neu laden" }),
     ).toBeVisible();
+  });
+
+  test("summer mode: badge, no flame", async ({ page }) => {
+    await open(page, "summer");
+    const room = page.locator('[data-room="climate.bad"]');
+    await expect(room.locator(".badge", { hasText: "Sommerbetrieb" })).toBeVisible();
+    await expect(room.locator(".ring")).not.toHaveClass(/heating/);
+    // every room with a plan (all three)
+    await expect(page.locator(".badge", { hasText: "Sommerbetrieb" })).toHaveCount(3);
   });
 
   test("unreachable room: grey ring, short badge, no banner for a single room", async ({
