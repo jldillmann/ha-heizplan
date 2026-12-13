@@ -8,8 +8,7 @@ DOMAIN: Final = "heizplan"
 
 STORAGE_KEY: Final = DOMAIN
 STORAGE_VERSION: Final = 1
-# Baseline 1.6: the schema before the removal of observe mode and the YAML-package
-# import. Data of 1.1 to 1.6 is read as it is (``store.migrate``); only changes
+# Baseline 1.6: data of 1.1 to 1.6 is read as it is (``store.migrate``); only changes
 # beyond 1.6 need a migration branch.
 STORAGE_MINOR_VERSION: Final = 6
 PRESENCE_STORAGE_KEY: Final = f"{DOMAIN}.presence"
@@ -41,9 +40,6 @@ DEVIATION_GRACE_SECONDS: Final = 180
 # context. State changes in this period are never taken as manual changes.
 MANUAL_SETTLE_SECONDS: Final = 90
 
-# Repair issue of an earlier version (persistent): removed on setup.
-REMOVED_ISSUE_IMPORT_WARNINGS: Final = "legacy_import_warnings"
-
 ISSUE_ORPHANED_ROOM: Final = "orphaned_room"
 ISSUE_PREHEAT_SENSOR_MISSING: Final = "preheat_sensor_missing"
 ISSUE_HOLIDAY_CALENDAR_MISSING: Final = "holiday_calendar_missing"
@@ -51,4 +47,3 @@ ISSUE_NOTIFY_ACTION_MISSING: Final = "notify_action_missing"
 ISSUE_NOTIFY_ENTITY_MISSING: Final = "notify_entity_missing"
 ISSUE_BACKUP_TARGET_MISSING: Final = "backup_target_missing"
 ISSUE_CARD_RESOURCE: Final = "card_resource"
-ISSUE_LEGACY_RESOURCE: Final = "legacy_card_resource"

@@ -4,9 +4,8 @@ Dec 10, 2026 · @Jo Luca Dillmann
 
 ## Ziel und Leitlinien
 
-Die Integration `heizplan` ersetzt das frühere YAML-Paket (5.5, nicht mehr im Repository) und wird die Grundlage für die spätere Thermensteuerung über eBUS. Installation, Updates, Stabilität und Testbarkeit sind besser als beim Paket.
+Die Integration `heizplan` steuert Better-Thermostat-Thermostate nach einem Wochenplan und wird die Grundlage für die spätere Thermensteuerung über eBUS. Ziele sind einfache Installation, sichere Updates, Stabilität und Testbarkeit.
 
-- **Funktionsgleich zuerst:** Die Testszenarien des früheren Pakets waren die Spezifikation. Neue Funktionen kommen erst danach.
 - **Native Home-Assistant-Bausteine:** Einrichtung über die Oberfläche, eigene Speicherdatei, echte Entitäten und Aktionen, Diagnose und Reparaturhinweise. Im Kern keine Jinja-Templates.
 - **Ereignisgesteuert statt Minutentakt:** Die Integration plant den nächsten Schaltzeitpunkt exakt und reagiert nur auf relevante Änderungen.
 - **Klare Zuständigkeit:** Better Thermostat bleibt für Fenster, Außentemperatur, Kalibrierung und Heizmodus zuständig. Der Heizplan setzt nur Solltemperatur und Preset.
@@ -22,7 +21,7 @@ Jede Phase endet mit einem lauffähigen Stand, den du installieren kannst.
 | --- | --- | --- |
 | 0 – Grundlage | Repo, Grundgerüst, CI, Tests der Rechenschicht, Marketplace-Metadaten | Integration lässt sich installieren und einrichten, tut aber noch nichts |
 | 1 – Kern | Speicher, Zeitplaner, Vorrang-Logik, Erkennung manueller Änderungen, Aktionen, Entitäten | Heizplan steuert die Thermostate (Preset und Solltemperatur) |
-| 2 – Funktionsgleich | Anwesenheit, Vorheizen, Urlaub, Feiertage, Boost, Fenster- und Ausfallhinweise, Sicherung, Karte über WebSocket | Alles, was das frühere Paket konnte; das Paket ist aus dem Repository entfernt (Neu einrichten) |
+| 2 – Funktionsgleich | Anwesenheit, Vorheizen, Urlaub, Feiertage, Boost, Fenster- und Ausfallhinweise, Sicherung, Karte über WebSocket | Anwesenheit, Vorheizen, Urlaub, Feiertage, Boost, Hinweise, Sicherung und Karte vollständig |
 | 3 – Aufräumen | Reparaturhinweise, Diagnose, Logbuch, Dashboard auf native Karten, Wärmebedarf-Sensoren sammeln Daten | Version 1.0 |
 | 4 – Therme | Adapter für ebusd oder Hersteller-Integration, Regelung Vorlauf bzw. Heizkurve | erst, wenn du die eBUS-Anbindung hast |
 
@@ -122,12 +121,12 @@ Die Integration stellt echte Entitäten bereit, die du in Dashboards und eigenen
 | `sensor.heizplan_fenster_offen` | Anzahl offener Fenster |
 | `sensor.heizplan_thermostate_offline` | Anzahl nicht erreichbarer Thermostate mit Plan |
 
-**Je Raum:** Diese Entitäten hängen direkt am Gerät des jeweiligen Thermostats und erscheinen dort auf der Geräteseite.
+**Je Raum:** Diese Entitäten hängen direkt am Gerät des jeweiligen Thermostats und erscheinen dort auf der Geräteseite. Die Namen beginnen mit „Heizplan“ (Heizplan Soll, Heizplan Status, Heizplan Wärmebedarf, Heizplan aktiv), damit sie auf der Geräteseite des Thermostats eindeutig sind. Bestehende Installationen behalten ihre bisherigen Entitäts-IDs; die IDs hier gelten für neu angelegte Entitäten.
 
-- `sensor.<raum>_soll`: aktuell gültige Solltemperatur laut Plan. Bei einem Preset gilt dessen Temperatur, sofern der Thermostat sie über `bt_preset_temperatures` nennt, sonst ist der Wert unbekannt (Attribut `preset`).
-- `sensor.<raum>_status`: Plan, manuell, Boost, Abwesend, Urlaub, offline, pausiert oder kein Plan (Attribute `until`, `next_at`, `next_target`).
-- `sensor.<raum>_warmebedarf`: Soll minus Ist in K, 0 bei offenem Fenster, ausgeschaltetem oder nicht erreichbarem Thermostat.
-- `switch.<raum>_plan_aktiv`: Plan für diesen Raum aktiv oder pausiert.
+- `sensor.<raum>_heizplan_soll`: aktuell gültige Solltemperatur laut Plan. Bei einem Preset gilt dessen Temperatur, sofern der Thermostat sie über `bt_preset_temperatures` nennt, sonst ist der Wert unbekannt (Attribut `preset`).
+- `sensor.<raum>_heizplan_status`: Plan, manuell, Boost, Abwesend, Urlaub, offline, pausiert oder kein Plan (Attribute `until`, `next_at`, `next_target`).
+- `sensor.<raum>_heizplan_warmebedarf`: Soll minus Ist in K, 0 bei offenem Fenster, ausgeschaltetem oder nicht erreichbarem Thermostat.
+- `switch.<raum>_heizplan_aktiv`: Plan für diesen Raum aktiv oder pausiert.
 
 **Löscht du den Plan eines Raums, verschwinden seine Raum-Entitäten** (und Dashboards oder Automationen, die sie nutzen, laufen ins Leere). Der Wärmebedarf ist 0 bei offenem Fenster, ausgeschaltetem oder nicht erreichbarem Thermostat; Soll und Wärmebedarf eines Raums sind „nicht verfügbar“, solange sein Thermostat offline ist. Soll zeigt das wirksame Ziel: das geplante, bei manueller Änderung, Boost oder pausiertem Plan die am Thermostat eingestellte Temperatur; bei einem Preset dessen Temperatur aus `bt_preset_temperatures` oder aus den Number-Entitäten des Geräts. Der Heizbedarf schaltet ab 0,5 K Differenz (oder Heizanforderung) ein und erst unter 0,2 K aus.
 
@@ -185,7 +184,7 @@ Die Thermensteuerung kommt als eigenes Modul `heat_source` hinzu, das nur über 
 
 - `ebusd` über MQTT (Number-, Select- und Sensor-Entitäten)
 - eine Hersteller-Integration, die die Therme als `climate` oder `water_heater` zeigt
-- „nur beobachten“ für die Datensammlung
+- „nur lesen“ für die Datensammlung
 
 **Sicherheitsregeln, die von Anfang an gelten**
 
@@ -228,36 +227,6 @@ Abbrechen heißt immer „Abbrechen“ (Editor, Dialoge, Import); „Verwerfen�
 - optional je Raum eine Kachelkarte mit den Klima-Funktionen (Solltemperatur, Preset) für schnelles Eingreifen
 - Breiten über `grid_options` statt fester Spalten, damit Handy und Tablet sauber umbrechen
 - ein mitgelieferter Dashboard-Entwurf, den du im Dashboard-Editor einfügen kannst
-
-## Lehren aus dem früheren Paket
-
-Das frühere YAML-Paket wurde gegen die Home-Assistant-Best-Practices geprüft; die Integration löst alle Punkte.
-
-| Befund | Wirkung im Paket | Lösung in der Integration |
-| --- | --- | --- |
-| Steuerung läuft jede Minute | Die 5 gespeicherten Traces sind nach 5 Minuten weg; Fehler sind kaum nachvollziehbar | ein exakter Timer, Logbuch-Eintrag je Schaltung |
-| Viel Logik in Jinja-Templates | Fehler erst zur Laufzeit, schwer testbar | Python mit Tests |
-| Pläne referenzieren Entitäts-IDs | Umbenennen eines Thermostats verliert den Plan | Registry-Umbenennungen nachziehen |
-| Speicher im Sensor-Attribut | geht verloren, wenn der Sensor fehlt oder das Paket falsch geladen wird | `.storage` |
-| Mushroom für Titel und Chips | zusätzliche Abhängigkeit | eingebaute Überschriftenkarte mit Badges |
-| README-Begriffe veraltet | „Add-on“, „Entwicklerwerkzeuge“, HACS | neue Doku mit „Apps“, „Werkzeuge“, „Marketplace“ |
-| Benachrichtigung: Dienst und Entität gemischt | Notify-Entität als Aktion aufgerufen führt zu „Action not found“ | Auswahl trennt Companion-App-Aktion und Notify-Entität |
-| Fehlerbehandlung fehlt | ein fehlender Dienst bricht die Automation ab | Reparaturhinweis statt Abbruch |
-
-Gut gelöst und unverändert übernommen: Kontext-Erkennung für manuelle Änderungen, Rücksicht auf die Fenster- und Heizlogik von Better Thermostat, sprachunabhängige Proximity-Erkennung, Zeitzone von Home Assistant in der Karte.
-
-## Neu einrichten
-
-Es gibt keine Übernahme aus dem früheren YAML-Paket: Die Integration steuert immer, Pläne und Einstellungen werden neu angelegt. Paket und Integration dürfen nicht parallel laufen, sonst schalten beide die Thermostate gegeneinander.
-
-1. Paket entfernen: die Paketdatei (`packages/heizplan.yaml`) und, falls vorhanden, Dashboard, Update-Skript und Sicherungsautomation löschen, die Konfiguration neu laden bzw. Home Assistant neu starten.
-2. Alte Karte entfernen: die Ressource `/local/heizplan/…` unter **Einstellungen → Dashboards → ⋮ → Ressourcen** löschen und den Ordner `/config/www/heizplan` entfernen. Bleibt sie eingetragen, meldet ein Reparaturhinweis „Alte Heizplan-Karte entfernen“, denn beide Karten melden sich als `custom:heizplan-card` an.
-3. Integration über den Marketplace installieren und Home Assistant neu starten.
-4. Integration hinzufügen und die Pläne neu anlegen. Ein Export aus dem Paket lässt sich nicht einspielen; Pläne anlegen geht in der Karte oder mit der Aktion `heizplan.set_plan`.
-
-**Bestehende Installation aktualisieren:** Läuft das Paket noch, während die Integration auf diese Version aktualisiert wird, entfernt der Eintrag die Option „Betriebsart“. Hat die Integration nur beobachtet, startet sie mit ausgeschaltetem Hauptschalter (Warnung im Protokoll), damit sie nicht gegen das Paket schaltet. Erst das Paket entfernen (Schritte 1 und 2), dann `switch.heizplan_aktiv` einschalten.
-
-**Entitäts-IDs:** `input_boolean.heizplan_aktiv` und `input_boolean.heizplan_abwesend` des Pakets werden zu den Schaltern `switch.heizplan_aktiv` und `switch.heizplan_abwesend`. Eigene Automationen und Dashboards, die sie nutzen, müssen angepasst werden.
 
 ## Aufbau des Repositorys
 
@@ -323,7 +292,6 @@ Am 10.12.2026 gemeinsam festgelegt:
 | Repo-Name und Domain | `ha-heizplan`, Domain `heizplan` |
 | Sprache | Code und Bezeichner auf Englisch; Oberfläche, README und Doku nur auf Deutsch |
 | Lizenz | MIT |
-| YAML-Paket | Aus dem Repository entfernt, keine Übernahme der Daten und kein Beobachtungsmodus: die Integration steuert immer (Entscheidung vom 12.12.2026). Siehe „Neu einrichten“. |
 | Therme | erst, wenn die eBUS-Anbindung steht; bis dahin nur Datensammlung |
 
 Nächster Schritt: Sobald das Repo angelegt und freigegeben ist, kommt Phase 0. Dazu gehören das Grundgerüst und CI.
