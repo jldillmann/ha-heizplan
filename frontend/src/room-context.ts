@@ -29,6 +29,14 @@ export function timelineContext(
     width,
     holidays: holidayRule(data),
     presetTemps: (e) => (hass ? presetTemperatures(hass, e) : {}),
-    absences: (e) => (data?.rooms[e] ? data.absences : null),
+    // a room without a plan or with a paused plan is never lowered (engine.resolve)
+    absences: (e) => (data?.rooms[e]?.enabled ? data.absences : null),
+    // boost and manual changes rank above a planned absence (engine.resolve)
+    override: (e) => {
+      const decision = data?.decisions[e];
+      return decision?.status === "boost" || decision?.status === "manual"
+        ? { until: decision.until }
+        : null;
+    },
   };
 }

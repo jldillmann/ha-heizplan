@@ -5,9 +5,10 @@
  * with its holiday or exception). Pure, no DOM.
  */
 
-import { holidayName, type HolidayRule } from "./plan";
-import { DAYS, DAYS_LONG, dShort, dateForWeekday, isoDate, weekday } from "./time";
-import type { RoomPlan } from "./types";
+import { fmt, slotLabel } from "./format";
+import { absenceTemp, holidayName, segments, type HolidayRule } from "./plan";
+import { DAYS, DAYS_LONG, dShort, dateForWeekday, fromMin, isoDate, weekday } from "./time";
+import type { Absence, RoomPlan } from "./types";
 
 export interface WeekRow {
   /** weekday, 0 = Monday */
@@ -47,4 +48,28 @@ export function rowTooltip(row: WeekRow, holidays: HolidayRule): string {
   }
   if (row.exception) parts.push("einmalig angepasst");
   return parts.join(" · ");
+}
+
+/**
+ * What is planned at `minute` of the row's day: "06:00–08:30 · 21,0°" or, under
+ * a planned absence, "Skiurlaub · 16,0 °C (geplante Abwesenheit)". `absences`:
+ * the absences that really apply on the day (see `effectiveAbsences`).
+ */
+export function segmentInfo(
+  row: WeekRow,
+  plan: RoomPlan,
+  holidays: HolidayRule,
+  presetTemps: Record<string, number>,
+  absences: readonly { absence: Absence; part: { from: number; to: number } }[],
+  entityId: string,
+  minute: number,
+): string | null {
+  for (const { absence, part } of absences) {
+    if (minute >= part.from && minute < part.to)
+      return `${absence.name || "Abwesenheit"} · ${fmt(absenceTemp(absence, entityId))} °C (geplante Abwesenheit)`;
+  }
+  const seg = segments(plan, row.date, holidays).find((s) => minute >= s.from && minute < s.to);
+  if (!seg) return null;
+  const end = seg.to === 1440 ? "24:00" : fromMin(seg.to);
+  return `${fromMin(seg.from)}–${end} · ${slotLabel(seg.slot, presetTemps)}`;
 }

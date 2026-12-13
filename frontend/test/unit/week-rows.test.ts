@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { HolidayRule } from "../../src/plan";
-import { rowTooltip, weekRows } from "../../src/week-rows";
+import { rowTooltip, segmentInfo, weekRows } from "../../src/week-rows";
 import type { RoomPlan } from "../../src/types";
 
 const HOLIDAYS: HolidayRule = {
@@ -78,5 +78,41 @@ describe("rowTooltip", () => {
   });
   it("shows only the date for a normal day", () => {
     expect(rowTooltip(weekRows(THURSDAY, PLAN, HOLIDAYS)[3] as never, HOLIDAYS)).toBe("Do 10.12.");
+  });
+});
+
+describe("segmentInfo", () => {
+  const plan: RoomPlan = {
+    enabled: true,
+    days: Array.from({ length: 7 }, () => [
+      { t: "06:00", temp: 21 },
+      { t: "22:00", preset: "sleep" },
+    ]),
+    exceptions: {},
+  };
+  const absence = {
+    id: "a",
+    name: "Skiurlaub",
+    start: "2026-12-14T08:00",
+    end: "2026-12-14T18:00",
+    temp: 16,
+    temps: {},
+  };
+  const monday = weekRows(THURSDAY, plan, HOLIDAYS)[0];
+  if (!monday) throw new Error("no row");
+  const parts = [{ absence, part: { from: 8 * 60, to: 18 * 60 } }];
+  const info = (minute: number, absences = parts): string | null =>
+    segmentInfo(monday, plan, HOLIDAYS, { sleep: 17 }, absences, "climate.a", minute);
+
+  it("names the segment under the pointer", () => {
+    expect(info(60 * 6 + 30, [])).toBe("06:00–22:00 · 21°");
+    expect(info(60 * 23, [])).toBe("22:00–24:00 · Schlafen 17°");
+    expect(info(60 * 3, [])).toBe("00:00–06:00 · Schlafen 17°");
+  });
+
+  it("names the planned absence where it covers the plan", () => {
+    expect(info(60 * 10)).toBe("Skiurlaub · 16,0 °C (geplante Abwesenheit)");
+    // after 18:00 the plan applies again
+    expect(info(60 * 20)).toBe("06:00–22:00 · 21°");
   });
 });

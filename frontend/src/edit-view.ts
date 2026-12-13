@@ -38,6 +38,20 @@ export function renderEditView(
     delete card.dragHint[entityId];
     card.requestUpdate();
   };
+  // unsaved changes are only dropped after asking
+  const cancel = (): void => {
+    if (!dirty) {
+      leave();
+      return;
+    }
+    void confirmAction(
+      card,
+      `Änderungen am Plan für ${card.name(entityId)} verwerfen?`,
+      "Änderungen verwerfen",
+    ).then((yes) => {
+      if (yes) leave();
+    });
+  };
   return html`<div class="week editing">
     <div class="tabs" role="tablist" aria-label="Wochentag">
       ${DAYS.map(
@@ -59,43 +73,47 @@ export function renderEditView(
     </div>
     ${renderDayBar(card, entityId, barPlan, barCtx, date, slots)}
     ${renderEditor(card, entityId, plan)} ${renderExceptionList(card, entityId, plan)}
-    <div class="actions">
-      <select
-        aria-label="Wochenplan übernehmen"
-        @change=${(e: Event) => {
-          const el = e.target as HTMLSelectElement;
-          if (el.value) card.draft(entityId).days = structuredClone(card.plan(el.value).days);
-          el.value = "";
-          card.requestUpdate();
-        }}
-      >
-        <option value="">Wochenplan übernehmen von …</option>
-        ${entities
-          .filter((e) => e !== entityId)
-          .map((e) => html`<option value=${e}>${card.name(e)}</option>`)}
-      </select>
-      <span class="spacer"></span>
-      ${
-        stored && card.isAdmin
-          ? html`<button
-              class="btn danger"
-              @click=${() => {
-                void confirmAction(
-                  card,
-                  `Plan für ${card.name(entityId)} wirklich löschen? Das Thermostat wird dann nicht mehr automatisch gesteuert.`,
-                  "Plan löschen",
-                ).then((yes) => {
-                  if (!yes) return;
-                  delete card.drafts[entityId];
-                  void card.save(entityId, null);
-                });
-              }}
-            >
-              ${icon("delete-outline")}Plan löschen
-            </button>`
-          : nothing
-      }
-      <button class="btn" @click=${leave}>${dirty ? "Verwerfen" : "Abbrechen"}</button>
+    <details class="more">
+      <summary>${icon("dots-horizontal")}Mehr</summary>
+      <div class="morebody">
+        <select
+          aria-label="Wochenplan übernehmen"
+          @change=${(e: Event) => {
+            const el = e.target as HTMLSelectElement;
+            if (el.value) card.draft(entityId).days = structuredClone(card.plan(el.value).days);
+            el.value = "";
+            card.requestUpdate();
+          }}
+        >
+          <option value="">Wochenplan übernehmen von …</option>
+          ${entities
+            .filter((e) => e !== entityId)
+            .map((e) => html`<option value=${e}>${card.name(e)}</option>`)}
+        </select>
+        ${
+          stored && card.isAdmin
+            ? html`<button
+                class="btn danger"
+                @click=${() => {
+                  void confirmAction(
+                    card,
+                    `Plan für ${card.name(entityId)} wirklich löschen? Das Thermostat wird dann nicht mehr automatisch gesteuert.`,
+                    "Plan löschen",
+                  ).then((yes) => {
+                    if (!yes) return;
+                    delete card.drafts[entityId];
+                    void card.save(entityId, null);
+                  });
+                }}
+              >
+                ${icon("delete-outline")}Plan löschen
+              </button>`
+            : nothing
+        }
+      </div>
+    </details>
+    <div class="footbar">
+      <button class="btn" @click=${cancel}>Abbrechen</button>
       <button
         class="btn primary savebtn"
         ?disabled=${!(dirty || !stored) || busy}

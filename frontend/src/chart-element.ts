@@ -156,10 +156,10 @@ export class HeizplanChart extends LitElement {
       (line: TimedValue[]) =>
         svg`<path class="ist" d=${pathOf(line.map((p) => ({ x: x(p.t), y: y(p.v) })))} />`,
     );
-    const heatY = H - 20;
+    const heatY = H - 16;
     const heating = data.heating.map(
       ([a, b]) =>
-        svg`<rect class="heat" x=${x(a)} y=${heatY} width=${Math.max(2, x(b) - x(a))} height="6" rx="3"><title>Thermostat heizt</title></rect>`,
+        svg`<rect class="heat" x=${x(a)} y=${heatY} width=${Math.max(2, x(b) - x(a))} height="4" rx="2"><title>Thermostat heizt</title></rect>`,
     );
     const inRange = now >= from && now <= to;
 
@@ -232,7 +232,7 @@ function hoverReadout(
   const soll = valueAt(data.soll, t);
   const ist = istAt(data.ist, t);
   const text = `${stamp(t)} · Soll ${fmt(soll)}° · Ist ${fmt(ist)}°`;
-  const boxW = text.length * 6.4 + 14;
+  const boxW = text.length * 7 + 14;
   const bx = Math.max(2, Math.min(W - boxW - 2, x(t) - boxW / 2));
   return svg`<line class="chover" x1=${x(t)} x2=${x(t)} y1=${top} y2=${top + plotH} />
     <g class="ctip"><rect x=${bx} y="0" width=${boxW} height="20" rx="6" />

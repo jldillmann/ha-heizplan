@@ -7,6 +7,7 @@
 import { html, nothing, type TemplateResult } from "lit";
 import { renderBackup } from "./backup";
 import type { HeizplanCard } from "./card";
+import { CARD_VERSION } from "./version";
 import {
   calendars,
   notifyActions,
@@ -487,5 +488,17 @@ export function renderSettings(card: HeizplanCard, data: CardState): TemplateRes
     ${group(card, data, "boost", "Boost", boost(card))}
     ${group(card, data, "ord", "Reihenfolge der Räume", order(card, data))}
     ${group(card, data, "bak", "Sicherung", renderBackup(card, data, s))}
+    <div class="wide sdone">
+      <span class="sub ver">heizplan-card ${CARD_VERSION} · Integration ${data.version}</span>
+      <button
+        class="btn primary"
+        @click=${() => {
+          card.showSettings = false;
+          card.requestUpdate();
+        }}
+      >
+        ${icon("check")}Fertig
+      </button>
+    </div>
   </div>`;
 }

@@ -4,12 +4,10 @@ import { html, type TemplateResult } from "lit";
 import type { HeizplanCard } from "./card";
 import { errorText } from "./api";
 import { icon } from "./components";
-import { activeColor } from "./colors";
 import { heatingPerDay, lastSevenDays, loadHistory } from "./stats-calc";
-import { DAYS, DAYS_LONG, dShort, fmtDur, weekday } from "./time";
+import { fmtDur } from "./time";
 
 const REFRESH_MS = 10 * 60 * 1000;
-const HOUR = 3600 * 1000;
 
 /**
  * Load the history of a room whose fold is open (from `updated`, never while
@@ -64,29 +62,12 @@ export function renderStats(card: HeizplanCard, entityId: string): TemplateResul
       </div>
     </div>`;
   }
-  const max = Math.max(...days.map((d) => d.ms), HOUR);
   const sum = days.reduce((a, d) => a + d.ms, 0);
-  const color = activeColor({ t: "00:00", temp: 22 }, card.scheme);
   const today = days[days.length - 1]?.ms ?? 0;
   return html`<div class="stats">
     <div class="stxt">
       ${icon("fire")} Heizdauer heute <b>${fmtDur(today)}</b> · 7 Tage <b>${fmtDur(sum)}</b>
       <span class="sub">(Ø ${fmtDur(sum / 7)}/Tag)</span>
-    </div>
-    <div class="sbars">
-      ${days.map((d, i) => {
-        const height = Math.round((d.ms / max) * 100);
-        return html`<div
-          class="sbar"
-          title="${DAYS_LONG[weekday(d.date)]}, ${dShort(d.date)}: ${fmtDur(d.ms)}"
-        >
-          <div
-            class="sfill ${i === 6 ? "today" : ""}"
-            style="height:${Math.max(height, d.ms ? 4 : 0)}%;background:${color}"
-          ></div>
-          <span>${DAYS[weekday(d.date)]}</span>
-        </div>`;
-      })}
     </div>
   </div>`;
 }

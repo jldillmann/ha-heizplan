@@ -209,6 +209,19 @@ Die Karte bleibt optisch, wie sie ist (Nordisch, 24-Stunden-Zeitstrahl, mobile A
 - Umstellung in Phase 2 zusammen mit dem Wechsel auf WebSocket und Aktionen, nicht als eigener Umbau vorher
 - visueller Karteneditor (`getConfigElement`) und Eintrag in der Kartenauswahl (`window.customCards`)
 
+**Begriffe der Oberfläche** (ein Wort pro Sache, in allen Texten der Karte gleich)
+
+| Begriff | Bedeutung | Aktion zum Beenden |
+|---|---|---|
+| Plan | Wochenplan eines Raums, „Plan pausiert“ schaltet ihn ab | – |
+| Manuell | Von Hand geänderter Sollwert, mit Ende („Manuell bis 14:00“) oder „Manuell, ohne Ende“ | „Manuell beenden“ |
+| Boost | Kurzes Aufheizen auf die Boost-Temperatur | „Boost beenden“ |
+| Geplante Abwesenheit | Urlaub mit Beginn und Ende, mit Koffer-Symbol | „Abwesenheit beenden“ |
+| Abwesend | Niemand zu Hause (von Hand oder automatisch erkannt) | Schalter „Zuhause/Abwesend“ |
+| offline | Thermostat nicht erreichbar | – |
+
+Abbrechen heißt immer „Abbrechen“ (Editor, Dialoge, Import); „Verwerfen“ und „Zurück zum Plan“ gibt es nicht mehr. Schriftgrößen der Karte: 12 / 14 / 16 / 22 px, kleinste Schrift 12 px; Eingabeelemente und Tippflächen mindestens 40 px.
+
 **Dashboard** (Abschnittsansicht bleibt)
 
 - Mushroom-Titel und -Chips ersetzen durch die eingebaute Überschriftenkarte mit Badges für Aktiv, Abwesend, Fenster und Störungen. Damit braucht das Heizplan-Dashboard nichts mehr aus dem Marketplace außer dem Heizplan selbst.
