@@ -29,6 +29,7 @@ async def async_setup_entry(
     async_add_entities(
         [
             NextChangeSensor(entry, "next_change"),
+            NextRiseSensor(entry, "next_rise"),
             DeviationsSensor(entry, "deviations"),
             WindowOpenSensor(entry, "window_open"),
             OfflineSensor(entry, "thermostats_offline"),
@@ -61,6 +62,22 @@ class NextChangeSensor(HeizplanEntity, SensorEntity):
         self._attr_extra_state_attributes = {
             "thermostat": change.entity_id if change is not None else None,
             "target": target_value(change.target) if change is not None else None,
+        }
+
+
+class NextRiseSensor(HeizplanEntity, SensorEntity):
+    """Instant of the next planned rise of a target temperature, with room and height."""
+
+    _attr_device_class = SensorDeviceClass.TIMESTAMP
+    _change_kinds = ChangeKind.DECISIONS
+
+    def _update_from_coordinator(self) -> None:
+        rise = self.coordinator.scheduler.next_rise
+        self._attr_native_value = rise.at if rise is not None else None
+        self._attr_extra_state_attributes = {
+            "thermostat": rise.entity_id if rise is not None else None,
+            "temperature": rise.temperature if rise is not None else None,
+            "delta": rise.delta if rise is not None else None,
         }
 
 

@@ -19,7 +19,7 @@ from typing import Any, get_type_hints
 from homeassistant.core import HomeAssistant
 from pytest_homeassistant_custom_component.typing import WebSocketGenerator
 
-from custom_components.heizplan.engine import HeatDemand, Outlook, Reason, RoomStatus, Target
+from custom_components.heizplan.engine import HeatDemand, Outlook, Reason, Rise, RoomStatus, Target
 from custom_components.heizplan.models import (
     Absence,
     AwaySource,
@@ -87,6 +87,7 @@ def contract() -> dict[str, Any]:
         "deviation": _keys(deviation.as_dict()),
         "heat": _keys(HeatDemand(20.0, 21.0, 21.0, 1.0, True).as_dict()),
         "next_change": _keys(NextChange(at=NOW, entity_id=None, target=target).as_dict()),
+        "next_rise": _keys(Rise(NOW, WOHNZIMMER, 21.0, 4.0).as_dict()),
         "enums": {
             "away_source": [s.value for s in AwaySource],
             "away_mode": [m.value for m in AwayMode],

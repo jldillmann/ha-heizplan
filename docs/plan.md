@@ -118,7 +118,7 @@ Die Integration stellt echte Entitäten bereit, die du in Dashboards und eigenen
 | `sensor.heizplan_raume_heizen` | Anzahl Räume mit Heizanforderung von Better Thermostat (Attribut `rooms`) |
 | `sensor.heizplan_warmebedarf` | größte Differenz Soll minus Ist in K (Attribut `rooms`), `state_class: measurement` für die Langzeitstatistik |
 | `binary_sensor.heizplan_heizbedarf` | an, sobald ein Raum Wärme braucht (mindestens 0,5 K zu kalt oder Heizanforderung); Attribut `rooms` |
-| `sensor.heizplan_naechster_anstieg` | Zeitpunkt des nächsten Temperaturanstiegs; Raum und Höhe als Attribute |
+| `sensor.heizplan_nachster_anstieg` | Zeitpunkt des nächsten geplanten Temperaturanstiegs eines Raums; Attribute `thermostat`, `temperature`, `delta`. Zählt Zeitfenster der nächsten 8 Tage, Beginn und Ende von Urlauben und das Ende einer manuellen Änderung oder eines Boosts (verglichen mit dem Sollwert, den das Thermostat gerade hält). Ein Preset zählt mit der Temperatur, die Better Thermostat dafür nennt; ist sie unbekannt, zählt der Wechsel nicht. Solange Abwesend aktiv ist, gilt die Abwesend-Temperatur statt des Plans. |
 | `sensor.heizplan_fenster_offen` | Anzahl offener Fenster |
 | `sensor.heizplan_thermostate_offline` | Anzahl nicht erreichbarer Thermostate mit Plan |
 

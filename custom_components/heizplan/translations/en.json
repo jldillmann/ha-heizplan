@@ -121,6 +121,20 @@
           }
         }
       },
+      "next_rise": {
+        "name": "Nächster Anstieg",
+        "state_attributes": {
+          "thermostat": {
+            "name": "Thermostat"
+          },
+          "temperature": {
+            "name": "Temperatur"
+          },
+          "delta": {
+            "name": "Anstieg"
+          }
+        }
+      },
       "deviations": {
         "name": "Abweichungen",
         "state_attributes": {
