@@ -74,18 +74,27 @@ def number_preset_temperatures(numbers: Iterable[tuple[str, str]]) -> dict[str, 
     return found
 
 
+def device_numbers(hass: HomeAssistant, entity_id: str) -> list[er.RegistryEntry]:
+    """The number entities on the device of a thermostat."""
+    registry = er.async_get(hass)
+    entry = registry.async_get(entity_id)
+    if entry is None or entry.device_id is None:
+        return []
+    return [
+        number
+        for number in er.async_entries_for_device(registry, entry.device_id)
+        if number.domain == "number"
+    ]
+
+
 def device_preset_temperatures(hass: HomeAssistant, entity_id: str) -> dict[str, float]:
     """Preset temperatures from the number entities on the device of a thermostat.
 
     For Better Thermostat versions that do not tell ``bt_preset_temperatures``.
     """
-    registry = er.async_get(hass)
-    entry = registry.async_get(entity_id)
-    if entry is None or entry.device_id is None:
-        return {}
     numbers: list[tuple[str, str]] = []
-    for number in er.async_entries_for_device(registry, entry.device_id):
-        if number.domain != "number" or (state := hass.states.get(number.entity_id)) is None:
+    for number in device_numbers(hass, entity_id):
+        if (state := hass.states.get(number.entity_id)) is None:
             continue
         name = state.attributes.get("friendly_name")
         numbers.append((number_text(number.entity_id, number.translation_key, name), state.state))
@@ -106,10 +115,27 @@ class HeatWatch(ComponentBase):
         super().__init__(coordinator)
         self._demands: dict[str, engine.HeatDemand] = {}
         self._needing: set[str] = set()  # rooms that need heat (with hysteresis)
+        self._numbers: dict[str, str] = {}  # number entity on a room's device -> room
 
     def on_start(self) -> None:
-        """Follow the rooms."""
-        self.track_rooms(self._async_on_state_change)
+        """Follow the rooms and the number entities on their devices (preset temperatures)."""
+        self.track_rooms(self._async_on_state_change, extra=self._device_numbers)
+        # a number entity added to or removed from a device
+        self.track(
+            self.hass.bus.async_listen(
+                er.EVENT_ENTITY_REGISTRY_UPDATED,
+                self._async_on_registry_updated,
+                event_filter=_is_number,
+            )
+        )
+
+    def _device_numbers(self) -> list[str]:
+        self._numbers = {
+            number.entity_id: room
+            for room in self.planned_rooms()
+            for number in device_numbers(self.hass, room)
+        }
+        return list(self._numbers)
 
     # ------------------------------------------------------------------
     # reading
@@ -149,7 +175,12 @@ class HeatWatch(ComponentBase):
         target = decision.target if decision is not None else None
         climate = ClimateState.from_state(self.hass.states.get(entity_id))
         if climate is None:
-            return engine.heat_demand(target, online=False)
+            # the card still shows the preset temperatures the number entities tell
+            return engine.heat_demand(
+                target,
+                online=False,
+                preset_temperatures=device_preset_temperatures(self.hass, entity_id),
+            )
         # what Better Thermostat does not tell, the number entities of the device may (the
         # card shows these temperatures for the presets of the plan)
         climate = replace(
@@ -173,8 +204,18 @@ class HeatWatch(ComponentBase):
     # ------------------------------------------------------------------
 
     @callback
+    def _async_on_registry_updated(self, _event: Event[er.EventEntityRegistryUpdatedData]) -> None:
+        self.retrack_rooms()
+
+    @callback
     def _async_on_state_change(self, event: Event[EventStateChangedData]) -> None:
         entity_id = event.data["entity_id"]
+        room = self._numbers.get(entity_id)
+        if room is not None:  # a preset number of a room's device
+            if self._store(room):
+                self.coordinator.notify(ChangeKind.HEAT, {room})
+                self.coordinator.thermostat_traits_changed(room)
+            return
         if self._store(entity_id):
             self.coordinator.notify(ChangeKind.HEAT, {entity_id})
         # the setpoint only counts while a manual change or boost holds it
@@ -183,6 +224,11 @@ class HeatWatch(ComponentBase):
         new = _rise_traits(ClimateState.from_state(event.data["new_state"]), overridden)
         if old != new:
             self.coordinator.thermostat_traits_changed(entity_id)
+
+
+@callback
+def _is_number(data: er.EventEntityRegistryUpdatedData) -> bool:
+    return data["entity_id"].startswith("number.")
 
 
 def _rise_traits(climate: ClimateState | None, overridden: bool) -> tuple[object, ...] | None:
