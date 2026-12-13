@@ -44,7 +44,7 @@ describe("heating statistics", () => {
     expect(new Date(windowStart(now)).toISOString()).toBe("2026-12-03T23:00:00.000Z");
   });
 
-  it("loads only today for "Heute" and 7 days for the 7-day view", async () => {
+  it("loads only today for the Heute range and 7 days for the 7-day range", async () => {
     const callWS = vi.fn().mockResolvedValue({});
     const hass = { callWS } as unknown as HomeAssistant;
     const now = Date.parse("2026-12-10T12:00:00+01:00");
