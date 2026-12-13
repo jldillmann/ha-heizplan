@@ -106,5 +106,7 @@ declare global {
     customCards?: CustomCardEntry[];
     customStrategies?: CustomStrategyEntry[];
     customCardFeatures?: CustomCardFeatureEntry[];
+    /** set by the bundle once its elements are registered (loaded twice: no-op) */
+    __heizplanRegistered?: boolean;
   }
 }
