@@ -540,6 +540,7 @@ class HeatDemand:
     target_temperature: float | None  # planned target in °C (None: unknown, e.g. unknown preset)
     kelvin: float  # target - current, 0 if it is not heating, a window is open or it is offline
     call_for_heat: bool  # Better Thermostat calls for heat (and may heat at all)
+    online: bool = True  # the thermostat is reachable
 
     @property
     def needs_heat(self) -> bool:
@@ -588,7 +589,7 @@ def heat_demand(
     """
     planned = target_temperature(target, preset_temperatures or {})
     if not online:
-        return HeatDemand(None, planned, 0.0, False)
+        return HeatDemand(None, planned, 0.0, False, online=False)
     heating = hvac_on and not window_open
     goal = planned if planned is not None else setpoint
     kelvin = 0.0

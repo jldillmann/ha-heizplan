@@ -211,7 +211,12 @@ async def test_status_of_an_offline_room_and_a_bad_plan_room(
     hass.states.async_set(WOHNZIMMER, STATE_UNAVAILABLE)
     await hass.async_block_till_done()
     assert f.state("sensor", "status").state == "offline"
-    assert f.state("sensor", "target").state == STATE_UNKNOWN
+    # target and demand are not known while the thermostat is gone; status still tells
+    assert f.state("sensor", "target").state == STATE_UNAVAILABLE
+    assert f.state("sensor", "room_heat_demand").state == STATE_UNAVAILABLE
+    set_climate(hass, WOHNZIMMER, preset_mode="sleep", current_temperature=19.0)
+    await hass.async_block_till_done()
+    assert f.state("sensor", "room_heat_demand").state != STATE_UNAVAILABLE
 
 
 # ---------------------------------------------------------------------------
@@ -298,7 +303,9 @@ async def test_heat_demand_of_a_room(
     update()
     hass.states.async_set(WOHNZIMMER, STATE_UNAVAILABLE)
     await hass.async_block_till_done()
-    assert f.state("sensor", "room_heat_demand").state == "0.0"
+    assert f.state("sensor", "room_heat_demand").state == STATE_UNAVAILABLE
+    # the house-wide sensors count it as 0
+    assert hass.states.get("sensor.heizplan_warmebedarf").state == "0.0"  # type: ignore[union-attr]
 
 
 async def test_heat_demand_of_a_preset_without_temperature_uses_the_setpoint(

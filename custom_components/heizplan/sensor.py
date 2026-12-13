@@ -172,6 +172,7 @@ class TargetSensor(_RoomSensor):
         room = self.room
         target = room.decision.target if room.decision is not None else None
         # a preset target has the temperature the thermostat tells for it, else none
+        self._attr_available = room.heat.online
         self._attr_native_value = room.heat.target_temperature
         self._attr_extra_state_attributes = {"preset": target.preset if target else None}
 
@@ -206,5 +207,6 @@ class RoomHeatDemandSensor(_RoomSensor):
 
     def _update_from_coordinator(self) -> None:
         heat = self.room.heat
+        self._attr_available = heat.online
         self._attr_native_value = heat.kelvin
         self._attr_extra_state_attributes = {"call_for_heat": heat.call_for_heat}
