@@ -398,7 +398,9 @@ function order(card: HeizplanCard, data: CardState): TemplateResult {
       handle.removeEventListener("pointermove", onMove);
       handle.removeEventListener("pointerup", end);
       handle.removeEventListener("pointercancel", end);
-      const result = card.orderDrag?.list ?? original;
+      handle.removeEventListener("lostpointercapture", end);
+      if (!card.orderDrag) return;
+      const result = card.orderDrag.list;
       card.orderDrag = null;
       if (result.some((e, i) => e !== original[i])) void card.setOrder(result);
       else card.requestUpdate();
@@ -406,6 +408,7 @@ function order(card: HeizplanCard, data: CardState): TemplateResult {
     handle.addEventListener("pointermove", onMove);
     handle.addEventListener("pointerup", end);
     handle.addEventListener("pointercancel", end);
+    handle.addEventListener("lostpointercapture", end);
   };
   return html`<div class="olist" role="list">
       ${list.map(

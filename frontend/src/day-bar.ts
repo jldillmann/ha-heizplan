@@ -72,16 +72,21 @@ export function renderDayBar(
         dragBoundary(all, i, minutesAt(ev.clientX, track.left, track.width)),
       );
     };
+    // lostpointercapture also fires when the pointer is cancelled or the element is removed
     const end = (): void => {
       knob.removeEventListener("pointermove", move);
       knob.removeEventListener("pointerup", end);
       knob.removeEventListener("pointercancel", end);
-      card.dragging = null;
-      card.requestUpdate();
+      knob.removeEventListener("lostpointercapture", end);
+      if (card.dragging) {
+        card.dragging = null;
+        card.requestUpdate();
+      }
     };
     knob.addEventListener("pointermove", move);
     knob.addEventListener("pointerup", end);
     knob.addEventListener("pointercancel", end);
+    knob.addEventListener("lostpointercapture", end);
   };
 
   const onKeyDown = (e: KeyboardEvent, i: number): void => {
