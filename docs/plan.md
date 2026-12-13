@@ -79,8 +79,9 @@ Geplante Abwesenheiten anlegen, beenden und löschen übernimmt `absences.py` (`
 | `SETTINGS` | Einstellungen, Abwesenheiten |
 | `STATE` | Hauptschalter, Abwesend, Überschreibungen |
 | `DECISIONS` | Entscheidungen, nächster Wechsel, Abweichungen |
+| `HEAT` | nur der Wärmebedarf eines Raums (Ist-Temperatur, Fenster, Heizanforderung), nie zusammen mit einer neuen Entscheidung |
 
-Die Schalter hören auf `STATE`, die Sensoren auf `DECISIONS`, `OverrideWatch` auf `ROOMS` (welche Thermostate beobachtet werden). Raum-Listener (`async_add_room_listener`) erfahren zusätzlich, welche Räume betroffen sind; Entitäten eines Raums aktualisieren sich nur dann. Die WebSocket-Schnittstelle der Karte nutzt dieselben Änderungsarten und `snapshot()`.
+Die Schalter hören auf `STATE`, die Sensoren auf `DECISIONS`, die Wärmebedarf-Entitäten zusätzlich auf `HEAT` (`HeatWatch` hält den Bedarf je Raum im Cache und meldet nur echte Änderungen; der Coordinator aktualisiert ihn vor jeder Benachrichtigung), `OverrideWatch` auf `ROOMS` (welche Thermostate beobachtet werden). Raum-Listener (`async_add_room_listener`) erfahren zusätzlich, welche Räume betroffen sind; Entitäten eines Raums aktualisieren sich nur dann. Die WebSocket-Schnittstelle der Karte nutzt dieselben Änderungsarten und `snapshot()`.
 
 **Neue Funktionen** mit eigenen Listenern oder Timern (Anwesenheit, Vorheizen, Feiertagskalender, Hinweise, Wärmeerzeuger) kommen als weitere Komponente dazu, nicht in den Coordinator.
 - **Frontend:** Die Integration liefert die Karte selbst aus und registriert sie als Ressource. Kein Kopieren nach `/config/www` mehr, keine Cache-Probleme.
@@ -128,13 +129,15 @@ Die Integration stellt echte Entitäten bereit, die du in Dashboards und eigenen
 - `sensor.<raum>_warmebedarf`: Soll minus Ist in K, 0 bei offenem Fenster, ausgeschaltetem oder nicht erreichbarem Thermostat.
 - `switch.<raum>_plan_aktiv`: Plan für diesen Raum aktiv oder pausiert.
 
+**Löscht du den Plan eines Raums, verschwinden seine Raum-Entitäten** (und Dashboards oder Automationen, die sie nutzen, laufen ins Leere). Der Wärmebedarf ist 0 bei offenem Fenster, ausgeschaltetem oder nicht erreichbarem Thermostat; Soll und Wärmebedarf eines Raums sind „nicht verfügbar“, solange sein Thermostat offline ist. Soll zeigt das wirksame Ziel: das geplante, bei manueller Änderung, Boost oder pausiertem Plan die am Thermostat eingestellte Temperatur; bei einem Preset dessen Temperatur aus `bt_preset_temperatures` oder aus den Number-Entitäten des Geräts. Der Heizbedarf schaltet ab 0,5 K Differenz (oder Heizanforderung) ein und erst unter 0,2 K aus.
+
 Die Entitäts-IDs entstehen aus den deutschen Namen; Home Assistant macht aus „ä“, „ö“ und „ü“ ein „a“, „o“ und „u“ (`warmebedarf`, `raume_heizen`).
 
 **Aktionen** (Domain `heizplan`): `set_plan`, `delete_plan`, `set_exception`, `set_today`, `set_tomorrow`, `set_settings`, `boost`, `reset_override`, `set_absence`, `end_absence`, `export`, `import`, `backup`. `boost` kann mit `until_next_change: true` bis zum nächsten Zeitfenster des Plans laufen (statt für eine Dauer). `set_today` und `set_tomorrow` halten eine Temperatur oder ein Preset als Datums-Ausnahme: heute ab jetzt, morgen ab dem ersten Zeitfenster des Plans, jeweils bis zum Beginn des letzten Zeitfensters dieses Tages (die Abend- und Nachtabsenkung bleibt). Hat der Tag kein späteres Zeitfenster, endet die Ausnahme um 23:59 Uhr mit dem, was der Plan dann hätte. `set_today` beendet eine laufende manuelle Änderung oder einen Boost des Raums und meldet einen Fehler, wenn von heute nichts mehr übrig ist (ab 23:59 Uhr). Jede Aktion prüft ihre Eingaben beim Aufruf, `export` gibt die Daten mit Schemaversion als Antwort zurück, `import` liest nur dieses Format (ältere Schemaversionen über `store.migrate`).
 
 **Karte:** Die Befehle `heizplan/subscribe` und `heizplan/state` liefern der Karte Pläne, Einstellungen und Status. Sie aktualisieren sich bei jeder Änderung sofort. Änderungen schreibt die Karte über die Aktionen; das funktioniert auch für Nutzer ohne Administratorrechte.
 
-**Nachvollziehbarkeit:** Jede Schaltung erscheint im Logbuch, etwa „Wohnzimmer → 21,0 °C nach Plan“ oder „Bad manuell bis 08:30“. Dahinter steht das Ereignis `heizplan_event` (`EventLog.add` für eine feste Liste: Soll gesetzt, manuelle Änderung erkannt/beendet, Boost, Abwesend, Abwesenheit, Überschreibungen beendet, Sicherung) mit dem Kontext des Auslösers; `logbook.py` formuliert die deutschen Texte. Dazu gibt es eine Diagnose-Datei zum Herunterladen.
+**Nachvollziehbarkeit:** Jede Schaltung erscheint im Logbuch, etwa „Wohnzimmer → 21,0 °C nach Plan“ oder „Bad manuell bis 08:30“. Dahinter steht das Ereignis `heizplan_event` (`EventLog.add` für eine feste Liste: Soll gesetzt mit Quelle „nach Plan“, „nach Ausnahme“ oder „heute geändert“, manuelle Änderung erkannt/beendet, Boost, Raum pausiert/fortgesetzt, Ausnahmen, Abwesend, Abwesenheit geplant/beginnt/endet, Überschreibungen beendet, Sicherung) mit dem Kontext des Auslösers; `logbook.py` formuliert die deutschen Texte. Dazu gibt es eine Diagnose-Datei zum Herunterladen.
 
 ## Steuerlogik
 

@@ -23,6 +23,15 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
   0,5 K zu kalt ist oder heizen soll). Der Bedarf ist 0 bei offenem Fenster, ausgeschaltetem
   oder nicht erreichbarem Thermostat. Die Messwerte haben `state_class: measurement`
   und gehen damit in die Langzeitstatistik.
+- Raum-Entitäten verschwinden, wenn der Plan des Raums gelöscht wird; Dashboards und
+  Automationen, die sie nutzen, laufen dann ins Leere (siehe README).
+- Soll und Wärmebedarf eines Raums sind „nicht verfügbar“, solange das Thermostat offline ist;
+  Soll zeigt das wirksame Ziel (bei manueller Änderung, Boost oder pausiertem Plan die am
+  Thermostat eingestellte Temperatur, bei Presets deren Temperatur aus `bt_preset_temperatures`
+  oder den Number-Entitäten des Geräts). Wärmebedarf-Sensoren haben `device_class:
+  temperature_delta`; der Heizbedarf schaltet ab 0,5 K ein und unter 0,2 K aus.
+- Neue Änderungsart `heat` (nur Wärmebedarf) für die Karte; Ist-Temperatur-Änderungen melden
+  nicht mehr „decisions“.
 - Kartenzustand: neues Feld `heat` (Ist-Temperatur, Soll-Temperatur, Bedarf und Heizanforderung
   je Raum; Schnittstellenversion bleibt 1).
 - Aktion `heizplan.boost` mit `until_next_change`: der Boost endet, wenn das nächste
@@ -34,9 +43,10 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
   bleibt). Ohne späteres Zeitfenster endet sie um 23:59 Uhr. `set_today` ersetzt eine laufende
   manuelle Änderung oder einen Boost des Raums und meldet einen Fehler, wenn von heute nichts
   mehr übrig ist; `set_exception` bleibt für freie Zeitfenster.
-- Logbuch: Heizplan sendet das Ereignis `heizplan_event` (Soll gesetzt, manuelle Änderung
-  erkannt und beendet, Boost gestartet und beendet, Abwesend an/aus mit Quelle,
-  Abwesenheit geplant und beendet, Überschreibungen durch automatisches Abwesend beendet,
+- Logbuch: Heizplan sendet das Ereignis `heizplan_event` (Soll gesetzt mit Quelle „nach Plan“,
+  „nach Ausnahme“ oder „heute geändert“, manuelle Änderung erkannt und beendet, Boost
+  gestartet und beendet, Raum pausiert und fortgesetzt, Ausnahmen, Abwesend an/aus mit Quelle,
+  Abwesenheit geplant, begonnen und beendet, Überschreibungen durch automatisches Abwesend beendet,
   Sicherung geschrieben) im Kontext dessen, der es ausgelöst hat (Aufruf von Heizplan,
   Benutzer am Thermostat). Das Logbuch zeigt deutsche Texte, z. B.
   „Wohnzimmer → 21,0 °C nach Plan“ oder „Bad manuell bis 08:30“, und verknüpft sie
