@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 from typing import Any
 from unittest.mock import patch
 
@@ -28,7 +29,8 @@ from custom_components.heizplan.frontend import (
 from .conftest import ClimateCalls, SetupHeizplan
 
 DIGEST = hashlib.sha256(CARD_PATH.read_bytes()).hexdigest()[:8]
-URL = card_url(f"0.1.0-{DIGEST}")
+VERSION = json.loads((CARD_PATH.parents[1] / "manifest.json").read_text())["version"]
+URL = card_url(f"{VERSION}-{DIGEST}")
 
 
 def resources(hass: HomeAssistant) -> list[dict[str, Any]]:
@@ -36,7 +38,7 @@ def resources(hass: HomeAssistant) -> list[dict[str, Any]]:
 
 
 def test_card_url() -> None:
-    assert f"/heizplan_static/0.1.0-{DIGEST}/heizplan-card.js" == URL
+    assert f"/heizplan_static/{VERSION}-{DIGEST}/heizplan-card.js" == URL
     assert is_card_url(URL)
     assert is_card_url("/heizplan_static/0.0.9/heizplan-card.js?v=1")
     assert not is_card_url("/local/heizplan/heizplan-card.js")

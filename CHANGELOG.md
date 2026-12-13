@@ -7,6 +7,10 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 
 ## [Unreleased]
 
+## [0.9.0-beta.1] – 2026-12-13
+
+Erste Vorabversion zum Testen in einer echten Installation (Neueinrichtung, keine Übernahme aus dem YAML-Paket).
+
 ### Hinzugefügt
 
 - Karte (Phase 3, Optik): Alle Farben kommen aus Token `--hp-*`, die standardmäßig dem

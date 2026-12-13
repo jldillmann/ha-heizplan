@@ -1,14 +1,20 @@
 {
   "domain": "heizplan",
   "name": "Heizplan",
-  "codeowners": ["@jldillmann"],
+  "codeowners": [
+    "@jldillmann"
+  ],
   "config_flow": true,
-  "dependencies": ["http", "lovelace", "websocket_api"],
+  "dependencies": [
+    "http",
+    "lovelace",
+    "websocket_api"
+  ],
   "documentation": "https://github.com/jldillmann/ha-heizplan",
   "integration_type": "service",
   "iot_class": "calculated",
   "issue_tracker": "https://github.com/jldillmann/ha-heizplan/issues",
   "requirements": [],
   "single_config_entry": true,
-  "version": "0.1.0"
+  "version": "0.9.0-beta.1"
 }
