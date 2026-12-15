@@ -238,5 +238,3 @@ function hoverReadout(
     <g class="ctip"><rect x=${bx} y="0" width=${boxW} height="20" rx="6" />
     <text x=${bx + 7} y="14">${text}</text></g>`;
 }
-
-if (!customElements.get("heizplan-chart")) customElements.define("heizplan-chart", HeizplanChart);

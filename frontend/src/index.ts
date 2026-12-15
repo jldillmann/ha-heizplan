@@ -1,7 +1,8 @@
 /** Entry point: registers the dashboard strategy, <heizplan-card> and the tile feature. */
 
 import { CARD_VERSION, HeizplanCard } from "./card";
-import "./editor";
+import { HeizplanChart } from "./chart-element";
+import { HeizplanCardEditor } from "./editor";
 import { FEATURE_TYPE, featureSupported } from "./feature-support";
 import { registerElements } from "./register";
 import { STRATEGY_ELEMENT, STRATEGY_TYPE } from "./strategy";
@@ -19,37 +20,43 @@ if (!window.__heizplanRegistered) {
       [STRATEGY_ELEMENT, HeizplanDashboardStrategy],
       ["heizplan-card", HeizplanCard],
       [FEATURE_TYPE, HeizplanTimelineFeature],
+      ["heizplan-card-editor", HeizplanCardEditor],
+      ["heizplan-chart", HeizplanChart],
     ],
     () => window.customElements,
   );
 
   // dashboard strategy: `strategy: { type: custom:heizplan }`, listed under "Dashboard hinzufügen"
+  // pushes skip an entry an older bundle (without the guard above) already made
   window.customStrategies = window.customStrategies ?? [];
-  window.customStrategies.push({
-    type: STRATEGY_TYPE,
-    strategyType: "dashboard",
-    name: "Heizplan",
-    description: "Heizung mit Wochenplan und allen Räumen",
-    documentationURL: "https://github.com/jldillmann/ha-heizplan",
-  });
+  if (!window.customStrategies.some((e) => e.type === STRATEGY_TYPE))
+    window.customStrategies.push({
+      type: STRATEGY_TYPE,
+      strategyType: "dashboard",
+      name: "Heizplan",
+      description: "Heizung mit Wochenplan und allen Räumen",
+      documentationURL: "https://github.com/jldillmann/ha-heizplan",
+    });
 
   window.customCards = window.customCards ?? [];
-  window.customCards.push({
-    type: "heizplan-card",
-    name: "Heizplan",
-    description: "Wochenplan-Editor für Better Thermostat",
-    preview: false,
-    documentationURL: "https://github.com/jldillmann/ha-heizplan",
-  });
+  if (!window.customCards.some((e) => e.type === "heizplan-card"))
+    window.customCards.push({
+      type: "heizplan-card",
+      name: "Heizplan",
+      description: "Wochenplan-Editor für Better Thermostat",
+      preview: false,
+      documentationURL: "https://github.com/jldillmann/ha-heizplan",
+    });
 
   // tile card feature: `features: [{ type: custom:heizplan-timeline }]` on a climate tile
   window.customCardFeatures = window.customCardFeatures ?? [];
-  window.customCardFeatures.push({
-    type: FEATURE_TYPE,
-    name: "Heizplan-Zeitstrahl",
-    supported: featureSupported,
-    configurable: false,
-  });
+  if (!window.customCardFeatures.some((e) => e.type === FEATURE_TYPE))
+    window.customCardFeatures.push({
+      type: FEATURE_TYPE,
+      name: "Heizplan-Zeitstrahl",
+      supported: featureSupported,
+      configurable: false,
+    });
 
   console.info(
     `%c HEIZPLAN-CARD %c ${CARD_VERSION} `,

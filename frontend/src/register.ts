@@ -18,18 +18,23 @@ export const RECHECK_FOR_MS = 60_000;
 type Registry = Pick<CustomElementRegistry, "get" | "define">;
 export type Elements = readonly (readonly [string, CustomElementConstructor])[];
 
-/** Define what `registry` lacks; how many were defined. */
+/** Define what `registry` lacks; how many were defined. Never throws: one failing element
+ * must not keep the others (or the card's announcements) from being registered. */
 export function defineMissing(registry: Registry, elements: Elements): number {
   let defined = 0;
   for (const [tag, ctor] of elements) {
-    if (registry.get(tag)) continue;
     try {
-      registry.define(tag, ctor);
-    } catch {
-      // this constructor is already used in this registry (or another one): a subclass is new
-      registry.define(tag, class extends ctor {});
+      if (registry.get(tag)) continue;
+      try {
+        registry.define(tag, ctor);
+      } catch {
+        // this constructor is already used in this registry (or another one): a subclass is new
+        registry.define(tag, class extends ctor {});
+      }
+      defined += 1;
+    } catch (err) {
+      console.warn(`Heizplan: could not register <${tag}>`, err);
     }
-    defined += 1;
   }
   return defined;
 }
@@ -48,11 +53,7 @@ export function registerElements(
   let elapsed = 0;
   const handle = timers.setInterval(() => {
     elapsed += RECHECK_MS;
-    try {
-      defineMissing(registry(), elements);
-    } catch (err) {
-      console.warn("Heizplan: could not register an element", err);
-    }
+    defineMissing(registry(), elements);
     if (elapsed >= RECHECK_FOR_MS) timers.clearInterval(handle);
   }, RECHECK_MS);
   return () => {
