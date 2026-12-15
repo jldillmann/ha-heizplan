@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from typing import Any
 
 from freezegun.api import FrozenDateTimeFactory
@@ -17,13 +16,10 @@ from homeassistant.const import (
     STATE_UNAVAILABLE,
     STATE_UNKNOWN,
 )
-from homeassistant.core import HomeAssistant, State
-from homeassistant.helpers import device_registry as dr
+from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.heizplan.const import DOMAIN
-from custom_components.heizplan.coordinator import HeizplanCoordinator
 from custom_components.heizplan.engine import RoomStatus
 from custom_components.heizplan.entity import entity_unique_id, room_of_unique_id
 from custom_components.heizplan.runtime import ChangeKind
@@ -31,83 +27,15 @@ from custom_components.heizplan.runtime import ChangeKind
 from .conftest import (
     BAD,
     DEFAULT_PLAN,
+    PRESET_TEMPERATURES,
     WOHNZIMMER,
     ClimateCalls,
     SetupHeizplan,
     advance,
+    fixture,
+    register_thermostat,
     set_climate,
 )
-
-PRESET_TEMPERATURES = {"sleep": 17.0, "eco": 18.0}
-
-
-def register_thermostat(
-    hass: HomeAssistant, config_entry: MockConfigEntry, object_id: str, name: str
-) -> er.RegistryEntry:
-    """A Better Thermostat climate entity on a device of its own."""
-    device = dr.async_get(hass).async_get_or_create(
-        config_entry_id=config_entry.entry_id,
-        identifiers={("better_thermostat", object_id)},
-        name=name,
-    )
-    return er.async_get(hass).async_get_or_create(
-        "climate",
-        "better_thermostat",
-        f"uid_{object_id}",
-        suggested_object_id=object_id,
-        device_id=device.id,
-        config_entry=config_entry,
-    )
-
-
-@dataclass
-class Fixture:
-    """Heizplan with thermostats for living room and bathroom; a plan for the living room."""
-
-    hass: HomeAssistant
-    entry: MockConfigEntry
-    wohnzimmer: er.RegistryEntry
-    bad: er.RegistryEntry
-
-    @property
-    def coordinator(self) -> HeizplanCoordinator:
-        coordinator: HeizplanCoordinator = self.entry.runtime_data
-        return coordinator
-
-    def entity_id(self, platform: str, thermostat: er.RegistryEntry, key: str) -> str | None:
-        unique_id = entity_unique_id(self.entry.entry_id, key, thermostat)
-        return er.async_get(self.hass).async_get_entity_id(platform, DOMAIN, unique_id)
-
-    def state(self, platform: str, key: str, thermostat: er.RegistryEntry | None = None) -> State:
-        """State of a room entity (default: living room)."""
-        entity_id = self.entity_id(platform, thermostat or self.wohnzimmer, key)
-        assert entity_id is not None, key
-        state = self.hass.states.get(entity_id)
-        assert state is not None
-        return state
-
-
-async def fixture(
-    hass: HomeAssistant,
-    setup_heizplan: SetupHeizplan,
-    rooms: dict[str, Any] | None = None,
-    **living_room: Any,
-) -> Fixture:
-    bt = MockConfigEntry(domain="better_thermostat")
-    bt.add_to_hass(hass)
-    wohnzimmer = register_thermostat(hass, bt, "wohnzimmer", "Wohnzimmer BT")
-    bad = register_thermostat(hass, bt, "bad", "Bad BT")
-    attributes: dict[str, Any] = {
-        "preset_mode": "sleep",
-        "current_temperature": 19.0,
-        "bt_preset_temperatures": PRESET_TEMPERATURES,
-        **living_room,
-    }
-    set_climate(hass, WOHNZIMMER, **attributes)
-    set_climate(hass, BAD, preset_mode="sleep", current_temperature=22.0)
-    entry = await setup_heizplan(rooms)
-    return Fixture(hass, entry, wohnzimmer, bad)
-
 
 # ---------------------------------------------------------------------------
 # entities follow the plans
@@ -804,3 +732,23 @@ async def test_disabled_better_thermostat_drops_out_at_once(
     assert hass.states.get("sensor.heizplan_raume_heizen").state == "0"  # type: ignore[union-attr]
     assert hass.states.get("binary_sensor.heizplan_heizbedarf").state == STATE_OFF  # type: ignore[union-attr]
     assert WOHNZIMMER not in f.coordinator.heat_watch.demands()
+
+
+async def test_room_entities_have_entity_categories(
+    hass: HomeAssistant, setup_heizplan: SetupHeizplan, climate_calls: ClimateCalls
+) -> None:
+    """The plan switch is config, the room sensors diagnostic (off generated area dashboards)."""
+    f = await fixture(hass, setup_heizplan)
+    registry = er.async_get(hass)
+    expected = {
+        ("switch", "plan_enabled"): er.EntityCategory.CONFIG,
+        ("sensor", "target"): er.EntityCategory.DIAGNOSTIC,
+        ("sensor", "status"): er.EntityCategory.DIAGNOSTIC,
+        ("sensor", "room_heat_demand"): er.EntityCategory.DIAGNOSTIC,
+    }
+    for (platform, key), category in expected.items():
+        entity_id = f.entity_id(platform, f.wohnzimmer, key)
+        assert entity_id is not None
+        entry = registry.async_get(entity_id)
+        assert entry is not None
+        assert entry.entity_category is category, key

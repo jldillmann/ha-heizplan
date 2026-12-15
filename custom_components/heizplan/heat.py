@@ -3,8 +3,7 @@
 :class:`HeatWatch` keeps the heat demand of every room with a plan and of every enabled
 Better Thermostat without one (planned target from the decision; without a plan or with a
 paused one the thermostat's own setpoint; the rest from the state of its thermostat) in a
-cache that
-the room and house sensors, the card and diagnostics read: nobody recomputes it.
+cache that the room and house sensors, the card and diagnostics read: nobody recomputes it.
 
 The cache is refreshed in two places. The coordinator calls :meth:`HeatWatch.refresh`
 before it tells the listeners about new decisions (they are told ``DECISIONS`` anyway).
