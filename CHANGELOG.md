@@ -7,6 +7,35 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 
 ## [Unreleased]
 
+### Hinzugefügt
+
+- Offene Türen: Better Thermostat meldet `door_open` wie `window_open`. Neuer Sensor
+  `sensor.heizplan_turen_offen` („Türen offen“, Attribute `rooms` und `since`), Hinweis
+  „Tür offen“ je Raum in der Karte, Badge „Türen offen“ im Dashboard und Benachrichtigung
+  „Tür offen“ mit denselben Einstellungen wie beim Fenster (Hinweis nach, Erinnern, Außentemperatur).
+  Türänderungen zählen nie als manuelle Änderung. Der Kartenzustand enthält zusätzlich `doors_open`.
+- Karte: Ist die Karte älter als die installierte Integration, erscheint „Neue Version installiert –
+  bitte Seite neu laden.“ mit Knopf zum Neuladen.
+- Karte, Einstellungen: Erklärung zum Unterschied von Aktion und Entitäten bei den
+  Benachrichtigungen und eine Warnung, wenn eine gewählte Entität zum selben Telefon wie die
+  Companion-App-Aktion gehört.
+
+### Geändert
+
+- Benachrichtigungen: Gehört eine Benachrichtigungs-Entität zum selben Gerät wie die gewählte
+  Aktion `notify.mobile_app_…`, bekommt sie die Meldung nicht zusätzlich (vorher kam alles doppelt).
+  Lässt sich das Gerät der Aktion nicht bestimmen, wird wie bisher an alle gesendet.
+- Entitätskategorien: Der Schalter „Plan aktiv“ je Raum hat die Kategorie „Konfiguration“, die
+  Sensoren Soll, Status und Wärmebedarf je Raum „Diagnose“. Sie erscheinen dadurch nicht mehr in
+  automatisch erzeugten Bereichs-Dashboards; Entitäts-IDs bleiben gleich.
+
+### Behoben
+
+- Gespeicherte Einstellungen außerhalb des erlaubten Bereichs werden beim Laden nicht nur
+  korrigiert, sondern auch zurückgeschrieben; die Warnung im Protokoll kam sonst bei jedem Start.
+- Zeitstrahl: Die gestrichelten Stundenlinien liegen jetzt unter den Temperaturangaben
+  („17°“) statt darüber.
+
 ## [1.0.1] – 2026-12-13
 
 ### Behoben
