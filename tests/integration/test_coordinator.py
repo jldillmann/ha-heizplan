@@ -725,6 +725,9 @@ async def test_manual_override_expires_with_next_slot(
     [
         pytest.param({"window_open": False}, {"window_open": True}, id="window_opened"),
         pytest.param({"window_open": True}, {"window_open": True}, id="window_open"),
+        pytest.param({"door_open": False}, {"door_open": True}, id="door_opened"),
+        pytest.param({"door_open": True}, {"door_open": True}, id="door_open"),
+        pytest.param({"door_open": True}, {"door_open": False}, id="door_closed"),
         pytest.param({"call_for_heat": True}, {"call_for_heat": False}, id="call_for_heat"),
         pytest.param(
             {"heating_blocked_by": None}, {"heating_blocked_by": "window"}, id="heating_blocked_by"
@@ -740,7 +743,7 @@ async def test_better_thermostat_changes_are_not_manual(
     old: dict[str, Any],
     new: dict[str, Any],
 ) -> None:
-    """Window, call_for_heat, hvac and blocking changes of Better Thermostat are never manual."""
+    """Window, door, call_for_heat, hvac and blocking changes of BT are never manual."""
     set_climate(hass, WOHNZIMMER, preset_mode="sleep", **old)
     entry = await setup_heizplan()
     changed = {"temperature": 23.0, **new} if "temperature" not in new else new

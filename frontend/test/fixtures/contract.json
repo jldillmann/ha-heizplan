@@ -11,6 +11,7 @@
     "deviations",
     "orphaned",
     "windows_open",
+    "doors_open",
     "thermostats_offline",
     "heat",
     "next_rise",

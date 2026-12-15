@@ -1,10 +1,11 @@
-"""Window-open notices and outage warnings, with one timer per room instead
-of template sensors updated every minute.
+"""Window and door open notices and outage warnings, with one timer per room
+instead of template sensors updated every minute.
 
-Which windows are open and which thermostats are unreachable is tracked by
-:mod:`.room_watch`; this component reacts to the start and the end of both.
+Which windows and doors are open and which thermostats are unreachable is
+tracked by :mod:`.room_watch`; this component reacts to the start and the end
+of each.
 
-Window open
+Window open (and door open)
     After ``Settings.window_minutes`` a notice is sent
     (``Settings.window_notice``), unless the outdoor sensor is warmer than
     ``window_outdoor_max``. The Mobile App notice has two buttons:
@@ -12,6 +13,13 @@ Window open
     ``window_snooze_minutes`` if the window is still open,
     ``HEIZPLAN_IGNORE|<entity>`` stops reminders until the window closes.
     Closing the window removes the notice.
+
+    An open door (Better Thermostat ``door_open``) behaves the same and shares
+    the settings (``window_notice``, ``window_minutes``,
+    ``window_snooze_minutes``, ``outdoor_sensor``, ``window_outdoor_max``);
+    only texts, tag and button names differ (``HEIZPLAN_SNOOZE_DOOR|<entity>``,
+    ``HEIZPLAN_IGNORE_DOOR|<entity>``), so a window and a door of the same room
+    are separate notices.
 
 Outage
     A thermostat with a plan that is unreachable for
@@ -47,13 +55,40 @@ if TYPE_CHECKING:
 EVENT_NOTIFICATION_ACTION = "mobile_app_notification_action"
 ACTION_SNOOZE = "HEIZPLAN_SNOOZE"
 ACTION_IGNORE = "HEIZPLAN_IGNORE"
-WINDOW_TAG = "heizplan_fenster_"
 OUTAGE_TAG = "heizplan_stoerung_"
+
+
+@dataclass(frozen=True, slots=True)
+class Opening:
+    """What differs between the notices of an open window and an open door."""
+
+    watch: WatchKind
+    kind: str  # Notice.kind
+    tag: str  # tag prefix
+    label: str  # German noun for the texts
+    emoji: str
+    snooze: str  # button actions
+    ignore: str
+
+
+WINDOW = Opening(
+    WatchKind.WINDOW, "window", "heizplan_fenster_", "Fenster", "🪟", ACTION_SNOOZE, ACTION_IGNORE
+)
+DOOR = Opening(
+    WatchKind.DOOR,
+    "door",
+    "heizplan_tuer_",
+    "Tür",
+    "🚪",
+    f"{ACTION_SNOOZE}_DOOR",
+    f"{ACTION_IGNORE}_DOOR",
+)
+OPENINGS = {opening.watch: opening for opening in (WINDOW, DOOR)}
 
 
 @dataclass(slots=True)
 class Watch:
-    """The notice state of an open window or an unreachable thermostat of one room."""
+    """The notice state of an open window or door or an unreachable thermostat of one room."""
 
     since: datetime
     timer: Timer
@@ -74,12 +109,12 @@ def _minutes(since: datetime, now: datetime) -> int:
 
 
 class Notifications(ComponentBase):
-    """Sends the notices for open windows and unreachable thermostats."""
+    """Sends the notices for open windows and doors and unreachable thermostats."""
 
     def __init__(self, coordinator: HeizplanCoordinator) -> None:
         super().__init__(coordinator)
         self.notifier = Notifier(coordinator)
-        self._windows: dict[str, Watch] = {}
+        self._open: dict[WatchKind, dict[str, Watch]] = {WatchKind.WINDOW: {}, WatchKind.DOOR: {}}
         self._offline: dict[str, Watch] = {}
         self._started = False
 
@@ -112,7 +147,7 @@ class Notifications(ComponentBase):
 
     def on_stop(self) -> None:
         """Cancel the timers of all watches."""
-        for watch in (*self._windows.values(), *self._offline.values()):
+        for watch in (*self._all_open(), *self._offline.values()):
             watch.timer.cancel()
         self._started = False
 
@@ -126,9 +161,10 @@ class Notifications(ComponentBase):
         if not self._started:
             return
         self.notifier.check()
-        for entity_id, watch in self._windows.items():
-            if not watch.notified and not watch.ignored:
-                self._arm_window(entity_id, watch, watch.since)
+        for opening in OPENINGS.values():
+            for entity_id, watch in self._open[opening.watch].items():
+                if not watch.notified and not watch.ignored:
+                    self._arm_open(opening, entity_id, watch, watch.since)
         for entity_id, watch in self._offline.items():
             if not watch.notified:
                 self._arm_outage(entity_id, watch)
@@ -150,7 +186,7 @@ class Notifications(ComponentBase):
 
     @callback
     def _async_on_button(self, event: Event[Any]) -> None:
-        """``HEIZPLAN_SNOOZE|<entity>`` and ``HEIZPLAN_IGNORE|<entity>``.
+        """``HEIZPLAN_SNOOZE|<entity>``, ``HEIZPLAN_IGNORE|<entity>`` (and ``_DOOR`` ones).
 
         Anyone who can fire events (any authenticated user, automations) can
         fake ``mobile_app_notification_action``. Accepted risk: the worst
@@ -158,16 +194,19 @@ class Notifications(ComponentBase):
         switched and no thermostat is touched.
         """
         action, _, entity_id = str(event.data.get("action") or "").partition("|")
-        watch = self._windows.get(entity_id)
-        if watch is None or action not in (ACTION_SNOOZE, ACTION_IGNORE):
+        opening = next((o for o in OPENINGS.values() if action in (o.snooze, o.ignore)), None)
+        watch = self._open[opening.watch].get(entity_id) if opening else None
+        if opening is None or watch is None:
             return  # closed meanwhile, or not ours
         self.coordinator.history.add(entity_id, "notify_button", action=action)
-        if action == ACTION_IGNORE:
+        if action == opening.ignore:
             watch.ignored = True
             watch.timer.cancel()
             return
         watch.ignored = False
-        self._arm_window(entity_id, watch, dt_util.utcnow(), self.settings.window_snooze_minutes)
+        self._arm_open(
+            opening, entity_id, watch, dt_util.utcnow(), self.settings.window_snooze_minutes
+        )
 
     # ------------------------------------------------------------------
     # windows and outages (from the room watch)
@@ -176,24 +215,27 @@ class Notifications(ComponentBase):
     def _on_watch(
         self, kind: WatchKind, entity_id: str, since: datetime | None, dropped: bool
     ) -> None:
-        if kind is WatchKind.WINDOW:
-            self._set_window(entity_id, since)
-        else:
+        if kind is WatchKind.OFFLINE:
             self._set_offline(entity_id, since, dropped=dropped)
+        else:
+            self._set_open(OPENINGS[kind], entity_id, since)
 
-    def _set_window(self, entity_id: str, since: datetime | None) -> None:
+    def _all_open(self) -> list[Watch]:
+        return [w for watches in self._open.values() for w in watches.values()]
+
+    def _set_open(self, opening: Opening, entity_id: str, since: datetime | None) -> None:
+        watches = self._open[opening.watch]
         if since is not None:
-            watch = self._windows[entity_id] = Watch(since=since, timer=Timer(self.hass))
-            self._arm_window(entity_id, watch, since)
+            watch = watches[entity_id] = Watch(since=since, timer=Timer(self.hass))
+            self._arm_open(opening, entity_id, watch, since)
             return
-        ended = self._windows.pop(entity_id, None)
+        ended = watches.pop(entity_id, None)
         if ended is None:  # pragma: no cover - every end follows a start
             return
         ended.timer.cancel()
         if ended.notified:
-            self._run(
-                self.notifier.async_clear(entity_id, "window", self._tag(WINDOW_TAG, entity_id))
-            )
+            tag = self._tag(opening.tag, entity_id)
+            self._run(self.notifier.async_clear(entity_id, opening.kind, tag))
 
     def _set_offline(self, entity_id: str, since: datetime | None, *, dropped: bool) -> None:
         if since is not None:
@@ -216,11 +258,16 @@ class Notifications(ComponentBase):
     # timers and notices
     # ------------------------------------------------------------------
 
-    def _arm_window(
-        self, entity_id: str, watch: Watch, start: datetime, minutes: int | None = None
+    def _arm_open(
+        self,
+        opening: Opening,
+        entity_id: str,
+        watch: Watch,
+        start: datetime,
+        minutes: int | None = None,
     ) -> None:
         delay = self.settings.window_minutes if minutes is None else minutes
-        watch.arm(start + timedelta(minutes=delay), lambda: self._window_due(entity_id))
+        watch.arm(start + timedelta(minutes=delay), lambda: self._open_due(opening, entity_id))
 
     def _arm_outage(self, entity_id: str, watch: Watch) -> None:
         at = watch.since + timedelta(minutes=self.settings.outage_minutes)
@@ -241,8 +288,8 @@ class Notifications(ComponentBase):
             return None
         return value if math.isfinite(value) else None
 
-    def _window_due(self, entity_id: str) -> None:
-        watch = self._windows.get(entity_id)
+    def _open_due(self, opening: Opening, entity_id: str) -> None:
+        watch = self._open[opening.watch].get(entity_id)
         settings = self.settings
         if watch is None or watch.ignored or not settings.window_notice:
             return
@@ -255,16 +302,16 @@ class Notifications(ComponentBase):
         watch.notified = True
         notice = Notice(
             entity_id,
-            "window",
-            f"🪟 Fenster offen – {room_name(self.hass, entity_id)}",  # noqa: RUF001
+            opening.kind,
+            f"{opening.emoji} {opening.label} offen – {room_name(self.hass, entity_id)}",  # noqa: RUF001
             f"{message}.",
-            self._tag(WINDOW_TAG, entity_id),
+            self._tag(opening.tag, entity_id),
             actions=[
                 {
-                    "action": f"{ACTION_SNOOZE}|{entity_id}",
+                    "action": f"{opening.snooze}|{entity_id}",
                     "title": f"In {settings.window_snooze_minutes} min erinnern",
                 },
-                {"action": f"{ACTION_IGNORE}|{entity_id}", "title": "Ignorieren"},
+                {"action": f"{opening.ignore}|{entity_id}", "title": "Ignorieren"},
             ],
         )
         self._run(self.notifier.async_send(notice))

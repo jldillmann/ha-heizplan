@@ -16,6 +16,7 @@ const state = (extra: Partial<CardState> = {}): CardState =>
 
 const registry: EntityRegistryDisplayEntry[] = [
   { entity_id: "sensor.irgendwas_fenster", platform: "heizplan", translation_key: "window_open" },
+  { entity_id: "sensor.tueren", platform: "heizplan", translation_key: "doors_open" },
   { entity_id: "sensor.xyz", platform: "heizplan", translation_key: "thermostats_offline" },
   { entity_id: "sensor.fremd", platform: "other", translation_key: "window_open" },
   { entity_id: "binary_sensor.y", platform: "heizplan", translation_key: "thermostats_offline" },
@@ -35,6 +36,7 @@ const cards = (s: Json | undefined): Json[] => (s?.cards ?? []) as Json[];
 describe("dashboard strategy", () => {
   it("finds sensors by platform and translation key, never by id", () => {
     expect(heizplanSensor(registry, "window_open")).toBe("sensor.irgendwas_fenster");
+    expect(heizplanSensor(registry, "doors_open")).toBe("sensor.tueren");
     expect(heizplanSensor(registry, "thermostats_offline")).toBe("sensor.xyz");
     expect(heizplanSensor(registry, "unknown")).toBeUndefined();
   });
@@ -51,12 +53,17 @@ describe("dashboard strategy", () => {
       "switch.hp_main",
       "switch.hp_gone",
       "sensor.irgendwas_fenster",
+      "sensor.tueren",
       "sensor.xyz",
     ]);
     // the sensor badges only show while something counts
     expect(badges[2]?.visibility).toEqual([
       { condition: "numeric_state", entity: "sensor.irgendwas_fenster", above: 0 },
     ]);
+    expect(badges[3]).toMatchObject({
+      name: "Türen offen",
+      visibility: [{ condition: "numeric_state", entity: "sensor.tueren", above: 0 }],
+    });
     expect(badges[0]?.tap_action).toEqual({ action: "toggle" });
     expect(card).toMatchObject({ type: "custom:heizplan-card", grid_options: { columns: "full" } });
 
@@ -69,6 +76,16 @@ describe("dashboard strategy", () => {
       { type: "climate-preset-modes", style: "dropdown" },
     ]);
     expect((tiles[0]?.features as Json[]).map((f) => f.type)).not.toContain("climate-preset-modes");
+  });
+
+  it("resolves sensors whatever their entity category is", () => {
+    // diagnostic and config entities are found like the others: nothing is filtered by category
+    const categorized = registry.map((e) => ({ ...e, entity_category: "diagnostic" as const }));
+    const badges = (cards(sections(buildDashboard(state(), categorized, rooms))[0])[0]?.badges ??
+      []) as Json[];
+    expect(badges.map((b) => b.entity)).toContain("sensor.tueren");
+    expect(badges.map((b) => b.entity)).toContain("sensor.xyz");
+    expect(heizplanSensor(categorized, "window_open")).toBe("sensor.irgendwas_fenster");
   });
 
   it("leaves out what cannot be resolved and the rooms when asked to", () => {

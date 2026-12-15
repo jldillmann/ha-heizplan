@@ -23,6 +23,7 @@ SERVICE_SET_TEMPERATURE: Final = "set_temperature"
 ATTR_PRESET_MODE: Final = "preset_mode"
 ATTR_PRESET_MODES: Final = "preset_modes"
 ATTR_WINDOW_OPEN: Final = "window_open"  # Better Thermostat
+ATTR_DOOR_OPEN: Final = "door_open"  # Better Thermostat (like window_open)
 ATTR_CALL_FOR_HEAT: Final = "call_for_heat"  # Better Thermostat: weather-based shutdown
 ATTR_HEATING_BLOCKED_BY: Final = "heating_blocked_by"  # Better Thermostat (newer versions)
 ATTR_HVAC_ACTION: Final = "hvac_action"

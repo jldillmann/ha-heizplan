@@ -33,6 +33,9 @@
       "window_open": {
         "default": "mdi:window-open-variant"
       },
+      "doors_open": {
+        "default": "mdi:door-open"
+      },
       "thermostats_offline": {
         "default": "mdi:thermostat-off"
       },

@@ -14,8 +14,7 @@ import yaml
 from custom_components.heizplan import const, services
 from custom_components.heizplan.engine import RoomStatus
 
-from .conftest import WOHNZIMMER, ClimateCalls, SetupHeizplan, set_climate
-from .test_room_entities import fixture
+from .conftest import WOHNZIMMER, ClimateCalls, SetupHeizplan, fixture, set_climate
 
 COMPONENT = Path(__file__).parents[2] / "custom_components" / "heizplan"
 FILES = ["strings.json", "translations/de.json", "translations/en.json"]
@@ -23,6 +22,7 @@ SENSORS = {
     "next_change": "sensor.heizplan_nachster_wechsel",
     "deviations": "sensor.heizplan_abweichungen",
     "window_open": "sensor.heizplan_fenster_offen",
+    "doors_open": "sensor.heizplan_turen_offen",
     "thermostats_offline": "sensor.heizplan_thermostate_offline",
     "heat_demand": "sensor.heizplan_warmebedarf",
     "rooms_heating": "sensor.heizplan_raume_heizen",

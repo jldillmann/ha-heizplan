@@ -630,6 +630,7 @@ class Snapshot:
     windows: Mapping[str, datetime]  # rooms with an open window, since when
     offline: Mapping[str, datetime]  # unreachable thermostats with a plan, since when
     history: tuple[Mapping[str, Any], ...]
+    doors: Mapping[str, datetime] = field(default_factory=dict)  # rooms with an open door
     away_source: str | None = None  # who changed the away state last
     away_since: datetime | None = None  # when the away state changed last
     away_due: datetime | None = None  # presence: away from then on unless someone returns
@@ -652,6 +653,7 @@ class Snapshot:
             "deviations": {e: d.as_dict() for e, d in sorted(self.deviations.items())},
             "orphaned": sorted(self.orphaned),
             "windows_open": {e: t.isoformat() for e, t in sorted(self.windows.items())},
+            "doors_open": {e: t.isoformat() for e, t in sorted(self.doors.items())},
             "thermostats_offline": {e: t.isoformat() for e, t in sorted(self.offline.items())},
             "heat": {e: h.as_dict() for e, h in sorted(self.heat.items())},
             "next_rise": self.next_rise.as_dict() if self.next_rise else None,

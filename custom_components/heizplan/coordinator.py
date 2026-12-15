@@ -613,6 +613,7 @@ class HeizplanCoordinator(ChangeNotifier):
             deviations=dict(self.deviation_tracker.deviations),
             orphaned=frozenset(self.registry.orphaned),
             windows=dict(self.room_watch.windows),
+            doors=dict(self.room_watch.doors),
             offline=dict(self.room_watch.offline),
             history=tuple(self.history),
             away_source=str(self.data.away_source) if self.data.away_source else None,

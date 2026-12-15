@@ -118,6 +118,10 @@ export function renderRoom(
       ? html`<span class="badge win">${icon("window-open-variant")}Fenster offen</span>`
       : nothing
   }${
+    state.attributes.door_open
+      ? html`<span class="badge win">${icon("door-open")}Tür offen</span>`
+      : nothing
+  }${
     heat.summer
       ? html`<span class="badge muted" title="Better Thermostat heizt nicht: draußen zu warm"
           >${icon("weather-sunny")}Sommerbetrieb</span

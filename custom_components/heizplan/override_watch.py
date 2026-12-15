@@ -36,6 +36,7 @@ from homeassistant.util import dt as dt_util
 from . import engine
 from .const import (
     ATTR_CALL_FOR_HEAT,
+    ATTR_DOOR_OPEN,
     ATTR_HEATING_BLOCKED_BY,
     ATTR_PRESET_MODE,
     ATTR_WINDOW_OPEN,
@@ -53,7 +54,12 @@ _LOGGER = logging.getLogger(__name__)
 # valve position, ...). Only these attributes (and the hvac state) matter.
 # Attributes Better Thermostat changes itself; a change of them is never manual. Not
 # hvac_action: it follows every target change, a manual one too.
-BETTER_THERMOSTAT_ATTRIBUTES = (ATTR_WINDOW_OPEN, ATTR_CALL_FOR_HEAT, ATTR_HEATING_BLOCKED_BY)
+BETTER_THERMOSTAT_ATTRIBUTES = (
+    ATTR_WINDOW_OPEN,
+    ATTR_DOOR_OPEN,
+    ATTR_CALL_FOR_HEAT,
+    ATTR_HEATING_BLOCKED_BY,
+)
 RELEVANT_ATTRIBUTES = (ATTR_PRESET_MODE, ATTR_TEMPERATURE, *BETTER_THERMOSTAT_ATTRIBUTES)
 
 
@@ -73,7 +79,7 @@ def _changed_target(old: State, new: State) -> bool:
     old_attrs, new_attrs = old.attributes, new.attributes
     if any(old_attrs.get(a) != new_attrs.get(a) for a in BETTER_THERMOSTAT_ATTRIBUTES):
         return False
-    if new_attrs.get(ATTR_WINDOW_OPEN):
+    if new_attrs.get(ATTR_WINDOW_OPEN) or new_attrs.get(ATTR_DOOR_OPEN):
         return False
     return any(old_attrs.get(a) != new_attrs.get(a) for a in (ATTR_TEMPERATURE, ATTR_PRESET_MODE))
 
