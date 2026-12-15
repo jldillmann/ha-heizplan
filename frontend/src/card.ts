@@ -26,9 +26,11 @@ import { cardStyles } from "./styles";
 import type { TimelineContext } from "./timeline";
 import { dateForWeekday, everyMinute, fromIso, isoDate, nowHA, setTimeZone } from "./time";
 import { API_VERSION } from "./types";
-import { CARD_VERSION } from "./version";
+import { CARD_VERSION, isStaleCard } from "./version";
 
 export { CARD_VERSION };
+
+const STALE_CARD_TEXT = "Neue Version installiert – bitte Seite neu laden.";
 import type { Absence, CardConfig, CardState, ResolvedConfig, RoomPlan, Slot } from "./types";
 import type { HistoryRow, Stats } from "./stats-calc";
 
@@ -380,7 +382,7 @@ export class HeizplanCard extends LitElement {
         ? this.renderFailure(
             `Die Karte passt nicht zur Version der Integration (Schnittstelle ${data.api_version}, erwartet ${API_VERSION}). Lade die Seite neu. In der App: Einstellungen → Companion App → Frontend-Cache zurücksetzen.`,
           )
-        : this.renderBody(data);
+        : html`${isStaleCard(data.version) ? this.renderFailure(STALE_CARD_TEXT) : nothing}${this.renderBody(data)}`;
     return html`<ha-card> ${renderTop(this)} ${body} </ha-card>`;
   }
 
