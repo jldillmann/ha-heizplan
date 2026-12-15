@@ -7,10 +7,12 @@ import { describe, expect, it } from "vitest";
 import contract from "../fixtures/contract.json";
 import {
   btPresetTemperatures,
+  entitiesOnActionDevice,
   numberPresetTemperatures,
   numberText,
   presetTemperatures,
   roomPresetTemperatures,
+  slugify,
 } from "../../src/entities";
 import type { HassEntity, HomeAssistant } from "../../src/hass";
 import type { CardState } from "../../src/types";
@@ -72,5 +74,42 @@ describe("roomPresetTemperatures", () => {
       comfort: 21,
     });
     expect(roomPresetTemperatures(undefined, undefined, "climate.wz")).toEqual({});
+  });
+});
+
+describe("entitiesOnActionDevice (notify entity on the phone of the action)", () => {
+  const phones = {
+    entities: {
+      "notify.pixel_von_jo": { entity_id: "notify.pixel_von_jo", device_id: "d1" },
+      "notify.iphone": { entity_id: "notify.iphone", device_id: "d2" },
+      "notify.telegram": { entity_id: "notify.telegram" },
+    },
+    devices: {
+      d1: { id: "d1", name: "Pixel von Jö" },
+      d2: { id: "d2", name: "iPhone" },
+    },
+  } as unknown as HomeAssistant;
+  const all = ["notify.pixel_von_jo", "notify.iphone", "notify.telegram"];
+
+  it("finds the entity of the device whose name gives the action's slug", () => {
+    expect(entitiesOnActionDevice(phones, "notify.mobile_app_pixel_von_jo", all)).toEqual([
+      "notify.pixel_von_jo",
+    ]);
+    expect(entitiesOnActionDevice(phones, "notify.mobile_app_iphone", all)).toEqual([
+      "notify.iphone",
+    ]);
+  });
+
+  it("finds nothing for other actions, unknown devices or entities without a device", () => {
+    expect(entitiesOnActionDevice(phones, "notify.mobile_app_other", all)).toEqual([]);
+    expect(entitiesOnActionDevice(phones, "", all)).toEqual([]);
+    expect(entitiesOnActionDevice(phones, "notify.telegram_bot", all)).toEqual([]);
+    expect(entitiesOnActionDevice(phones, "notify.mobile_app_pixel_von_jo", [])).toEqual([]);
+  });
+
+  it("slugifies like Home Assistant", () => {
+    expect(slugify("Pixel 8 Pro")).toBe("pixel_8_pro");
+    expect(slugify("Jo's iPhone (neu)")).toBe("jo_s_iphone_neu");
+    expect(slugify("Müller-Straße")).toBe("muller_strasse");
   });
 });
