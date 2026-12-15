@@ -7,6 +7,8 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 
 ## [Unreleased]
 
+## [1.0.2] – 2026-12-15
+
 ### Hinzugefügt
 
 - Offene Türen: Better Thermostat meldet `door_open` wie `window_open`. Neuer Sensor
@@ -479,7 +481,8 @@ Erste Vorabversion zum Testen in einer echten Installation (Neueinrichtung, kein
 - Diagnose-Test fand seinen Snapshot je nach Ladereihenfolge der pytest-Plugins
   nicht.
 
-[Unreleased]: https://github.com/jldillmann/ha-heizplan/compare/v1.0.1...HEAD
+[Unreleased]: https://github.com/jldillmann/ha-heizplan/compare/v1.0.2...HEAD
+[1.0.2]: https://github.com/jldillmann/ha-heizplan/releases/tag/v1.0.2
 [1.0.1]: https://github.com/jldillmann/ha-heizplan/releases/tag/v1.0.1
 [1.0.0]: https://github.com/jldillmann/ha-heizplan/releases/tag/v1.0.0
 [0.9.0-beta.2]: https://github.com/jldillmann/ha-heizplan/releases/tag/v0.9.0-beta.2
