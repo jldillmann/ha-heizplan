@@ -32,6 +32,7 @@ async def async_setup_entry(
             NextRiseSensor(entry, "next_rise"),
             DeviationsSensor(entry, "deviations"),
             WindowOpenSensor(entry, "window_open"),
+            DoorOpenSensor(entry, "doors_open"),
             OfflineSensor(entry, "thermostats_offline"),
             HeatDemandSensor(entry, "heat_demand"),
             RoomsHeatingSensor(entry, "rooms_heating"),
@@ -122,6 +123,13 @@ class WindowOpenSensor(_RoomWatchSensor):
         return self.coordinator.room_watch.windows
 
 
+class DoorOpenSensor(_RoomWatchSensor):
+    """Rooms whose door is open (Better Thermostat ``door_open``)."""
+
+    def _since(self) -> Mapping[str, datetime]:
+        return self.coordinator.room_watch.doors
+
+
 class OfflineSensor(_RoomWatchSensor):
     """Thermostats with a plan that are missing or unavailable."""
 
@@ -174,6 +182,7 @@ class RoomsHeatingSensor(HeizplanEntity, SensorEntity):
 
 
 class _RoomSensor(HeizplanRoomEntity, SensorEntity):
+    _attr_entity_category = EntityCategory.DIAGNOSTIC  # keeps it off generated area dashboards
     _change_kinds = ChangeKind.DECISIONS | ChangeKind.HEAT  # decisions and heat demand
 
 

@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from homeassistant.components.switch import SwitchEntity
+from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
@@ -77,6 +78,7 @@ class AwaySwitch(HeizplanEntity, SwitchEntity):
 class PlanSwitch(HeizplanRoomEntity, SwitchEntity):
     """Plan of one room: on = Heizplan sets the thermostat, off = it leaves it alone."""
 
+    _attr_entity_category = EntityCategory.CONFIG  # keeps it off generated area dashboards
     _change_kinds = ChangeKind.DECISIONS
 
     @property

@@ -73,6 +73,7 @@ class CardState(TypedDict):
     deviations: dict[str, Any]  # entity_id -> Deviation.as_dict()
     orphaned: list[str]  # rooms whose thermostat is missing
     windows_open: dict[str, str]  # entity_id -> open since (ISO)
+    doors_open: dict[str, str]  # entity_id -> open since (ISO); added in 1.0.2
     thermostats_offline: dict[str, str]  # entity_id -> unreachable since (ISO)
     heat: dict[str, Any]  # entity_id -> HeatDemand.as_dict() (demand, heating, ...)
     next_rise: dict[str, Any] | None  # engine.Rise.as_dict()

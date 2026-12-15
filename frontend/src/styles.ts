@@ -772,6 +772,9 @@ export const cardStyles = css`
     max-width: 100%;
     padding: 0 2px;
     box-sizing: border-box;
+    /* the grid line under the text is covered by the colour of the segment itself */
+    background: inherit;
+    border-radius: var(--hp-r-xs);
   }
   /* label of a segment that is partly under an absence: only the visible part */
   .seg .sl.part {
@@ -1325,7 +1328,8 @@ export const cardStyles = css`
     align-self: stretch;
     position: relative;
     pointer-events: none;
-    z-index: 3;
+    /* above the segments, below their labels (.seg .sl) and the now line */
+    z-index: 2;
   }
   .gridlines .gl {
     position: absolute;

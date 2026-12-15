@@ -173,6 +173,8 @@
       }),
       'deviations': dict({
       }),
+      'doors_open': dict({
+      }),
       'heat': dict({
         'climate.wohnzimmer': dict({
           'blocked_by': None,

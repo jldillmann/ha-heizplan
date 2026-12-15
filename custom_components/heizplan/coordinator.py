@@ -104,6 +104,8 @@ class HeizplanCoordinator(ChangeNotifier):
         self._unsub_started: CALLBACK_TYPE | None = None
         self._stopped = False  # after async_stop nothing may re-arm timers
         self._quick: dict[str, set[date]] = {}  # days held by set_today/set_tomorrow, per room
+        if store.clamped_on_load:
+            self.save()  # write back the settings that loading moved into their bounds
 
     @property
     def components(self) -> list[Component]:
@@ -613,6 +615,7 @@ class HeizplanCoordinator(ChangeNotifier):
             deviations=dict(self.deviation_tracker.deviations),
             orphaned=frozenset(self.registry.orphaned),
             windows=dict(self.room_watch.windows),
+            doors=dict(self.room_watch.doors),
             offline=dict(self.room_watch.offline),
             history=tuple(self.history),
             away_source=str(self.data.away_source) if self.data.away_source else None,

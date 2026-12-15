@@ -5,6 +5,7 @@ from __future__ import annotations
 import pytest
 
 from custom_components.heizplan.engine import (
+    BLOCKED_DOOR,
     BLOCKED_HVAC_OFF,
     BLOCKED_NO_CALL_FOR_HEAT,
     BLOCKED_WINDOW,
@@ -188,3 +189,22 @@ def test_needs_heat_with_hysteresis() -> None:
     assert not needs_heat(demand(20.9), True)
     assert not needs_heat(demand(21.5), True)
     assert (HEAT_OFF_THRESHOLD, HEAT_ON_THRESHOLD) == (0.2, 0.5)
+
+
+def test_open_door_blocks_heat_like_a_window() -> None:
+    """Without heating_blocked_by an open door is no demand; the reason is "door"."""
+    demand = heat_demand(
+        Target(temperature=21.0), current=18.0, door_open=True, hvac_action="heating"
+    )
+    assert (demand.kelvin, demand.heating, demand.blocked_by) == (0.0, False, BLOCKED_DOOR)
+    assert not needs_heat(demand, was_needed=True)
+    # a window comes first, hvac off before both; BT's own reason always wins
+    window = heat_demand(Target(temperature=21.0), current=18.0, door_open=True, window_open=True)
+    assert window.blocked_by == BLOCKED_WINDOW
+    off = heat_demand(Target(temperature=21.0), current=18.0, door_open=True, hvac_on=False)
+    assert off.blocked_by == BLOCKED_HVAC_OFF
+    own = heat_demand(Target(temperature=21.0), current=18.0, door_open=True, blocked_by="startup")
+    assert own.blocked_by == "startup"
+    # closed again: demand is back
+    closed = heat_demand(Target(temperature=21.0), current=18.0, door_open=False)
+    assert (closed.kelvin, closed.blocked_by) == (3.0, None)
