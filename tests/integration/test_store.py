@@ -22,6 +22,8 @@ from custom_components.heizplan.const import (
 from custom_components.heizplan.models import AwaySource, HeizplanData
 from custom_components.heizplan.store import HeizplanStore, PresenceState, PresenceStore, migrate
 
+from .conftest import SetupHeizplan
+
 
 async def test_load_without_file(hass: HomeAssistant) -> None:
     """No storage file yields empty defaults."""
@@ -155,25 +157,42 @@ def test_unreadable_presence_state_is_unknown(raw: dict[str, Any]) -> None:
     assert PresenceState.from_dict(raw) == PresenceState()
 
 
-async def test_clamped_settings_are_written_back(
+async def test_load_flags_clamped_settings_without_saving(
     hass: HomeAssistant,
     hass_storage: dict[str, Any],
     caplog: pytest.LogCaptureFixture,
     freezer: FrozenDateTimeFactory,
 ) -> None:
-    """Out-of-range stored numbers are moved once and saved: the next load does not warn."""
+    """Loading moves out-of-range numbers and flags it; the coordinator does the saving."""
     hass_storage[STORAGE_KEY] = {
         "version": STORAGE_VERSION,
         "minor_version": STORAGE_MINOR_VERSION,
         "key": STORAGE_KEY,
         "data": {"settings": {"away_temperature": 40.0, "boost_minutes": 60}},
     }
-    data = await HeizplanStore(hass).async_load_data()
+    store = HeizplanStore(hass)
+    data = await store.async_load_data()
     assert data.settings.away_temperature == 22.0
+    assert store.clamped_on_load
     assert [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING] == [
         "away_temperature: 40.0 outside 5.0 to 22.0, using 22.0"
     ]
+    freezer.tick(SAVE_DELAY + 1)
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert hass_storage[STORAGE_KEY]["data"]["settings"]["away_temperature"] == 40.0
 
+
+async def test_clamped_settings_are_written_back(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    hass_storage: dict[str, Any],
+    caplog: pytest.LogCaptureFixture,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """The coordinator saves moved numbers once: the next load does not warn."""
+    await setup_heizplan({}, settings={"away_temperature": 40.0})
+    # setup_heizplan wrote the unclamped value before the load; the load's save replaces it
     freezer.tick(SAVE_DELAY + 1)
     async_fire_time_changed(hass)
     await hass.async_block_till_done()

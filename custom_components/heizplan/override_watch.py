@@ -79,7 +79,10 @@ def _changed_target(old: State, new: State) -> bool:
     old_attrs, new_attrs = old.attributes, new.attributes
     if any(old_attrs.get(a) != new_attrs.get(a) for a in BETTER_THERMOSTAT_ATTRIBUTES):
         return False
-    if new_attrs.get(ATTR_WINDOW_OPEN) or new_attrs.get(ATTR_DOOR_OPEN):
+    # An open window blocks manual detection (1.0 behaviour). An open door does not: BT
+    # lowers the valves, not its own setpoint, so a setpoint change then is a real one
+    # (the door_open flip itself is handled above).
+    if new_attrs.get(ATTR_WINDOW_OPEN):
         return False
     return any(old_attrs.get(a) != new_attrs.get(a) for a in (ATTR_TEMPERATURE, ATTR_PRESET_MODE))
 

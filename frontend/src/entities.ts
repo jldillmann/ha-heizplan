@@ -223,6 +223,11 @@ export function slugify(text: string): string {
  * action `notify.mobile_app_<slug>`: the device of the entity is the one whose name
  * gives the slug. The integration does not send them anything the action already sends.
  * Empty when no device carries that name.
+ *
+ * Best-effort hint only: the backend matches the `device_name` of the mobile_app config
+ * entry, the card has only the device registry name and the JS `slugify` above. They
+ * can differ for renamed devices or names in non-Latin scripts; the hint may then be
+ * missing or wrong, the backend decides what is sent.
  */
 export function entitiesOnActionDevice(
   hass: HomeAssistant,

@@ -12,7 +12,6 @@ from homeassistant.util import dt as dt_util
 
 from .const import (
     PRESENCE_STORAGE_KEY,
-    SAVE_DELAY,
     STORAGE_KEY,
     STORAGE_MINOR_VERSION,
     STORAGE_VERSION,
@@ -63,6 +62,7 @@ class HeizplanStore(Store[dict[str, Any]]):
             minor_version=STORAGE_MINOR_VERSION,
             atomic_writes=True,
         )
+        self.clamped_on_load = False  # the last load moved a stored number into its bounds
 
     async def _async_migrate_func(
         self,
@@ -75,13 +75,14 @@ class HeizplanStore(Store[dict[str, Any]]):
 
     async def async_load_data(self) -> HeizplanData:
         """Load the stored data, or return empty defaults on first start."""
+        self.clamped_on_load = False
         raw = await self.async_load()
         if raw is None:
             return HeizplanData()
         data = HeizplanData.from_dict(raw)
-        if _settings_clamped(raw.get("settings") or {}, data.settings):
-            # write the moved values back, or the warning repeats on every start
-            self.async_delay_save(data.to_dict, SAVE_DELAY)
+        # The coordinator saves the moved values (one save path), or the warning would
+        # repeat on every start.
+        self.clamped_on_load = _settings_clamped(raw.get("settings") or {}, data.settings)
         return data
 
 

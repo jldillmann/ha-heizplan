@@ -26,11 +26,14 @@ import { cardStyles } from "./styles";
 import type { TimelineContext } from "./timeline";
 import { dateForWeekday, everyMinute, fromIso, isoDate, nowHA, setTimeZone } from "./time";
 import { API_VERSION } from "./types";
-import { CARD_VERSION, isStaleCard } from "./version";
+import { CARD_VERSION, cardMismatch } from "./version";
 
 export { CARD_VERSION };
 
-const STALE_CARD_TEXT = "Neue Version installiert – bitte Seite neu laden.";
+const CARD_MISMATCH_TEXT = {
+  reload: "Neue Version installiert – bitte Seite neu laden.",
+  restart: "Neue Version installiert – bitte Home Assistant neu starten.",
+};
 import type { Absence, CardConfig, CardState, ResolvedConfig, RoomPlan, Slot } from "./types";
 import type { HistoryRow, Stats } from "./stats-calc";
 
@@ -382,8 +385,17 @@ export class HeizplanCard extends LitElement {
         ? this.renderFailure(
             `Die Karte passt nicht zur Version der Integration (Schnittstelle ${data.api_version}, erwartet ${API_VERSION}). Lade die Seite neu. In der App: Einstellungen → Companion App → Frontend-Cache zurücksetzen.`,
           )
-        : html`${isStaleCard(data.version) ? this.renderFailure(STALE_CARD_TEXT) : nothing}${this.renderBody(data)}`;
+        : html`${this.renderMismatch(data.version)}${this.renderBody(data)}`;
     return html`<ha-card> ${renderTop(this)} ${body} </ha-card>`;
+  }
+
+  /** Notice when the card and the running integration are different versions. */
+  private renderMismatch(integrationVersion: string): TemplateResult | typeof nothing {
+    const mismatch = cardMismatch(integrationVersion);
+    // a reload does not help when Home Assistant itself has to restart: no button then
+    return mismatch
+      ? this.renderFailure(CARD_MISMATCH_TEXT[mismatch], mismatch === "reload")
+      : nothing;
   }
 
   /** Placeholder rows while the first state is on its way. */
@@ -406,17 +418,21 @@ export class HeizplanCard extends LitElement {
   }
 
   /** An error that a reload may fix, with the button for it. */
-  private renderFailure(text: string): TemplateResult {
+  private renderFailure(text: string, withReload = true): TemplateResult {
     return html`<div class="alert">
       <span>${text}</span>
-      <button
-        class="btn"
-        @click=${() => {
-          location.reload();
-        }}
-      >
-        ${icon("reload")}Seite neu laden
-      </button>
+      ${
+        withReload
+          ? html`<button
+              class="btn"
+              @click=${() => {
+                location.reload();
+              }}
+            >
+              ${icon("reload")}Seite neu laden
+            </button>`
+          : nothing
+      }
     </div>`;
   }
 

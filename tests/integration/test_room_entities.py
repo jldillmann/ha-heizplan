@@ -310,6 +310,12 @@ async def test_heat_demand_of_a_room(
     state = f.state("sensor", "room_heat_demand")
     assert state.state == "0.0"
     assert (state.attributes["heating"], state.attributes["blocked_by"]) == (False, "door")
+    # an open door without heating_blocked_by (older BT) blocks like a window
+    update(hvac_action="heating", door_open=True)
+    await hass.async_block_till_done()
+    state = f.state("sensor", "room_heat_demand")
+    assert state.state == "0.0"
+    assert (state.attributes["heating"], state.attributes["blocked_by"]) == (False, "door")
     update()
     await hass.async_block_till_done()
     set_climate(hass, WOHNZIMMER, state="off", preset_mode="none", current_temperature=19.0)

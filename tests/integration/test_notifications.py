@@ -529,6 +529,27 @@ async def test_failing_notify_call_is_logged(
     assert len(entities) == 1
 
 
+async def test_failed_action_still_notifies_entity_on_same_phone(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    frozen: FrozenDateTimeFactory,
+    device_registry: dr.DeviceRegistry,
+    entity_registry: er.EntityRegistry,
+) -> None:
+    """The entity is only skipped once the action delivered: a failed push loses nothing."""
+
+    async def fail(_call: ServiceCall) -> None:
+        raise HomeAssistantError("offline")
+
+    hass.services.async_register("notify", "mobile_app_pixel", fail)
+    entities = async_mock_service(hass, "notify", "send_message")
+    mobile_app_phone(hass, device_registry, entity_registry)
+    await setup(hass, setup_heizplan, notify_entities=[PHONE_ENTITY])
+    open_window(hass)
+    await at(hass, frozen, "2026-12-10T05:10:00+01:00")
+    assert [c.data["entity_id"] for c in entities] == [[PHONE_ENTITY]]
+
+
 # ---------------------------------------------------------------------------
 # outage
 # ---------------------------------------------------------------------------
@@ -853,6 +874,7 @@ def add_phone(
         "mobile_app",
         name,
         suggested_object_id=entity_id.removeprefix("notify."),
+        config_entry=app,
         device_id=device.id,
     )
     hass.states.async_set(entity_id, "unknown")
@@ -957,3 +979,96 @@ async def test_outage_cleared_reaches_entity_on_same_phone(
     await settle(hass)
     assert [c.data["message"] for c in notify.action] == ["clear_notification"]
     assert len(notify.entities) == 1
+
+
+async def test_ambiguous_mobile_app_name_skips_nothing(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    notify: Notify,
+    frozen: FrozenDateTimeFactory,
+    device_registry: dr.DeviceRegistry,
+    entity_registry: er.EntityRegistry,
+) -> None:
+    """Two entries that slugify alike: the phone is unknown, so every entity is sent."""
+    mobile_app_phone(hass, device_registry, entity_registry)
+    add_phone(hass, device_registry, entity_registry, "pixel", OTHER_ENTITY)
+    await setup(hass, setup_heizplan, notify_entities=[PHONE_ENTITY, OTHER_ENTITY])
+    open_window(hass)
+    await at(hass, frozen, "2026-12-10T05:10:00+01:00")
+    assert len(notify.action) == 1
+    assert [c.data["entity_id"] for c in notify.entities] == [[PHONE_ENTITY, OTHER_ENTITY]]
+
+
+async def test_notify_entity_is_matched_by_config_entry_not_device(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    notify: Notify,
+    frozen: FrozenDateTimeFactory,
+    entity_registry: er.EntityRegistry,
+) -> None:
+    """The phone's notify entity is skipped by its config entry, even without a device."""
+    app = MockConfigEntry(domain="mobile_app", data={"device_name": "Pixel"})
+    app.add_to_hass(hass)
+    entity_registry.async_get_or_create(
+        "notify",
+        "mobile_app",
+        "Pixel",
+        suggested_object_id="pixel",
+        config_entry=app,
+    )
+    hass.states.async_set(PHONE_ENTITY, "unknown")
+    await setup(hass, setup_heizplan, notify_entities=[PHONE_ENTITY])
+    open_window(hass)
+    await at(hass, frozen, "2026-12-10T05:10:00+01:00")
+    assert len(notify.action) == 1
+    assert notify.entities == []
+
+
+async def test_window_and_door_in_one_room_are_separate_notices(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    notify: Notify,
+    frozen: FrozenDateTimeFactory,
+) -> None:
+    """Both notices exist side by side; closing one keeps the other; snooze is per kind."""
+    await setup(hass, setup_heizplan)
+    open_window(hass)
+    open_door(hass)
+    await at(hass, frozen, "2026-12-10T05:10:00+01:00")
+    notices = {c.data["data"]["tag"]: c.data for c in notify.action}
+    assert set(notices) == {"heizplan_fenster_wohnzimmer", "heizplan_tuer_wohnzimmer"}
+    assert (
+        notices["heizplan_tuer_wohnzimmer"]["title"]
+        != notices["heizplan_fenster_wohnzimmer"]["title"]
+    )
+
+    # closing the window clears only its notice; the door stays open and is reminded
+    notify.clear()
+    open_window(hass, False)
+    await settle(hass)
+    assert [c.data["data"]["tag"] for c in notify.action] == ["heizplan_fenster_wohnzimmer"]
+    assert hass.states.get(WINDOW_SENSOR).state == "0"  # type: ignore[union-attr]
+    assert hass.states.get(DOOR_SENSOR).state == "1"  # type: ignore[union-attr]
+    # snooze of the door reminds only the door (the window is closed anyway)
+    notify.clear()
+    button(hass, f"HEIZPLAN_SNOOZE_DOOR|{WOHNZIMMER}")
+    await at(hass, frozen, "2026-12-10T05:15:00+01:00")
+    assert [c.data["data"]["tag"] for c in notify.action] == ["heizplan_tuer_wohnzimmer"]
+
+    # window reopened and noticed again; its snooze button leaves the door alone
+    notify.clear()
+    open_window(hass)
+    await at(hass, frozen, "2026-12-10T05:25:00+01:00")
+    assert [c.data["data"]["tag"] for c in notify.action] == ["heizplan_fenster_wohnzimmer"]
+    notify.clear()
+    button(hass, f"HEIZPLAN_SNOOZE|{WOHNZIMMER}")
+    await at(hass, frozen, "2026-12-10T05:30:00+01:00")
+    assert [c.data["data"]["tag"] for c in notify.action] == ["heizplan_fenster_wohnzimmer"]
+
+    # closing the door clears only the door notice; the window is still open
+    notify.clear()
+    open_door(hass, False)
+    await settle(hass)
+    assert [c.data["data"]["tag"] for c in notify.action] == ["heizplan_tuer_wohnzimmer"]
+    assert hass.states.get(DOOR_SENSOR).state == "0"  # type: ignore[union-attr]
+    assert hass.states.get(WINDOW_SENSOR).state == "1"  # type: ignore[union-attr]
