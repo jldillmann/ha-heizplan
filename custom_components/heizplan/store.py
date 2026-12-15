@@ -10,8 +10,15 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from .const import PRESENCE_STORAGE_KEY, STORAGE_KEY, STORAGE_MINOR_VERSION, STORAGE_VERSION
+from .const import (
+    PRESENCE_STORAGE_KEY,
+    SAVE_DELAY,
+    STORAGE_KEY,
+    STORAGE_MINOR_VERSION,
+    STORAGE_VERSION,
+)
 from .models import HeizplanData
+from .settings import SETTING_BOUNDS, Settings
 
 
 def migrate(major: int, minor: int, old_data: dict[str, Any]) -> dict[str, Any]:
@@ -28,6 +35,16 @@ def migrate(major: int, minor: int, old_data: dict[str, Any]) -> dict[str, Any]:
     ones are ignored).
     """
     return dict(old_data)
+
+
+def _settings_clamped(stored: dict[str, Any], settings: Settings) -> bool:
+    """Whether loading moved a stored number into its bounds (see ``Settings.from_dict``)."""
+    loaded = settings.to_dict()
+    return any(
+        name in loaded and not isinstance(value, bool) and value != loaded[name]
+        for name, value in stored.items()
+        if name in SETTING_BOUNDS and isinstance(value, int | float)
+    )
 
 
 class HeizplanStore(Store[dict[str, Any]]):
@@ -61,7 +78,11 @@ class HeizplanStore(Store[dict[str, Any]]):
         raw = await self.async_load()
         if raw is None:
             return HeizplanData()
-        return HeizplanData.from_dict(raw)
+        data = HeizplanData.from_dict(raw)
+        if _settings_clamped(raw.get("settings") or {}, data.settings):
+            # write the moved values back, or the warning repeats on every start
+            self.async_delay_save(data.to_dict, SAVE_DELAY)
+        return data
 
 
 @dataclass(frozen=True, slots=True)

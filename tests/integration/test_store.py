@@ -3,14 +3,18 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+import logging
 from typing import Any
 from unittest.mock import patch
 
+from freezegun.api import FrozenDateTimeFactory
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import UnsupportedStorageVersionError
 import pytest
+from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
 from custom_components.heizplan.const import (
+    SAVE_DELAY,
     STORAGE_KEY,
     STORAGE_MINOR_VERSION,
     STORAGE_VERSION,
@@ -149,3 +153,54 @@ async def test_presence_state_round_trip(hass: HomeAssistant, hass_storage: dict
 )
 def test_unreadable_presence_state_is_unknown(raw: dict[str, Any]) -> None:
     assert PresenceState.from_dict(raw) == PresenceState()
+
+
+async def test_clamped_settings_are_written_back(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    caplog: pytest.LogCaptureFixture,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """Out-of-range stored numbers are moved once and saved: the next load does not warn."""
+    hass_storage[STORAGE_KEY] = {
+        "version": STORAGE_VERSION,
+        "minor_version": STORAGE_MINOR_VERSION,
+        "key": STORAGE_KEY,
+        "data": {"settings": {"away_temperature": 40.0, "boost_minutes": 60}},
+    }
+    data = await HeizplanStore(hass).async_load_data()
+    assert data.settings.away_temperature == 22.0
+    assert [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING] == [
+        "away_temperature: 40.0 outside 5.0 to 22.0, using 22.0"
+    ]
+
+    freezer.tick(SAVE_DELAY + 1)
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert hass_storage[STORAGE_KEY]["data"]["settings"]["away_temperature"] == 22.0
+
+    caplog.clear()
+    again = await HeizplanStore(hass).async_load_data()
+    assert again.settings.away_temperature == 22.0
+    assert [r for r in caplog.records if r.levelno >= logging.WARNING] == []
+
+
+async def test_settings_in_range_schedule_no_save(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    stored_data: dict[str, Any],
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """Loading unchanged settings writes nothing."""
+    hass_storage[STORAGE_KEY] = {
+        "version": STORAGE_VERSION,
+        "minor_version": STORAGE_MINOR_VERSION,
+        "key": STORAGE_KEY,
+        "data": stored_data,
+    }
+    before = hass_storage[STORAGE_KEY]["data"]
+    await HeizplanStore(hass).async_load_data()
+    freezer.tick(SAVE_DELAY + 1)
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert hass_storage[STORAGE_KEY]["data"] is before
