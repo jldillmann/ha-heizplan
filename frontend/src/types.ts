@@ -185,6 +185,8 @@ export interface CardState {
   orphaned: string[];
   /** entity_id -> open since (ISO) */
   windows_open: Record<string, string>;
+  /** open doors (Better Thermostat `door_open`): entity_id -> open since (ISO) */
+  doors_open: Record<string, string>;
   /** thermostats with a plan that are unreachable: entity_id -> since (ISO) */
   thermostats_offline: Record<string, string>;
   /** entity_id -> heat demand of the rooms with a plan */
@@ -233,6 +235,7 @@ export const CARD_STATE_KEYS = [
   "deviations",
   "orphaned",
   "windows_open",
+  "doors_open",
   "thermostats_offline",
   "heat",
   "next_rise",

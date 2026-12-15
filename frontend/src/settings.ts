@@ -10,6 +10,7 @@ import type { HeizplanCard } from "./card";
 import { CARD_VERSION } from "./version";
 import {
   calendars,
+  entitiesOnActionDevice,
   notifyActions,
   notifyEntities,
   outdoorSensors,
@@ -45,9 +46,10 @@ function groupInfo(key: string, s: Settings, order: readonly string[]): string {
     case "pre":
       return s.preheat ? `an · ${fmt(s.preheat_km)} km` : "aus";
     case "win": {
-      const parts = [s.window_notice ? "Fenster" : "", s.outage_notice ? "Ausfall" : ""].filter(
-        Boolean,
-      );
+      const parts = [
+        s.window_notice ? "Fenster/Türen" : "",
+        s.outage_notice ? "Ausfall" : "",
+      ].filter(Boolean);
       return parts.length ? parts.join(" · ") : "aus";
     }
     case "ft":
@@ -235,7 +237,12 @@ function notifications(card: HeizplanCard, s: Settings): TemplateResult {
       ? outdoorState.attributes.temperature
       : outdoorState.state
     : undefined;
+  const samePhone = hass ? entitiesOnActionDevice(hass, s.notify_action, s.notify_entities) : [];
   return html`
+    <div class="sub">
+      Aktion: Nachricht mit Tasten, wird zurückgezogen. Entitäten: einfache Nachricht, z. B. für
+      Telegram/E-Mail.
+    </div>
     <div class="srow col">
       <span>Companion App (Aktion mit Tasten)</span>
       ${renderSelect(card, "notify_action", hass ? notifyActions(hass) : [], "– keine –")}
@@ -264,11 +271,24 @@ function notifications(card: HeizplanCard, s: Settings): TemplateResult {
             : html`<span class="hint">Keine notify-Entitäten gefunden</span>`
         }
       </div>
+      ${
+        samePhone.length
+          ? html`<span class="sub warnt" role="alert"
+              >${icon("alert")}
+              ${entities
+                .filter((o) => samePhone.includes(o.value))
+                .map((o) => o.label)
+                .join(", ")}
+              gehört zum selben Telefon wie die Aktion. Dorthin sendet Heizplan nur die Aktion,
+              damit nichts doppelt ankommt.</span
+            >`
+          : nothing
+      }
     </div>
-    <div class="sub2">${icon("window-open-variant")} Fenster offen</div>
+    <div class="sub2">${icon("window-open-variant")} Fenster und Türen offen</div>
     <div class="srow">
-      <span>Hinweis bei offenem Fenster</span
-      >${renderSwitch(card, "window_notice", "Hinweis bei offenem Fenster")}
+      <span>Hinweis bei offenem Fenster oder offener Tür</span
+      >${renderSwitch(card, "window_notice", "Hinweis bei offenem Fenster oder offener Tür")}
     </div>
     <div class="srow ${s.window_notice ? "" : "dim"}">
       <span>Hinweis nach</span>${renderNumber(card, "window_minutes")}
@@ -290,7 +310,7 @@ function notifications(card: HeizplanCard, s: Settings): TemplateResult {
     }
     <div class="sub">
       In der Companion App mit Tasten „Erinnern“ und „Ignorieren“; die Meldung verschwindet, sobald
-      das Fenster zu ist.
+      das Fenster oder die Tür zu ist.
     </div>
     <div class="sub2">${icon("alert")} Thermostat offline</div>
     <div class="srow">

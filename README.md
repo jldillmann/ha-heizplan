@@ -1,6 +1,6 @@
 # Heizplan für Home Assistant
 
-Dynamischer Wochenplan für alle Thermostate von [Better Thermostat](https://github.com/KartoffelToby/better_thermostat), mit eigener Dashboard-Karte, Abwesenheitserkennung, Vorheizen, geplanten Abwesenheiten, Feiertagen, Boost und Fensterhinweisen.
+Dynamischer Wochenplan für alle Thermostate von [Better Thermostat](https://github.com/KartoffelToby/better_thermostat), mit eigener Dashboard-Karte, Abwesenheitserkennung, Vorheizen, geplanten Abwesenheiten, Feiertagen, Boost und Fenster- und Türhinweisen.
 
 > **Status:** Stabil, Version 1.0. Es gilt die [Kompatibilität ab 1.0](#kompatibilität-ab-10).
 
@@ -22,7 +22,7 @@ Die Karte `custom:heizplan-card` wird mit der Integration ausgeliefert und beim 
 
 ### Dashboard „Heizung“ ohne YAML (empfohlen)
 
-**Einstellungen → Dashboards → Dashboard hinzufügen → Heizplan** (unter den Community-Dashboards). „Heizplan“ erscheint dort erst, wenn die Integration eingerichtet ist und die Seite danach einmal neu geladen wurde. Heizplan baut das Dashboard selbst: Überschrift mit den Badges „Aktiv“, „Abwesend“, „Fenster offen“ und „Offline“ (die beiden letzten nur, wenn etwas zu melden ist), die Heizplan-Karte und je Raum mit Plan eine Thermostat-Kachel mit Solltemperatur, Heizplan-Zeitstrahl und Presets – in der Raumreihenfolge aus den Heizplan-Einstellungen. Neue Räume erscheinen beim nächsten Öffnen von selbst; Entitäts-IDs musst du nirgends eintragen.
+**Einstellungen → Dashboards → Dashboard hinzufügen → Heizplan** (unter den Community-Dashboards). „Heizplan“ erscheint dort erst, wenn die Integration eingerichtet ist und die Seite danach einmal neu geladen wurde. Heizplan baut das Dashboard selbst: Überschrift mit den Badges „Aktiv“, „Abwesend“, „Fenster offen“, „Türen offen“ und „Offline“ (die drei letzten nur, wenn etwas zu melden ist), die Heizplan-Karte und je Raum mit Plan eine Thermostat-Kachel mit Solltemperatur, Heizplan-Zeitstrahl und Presets – in der Raumreihenfolge aus den Heizplan-Einstellungen. Neue Räume erscheinen beim nächsten Öffnen von selbst; Entitäts-IDs musst du nirgends eintragen.
 
 Im Raw-Konfigurationseditor eines Dashboards geht dasselbe mit:
 
@@ -55,20 +55,21 @@ Die Karte liest ihre Daten über die WebSocket-Befehle `heizplan/state` und `hei
 | `sensor.heizplan_nachster_wechsel` | Zeitpunkt des nächsten Schaltwechsels (Attribute `thermostat`, `target`) |
 | `sensor.heizplan_nachster_anstieg` | nächster geplanter Temperaturanstieg (Attribute `thermostat`, `temperature`, `delta`; für Wärmeerzeuger) |
 | `sensor.heizplan_abweichungen` | Anzahl Räume, deren Thermostat nicht auf der Vorgabe steht (Attribut `rooms`) |
-| `sensor.heizplan_fenster_offen` | Anzahl offener Fenster |
+| `sensor.heizplan_fenster_offen` | Anzahl offener Fenster (Attribut `window_open` von Better Thermostat; Attribute `rooms`, `since`) |
+| `sensor.heizplan_turen_offen` | Anzahl offener Türen (Attribut `door_open` von Better Thermostat; Attribute `rooms`, `since`) |
 | `sensor.heizplan_thermostate_offline` | Anzahl nicht erreichbarer (offline) Thermostate mit Plan |
 | `sensor.heizplan_warmebedarf` | größte Differenz Soll minus Ist in K (Attribut `rooms`) |
 | `sensor.heizplan_raume_heizen` | Anzahl Räume, deren Thermostat gerade heizt (`hvac_action`; Attribut `rooms`) |
 | `binary_sensor.heizplan_heizbedarf` | an, sobald ein Raum Wärme braucht: mindestens 0,5 K zu kalt oder das Thermostat heizt (aus erst unter 0,2 K) |
 
-**Je Raum** (am Gerät des Better Thermostats; **mit dem Plan eines Raums verschwinden auch diese Entitäten**; bestehende Installationen behalten ihre Entitäts-IDs):
+**Je Raum** (am Gerät des Better Thermostats; **mit dem Plan eines Raums verschwinden auch diese Entitäten**; bestehende Installationen behalten ihre Entitäts-IDs). Die Raum-Entitäten haben eine Entitätskategorie („Konfiguration“ bzw. „Diagnose“); dadurch erscheinen sie nicht in den automatisch erzeugten Bereichs-Dashboards, bleiben aber an der Geräteseite, im Logbuch und in der Heizplan-Karte erreichbar:
 
-| Entität | Bedeutung |
-| --- | --- |
-| `sensor.<gerät>_heizplan_soll` | gültige Solltemperatur (Attribut `preset`) |
-| `sensor.<gerät>_heizplan_status` | Plan, Manuell, Boost, Geplante Abwesenheit, Abwesend, Offline, Pausiert oder Kein Plan |
-| `sensor.<gerät>_heizplan_warmebedarf` | Soll minus Ist in K; 0 bei offenem Fenster, ausgeschaltetem Thermostat oder Sommerbetrieb, nicht verfügbar, wenn das Thermostat offline ist (Attribute „Heizt“ und „Blockiert durch“; 0 auch, solange Better Thermostat das Heizen aus einem anderen Grund blockiert) |
-| `switch.<gerät>_heizplan_aktiv` | Plan des Raums aktiv oder pausiert |
+| Entität | Kategorie | Bedeutung |
+| --- | --- | --- |
+| `sensor.<gerät>_heizplan_soll` | Diagnose | gültige Solltemperatur (Attribut `preset`) |
+| `sensor.<gerät>_heizplan_status` | Diagnose | Plan, Manuell, Boost, Geplante Abwesenheit, Abwesend, Offline, Pausiert oder Kein Plan |
+| `sensor.<gerät>_heizplan_warmebedarf` | Diagnose | Soll minus Ist in K; 0 bei offenem Fenster, ausgeschaltetem Thermostat oder Sommerbetrieb, nicht verfügbar, wenn das Thermostat offline ist (Attribute „Heizt“ und „Blockiert durch“; 0 auch, solange Better Thermostat das Heizen aus einem anderen Grund blockiert) |
+| `switch.<gerät>_heizplan_aktiv` | Konfiguration | Plan des Raums aktiv oder pausiert |
 
 Ob ein Raum heizt, liest Heizplan nur aus `hvac_action` von Better Thermostat („heating“ oder „preheating“); ohne `hvac_action` zählt ein Raum nicht als heizend. `call_for_heat` ist nur das wetterabhängige Abschaltsignal (für alle Räume gleich) und dient Heizplan allein als Kennzeichen für Sommerbetrieb: Meldet Better Thermostat `call_for_heat: false`, hat kein Raum Wärmebedarf. Dasselbe gilt für jeden Grund in `heating_blocked_by` (z. B. Tür offen, Geräte freigegeben, Ventilwartung, Start). Pausierte Räume und Better-Thermostat-Thermostate ohne Plan zählen beim Wärmebedarf, bei „Räume heizen“ und beim Heizbedarf mit dem am Thermostat eingestellten Sollwert mit; bei Abwesend oder einer geplanten Abwesenheit zählt die Abwesend- bzw. Abwesenheitstemperatur. „Blockiert durch“ (aus `heating_blocked_by`, sonst abgeleitet: `hvac_off`, `window`, `no_call_for_heat` = Sommerbetrieb; unbekannte neue Werte erscheinen unübersetzt) erscheint nur, wenn wirklich etwas das Heizen verhindert; ein Raum, der sein Ziel erreicht hat und nur ruht, hat es nicht.
 
@@ -101,7 +102,7 @@ Karte und Aktion `set_settings` prüfen dieselben Bereiche; gespeicherte Werte a
 | `away_temperature` | 5–22 °C |
 | `override_hours` (manuelle Änderung) | 0,5–48 h |
 | `preheat_km` | 0,5–50 km |
-| `window_minutes` (Fenster-Hinweis) | 1–120 min |
+| `window_minutes` (Fenster- und Tür-Hinweis) | 1–120 min |
 | `window_snooze_minutes` (Erinnern) | 5–120 min |
 | `window_outdoor_max` | −20 bis 30 °C |
 | `outage_minutes` (Warnung bei Ausfall) | 15–1440 min |

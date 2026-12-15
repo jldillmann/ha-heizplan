@@ -77,6 +77,7 @@ export function scenario(s, hass, STATE) {
       STATE.heat = {};
       STATE.overrides = {};
       STATE.windows_open = {};
+      STATE.doors_open = {};
       STATE.absences = [];
       break;
     case "loading":
@@ -96,6 +97,33 @@ export function scenario(s, hass, STATE) {
     case "window":
       hass.states["climate.wohnzimmer"].attributes.window_open = true;
       STATE.windows_open = { "climate.wohnzimmer": "2026-12-10T09:20:00+00:00" };
+      break;
+    case "door":
+      hass.states["climate.wohnzimmer"].attributes.door_open = true;
+      STATE.doors_open = { "climate.wohnzimmer": "2026-12-10T09:20:00+00:00" };
+      break;
+    case "notify-phone":
+      // the notify entity of the phone behind notify.mobile_app_pixel is selected as well
+      hass.states["notify.pixel"] = {
+        entity_id: "notify.pixel",
+        state: "unknown",
+        attributes: { friendly_name: "Pixel" },
+      };
+      hass.entities["notify.pixel"] = {
+        entity_id: "notify.pixel",
+        platform: "mobile_app",
+        device_id: "pixel-device",
+      };
+      hass.devices["pixel-device"] = { id: "pixel-device", name: "Pixel" };
+      STATE.settings = {
+        ...STATE.settings,
+        notify_action: "notify.mobile_app_pixel",
+        notify_entities: ["notify.pixel"],
+      };
+      break;
+    case "stale":
+      // the integration was updated, the browser still runs the old (older) card
+      STATE.version = "99.0.0";
       break;
     case "summer":
       // Better Thermostat in summer mode: warm outside, no room heats

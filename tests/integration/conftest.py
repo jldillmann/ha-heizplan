@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable, Generator
+from dataclasses import dataclass
 from typing import Any
 from unittest.mock import AsyncMock, patch
 
 from freezegun.api import FrozenDateTimeFactory
-from homeassistant.core import Context, HomeAssistant, ServiceCall
+from homeassistant.core import Context, HomeAssistant, ServiceCall, State
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
 import pytest
 from pytest_homeassistant_custom_component.common import (
     MockConfigEntry,
@@ -22,6 +25,8 @@ from custom_components.heizplan.const import (
     STORAGE_MINOR_VERSION,
     STORAGE_VERSION,
 )
+from custom_components.heizplan.coordinator import HeizplanCoordinator
+from custom_components.heizplan.entity import entity_unique_id
 
 
 @pytest.fixture(autouse=True)
@@ -249,3 +254,78 @@ async def advance(hass: HomeAssistant, freezer: FrozenDateTimeFactory, to: str) 
     freezer.move_to(to)
     async_fire_time_changed(hass)
     await hass.async_block_till_done()
+
+
+# ---------------------------------------------------------------------------
+# Heizplan with Better Thermostat devices in the registry
+# ---------------------------------------------------------------------------
+
+PRESET_TEMPERATURES = {"sleep": 17.0, "eco": 18.0}
+
+
+def register_thermostat(
+    hass: HomeAssistant, config_entry: MockConfigEntry, object_id: str, name: str
+) -> er.RegistryEntry:
+    """A Better Thermostat climate entity on a device of its own."""
+    device = dr.async_get(hass).async_get_or_create(
+        config_entry_id=config_entry.entry_id,
+        identifiers={("better_thermostat", object_id)},
+        name=name,
+    )
+    return er.async_get(hass).async_get_or_create(
+        "climate",
+        "better_thermostat",
+        f"uid_{object_id}",
+        suggested_object_id=object_id,
+        device_id=device.id,
+        config_entry=config_entry,
+    )
+
+
+@dataclass
+class Fixture:
+    """Heizplan with thermostats for living room and bathroom; a plan for the living room."""
+
+    hass: HomeAssistant
+    entry: MockConfigEntry
+    wohnzimmer: er.RegistryEntry
+    bad: er.RegistryEntry
+
+    @property
+    def coordinator(self) -> HeizplanCoordinator:
+        coordinator: HeizplanCoordinator = self.entry.runtime_data
+        return coordinator
+
+    def entity_id(self, platform: str, thermostat: er.RegistryEntry, key: str) -> str | None:
+        unique_id = entity_unique_id(self.entry.entry_id, key, thermostat)
+        return er.async_get(self.hass).async_get_entity_id(platform, DOMAIN, unique_id)
+
+    def state(self, platform: str, key: str, thermostat: er.RegistryEntry | None = None) -> State:
+        """State of a room entity (default: living room)."""
+        entity_id = self.entity_id(platform, thermostat or self.wohnzimmer, key)
+        assert entity_id is not None, key
+        state = self.hass.states.get(entity_id)
+        assert state is not None
+        return state
+
+
+async def fixture(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    rooms: dict[str, Any] | None = None,
+    **living_room: Any,
+) -> Fixture:
+    bt = MockConfigEntry(domain="better_thermostat")
+    bt.add_to_hass(hass)
+    wohnzimmer = register_thermostat(hass, bt, "wohnzimmer", "Wohnzimmer BT")
+    bad = register_thermostat(hass, bt, "bad", "Bad BT")
+    attributes: dict[str, Any] = {
+        "preset_mode": "sleep",
+        "current_temperature": 19.0,
+        "bt_preset_temperatures": PRESET_TEMPERATURES,
+        **living_room,
+    }
+    set_climate(hass, WOHNZIMMER, **attributes)
+    set_climate(hass, BAD, preset_mode="sleep", current_temperature=22.0)
+    entry = await setup_heizplan(rooms)
+    return Fixture(hass, entry, wohnzimmer, bad)

@@ -154,6 +154,17 @@
           }
         }
       },
+      "doors_open": {
+        "name": "Türen offen",
+        "state_attributes": {
+          "rooms": {
+            "name": "Räume"
+          },
+          "since": {
+            "name": "Seit"
+          }
+        }
+      },
       "thermostats_offline": {
         "name": "Thermostate offline",
         "state_attributes": {

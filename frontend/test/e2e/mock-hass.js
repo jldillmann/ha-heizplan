@@ -45,9 +45,14 @@ function decision(reason, target, status, extra = {}) {
 
 const week = (workday, weekend) => [workday, workday, workday, workday, workday, weekend, weekend];
 
+// the integration the card talks to is the one the committed bundle was built for
+const { version: INTEGRATION_VERSION } = await (
+  await fetch("/custom_components/heizplan/manifest.json")
+).json();
+
 export const STATE = {
   api_version: 1,
-  version: "0.1.0",
+  version: INTEGRATION_VERSION,
   active: true,
   away: false,
   away_source: "presence",
@@ -166,6 +171,7 @@ export const STATE = {
   deviations: {},
   orphaned: [],
   windows_open: { "climate.arbeitszimmer": "2026-12-10T09:10:00+00:00" },
+  doors_open: {},
   thermostats_offline: {},
   heat: {
     "climate.wohnzimmer": {

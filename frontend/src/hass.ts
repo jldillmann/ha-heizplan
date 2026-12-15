@@ -11,6 +11,7 @@ export interface HassEntityAttributes {
   preset_mode?: string | null;
   preset_modes?: string[];
   window_open?: boolean;
+  door_open?: boolean;
   bt_preset_temperatures?: unknown;
   unit_of_measurement?: string;
   device_class?: string;
@@ -33,11 +34,15 @@ export interface EntityRegistryDisplayEntry {
   platform?: string;
   translation_key?: string;
   hidden?: boolean;
+  /** "config" or "diagnostic"; the card and the strategy never filter by it */
+  entity_category?: "config" | "diagnostic" | null;
 }
 
 export interface DeviceRegistryEntry {
   id: string;
   area_id?: string | null;
+  /** name given by the integration (Mobile App: the name of the phone) */
+  name?: string | null;
 }
 
 export interface AreaRegistryEntry {

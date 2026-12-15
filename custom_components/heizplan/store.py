@@ -10,8 +10,14 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from .const import PRESENCE_STORAGE_KEY, STORAGE_KEY, STORAGE_MINOR_VERSION, STORAGE_VERSION
+from .const import (
+    PRESENCE_STORAGE_KEY,
+    STORAGE_KEY,
+    STORAGE_MINOR_VERSION,
+    STORAGE_VERSION,
+)
 from .models import HeizplanData
+from .settings import SETTING_BOUNDS, Settings
 
 
 def migrate(major: int, minor: int, old_data: dict[str, Any]) -> dict[str, Any]:
@@ -30,6 +36,16 @@ def migrate(major: int, minor: int, old_data: dict[str, Any]) -> dict[str, Any]:
     return dict(old_data)
 
 
+def _settings_clamped(stored: dict[str, Any], settings: Settings) -> bool:
+    """Whether loading moved a stored number into its bounds (see ``Settings.from_dict``)."""
+    loaded = settings.to_dict()
+    return any(
+        name in loaded and not isinstance(value, bool) and value != loaded[name]
+        for name, value in stored.items()
+        if name in SETTING_BOUNDS and isinstance(value, int | float)
+    )
+
+
 class HeizplanStore(Store[dict[str, Any]]):
     """Versioned store holding :class:`HeizplanData`.
 
@@ -46,6 +62,7 @@ class HeizplanStore(Store[dict[str, Any]]):
             minor_version=STORAGE_MINOR_VERSION,
             atomic_writes=True,
         )
+        self.clamped_on_load = False  # the last load moved a stored number into its bounds
 
     async def _async_migrate_func(
         self,
@@ -58,10 +75,15 @@ class HeizplanStore(Store[dict[str, Any]]):
 
     async def async_load_data(self) -> HeizplanData:
         """Load the stored data, or return empty defaults on first start."""
+        self.clamped_on_load = False
         raw = await self.async_load()
         if raw is None:
             return HeizplanData()
-        return HeizplanData.from_dict(raw)
+        data = HeizplanData.from_dict(raw)
+        # The coordinator saves the moved values (one save path), or the warning would
+        # repeat on every start.
+        self.clamped_on_load = _settings_clamped(raw.get("settings") or {}, data.settings)
+        return data
 
 
 @dataclass(frozen=True, slots=True)

@@ -666,6 +666,7 @@ def apply_steps(
 # derives it from older versions without that attribute
 BLOCKED_HVAC_OFF: Final = "hvac_off"
 BLOCKED_WINDOW: Final = "window"
+BLOCKED_DOOR: Final = "door"  # Better Thermostat door_open (treated like a window)
 BLOCKED_NO_CALL_FOR_HEAT: Final = "no_call_for_heat"  # summer mode (outdoor temperature)
 
 
@@ -721,16 +722,18 @@ def _is_heating(hvac_action: str | None) -> bool:
 
 
 def _blocked_reason(
-    blocked_by: str | None, *, hvac_on: bool, window_open: bool, summer: bool
+    blocked_by: str | None, *, hvac_on: bool, window_open: bool, door_open: bool, summer: bool
 ) -> str | None:
     """Why a room may not heat: Better Thermostat's ``heating_blocked_by`` if it tells one,
-    else derived (off, then window, then summer mode)."""
+    else derived (off, then window, then door, then summer mode)."""
     if blocked_by:
         return blocked_by
     if not hvac_on:
         return BLOCKED_HVAC_OFF
     if window_open:
         return BLOCKED_WINDOW
+    if door_open:
+        return BLOCKED_DOOR
     if summer:
         return BLOCKED_NO_CALL_FOR_HEAT
     return None
@@ -756,6 +759,7 @@ def heat_demand(
     preset_temperatures: Mapping[str, float] | None = None,
     hvac_on: bool = True,
     window_open: bool = False,
+    door_open: bool = False,
     online: bool = True,
     call_for_heat: bool | None = None,
     hvac_action: str | None = None,
@@ -769,7 +773,8 @@ def heat_demand(
     temperature is unknown has none (the demand then uses the setpoint). The demand is 0
     and the room does not heat while the thermostat is off, a window is open, Better
     Thermostat is in summer mode (``call_for_heat`` false), it is offline or a
-    temperature is unknown. ``heating`` follows ``hvac_action`` (see :func:`_is_heating`);
+    temperature is unknown (an open door counts like an open window). ``heating`` follows
+    ``hvac_action`` (see :func:`_is_heating`);
     ``blocked_by`` is ``heating_blocked_by`` of Better Thermostat, else derived (see
     :func:`_blocked_reason`).
     """
@@ -781,7 +786,7 @@ def heat_demand(
         )
     goal = setpoint if target is None else planned
     summer = call_for_heat is False or blocked_by == BLOCKED_NO_CALL_FOR_HEAT
-    may_heat = hvac_on and not window_open and not summer and not blocked_by
+    may_heat = hvac_on and not window_open and not door_open and not summer and not blocked_by
     reference = goal if goal is not None else setpoint
     kelvin = 0.0
     if may_heat and reference is not None and current is not None:
@@ -792,12 +797,19 @@ def heat_demand(
         goal,
         kelvin,
         may_heat and _is_heating(hvac_action),
-        _blocked_reason(blocked_by, hvac_on=hvac_on, window_open=window_open, summer=summer),
+        _blocked_reason(
+            blocked_by,
+            hvac_on=hvac_on,
+            window_open=window_open,
+            door_open=door_open,
+            summer=summer,
+        ),
         preset_temperatures=presets,
     )
 
 
 __all__ = [
+    "BLOCKED_DOOR",
     "BLOCKED_HVAC_OFF",
     "BLOCKED_NO_CALL_FOR_HEAT",
     "BLOCKED_WINDOW",

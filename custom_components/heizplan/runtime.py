@@ -52,6 +52,7 @@ from .const import (
     ATTR_BT_PRESET_TEMPERATURES,
     ATTR_CALL_FOR_HEAT,
     ATTR_CURRENT_TEMPERATURE,
+    ATTR_DOOR_OPEN,
     ATTR_HEATING_BLOCKED_BY,
     ATTR_HVAC_ACTION,
     ATTR_PRESET_MODE,
@@ -436,6 +437,7 @@ class ClimateState:
     hvac_action: str | None = None  # "heating" while it heats, "idle" once satisfied
     heating_blocked_by: str | None = None  # newer BT: why it may not heat (None: nothing)
     window_open: bool = False  # Better Thermostat window detection
+    door_open: bool = False  # Better Thermostat door contact (heat demand: like a window)
     hvac_on: bool = True  # the thermostat is not switched off
     preset_temperatures: Mapping[str, float] = field(default_factory=dict)  # BT: preset -> °C
 
@@ -457,6 +459,7 @@ class ClimateState:
             hvac_action=None if hvac_action is None else str(hvac_action),
             heating_blocked_by=str(blocked_by) if blocked_by else None,
             window_open=bool(attributes.get(ATTR_WINDOW_OPEN)),
+            door_open=bool(attributes.get(ATTR_DOOR_OPEN)),
             hvac_on=state.state != HVAC_OFF,
             preset_temperatures=parse_preset_temperatures(
                 attributes.get(ATTR_BT_PRESET_TEMPERATURES)
@@ -476,6 +479,7 @@ class ClimateState:
             preset_temperatures=self.preset_temperatures,
             hvac_on=self.hvac_on,
             window_open=self.window_open,
+            door_open=self.door_open,
             call_for_heat=self.call_for_heat,
             hvac_action=self.hvac_action,
             blocked_by=self.heating_blocked_by,
@@ -630,6 +634,7 @@ class Snapshot:
     windows: Mapping[str, datetime]  # rooms with an open window, since when
     offline: Mapping[str, datetime]  # unreachable thermostats with a plan, since when
     history: tuple[Mapping[str, Any], ...]
+    doors: Mapping[str, datetime] = field(default_factory=dict)  # rooms with an open door
     away_source: str | None = None  # who changed the away state last
     away_since: datetime | None = None  # when the away state changed last
     away_due: datetime | None = None  # presence: away from then on unless someone returns
@@ -652,6 +657,7 @@ class Snapshot:
             "deviations": {e: d.as_dict() for e, d in sorted(self.deviations.items())},
             "orphaned": sorted(self.orphaned),
             "windows_open": {e: t.isoformat() for e, t in sorted(self.windows.items())},
+            "doors_open": {e: t.isoformat() for e, t in sorted(self.doors.items())},
             "thermostats_offline": {e: t.isoformat() for e, t in sorted(self.offline.items())},
             "heat": {e: h.as_dict() for e, h in sorted(self.heat.items())},
             "next_rise": self.next_rise.as_dict() if self.next_rise else None,

@@ -107,6 +107,8 @@ export function buildDashboard(
   if (state.entities.away) badges.push(switchBadge(state.entities.away, "Abwesend", "blue-grey"));
   const windows = heizplanSensor(registry, "window_open");
   if (windows) badges.push(countBadge(windows, "Fenster offen", "light-blue"));
+  const doors = heizplanSensor(registry, "doors_open");
+  if (doors) badges.push(countBadge(doors, "Türen offen", "cyan"));
   const offline = heizplanSensor(registry, "thermostats_offline");
   if (offline) badges.push(countBadge(offline, "Offline", "red"));
 

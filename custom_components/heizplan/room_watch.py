@@ -1,18 +1,19 @@
 """Open windows and unreachable thermostats of the rooms.
 
-Window open
-    Better Thermostat's ``window_open`` attribute of every room with a plan
-    and of every Better Thermostat climate entity.
+Window open, door open
+    Better Thermostat's ``window_open`` and ``door_open`` attributes of every
+    room with a plan and of every Better Thermostat climate entity.
 
 Unreachable
     A thermostat with a plan that is missing, ``unavailable`` or ``unknown``.
 
 Rooms are tracked once Home Assistant runs. A change is published through
 ``coordinator.notify(ChangeKind.STATE, {entity_id})`` (the sensors
-``sensor.heizplan_fenster_offen`` and ``sensor.heizplan_thermostate_offline``,
-the card and diagnostics read :attr:`RoomWatch.windows` and
+``sensor.heizplan_fenster_offen``, ``sensor.heizplan_turen_offen`` and
+``sensor.heizplan_thermostate_offline``, the card and diagnostics read
+:attr:`RoomWatch.windows`, :attr:`RoomWatch.doors` and
 :attr:`RoomWatch.offline` through ``coordinator.snapshot()``). Components
-that react to the start and the end of a window or an outage (the notices of
+that react to the start and the end of a window, a door or an outage (the notices of
 :mod:`.notifications`) register with :meth:`RoomWatch.add_listener`.
 """
 
@@ -33,7 +34,7 @@ from homeassistant.core import (
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 
-from .const import ATTR_WINDOW_OPEN, BETTER_THERMOSTAT, CLIMATE_DOMAIN
+from .const import ATTR_DOOR_OPEN, ATTR_WINDOW_OPEN, BETTER_THERMOSTAT, CLIMATE_DOMAIN
 from .runtime import UNAVAILABLE_STATES, ChangeKind, ComponentBase, better_thermostats
 
 if TYPE_CHECKING:
@@ -44,6 +45,7 @@ class WatchKind(StrEnum):
     """What is watched."""
 
     WINDOW = "window"
+    DOOR = "door"
     OFFLINE = "offline"
 
 
@@ -53,11 +55,12 @@ class WatchKind(StrEnum):
 type WatchListener = Callable[[WatchKind, str, datetime | None, bool], None]
 
 
-def _window_open(state: State | None) -> bool:
+def _attribute_set(state: State | None, attribute: str) -> bool:
+    """A Better Thermostat flag (``window_open``, ``door_open``) that is true."""
     return (
         state is not None
         and state.state not in UNAVAILABLE_STATES
-        and bool(state.attributes.get(ATTR_WINDOW_OPEN))
+        and bool(state.attributes.get(attribute))
     )
 
 
@@ -68,11 +71,12 @@ def as_attributes(since: Mapping[str, datetime]) -> dict[str, Any]:
 
 
 class RoomWatch(ComponentBase):
-    """Open windows and unreachable thermostats (since when)."""
+    """Open windows, open doors and unreachable thermostats (since when)."""
 
     def __init__(self, coordinator: HeizplanCoordinator) -> None:
         super().__init__(coordinator)
         self.windows: dict[str, datetime] = {}  # entity_id -> open since
+        self.doors: dict[str, datetime] = {}  # entity_id -> open since
         self.offline: dict[str, datetime] = {}  # entity_id -> unreachable since
         self._listeners: list[WatchListener] = []
         self._rooms: frozenset[str] = frozenset()  # thermostats with a plan
@@ -148,12 +152,13 @@ class RoomWatch(ComponentBase):
     # ------------------------------------------------------------------
 
     def _refresh(self) -> None:
-        """Follow the rooms with a plan (and all Better Thermostats for windows)."""
+        """Follow the rooms with a plan (and all Better Thermostats for windows and doors)."""
         if not self._started:
             return
         self._rooms = self.planned_rooms()
         wanted = self._rooms | frozenset(better_thermostats(self.hass))
         changed = self._drop(self.windows, wanted, WatchKind.WINDOW)
+        changed |= self._drop(self.doors, wanted, WatchKind.DOOR)
         changed |= self._drop(self.offline, self._rooms, WatchKind.OFFLINE)
         for entity_id in wanted:
             if self._update(entity_id, self.hass.states.get(entity_id)):
@@ -173,9 +178,12 @@ class RoomWatch(ComponentBase):
         return dropped
 
     def _update(self, entity_id: str, state: State | None) -> bool:
-        """Follow one thermostat; True if a window or its reachability changed."""
+        """Follow one thermostat; True if a window, a door or its reachability changed."""
         now = dt_util.utcnow()
-        changed = self._set(self.windows, WatchKind.WINDOW, entity_id, _window_open(state), now)
+        window = _attribute_set(state, ATTR_WINDOW_OPEN)
+        door = _attribute_set(state, ATTR_DOOR_OPEN)
+        changed = self._set(self.windows, WatchKind.WINDOW, entity_id, window, now)
+        changed |= self._set(self.doors, WatchKind.DOOR, entity_id, door, now)
         offline = entity_id in self._rooms and (state is None or state.state in UNAVAILABLE_STATES)
         since = state.last_changed if state is not None else now
         return self._set(self.offline, WatchKind.OFFLINE, entity_id, offline, since) or changed

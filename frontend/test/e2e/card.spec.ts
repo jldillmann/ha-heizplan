@@ -397,3 +397,50 @@ test("import keeps the settings when asked to", async ({ page }) => {
     data: { data: exported, include_settings: false },
   });
 });
+
+test("an open door shows the hint next to the window hint", async ({ page }) => {
+  await page.clock.setFixedTime(NOW);
+  await page.goto(`${PAGE}?s=door`);
+  const card = page.locator("heizplan-card");
+  await expect(card.locator(".room")).toHaveCount(3);
+  const wohnzimmer = card.locator(WOHNZIMMER_ROOM);
+  await expect(wohnzimmer.locator(".badge.win", { hasText: "Tür offen" })).toBeVisible();
+  await expect(wohnzimmer.getByText("Fenster offen")).toHaveCount(0);
+  // the window of the study is still shown with its own hint
+  await expect(
+    card.locator('[data-room="climate.arbeitszimmer"]').getByText("Fenster offen"),
+  ).toBeVisible();
+});
+
+test("a card older than the integration asks for a reload", async ({ page }) => {
+  await page.clock.setFixedTime(NOW);
+  await page.goto(`${PAGE}?s=stale`);
+  const card = page.locator("heizplan-card");
+  await expect(card.getByText("Neue Version installiert – bitte Seite neu laden.")).toBeVisible();
+  await expect(card.getByRole("button", { name: "Seite neu laden" })).toBeVisible();
+  await expect(card.locator(".room")).toHaveCount(3); // the card keeps working
+  await page.goto(PAGE);
+  await expect(card.locator(".room")).toHaveCount(3);
+  await expect(card.getByText("Neue Version installiert")).toHaveCount(0);
+});
+
+test("settings: notify entity on the phone of the action is flagged", async ({ page }) => {
+  await page.clock.setFixedTime(NOW);
+  await page.goto(`${PAGE}?s=notify-phone`);
+  const card = page.locator("heizplan-card");
+  await card.getByRole("button", { name: "Einstellungen" }).click();
+  const group = card.getByRole("button", { name: /^Benachrichtigungen/ });
+  if ((await group.getAttribute("aria-expanded")) === "false") await group.click();
+  await expect(card.getByText("Aktion: Nachricht mit Tasten, wird zurückgezogen.")).toBeVisible();
+  const warning = card.getByRole("alert").filter({ hasText: "selben Telefon" });
+  await expect(warning).toContainText("Pixel");
+  expect(await noHorizontalScroll(page)).toBe(true);
+
+  // no warning without the entity, and none for the plain base data
+  await page.goto(PAGE);
+  await card.getByRole("button", { name: "Einstellungen" }).click();
+  const again = card.getByRole("button", { name: /^Benachrichtigungen/ });
+  if ((await again.getAttribute("aria-expanded")) === "false") await again.click();
+  await expect(card.getByText("Aktion: Nachricht mit Tasten")).toBeVisible();
+  await expect(card.getByText("selben Telefon")).toHaveCount(0);
+});

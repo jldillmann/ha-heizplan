@@ -33,6 +33,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+from freezegun.api import FrozenDateTimeFactory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 import probatio
@@ -63,8 +64,15 @@ from custom_components.heizplan.settings import (
 from custom_components.heizplan.store import HeizplanStore
 from custom_components.heizplan.websocket import API_VERSION
 
-from .conftest import BAD, WOHNZIMMER, ClimateCalls, SetupHeizplan, set_climate
-from .test_room_entities import fixture
+from .conftest import (
+    BAD,
+    WOHNZIMMER,
+    ClimateCalls,
+    SetupHeizplan,
+    advance,
+    fixture,
+    set_climate,
+)
 
 FIXTURES = Path(__file__).parent / "fixtures"
 SERVICES_YAML = Path(__file__).parents[2] / "custom_components" / DOMAIN / "services.yaml"
@@ -131,6 +139,13 @@ DECISION_KEYS_1_0 = {  # snapshot["decisions"][entity_id]
     "next_at",
     "next_target",
     "can_boost",
+}
+DEVIATION_KEYS_1_0 = {  # snapshot["deviations"][entity_id]
+    "entity_id",
+    "target",
+    "preset_mode",
+    "temperature",
+    "since",
 }
 NEXT_RISE_KEYS_1_0 = {"at", "entity_id", "temperature", "delta"}
 NEXT_CHANGE_KEYS_1_0 = {"at", "entity_id", "target"}
@@ -406,6 +421,22 @@ async def test_nested_snapshot_keys_are_stable(
     state = entry.runtime_data.snapshot().as_dict()
     assert set(state["heat"][WOHNZIMMER]) >= HEAT_KEYS_1_0
     assert set(state["decisions"][WOHNZIMMER]) >= DECISION_KEYS_1_0
+
+
+async def test_deviation_keys_are_stable(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    climate_calls: ClimateCalls,
+    frozen: FrozenDateTimeFactory,
+) -> None:
+    """An entry of ``deviations`` (and of the sensor's ``rooms``) keeps every key of 1.0."""
+    set_climate(hass, WOHNZIMMER, preset_mode="sleep")
+    entry = await setup_heizplan()
+    await advance(hass, frozen, "2026-12-10T06:00:00+01:00")  # new target; thermostat stays
+    await advance(hass, frozen, "2026-12-10T06:03:00+01:00")  # grace period over
+    state = entry.runtime_data.snapshot().as_dict()
+    assert list(state["deviations"]) == [WOHNZIMMER]
+    assert set(state["deviations"][WOHNZIMMER]) >= DEVIATION_KEYS_1_0
 
 
 def test_next_change_and_next_rise_keys_are_stable() -> None:

@@ -207,6 +207,43 @@ export function notifyActions(hass: HomeAssistant): Option[] {
     .map((s) => ({ value: `notify.${s}`, label: s.slice("mobile_app_".length) }));
 }
 
+/** Like Home Assistant's `slugify` for what a device name needs (umlauts, ß, spaces, dashes). */
+export function slugify(text: string): string {
+  return text
+    .replace(/ß/g, "ss")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "");
+}
+
+/**
+ * The notify entities (of `entityIds`) that belong to the same phone as the Mobile App
+ * action `notify.mobile_app_<slug>`: the device of the entity is the one whose name
+ * gives the slug. The integration does not send them anything the action already sends.
+ * Empty when no device carries that name.
+ *
+ * Best-effort hint only: the backend matches the `device_name` of the mobile_app config
+ * entry, the card has only the device registry name and the JS `slugify` above. They
+ * can differ for renamed devices or names in non-Latin scripts; the hint may then be
+ * missing or wrong, the backend decides what is sent.
+ */
+export function entitiesOnActionDevice(
+  hass: HomeAssistant,
+  action: string,
+  entityIds: readonly string[],
+): string[] {
+  const prefix = "notify.mobile_app_";
+  if (!action.startsWith(prefix)) return [];
+  const slug = action.slice(prefix.length);
+  return entityIds.filter((e) => {
+    const deviceId = hass.entities[e]?.device_id;
+    const name = deviceId ? hass.devices[deviceId]?.name : undefined;
+    return !!name && slugify(name) === slug;
+  });
+}
+
 /** notify.* entities (used through notify.send_message). */
 export function notifyEntities(hass: HomeAssistant): Option[] {
   return Object.keys(hass.states)

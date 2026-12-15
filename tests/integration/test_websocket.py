@@ -54,6 +54,7 @@ async def test_state(
     assert state["holidays"] == {}
     assert state["away_source"] is None
     assert state["windows_open"] == {}
+    assert state["doors_open"] == {}
     assert state["thermostats_offline"] == {}
     assert state["orphaned"] == []
     assert state["deviations"] == {}

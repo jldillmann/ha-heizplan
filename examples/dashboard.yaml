@@ -22,8 +22,8 @@
 # der Schalter und Sensoren findest du unter Einstellungen → Geräte & Dienste →
 # Heizplan → Entitäten.
 #
-# Die Badges „Fenster offen“ und „Offline“ erscheinen nur, wenn ein Fenster offen
-# bzw. ein Thermostat mit Plan nicht erreichbar ist.
+# Die Badges „Fenster offen“, „Türen offen“ und „Offline“ erscheinen nur, wenn ein
+# Fenster oder eine Tür offen bzw. ein Thermostat mit Plan nicht erreichbar ist.
 # ---------------------------------------------------------------------------------
 title: Heizung
 views:
@@ -68,6 +68,16 @@ views:
                 visibility:
                   - condition: numeric_state
                     entity: sensor.heizplan_fenster_offen # ANPASSEN (wie oben)
+                    above: 0
+              - type: entity
+                entity: sensor.heizplan_turen_offen # ANPASSEN, falls bei dir anders
+                name: Türen offen
+                show_state: true
+                show_icon: true
+                color: cyan
+                visibility:
+                  - condition: numeric_state
+                    entity: sensor.heizplan_turen_offen # ANPASSEN (wie oben)
                     above: 0
               - type: entity
                 entity: sensor.heizplan_thermostate_offline # ANPASSEN, falls bei dir anders

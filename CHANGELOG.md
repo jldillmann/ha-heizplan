@@ -7,8 +7,38 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 
 ## [Unreleased]
 
+### Hinzugefügt
+
+- Offene Türen: Better Thermostat meldet `door_open` wie `window_open`. Neuer Sensor
+  `sensor.heizplan_turen_offen` („Türen offen“, Attribute `rooms` und `since`), Hinweis
+  „Tür offen“ je Raum in der Karte, Badge „Türen offen“ im Dashboard und Benachrichtigung
+  „Tür offen“ mit denselben Einstellungen wie beim Fenster (Hinweis nach, Erinnern, Außentemperatur).
+  Das Öffnen oder Schließen einer Tür zählt nie als manuelle Änderung; ein geänderter Sollwert bei
+  offener Tür schon (Better Thermostat senkt nur die Ventile). Eine offene Tür blockiert den
+  Wärmebedarf wie ein offenes Fenster (Grund „Tür offen“). Der Kartenzustand enthält zusätzlich `doors_open`.
+- Karte: Ist die Karte älter als die installierte Integration, erscheint „Neue Version installiert –
+  bitte Seite neu laden.“ mit Knopf zum Neuladen; ist sie neuer (Home Assistant noch nicht neu
+  gestartet), erscheint „Neue Version installiert – bitte Home Assistant neu starten.“
+- Karte, Einstellungen: Erklärung zum Unterschied von Aktion und Entitäten bei den
+  Benachrichtigungen und eine Warnung, wenn eine gewählte Entität zum selben Telefon wie die
+  Companion-App-Aktion gehört.
+
+### Geändert
+
+- Benachrichtigungen: Gehört eine Benachrichtigungs-Entität zum selben Gerät wie die gewählte
+  Aktion `notify.mobile_app_…`, bekommt sie die Meldung nicht zusätzlich (vorher kam alles doppelt).
+  Lässt sich das Gerät der Aktion nicht bestimmen (oder passen mehrere Einträge) oder schlägt die
+  Aktion fehl, wird wie bisher an alle gesendet.
+- Entitätskategorien: Der Schalter „Plan aktiv“ je Raum hat die Kategorie „Konfiguration“, die
+  Sensoren Soll, Status und Wärmebedarf je Raum „Diagnose“. Sie erscheinen dadurch nicht mehr in
+  automatisch erzeugten Bereichs-Dashboards; Entitäts-IDs bleiben gleich.
+
 ### Behoben
 
+- Gespeicherte Einstellungen außerhalb des erlaubten Bereichs werden beim Laden nicht nur
+  korrigiert, sondern auch zurückgeschrieben; die Warnung im Protokoll kam sonst bei jedem Start.
+- Zeitstrahl: Die gestrichelten Stundenlinien liegen jetzt unter den Temperaturangaben
+  („17°“) statt darüber.
 - Automatisches Dashboard auf langsamen Geräten (Handy-App mit leerem Cache): Die Karte meldet
   ihre Elemente sofort an und prüft eine Minute lang nach, ob Home Assistant sie sieht – kein
   „Timeout waiting for strategy element“ mehr.
