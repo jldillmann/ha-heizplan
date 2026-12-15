@@ -86,7 +86,3 @@ export class HeizplanCardEditor extends LitElement {
     ></ha-form>`;
   }
 }
-
-if (!customElements.get("heizplan-card-editor")) {
-  customElements.define("heizplan-card-editor", HeizplanCardEditor);
-}

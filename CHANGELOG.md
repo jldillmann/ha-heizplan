@@ -35,6 +35,9 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
   korrigiert, sondern auch zurückgeschrieben; die Warnung im Protokoll kam sonst bei jedem Start.
 - Zeitstrahl: Die gestrichelten Stundenlinien liegen jetzt unter den Temperaturangaben
   („17°“) statt darüber.
+- Automatisches Dashboard auf langsamen Geräten (Handy-App mit leerem Cache): Die Karte meldet
+  ihre Elemente sofort an und prüft eine Minute lang nach, ob Home Assistant sie sieht – kein
+  „Timeout waiting for strategy element“ mehr.
 
 ## [1.0.1] – 2026-12-13
 
