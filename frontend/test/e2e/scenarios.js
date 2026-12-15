@@ -122,8 +122,8 @@ export function scenario(s, hass, STATE) {
       };
       break;
     case "stale":
-      // the integration was updated, the browser still runs the old card
-      STATE.version = "0.0.1";
+      // the integration was updated, the browser still runs the old (older) card
+      STATE.version = "99.0.0";
       break;
     case "summer":
       // Better Thermostat in summer mode: warm outside, no room heats
