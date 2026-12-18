@@ -42,7 +42,7 @@ Wer das Dashboard selbst gestalten will, nimmt die Vorlage in [`examples/dashboa
 - Werden die Dashboard-Ressourcen im YAML-Modus verwaltet (`lovelace: resource_mode: yaml`), kann Heizplan sie nicht selbst eintragen. Ein Reparaturhinweis nennt dann die Adresse `/heizplan_static/heizplan-card.js`, die unter `resources:` als `type: module` eingetragen werden muss; sie bleibt bei Updates gleich.
 - Beim Entfernen der Integration wird die Ressource wieder gelöscht.
 
-Die Karte liest ihre Daten über die WebSocket-Befehle `heizplan/state` und `heizplan/subscribe` und schreibt über die Aktionen der Integration. Lesen dürfen alle angemeldeten Benutzer, wie bei den Zuständen der Entitäten: Pläne, Abwesenheiten und Einstellungen (darin auch die ausgewählten Personen, Sensoren und Benachrichtigungsziele) sind für alle sichtbar, die das Dashboard sehen. Einstellungen ändern, Pläne löschen und Importieren können nur Administratoren.
+Die Karte liest ihre Daten über die WebSocket-Befehle `heizplan/state` und `heizplan/subscribe` (bei reinen Wärmebedarf-Änderungen auf Wunsch nur der geänderte Teil, Feld `partial`) und schreibt über die Aktionen der Integration. Lesen dürfen alle angemeldeten Benutzer, wie bei den Zuständen der Entitäten: Pläne, Abwesenheiten und Einstellungen (darin auch die ausgewählten Personen, Sensoren und Benachrichtigungsziele) sind für alle sichtbar, die das Dashboard sehen. Einstellungen ändern, Pläne löschen und Importieren können nur Administratoren.
 
 ## Entitäten und Aktionen
 
@@ -178,7 +178,7 @@ Beim Entfernen der Integration bleiben Pläne, Ausnahmen, geplante Abwesenheiten
 
 ## Kompatibilität ab 1.0
 
-In allen 1.x-Versionen gilt: Speicherdatei und Export bleiben abwärtskompatibel (ältere Schemaversionen werden beim Laden bzw. Import migriert, neuere abgelehnt), die WebSocket-Schnittstelle der Karte bleibt bei `API_VERSION` 1 (neue Schlüssel können hinzukommen), die Felder der Aktionen und die Namen der Einstellungen von `set_settings` bleiben stabil (neue Felder sind optional), und die Einstellungsbereiche werden höchstens erweitert. Entitäts-IDs bestehender Installationen ändern sich nicht.
+In allen 1.x-Versionen gilt: Speicherdatei und Export bleiben abwärtskompatibel (ältere Schemaversionen werden beim Laden bzw. Import migriert, neuere abgelehnt; Exporte ohne Versionsangabe werden seit 1.1 nicht mehr angenommen), die WebSocket-Schnittstelle der Karte bleibt bei `API_VERSION` 1 (neue Schlüssel können hinzukommen), die Felder der Aktionen und die Namen der Einstellungen von `set_settings` bleiben stabil (neue Felder sind optional), und die Einstellungsbereiche werden höchstens erweitert. Entitäts-IDs bestehender Installationen ändern sich nicht.
 
 ## Entwicklung
 

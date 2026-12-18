@@ -45,10 +45,12 @@ from custom_components.heizplan.runtime import (
 from custom_components.heizplan.settings import SETTING_BOUNDS, AwayMode, OverrideMode, Settings
 from custom_components.heizplan.websocket import (
     API_VERSION,
+    HEAT_PATCH_KEYS,
     SWITCH_KEYS,
+    CardPatchUpdate,
     CardState,
+    CardStateUpdate,
     CardStopped,
-    CardUpdate,
     kind_names,
 )
 
@@ -140,7 +142,9 @@ def contract() -> dict[str, Any]:
     return {
         "api_version": API_VERSION,
         "card_state": list(get_type_hints(CardState)),
-        "card_update": list(get_type_hints(CardUpdate)),
+        "card_update": list(get_type_hints(CardStateUpdate)),
+        "card_patch": list(get_type_hints(CardPatchUpdate)),
+        "heat_patch_keys": list(HEAT_PATCH_KEYS),
         "card_stopped": list(get_type_hints(CardStopped)),
         "entities": list(SWITCH_KEYS),
         "unavailable_states": sorted(UNAVAILABLE_STATES),

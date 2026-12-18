@@ -3,7 +3,11 @@
 * ``heizplan/state`` - one-shot :class:`CardState`.
 * ``heizplan/subscribe`` - sends a :class:`CardUpdate` with the full state
   right away and again after every change of the coordinator. Changes within
-  one event loop iteration are sent as one update.
+  one event loop iteration are sent as one update. With ``partial: true`` (added
+  in 1.1, optional) an update of nothing but ``heat`` carries only the changed
+  keys (:class:`CardPatch`, :data:`HEAT_PATCH_KEYS`); the first update and any
+  other change are always the full state. Cards that do not send ``partial``
+  keep getting the full state.
 
 The card only reads here; it writes through the ``heizplan.*`` actions (so
 the same permission rules apply as for automations). Both commands are open
@@ -32,7 +36,7 @@ from .const import DOMAIN
 from .coordinator import HeizplanCoordinator, loaded_coordinator
 from .entity import entity_unique_id
 from .preheat import direction_sensor
-from .runtime import ChangeKind
+from .runtime import ChangeKind, heat_as_dict
 
 # Bump for changes that break the card (removed or renamed keys). New keys
 # do not need a new version: the card ignores what it does not know.
@@ -46,6 +50,11 @@ HOLIDAY: Final = "Feiertag"  # name of a holiday the calendar has no name for
 
 # switches of the service device the card toggles (unique id suffix -> key)
 SWITCH_KEYS: Final = ("active", "away")
+
+# Keys of CardState a pure HEAT change can alter (see ``heat.HeatWatch``: it notifies HEAT
+# only for the demand of rooms; ``next_rise`` and everything else change with DECISIONS or
+# SETTINGS). A partial update carries exactly these.
+HEAT_PATCH_KEYS: Final = ("heat",)
 
 _KIND_NAMES: Final = {
     ChangeKind.ROOMS: "rooms",
@@ -92,12 +101,23 @@ class CardState(TypedDict):
     )
 
 
-class CardUpdate(TypedDict):
-    """Event of ``heizplan/subscribe``."""
+class CardStateUpdate(TypedDict):
+    """Event of ``heizplan/subscribe`` with the full state."""
 
     kinds: list[str]  # names of the ChangeKind flags; all of them on the first event
     entity_ids: list[str] | None  # rooms the change is about; None = any or all
     state: CardState
+
+
+class CardPatchUpdate(TypedDict):
+    """Event of a ``partial`` subscription for a pure heat change; added in 1.1."""
+
+    kinds: list[str]  # always ["heat"]
+    entity_ids: list[str] | None
+    patch: dict[str, Any]  # HEAT_PATCH_KEYS of CardState; each replaces the card's key
+
+
+type CardUpdate = CardStateUpdate | CardPatchUpdate
 
 
 class CardStopped(TypedDict):
@@ -173,7 +193,10 @@ class _Subscription:
         connection: ActiveConnection,
         msg_id: int,
         coordinator: HeizplanCoordinator,
+        *,
+        partial: bool,
     ) -> None:
+        self.partial = partial
         self.hass = hass
         self.connection = connection
         self.msg_id = msg_id
@@ -194,11 +217,19 @@ class _Subscription:
 
     @callback
     def send(self, kind: ChangeKind, entity_ids: set[str] | None) -> None:
-        update: CardUpdate = {
-            "kinds": kind_names(kind),
-            "entity_ids": sorted(entity_ids) if entity_ids is not None else None,
-            "state": card_state(self.hass, self.coordinator),
-        }
+        kinds = kind_names(kind)
+        ids = sorted(entity_ids) if entity_ids is not None else None
+        update: CardUpdate
+        if self.partial and kind == ChangeKind.HEAT:
+            # straight from the heat watcher: no snapshot, no stored data
+            patch = {"heat": heat_as_dict(self.coordinator.heat_watch.demands())}
+            update = {"kinds": kinds, "entity_ids": ids, "patch": patch}
+        else:
+            update = {
+                "kinds": kinds,
+                "entity_ids": ids,
+                "state": card_state(self.hass, self.coordinator),
+            }
         self.connection.send_message(event_message(self.msg_id, update))
 
     @callback
@@ -228,7 +259,12 @@ class _Subscription:
         self.send(kind, entity_ids)
 
 
-@websocket_command({probatio.Required("type"): WS_SUBSCRIBE})
+@websocket_command(
+    {
+        probatio.Required("type"): WS_SUBSCRIBE,
+        probatio.Optional("partial", default=False): bool,
+    }
+)
 @callback
 def ws_subscribe(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
     """Send the state now and after every change."""
@@ -236,7 +272,7 @@ def ws_subscribe(hass: HomeAssistant, connection: ActiveConnection, msg: dict[st
     if coordinator is None:
         _not_loaded(connection, msg["id"])
         return
-    subscription = _Subscription(hass, connection, msg["id"], coordinator)
+    subscription = _Subscription(hass, connection, msg["id"], coordinator, partial=msg["partial"])
     connection.subscriptions[msg["id"]] = subscription.unsubscribe
     connection.send_result(msg["id"])
     subscription.send(ChangeKind.ALL, None)

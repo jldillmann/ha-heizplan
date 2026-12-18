@@ -38,6 +38,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 import probatio
 import pytest
+from pytest_homeassistant_custom_component.typing import WebSocketGenerator
 import yaml
 
 from custom_components.heizplan.const import (
@@ -54,7 +55,7 @@ from custom_components.heizplan.models import (
     OverrideKind,
     Slot,
 )
-from custom_components.heizplan.runtime import NextChange
+from custom_components.heizplan.runtime import ChangeKind, NextChange
 from custom_components.heizplan.settings import (
     SETTING_BOUNDS,
     SETTING_NAMES,
@@ -375,6 +376,26 @@ async def test_frozen_export_imports_without_settings(
 
 def test_websocket_api_version_is_1() -> None:
     assert API_VERSION == 1
+
+
+async def test_old_subscribe_still_gets_the_full_state(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    hass_ws_client: WebSocketGenerator,  # after the clock is frozen (token times)
+    climate_calls: ClimateCalls,
+) -> None:
+    """A 1.0 card subscribes without ``partial``: every event, also HEAT, carries ``state``."""
+    entry = await setup_heizplan()
+    client = await hass_ws_client(hass)
+    await client.send_json_auto_id({"type": "heizplan/subscribe"})
+    assert (await client.receive_json())["success"]
+    first = (await client.receive_json())["event"]
+    entry.runtime_data.notify(ChangeKind.HEAT)
+    heat = (await client.receive_json())["event"]
+    for event in (first, heat):
+        assert set(event) == {"kinds", "entity_ids", "state"}
+        assert event["state"]["api_version"] == API_VERSION
+    assert heat["kinds"] == ["heat"]
 
 
 def test_action_fields_are_stable() -> None:

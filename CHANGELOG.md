@@ -15,6 +15,12 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
   Türen, Feiertage, Boost, Sicherung) und prüft wie die Aktion `set_settings`; ungültige Werte
   erscheinen am Feld. Die Werte bleiben in der Speicherdatei von Heizplan (die Optionen bleiben leer,
   kein Neuladen).
+- WebSocket: `heizplan/subscribe` kennt das optionale Feld `partial` (Standard `false`). Mit
+  `partial: true` sendet Heizplan bei einer reinen Änderung des Wärmebedarfs (`heat`) nur die
+  geänderten Schlüssel (`patch`, derzeit `heat`) statt des vollständigen Zustands. Das erste Ereignis
+  und alle anderen Änderungen enthalten weiter den vollständigen `state`; ältere Karten ohne
+  `partial` bekommen unverändert immer den ganzen Zustand. `API_VERSION` bleibt 1. Die Karte
+  abonniert mit `partial: true` und führt den Patch in ihren Zustand ein.
 
 ### Entfernt
 
