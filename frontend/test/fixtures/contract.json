@@ -32,6 +32,14 @@
     "entity_ids",
     "state"
   ],
+  "card_patch": [
+    "kinds",
+    "entity_ids",
+    "patch"
+  ],
+  "heat_patch_keys": [
+    "heat"
+  ],
   "card_stopped": [
     "stopped"
   ],

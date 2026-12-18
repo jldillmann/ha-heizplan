@@ -10,7 +10,9 @@ import {
   API_VERSION,
   CARD_STATE_KEYS,
   CARD_STOPPED_KEYS,
+  CARD_PATCH_KEYS,
   CARD_UPDATE_KEYS,
+  HEAT_PATCH_KEYS,
   DECISION_KEYS,
   DEVIATION_KEYS,
   ENTITY_KEYS,
@@ -30,6 +32,8 @@ describe("types.ts mirrors models.py, settings.py and websocket.py", () => {
   it.each([
     ["card_state", CARD_STATE_KEYS],
     ["card_update", CARD_UPDATE_KEYS],
+    ["card_patch", CARD_PATCH_KEYS],
+    ["heat_patch_keys", HEAT_PATCH_KEYS],
     ["card_stopped", CARD_STOPPED_KEYS],
     ["entities", ENTITY_KEYS],
     ["settings", SETTINGS_KEYS],
@@ -44,7 +48,7 @@ describe("types.ts mirrors models.py, settings.py and websocket.py", () => {
     ["next_change", NEXT_CHANGE_KEYS],
   ] as const)("%s", (name, keys) => {
     expect([...keys].sort()).toEqual([...contract[name]].sort());
-    if (name !== "entities") expect(KEY_CHECKS[name]).toBe(true);
+    if (name !== "entities" && name !== "heat_patch_keys") expect(KEY_CHECKS[name]).toBe(true);
   });
 
   it("knows the states of an unreachable thermostat", () => {

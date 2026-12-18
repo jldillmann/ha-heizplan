@@ -64,7 +64,10 @@ export function subscribeState(hass: HomeAssistant, handlers: SubscriptionHandle
 
   const start = async (): Promise<void> => {
     try {
-      const unsub = await hass.connection.subscribeMessage(onEvent, { type: "heizplan/subscribe" });
+      const unsub = await hass.connection.subscribeMessage(onEvent, {
+        type: "heizplan/subscribe",
+        partial: true,
+      });
       if (closed) {
         await unsub().catch(() => undefined);
         return;

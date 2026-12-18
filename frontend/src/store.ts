@@ -6,13 +6,25 @@
 
 import { subscribeState } from "./api";
 import type { HomeAssistant } from "./hass";
-import type { CardState } from "./types";
+import type { CardState, CardUpdate } from "./types";
 
 export interface StoreSnapshot {
   /** latest state, undefined until the first update */
   state?: CardState;
   /** reason why there is no live state (connection or reload), else null */
   error: string | null;
+}
+
+/**
+ * The state after an update: a full `state` replaces it; a `patch` replaces its keys
+ * (shallow) in the current state. Without a state there is nothing to patch: undefined.
+ */
+export function applyUpdate(
+  current: CardState | undefined,
+  update: CardUpdate,
+): CardState | undefined {
+  if ("state" in update) return update.state;
+  return current ? { ...current, ...update.patch } : undefined;
 }
 
 export type StoreListener = (snapshot: StoreSnapshot) => void;
@@ -57,7 +69,8 @@ export class HeizplanStore {
     if (this.close) return;
     this.close = this.subscribeToServer(this.hass, {
       update: (update) => {
-        this.publish({ state: update.state, error: null });
+        const state = applyUpdate(this.snapshot.state, update);
+        if (state) this.publish({ state, error: null });
       },
       error: (message) => {
         this.publish({ state: this.snapshot.state, error: message });
