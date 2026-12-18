@@ -75,11 +75,6 @@ SECTIONS: Final[dict[str, tuple[str, ...]]] = {
 ERROR_KEYS: Final = frozenset(
     {"invalid_setting", "invalid_preheat_sensor", "invalid_preheat_direction_sensor"}
 )
-# Field an error without a ``setting`` placeholder belongs to.
-ERROR_FIELDS: Final = {
-    "invalid_preheat_sensor": "preheat_sensor",
-    "invalid_preheat_direction_sensor": "preheat_direction_sensor",
-}
 
 _DEFAULTS: Final = Settings()
 _WEEKDAY_KEY: Final = "weekday"  # translation key of the weekday selector
@@ -232,20 +227,25 @@ def flatten(user_input: Mapping[str, Any]) -> dict[str, Any]:
 
 def _form_error(
     err: ServiceValidationError | InvalidSettingError,
-) -> tuple[str, str, dict[str, str]]:
-    """(field, error key, placeholders) of a rejected value."""
+) -> tuple[str, dict[str, str]]:
+    """(error key, placeholders) of a rejected value."""
     if isinstance(err, InvalidSettingError):
-        return err.setting, "invalid_setting", {"setting": err.setting, "error": err.message}
+        return "invalid_setting", {"setting": err.setting, "error": err.message}
     key = err.translation_key or ""
-    placeholders = {k: str(v) for k, v in (err.translation_placeholders or {}).items()}
     if key not in ERROR_KEYS:
-        return "base", "invalid_setting", {"setting": "", "error": str(err)}
-    field = placeholders.get("setting") or ERROR_FIELDS.get(key, "base")
-    return field, key, placeholders
+        return "invalid_value", {"error": str(err)}
+    return key, {k: str(v) for k, v in (err.translation_placeholders or {}).items()}
 
 
 class HeizplanOptionsFlow(OptionsFlow):
     """Edit the settings in the store (the single source of truth)."""
+
+    def __init__(self) -> None:
+        """Start without a shown form."""
+        # Settings as the form first showed them: a submit only applies what the user
+        # changed against these, so a newer change from the card is never overwritten
+        # with the stale value the form still shows.
+        self._base: dict[str, Any] | None = None
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Show the settings; apply them like ``heizplan.set_settings``."""
@@ -258,21 +258,27 @@ class HeizplanOptionsFlow(OptionsFlow):
         errors: dict[str, str] = {}
         placeholders: dict[str, str] = {"setting": "", "error": "", "entity_id": ""}
         shown = current_dict
+        if self._base is None:
+            self._base = current_dict
 
         if user_input is not None:
             entered = flatten(user_input)
             shown = {**current_dict, **entered}
-            # only what changed, like the card: an unchanged distance sensor must not
-            # trigger the sensor check, a changed one detects its direction sensor
-            values = {name: value for name, value in entered.items() if value != current_dict[name]}
+            # only what the user changed in the form, like the card: an unchanged distance
+            # sensor must not trigger the sensor check, a changed one detects its direction
+            # sensor; values changed elsewhere meanwhile stay as they are now
+            base = self._base
+            values = {name: value for name, value in entered.items() if value != base[name]}
             try:
                 if values:
                     settings = merge_settings(current, values)
                     check_preheat_settings(self.hass, values, settings)
                     await coordinator.async_set_settings(settings)
             except (ServiceValidationError, InvalidSettingError) as err:
-                field, key, extra = _form_error(err)
-                errors[field] = key
+                # On "base": a field error inside a collapsed section may not be visible;
+                # the placeholders name the setting.
+                key, extra = _form_error(err)
+                errors["base"] = key
                 placeholders.update(extra)
             else:
                 return self.async_create_entry(data={})

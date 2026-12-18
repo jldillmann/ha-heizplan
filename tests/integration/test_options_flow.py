@@ -74,7 +74,7 @@ def test_sections_cover_every_setting_once() -> None:
 def test_error_keys_and_labels_are_translated() -> None:
     strings = json.loads((COMPONENT / "strings.json").read_text(encoding="utf-8"))
     options = strings["options"]
-    assert set(options["error"]) == set(ERROR_KEYS)
+    assert set(options["error"]) == set(ERROR_KEYS) | {"invalid_value"}
     sections = options["step"]["init"]["sections"]
     assert set(sections) == set(SECTIONS)
     for key, names in SECTIONS.items():
@@ -140,6 +140,26 @@ async def test_submit_changes_the_store_and_notifies(
     assert any(kind & ChangeKind.SETTINGS for kind in seen)
 
 
+async def test_change_made_elsewhere_while_the_form_is_open_survives(
+    hass: HomeAssistant, setup_heizplan: SetupHeizplan, climate_calls: ClimateCalls
+) -> None:
+    """The form still shows the old value of a setting the card changed meanwhile: a
+    submit applies only what the user changed in the form, never the stale value."""
+    entry = await setup_heizplan()
+    coordinator = _coordinator(entry)
+    result = await _open(hass, entry)
+    await hass.services.async_call(
+        "heizplan", "set_settings", {"values": {"away_temperature": 16.0}}, blocking=True
+    )
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], _submit(boost_minutes=60)
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    settings = coordinator.data.settings
+    assert settings.boost_minutes == 60
+    assert settings.away_temperature == 16.0
+
+
 async def test_options_stay_empty_and_entry_is_not_reloaded(
     hass: HomeAssistant, setup_heizplan: SetupHeizplan, climate_calls: ClimateCalls
 ) -> None:
@@ -167,7 +187,7 @@ async def test_invalid_value_is_a_form_error(
         result["flow_id"], _submit(notify_action="notify.send_message")
     )
     assert result["type"] is FlowResultType.FORM
-    assert result["errors"] == {"notify_action": "invalid_setting"}
+    assert result["errors"] == {"base": "invalid_setting"}
     assert _coordinator(entry).data.settings.notify_action == ""
     # the form keeps what was entered
     assert _form_values(result)["notifications"]["notify_action"] == "notify.send_message"
@@ -183,7 +203,7 @@ async def test_invalid_preheat_sensor_is_a_form_error(
         result["flow_id"], _submit(preheat_sensor="sensor.wohnzimmer_temperatur")
     )
     assert result["type"] is FlowResultType.FORM
-    assert result["errors"] == {"preheat_sensor": "invalid_preheat_sensor"}
+    assert result["errors"] == {"base": "invalid_preheat_sensor"}
     assert result["description_placeholders"]["entity_id"] == "sensor.wohnzimmer_temperatur"
     assert _coordinator(entry).data.settings.preheat_sensor == ""
 

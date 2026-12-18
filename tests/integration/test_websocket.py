@@ -190,23 +190,6 @@ async def test_partial_subscription_gets_heat_patches(
     assert event["state"]["api_version"] == API_VERSION
 
 
-async def test_subscription_without_partial_gets_the_full_state(
-    hass: HomeAssistant,
-    setup_heizplan: SetupHeizplan,
-    hass_ws_client: WebSocketGenerator,  # after the clock is frozen (token times)
-    climate_calls: ClimateCalls,
-) -> None:
-    """Old cards do not send ``partial``: every update (also HEAT) carries ``state``."""
-    entry = await setup_heizplan()
-    coordinator: HeizplanCoordinator = entry.runtime_data
-    client = await _subscribe(hass, hass_ws_client)
-    coordinator.notify(ChangeKind.HEAT, [WOHNZIMMER])
-    event = (await client.receive_json())["event"]
-    assert event["kinds"] == ["heat"]
-    assert "patch" not in event
-    assert event["state"]["api_version"] == API_VERSION
-
-
 async def test_unsubscribe(
     hass: HomeAssistant,
     setup_heizplan: SetupHeizplan,

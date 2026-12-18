@@ -619,6 +619,7 @@
     },
     "error": {
       "invalid_setting": "Ungültiger Wert {setting}: {error}",
+      "invalid_value": "Ungültiger Wert: {error}",
       "invalid_preheat_sensor": "{entity_id} ist kein Entfernungssensor: weder ein Entfernungssensor der Proximity-Integration noch ein Sensor mit Längeneinheit.",
       "invalid_preheat_direction_sensor": "Den Richtungssensor {entity_id} gibt es nicht."
     },

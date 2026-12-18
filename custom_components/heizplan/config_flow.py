@@ -8,7 +8,6 @@ from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResu
 from homeassistant.core import callback
 
 from .const import DOMAIN
-from .options_flow import HeizplanOptionsFlow
 
 
 class HeizplanConfigFlow(ConfigFlow, domain=DOMAIN):
@@ -21,6 +20,8 @@ class HeizplanConfigFlow(ConfigFlow, domain=DOMAIN):
     @callback
     def async_get_options_flow(config_entry: ConfigEntry) -> OptionsFlow:
         """The options flow edits the settings (not ``entry.options``)."""
+        from .options_flow import HeizplanOptionsFlow  # noqa: PLC0415 - keeps the config flow light
+
         return HeizplanOptionsFlow()
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
