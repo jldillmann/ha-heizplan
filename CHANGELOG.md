@@ -7,14 +7,17 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 
 ## [Unreleased]
 
+## [1.1.0] – 2026-12-18
+
 ### Hinzugefügt
 
 - Konfigurieren: Unter Einstellungen → Geräte & Dienste → Heizplan → **Konfigurieren** lassen sich
   alle Einstellungen bearbeiten, als Alternative zum Zahnrad-Dialog der Karte. Das Formular hat
   zuklappbare Bereiche (Anwesenheit, Manuelle Änderung, Vorheizen, Benachrichtigungen, Fenster und
   Türen, Feiertage, Boost, Sicherung) und prüft wie die Aktion `set_settings`; ungültige Werte
-  erscheinen am Feld. Die Werte bleiben in der Speicherdatei von Heizplan (die Optionen bleiben leer,
-  kein Neuladen).
+  werden oben im Formular gemeldet. Übernommen wird nur, was im Formular geändert wurde – eine
+  gleichzeitige Änderung über die Karte bleibt erhalten. Die Werte bleiben in der Speicherdatei von
+  Heizplan (die Optionen bleiben leer, kein Neuladen).
 - WebSocket: `heizplan/subscribe` kennt das optionale Feld `partial` (Standard `false`). Mit
   `partial: true` sendet Heizplan bei einer reinen Änderung des Wärmebedarfs (`heat`) nur die
   geänderten Schlüssel (`patch`, derzeit `heat`) statt des vollständigen Zustands. Das erste Ereignis
@@ -503,7 +506,8 @@ Erste Vorabversion zum Testen in einer echten Installation (Neueinrichtung, kein
 - Diagnose-Test fand seinen Snapshot je nach Ladereihenfolge der pytest-Plugins
   nicht.
 
-[Unreleased]: https://github.com/jldillmann/ha-heizplan/compare/v1.0.2...HEAD
+[Unreleased]: https://github.com/jldillmann/ha-heizplan/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/jldillmann/ha-heizplan/releases/tag/v1.1.0
 [1.0.2]: https://github.com/jldillmann/ha-heizplan/releases/tag/v1.0.2
 [1.0.1]: https://github.com/jldillmann/ha-heizplan/releases/tag/v1.0.1
 [1.0.0]: https://github.com/jldillmann/ha-heizplan/releases/tag/v1.0.0
