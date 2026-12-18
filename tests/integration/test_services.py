@@ -334,7 +334,12 @@ async def test_export_import_round_trip(
 
     other = HeizplanData.from_dict({"rooms": {BAD: room({"t": "06:00", "temp": 19.0})}})
     other.away = True
-    response = await call(hass, "import", {"data": other.to_dict()}, return_response=True)
+    response = await call(
+        hass,
+        "import",
+        {"data": {"version": STORAGE_VERSION, "data": other.to_dict()}},
+        return_response=True,
+    )
     assert response == {"rooms": 1, "previous": exported}
     coordinator = coordinator_of(entry)
     assert list(coordinator.data.rooms) == [BAD]
@@ -360,12 +365,6 @@ async def test_import_migrates_older_exports(
     migrate.assert_called_once_with(1, 0, old["data"])
     data = coordinator_of(entry).data
     assert list(data.rooms) == [BAD]
-
-    # exports from before the schema version (bare data) are still accepted
-    await call(hass, "import", {"data": {"rooms": {WOHNZIMMER: DEFAULT_PLAN}, "away": True}})
-    data = coordinator_of(entry).data
-    assert list(data.rooms) == [WOHNZIMMER]
-    assert data.away is True
 
 
 @pytest.mark.parametrize(
@@ -408,9 +407,15 @@ async def test_import_needs_data(
 @pytest.mark.parametrize(
     "data",
     [
-        pytest.param({"rooms": {WOHNZIMMER: {"days": [[{"t": "x"}]] * 7}}}, id="bad_slot"),
         pytest.param(
-            {"rooms": {}, "overrides": {WOHNZIMMER: {"since": "2026-12-10T05:00"}}},
+            {"version": 1, "data": {"rooms": {WOHNZIMMER: {"days": [[{"t": "x"}]] * 7}}}},
+            id="bad_slot",
+        ),
+        pytest.param(
+            {
+                "version": 1,
+                "data": {"rooms": {}, "overrides": {WOHNZIMMER: {"since": "2026-12-10T05:00"}}},
+            },
             id="naive_override",
         ),
     ],
@@ -431,32 +436,33 @@ async def test_import_invalid(
 
 
 @pytest.mark.parametrize(
-    "data",
+    ("data", "key"),
     [
-        pytest.param({}, id="empty"),
-        pytest.param({"room": {WOHNZIMMER: DEFAULT_PLAN}}, id="typo"),
+        pytest.param({}, "import_no_version", id="empty"),
+        pytest.param({"rooms": {WOHNZIMMER: DEFAULT_PLAN}}, "import_no_version", id="bare"),
     ],
 )
-async def test_import_without_rooms_is_rejected(
+async def test_import_without_version_or_rooms_is_rejected(
     hass: HomeAssistant,
     setup_heizplan: SetupHeizplan,
     climate_calls: ClimateCalls,
     data: dict[str, Any],
+    key: str,
 ) -> None:
-    """Data without rooms (or plans) never wipes the plans."""
+    """Data without version (since 1.1) or rooms never wipes the plans."""
     entry = await setup_heizplan()
     before = coordinator_of(entry).data.to_dict()
     with pytest.raises(ServiceValidationError) as err:
         await call(hass, "import", {"data": data})
-    assert err.value.translation_key == "import_no_rooms"
+    assert err.value.translation_key == key
     assert coordinator_of(entry).data.to_dict() == before
 
 
 @pytest.mark.parametrize(
     "data",
     [
-        pytest.param({"rooms": {}}, id="bare"),
         pytest.param({"version": 1, "minor_version": 1, "data": {"rooms": {}}}, id="versioned"),
+        pytest.param({"version": 1, "data": {"rooms": {}}}, id="no_minor"),
     ],
 )
 async def test_import_empty_needs_allow_empty(
@@ -483,7 +489,7 @@ async def test_import_empty_needs_allow_empty(
 @pytest.mark.parametrize(
     ("service", "data"),
     [
-        ("import", {"data": {"rooms": {}}, "allow_empty": True}),
+        ("import", {"data": {"version": 1, "data": {"rooms": {}}}, "allow_empty": True}),
         ("set_settings", {"values": {"boost_minutes": 10}}),
         ("delete_plan", {"entity_id": WOHNZIMMER}),
         ("backup", {}),
@@ -525,7 +531,7 @@ async def test_import_response_for_admin(
     response = await call(
         hass,
         "import",
-        {"data": {"rooms": {BAD: DEFAULT_PLAN}}},
+        {"data": {"version": 1, "data": {"rooms": {BAD: DEFAULT_PLAN}}}},
         context=Context(user_id=hass_admin_user.id),
         return_response=True,
     )
@@ -584,11 +590,12 @@ async def test_import_without_settings(
     other = HeizplanData.from_dict(
         {"rooms": {BAD: room({"t": "06:00", "temp": 19.0})}, "settings": {"boost_minutes": 10}}
     )
-    await call(hass, "import", {"data": other.to_dict(), "include_settings": False})
+    export = {"version": STORAGE_VERSION, "data": other.to_dict()}
+    await call(hass, "import", {"data": export, "include_settings": False})
     coordinator = coordinator_of(entry)
     assert list(coordinator.data.rooms) == [BAD]
     assert coordinator.data.settings.boost_minutes == 45
-    await call(hass, "import", {"data": other.to_dict()})
+    await call(hass, "import", {"data": export})
     assert coordinator.data.settings.boost_minutes == 10
 
 

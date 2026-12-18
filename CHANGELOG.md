@@ -7,6 +7,13 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 
 ## [Unreleased]
 
+### Entfernt
+
+- Import: Exporte ohne Versionsangabe (selbst gebaute Dateien aus der Zeit vor 0.9) werden nicht mehr
+  angenommen. Die Aktion `heizplan.import` meldet „Die Datei hat keine Versionsangabe. Bitte mit
+  Heizplan neu exportieren.“ und ändert nichts. Exporte und Sicherungszeilen von Heizplan tragen
+  die Version immer.
+
 ## [1.0.2] – 2026-12-15
 
 ### Hinzugefügt

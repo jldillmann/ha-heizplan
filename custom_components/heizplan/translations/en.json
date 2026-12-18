@@ -44,6 +44,9 @@
     "import_empty": {
       "message": "Die Daten enthalten keinen einzigen Raum. Ein Import würde alle Pläne löschen; dafür „Leeren Import erlauben“ einschalten."
     },
+    "import_no_version": {
+      "message": "Die Datei hat keine Versionsangabe. Bitte mit Heizplan neu exportieren."
+    },
     "import_newer_version": {
       "message": "Der Export stammt aus einer neueren Version der Integration (Schema {version}). Bitte zuerst die Integration aktualisieren. Es wurde nichts geändert."
     },
