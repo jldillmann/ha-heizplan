@@ -47,20 +47,17 @@ def parse_import(raw: Mapping[str, Any]) -> tuple[HeizplanData, bool]:
 
     Without state (a backup line) the caller keeps the live switches, away
     state and overrides (:meth:`.models.HeizplanData.keep_state_of`). Raises a
-    translated validation error.
-
-    An object without ``version`` is treated as the storage content of 1.1.
+    translated validation error; an object without ``version`` is rejected.
     """
     try:
-        major, minor, content = 1, 1, raw
-        if VERSION_KEY in raw:
-            major, minor = int(raw[VERSION_KEY]), int(raw.get(MINOR_VERSION_KEY, 1))
-            if major > STORAGE_VERSION:
-                raise service_error("import_newer_version", version=f"{major}.{minor}")
-            inner = raw.get(DATA_KEY)
-            if not isinstance(inner, Mapping):
-                raise service_error("import_no_rooms")
-            content = inner
+        if VERSION_KEY not in raw:
+            raise service_error("import_no_version")
+        major, minor = int(raw[VERSION_KEY]), int(raw.get(MINOR_VERSION_KEY, 1))
+        if major > STORAGE_VERSION:
+            raise service_error("import_newer_version", version=f"{major}.{minor}")
+        content = raw.get(DATA_KEY)
+        if not isinstance(content, Mapping):
+            raise service_error("import_no_rooms")
         # A typo or an empty object must never wipe all plans.
         if ROOMS_KEY not in content:
             raise service_error("import_no_rooms")

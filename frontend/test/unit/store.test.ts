@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { SubscriptionHandlers } from "../../src/api";
 import type { HomeAssistant } from "../../src/hass";
-import { HeizplanStore, storeFor, type StoreSnapshot } from "../../src/store";
+import { applyUpdate, HeizplanStore, storeFor, type StoreSnapshot } from "../../src/store";
 import type { CardState, CardUpdate } from "../../src/types";
 
 const hass = { connection: {} } as unknown as HomeAssistant;
@@ -23,7 +23,45 @@ function fake() {
   return { server, store: new HeizplanStore(hass, subscribe) };
 }
 
+describe("applyUpdate", () => {
+  const base = { version: "1", heat: { a: 1 }, away: false } as unknown as CardState;
+
+  it("replaces the state with a full update", () => {
+    expect(applyUpdate(base, state("2"))?.version).toBe("2");
+    expect(applyUpdate(undefined, state("2"))?.version).toBe("2");
+  });
+
+  it("replaces only the keys of a patch (shallow)", () => {
+    const heat = { b: 2 } as unknown as CardState["heat"];
+    const next = applyUpdate(base, { kinds: ["heat"], entity_ids: null, patch: { heat } });
+    expect(next).toEqual({ version: "1", heat: { b: 2 }, away: false });
+    expect(next?.heat).toBe(heat); // replaced, not merged
+    expect(base.heat).toEqual({ a: 1 }); // the old state is not changed
+  });
+
+  it("ignores a patch while there is no state", () => {
+    const heat = {} as CardState["heat"];
+    expect(applyUpdate(undefined, { kinds: ["heat"], entity_ids: null, patch: { heat } })).toBe(
+      undefined,
+    );
+  });
+});
+
 describe("HeizplanStore", () => {
+  it("merges a patch into the state and ignores one before the first state", () => {
+    const { server, store } = fake();
+    const seen: StoreSnapshot[] = [];
+    store.subscribe((s) => seen.push(s));
+    const heat = { x: 1 } as unknown as CardState["heat"];
+    server.handlers?.update({ kinds: ["heat"], entity_ids: null, patch: { heat } });
+    expect(seen).toHaveLength(0);
+    server.handlers?.update(state("1"));
+    server.handlers?.update({ kinds: ["heat"], entity_ids: null, patch: { heat } });
+    expect(seen).toHaveLength(2);
+    expect(seen[1]?.state?.version).toBe("1");
+    expect(seen[1]?.state?.heat).toBe(heat);
+  });
+
   it("publishes an update of the heat kind (heat demand changes only)", () => {
     const { server, store } = fake();
     const seen: StoreSnapshot[] = [];

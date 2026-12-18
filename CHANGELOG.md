@@ -7,6 +7,28 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 
 ## [Unreleased]
 
+### Hinzugefügt
+
+- Konfigurieren: Unter Einstellungen → Geräte & Dienste → Heizplan → **Konfigurieren** lassen sich
+  alle Einstellungen bearbeiten, als Alternative zum Zahnrad-Dialog der Karte. Das Formular hat
+  zuklappbare Bereiche (Anwesenheit, Manuelle Änderung, Vorheizen, Benachrichtigungen, Fenster und
+  Türen, Feiertage, Boost, Sicherung) und prüft wie die Aktion `set_settings`; ungültige Werte
+  erscheinen am Feld. Die Werte bleiben in der Speicherdatei von Heizplan (die Optionen bleiben leer,
+  kein Neuladen).
+- WebSocket: `heizplan/subscribe` kennt das optionale Feld `partial` (Standard `false`). Mit
+  `partial: true` sendet Heizplan bei einer reinen Änderung des Wärmebedarfs (`heat`) nur die
+  geänderten Schlüssel (`patch`, derzeit `heat`) statt des vollständigen Zustands. Das erste Ereignis
+  und alle anderen Änderungen enthalten weiter den vollständigen `state`; ältere Karten ohne
+  `partial` bekommen unverändert immer den ganzen Zustand. `API_VERSION` bleibt 1. Die Karte
+  abonniert mit `partial: true` und führt den Patch in ihren Zustand ein.
+
+### Entfernt
+
+- Import: Exporte ohne Versionsangabe (selbst gebaute Dateien aus der Zeit vor 0.9) werden nicht mehr
+  angenommen. Die Aktion `heizplan.import` meldet „Die Datei hat keine Versionsangabe. Bitte mit
+  Heizplan neu exportieren.“ und ändert nichts. Exporte und Sicherungszeilen von Heizplan tragen
+  die Version immer.
+
 ## [1.0.2] – 2026-12-15
 
 ### Hinzugefügt

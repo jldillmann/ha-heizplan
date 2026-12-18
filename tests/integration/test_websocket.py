@@ -11,7 +11,12 @@ from pytest_homeassistant_custom_component.typing import WebSocketGenerator
 from custom_components.heizplan.const import DOMAIN
 from custom_components.heizplan.coordinator import HeizplanCoordinator
 from custom_components.heizplan.runtime import ChangeKind
-from custom_components.heizplan.websocket import API_VERSION, kind_names
+from custom_components.heizplan.websocket import (
+    API_VERSION,
+    HEAT_PATCH_KEYS,
+    card_state,
+    kind_names,
+)
 
 from .conftest import BAD, DEFAULT_PLAN, WOHNZIMMER, ClimateCalls, SetupHeizplan, set_climate
 
@@ -88,9 +93,9 @@ async def test_not_loaded(hass: HomeAssistant, hass_ws_client: WebSocketGenerato
         assert msg["error"]["code"] == "not_loaded"
 
 
-async def _subscribe(hass: HomeAssistant, hass_ws_client: WebSocketGenerator) -> Any:
+async def _subscribe(hass: HomeAssistant, hass_ws_client: WebSocketGenerator, **extra: Any) -> Any:
     client = await hass_ws_client(hass)
-    await client.send_json_auto_id({"type": "heizplan/subscribe"})
+    await client.send_json_auto_id({"type": "heizplan/subscribe", **extra})
     msg = await client.receive_json()
     assert msg["success"]
     first = await client.receive_json()
@@ -154,6 +159,35 @@ async def test_subscribe_coalesces(
     event = (await client.receive_json())["event"]
     assert event["kinds"] == ["rooms", "settings", "state"]
     assert event["entity_ids"] is None
+
+
+async def test_partial_subscription_gets_heat_patches(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    hass_ws_client: WebSocketGenerator,  # after the clock is frozen (token times)
+    climate_calls: ClimateCalls,
+) -> None:
+    """partial: the first event and mixed kinds are full; only HEAT alone is a patch."""
+    entry = await setup_heizplan()
+    coordinator: HeizplanCoordinator = entry.runtime_data
+    client = await _subscribe(hass, hass_ws_client, partial=True)  # first event: full state
+
+    coordinator.notify(ChangeKind.HEAT, [WOHNZIMMER])
+    event = (await client.receive_json())["event"]
+    assert event["kinds"] == ["heat"]
+    assert event["entity_ids"] == [WOHNZIMMER]
+    assert "state" not in event
+    assert list(event["patch"]) == list(HEAT_PATCH_KEYS)
+    full = card_state(hass, coordinator)
+    assert event["patch"] == {key: full[key] for key in HEAT_PATCH_KEYS}  # type: ignore[literal-required]
+
+    # HEAT together with another kind is the full state
+    coordinator.notify(ChangeKind.HEAT, [WOHNZIMMER])
+    coordinator.notify(ChangeKind.DECISIONS, [WOHNZIMMER])
+    event = (await client.receive_json())["event"]
+    assert event["kinds"] == ["decisions", "heat"]
+    assert "patch" not in event
+    assert event["state"]["api_version"] == API_VERSION
 
 
 async def test_unsubscribe(

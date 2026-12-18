@@ -198,11 +198,23 @@ export interface CardState {
 
 export type ChangeKindName = "rooms" | "settings" | "state" | "decisions" | "heat";
 
-export interface CardUpdate {
+/** keys of `CardState` a pure heat change can alter (`websocket.HEAT_PATCH_KEYS`) */
+export type HeatPatchKey = "heat";
+
+export interface CardStateUpdate {
   kinds: ChangeKindName[];
   entity_ids: string[] | null;
   state: CardState;
 }
+
+/** subscribed with `partial: true`, a pure heat change: the keys replace those of the state */
+export interface CardPatchUpdate {
+  kinds: ChangeKindName[];
+  entity_ids: string[] | null;
+  patch: Pick<CardState, HeatPatchKey>;
+}
+
+export type CardUpdate = CardStateUpdate | CardPatchUpdate;
 
 /** last event of a subscription when Heizplan is unloaded */
 export interface CardStopped {
@@ -246,7 +258,15 @@ export const CARD_UPDATE_KEYS = [
   "kinds",
   "entity_ids",
   "state",
-] as const satisfies readonly (keyof CardUpdate)[];
+] as const satisfies readonly (keyof CardStateUpdate)[];
+
+export const CARD_PATCH_KEYS = [
+  "kinds",
+  "entity_ids",
+  "patch",
+] as const satisfies readonly (keyof CardPatchUpdate)[];
+
+export const HEAT_PATCH_KEYS = ["heat"] as const satisfies readonly HeatPatchKey[];
 
 export const SETTINGS_KEYS = [
   "presence_auto",
@@ -375,7 +395,8 @@ export const ENUMS = {
 // Each list names every key of its interface (fails to compile otherwise).
 export const KEY_CHECKS: Record<string, true> = {
   card_state: true satisfies Exact<CardState, typeof CARD_STATE_KEYS>,
-  card_update: true satisfies Exact<CardUpdate, typeof CARD_UPDATE_KEYS>,
+  card_update: true satisfies Exact<CardStateUpdate, typeof CARD_UPDATE_KEYS>,
+  card_patch: true satisfies Exact<CardPatchUpdate, typeof CARD_PATCH_KEYS>,
   settings: true satisfies Exact<Settings, typeof SETTINGS_KEYS>,
   room_plan: true satisfies Exact<RoomPlan, typeof ROOM_PLAN_KEYS>,
   slot_temperature: true satisfies Exact<TemperatureSlot, typeof SLOT_TEMPERATURE_KEYS>,

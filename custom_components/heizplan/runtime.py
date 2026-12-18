@@ -620,6 +620,11 @@ class RoomSnapshot:
     heat: HeatDemand  # planned and current temperature, demand, heating, blocked by
 
 
+def heat_as_dict(heat: Mapping[str, HeatDemand]) -> dict[str, Any]:
+    """The ``heat`` key of the card state (also sent alone in a partial update)."""
+    return {e: h.as_dict() for e, h in sorted(heat.items())}
+
+
 @dataclass(frozen=True, slots=True)
 class Snapshot:
     """Typed, read-only view of the runtime state."""
@@ -659,7 +664,7 @@ class Snapshot:
             "windows_open": {e: t.isoformat() for e, t in sorted(self.windows.items())},
             "doors_open": {e: t.isoformat() for e, t in sorted(self.doors.items())},
             "thermostats_offline": {e: t.isoformat() for e, t in sorted(self.offline.items())},
-            "heat": {e: h.as_dict() for e, h in sorted(self.heat.items())},
+            "heat": heat_as_dict(self.heat),
             "next_rise": self.next_rise.as_dict() if self.next_rise else None,
         }
         if detail:
