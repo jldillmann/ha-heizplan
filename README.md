@@ -92,9 +92,18 @@ Außerdem schreibt Heizplan jede Schaltung ins Logbuch.
 - **Sichern:** Die Datei in den Heizplan-Einstellungen wählen. Mit **Automatisch in Datei sichern** schreibt Heizplan 2 Minuten nach der letzten Änderung von Plänen, Ausnahmen, geplanten Abwesenheiten oder Einstellungen und täglich um 03:17 Uhr eine Zeile (nur, wenn sich der Inhalt geändert hat). Sofort sichern geht mit **Jetzt sichern** in der Karte oder der Aktion `heizplan.backup` (nur Administratoren). Eine Zeile ist ein Export mit Schemaversion (`version`, `minor_version`, `data`), ohne Schalter und Überschreibungen. Fehlt die Datei, erscheint ein Reparaturhinweis.
 - **Wiederherstellen:** In der Karte die Datei importieren (die neueste Zeile gilt) oder die Aktion `heizplan.import` mit einer Zeile bzw. der Antwort von `heizplan.export` im Feld `data` aufrufen. Ältere Schemaversionen werden beim Import auf den aktuellen Stand gebracht, neuere abgelehnt.
 
+## Einstellungen
+
+Alle Einstellungen lassen sich auf zwei Wegen ändern, beide schreiben dieselben Werte:
+
+- in der Karte über das Zahnrad ⚙ (nur Administratoren),
+- unter **Einstellungen → Geräte & Dienste → Heizplan → Konfigurieren**. Das Formular ist in Bereiche gegliedert (Anwesenheit, Manuelle Änderung, Vorheizen, Benachrichtigungen, Fenster und Türen, Feiertage, Boost, Sicherung); nur der erste ist aufgeklappt.
+
+Die Werte liegen in der Speicherdatei von Heizplan, nicht in den Optionen der Integration. Ein Speichern im Formular lädt die Integration nicht neu. Ist Heizplan nicht geladen, bricht „Konfigurieren“ mit einem Hinweis ab. Ungültige Werte (z. B. ein Sensor ohne Entfernung für das Vorheizen) zeigt das Formular am betroffenen Feld an.
+
 ## Einstellungsbereiche
 
-Karte und Aktion `set_settings` prüfen dieselben Bereiche; gespeicherte Werte außerhalb werden beim Laden und beim Import in den Bereich geholt (mit einer Warnung im Protokoll). Innerhalb von 1.x werden die Bereiche höchstens erweitert.
+Karte, Konfigurieren-Formular und Aktion `set_settings` prüfen dieselben Bereiche; gespeicherte Werte außerhalb werden beim Laden und beim Import in den Bereich geholt (mit einer Warnung im Protokoll). Innerhalb von 1.x werden die Bereiche höchstens erweitert.
 
 | Einstellung | Bereich |
 | --- | --- |

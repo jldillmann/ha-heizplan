@@ -497,5 +497,160 @@
       "name": "Sichern",
       "description": "Hängt alle Pläne, Ausnahmen, geplanten Abwesenheiten und Einstellungen als eine JSON-Zeile an die Sicherungsdatei an (Einstellung „Sicherungsdatei“, ein Benachrichtigungsdienst der File-Integration). Das Format ist das der Aktion „Exportieren“; eine Zeile lässt sich mit „Importieren“ wiederherstellen. Nur für Administratoren."
     }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Einstellungen",
+        "description": "Dieselben Einstellungen wie im Zahnrad-Dialog der Karte. Sie werden in Heizplan gespeichert und gelten sofort.",
+        "sections": {
+          "presence": {
+            "name": "Anwesenheit und Abwesend",
+            "description": "Wann Heizplan „Abwesend“ schaltet und was dann gilt.",
+            "data": {
+              "presence_auto": "Abwesend automatisch erkennen",
+              "persons": "Personen, die zählen",
+              "away_delay_minutes": "Abwesend nach (min)",
+              "away_mode": "Wenn abwesend",
+              "away_temperature": "Absenktemperatur (°C)",
+              "absence_ends_on_return": "Geplante Abwesenheit bei früherer Heimkehr automatisch beenden"
+            },
+            "data_description": {
+              "presence_auto": "Schaltet „Abwesend“ selbst, wenn die gewählten Personen nicht zu Hause sind.",
+              "persons": "Zählt, wenn diese Personen weg sind. Leer = alle Personen.",
+              "away_delay_minutes": "Wartezeit, bevor „Abwesend“ gilt.",
+              "away_mode": "Fehlt ein Preset am Thermostat, wird automatisch die Absenktemperatur genutzt.",
+              "away_temperature": "Gilt bei „Absenktemperatur“ sowie als Ersatz, wenn dem Thermostat das Preset fehlt.",
+              "absence_ends_on_return": "Endet, sobald eine der gezählten Personen nach Hause kommt – mit „Vorheizen bei Heimkehr“ schon auf dem Heimweg. Benötigt „Abwesend automatisch erkennen“."
+            }
+          },
+          "manual": {
+            "name": "Manuelle Änderungen",
+            "description": "Wie lange eine manuelle Änderung am Thermostat gilt. Fenster-, Tür- und Außentemperatur-Abschaltung von Better Thermostat zählen nicht als manuelle Änderung.",
+            "data": {
+              "override_mode": "Gilt",
+              "override_hours": "Dauer (h)"
+            },
+            "data_description": {
+              "override_hours": "Nur bei „Feste Dauer“."
+            }
+          },
+          "preheat": {
+            "name": "Vorheizen bei Heimkehr",
+            "description": "Heizt vor, wenn jemand auf dem Heimweg ist.",
+            "data": {
+              "preheat": "Aktiv",
+              "preheat_sensor": "Entfernungssensor (Proximity)",
+              "preheat_direction_sensor": "Richtungssensor",
+              "preheat_km": "Heizen ab (km)"
+            },
+            "data_description": {
+              "preheat": "Wirkt nur mit „Abwesend automatisch erkennen“.",
+              "preheat_sensor": "Zeigt die Entfernung der nächsten Person zu Zuhause. Integration „Proximity“ mit Zone „Zuhause“ einrichten.",
+              "preheat_direction_sensor": "Leer: Heizplan erkennt den Richtungssensor des gewählten Proximity-Geräts selbst.",
+              "preheat_km": "Startet, sobald jemand in diesen Radius hineinfährt (Ampelstopps egal) oder darin 2 min auf Zuhause zufährt. Erneutes Absenken erst ab doppelter Entfernung."
+            }
+          },
+          "notifications": {
+            "name": "Benachrichtigungen",
+            "description": "Aktion: Nachricht mit Tasten, wird zurückgezogen. Entitäten: einfache Nachricht, z. B. für Telegram/E-Mail.",
+            "data": {
+              "notify_action": "Companion App (Aktion mit Tasten)",
+              "notify_entities": "Benachrichtigungs-Entitäten",
+              "outage_notice": "Warnung bei Ausfall",
+              "outage_minutes": "Warnen nach (min)"
+            },
+            "data_description": {
+              "notify_action": "Eine Aktion notify.mobile_app_… der Companion App. Leer: keine.",
+              "notify_entities": "Gehört eine Entität zum selben Telefon wie die Aktion, sendet Heizplan dorthin nur die Aktion.",
+              "outage_notice": "Gilt für Thermostate mit Plan (leere Batterie, Funkproblem). Ist es wieder da, verschwindet die Meldung."
+            }
+          },
+          "windows": {
+            "name": "Fenster und Türen",
+            "description": "Hinweis, wenn ein Fenster oder eine Tür zu lange offen ist. In der Companion App mit Tasten „Erinnern“ und „Ignorieren“.",
+            "data": {
+              "window_notice": "Hinweis bei offenem Fenster oder offener Tür",
+              "window_minutes": "Hinweis nach (min)",
+              "window_snooze_minutes": "Taste „Erinnern“ nach (min)",
+              "outdoor_sensor": "Außentemperatur",
+              "window_outdoor_max": "Nur melden unter (°C)"
+            },
+            "data_description": {
+              "outdoor_sensor": "Wetter-Entität oder Temperatursensor. Leer: immer melden.",
+              "window_outdoor_max": "Gilt nur mit Außentemperatur."
+            }
+          },
+          "holidays": {
+            "name": "Feiertage",
+            "description": "Feiertage wie ein Wochentag heizen. Eine eigene Ausnahme für das Datum hat immer Vorrang.",
+            "data": {
+              "holidays": "Feiertage wie Wochenende heizen",
+              "holiday_calendar": "Kalender",
+              "holiday_weekday": "Feiertage nutzen den Plan von"
+            },
+            "data_description": {
+              "holiday_calendar": "Integration „Holiday“ hinzufügen (Land, Bundesland), dann hier auswählen."
+            }
+          },
+          "boost": {
+            "name": "Boost",
+            "description": "Nutzt das Boost-Preset von Better Thermostat, falls vorhanden – sonst die Temperatur. Danach gilt automatisch wieder der Plan.",
+            "data": {
+              "boost_minutes": "Dauer (min)",
+              "boost_temperature": "Temperatur (°C)"
+            },
+            "data_description": {}
+          },
+          "backup": {
+            "name": "Sicherung",
+            "description": "Sicherung der Pläne und Einstellungen in eine Datei.",
+            "data": {
+              "backup": "Automatisch in Datei sichern",
+              "backup_target": "Sicherungsdatei (File-Benachrichtigung)"
+            },
+            "data_description": {
+              "backup": "Sichert 2 Minuten nach jeder Änderung und täglich um 03:17 Uhr (inklusive Einstellungen).",
+              "backup_target": "Benachrichtigungs-Entität der File-Integration. Einrichtung: siehe README, Abschnitt „Sicherung und Wiederherstellung“."
+            }
+          }
+        }
+      }
+    },
+    "error": {
+      "invalid_setting": "Ungültiger Wert {setting}: {error}",
+      "invalid_preheat_sensor": "{entity_id} ist kein Entfernungssensor: weder ein Entfernungssensor der Proximity-Integration noch ein Sensor mit Längeneinheit.",
+      "invalid_preheat_direction_sensor": "Den Richtungssensor {entity_id} gibt es nicht."
+    },
+    "abort": {
+      "not_loaded": "Heizplan ist nicht geladen. Bitte erst die Integration neu laden oder den Fehler im Protokoll beheben."
+    }
+  },
+  "selector": {
+    "away_mode": {
+      "options": {
+        "away": "Preset Abwesend",
+        "eco": "Preset Eco",
+        "temperature": "Absenktemperatur"
+      }
+    },
+    "override_mode": {
+      "options": {
+        "next_slot": "Bis zum nächsten Zeitfenster",
+        "duration": "Feste Dauer",
+        "unlimited": "Bis zum Zurücksetzen"
+      }
+    },
+    "weekday": {
+      "options": {
+        "0": "Montag",
+        "1": "Dienstag",
+        "2": "Mittwoch",
+        "3": "Donnerstag",
+        "4": "Freitag",
+        "5": "Samstag",
+        "6": "Sonntag"
+      }
+    }
   }
 }

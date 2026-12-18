@@ -47,10 +47,10 @@ async def test_only_one_instance(hass: HomeAssistant, mock_config_entry: MockCon
     assert result["reason"] == "single_instance_allowed"
 
 
-async def test_has_no_options_flow(hass: HomeAssistant, mock_config_entry: MockConfigEntry) -> None:
-    """There is nothing to configure in the options: everything is in the card and the actions."""
+async def test_has_an_options_flow(hass: HomeAssistant, mock_config_entry: MockConfigEntry) -> None:
+    """Konfigurieren edits the settings in the store (see test_options_flow.py)."""
     mock_config_entry.add_to_hass(hass)
-    assert not mock_config_entry.supports_options
+    assert mock_config_entry.supports_options
 
 
 async def test_fix_flows(hass: HomeAssistant) -> None:

@@ -7,6 +7,15 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 
 ## [Unreleased]
 
+### Hinzugefügt
+
+- Konfigurieren: Unter Einstellungen → Geräte & Dienste → Heizplan → **Konfigurieren** lassen sich
+  alle Einstellungen bearbeiten, als Alternative zum Zahnrad-Dialog der Karte. Das Formular hat
+  zuklappbare Bereiche (Anwesenheit, Manuelle Änderung, Vorheizen, Benachrichtigungen, Fenster und
+  Türen, Feiertage, Boost, Sicherung) und prüft wie die Aktion `set_settings`; ungültige Werte
+  erscheinen am Feld. Die Werte bleiben in der Speicherdatei von Heizplan (die Optionen bleiben leer,
+  kein Neuladen).
+
 ### Entfernt
 
 - Import: Exporte ohne Versionsangabe (selbst gebaute Dateien aus der Zeit vor 0.9) werden nicht mehr
