@@ -208,9 +208,7 @@ async def test_failure_streak_raises_the_issue_by_count_or_time(
     assert streak.count == 0
 
 
-async def test_spawn_uses_entry_tasks_and_every_stops_with_the_component(
-    hass: HomeAssistant, freezer: FrozenDateTimeFactory
-) -> None:
+async def test_spawn_uses_entry_tasks(hass: HomeAssistant) -> None:
     coordinator = MagicMock()
     coordinator.hass = hass
     entry = coordinator.entry
