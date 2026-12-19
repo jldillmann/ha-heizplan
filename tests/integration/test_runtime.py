@@ -7,10 +7,18 @@ from unittest.mock import MagicMock
 
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
-from custom_components.heizplan.runtime import ChangeKind, ChangeNotifier, ComponentBase, Timer
+from custom_components.heizplan.const import DOMAIN
+from custom_components.heizplan.runtime import (
+    ChangeKind,
+    ChangeNotifier,
+    ComponentBase,
+    FailureStreak,
+    Timer,
+)
 
 from .conftest import WOHNZIMMER, ClimateCalls, SetupHeizplan, set_climate
 
@@ -154,3 +162,43 @@ async def test_room_watch_refreshes_once_per_rooms_change(
     entry.runtime_data.notify(ChangeKind.ROOMS)
     assert refresh.call_count == 1
     assert room_watch.tracked_rooms == {WOHNZIMMER}
+
+
+async def test_failure_streak_raises_the_issue_by_count_or_time(
+    hass: HomeAssistant, issue_registry: ir.IssueRegistry, freezer: FrozenDateTimeFactory
+) -> None:
+    def make() -> FailureStreak:
+        return FailureStreak(
+            hass,
+            "unreachable_x",
+            translation_key="climate_unreachable",
+            placeholders=lambda error: {"error": error},
+            after_failures=3,
+        )
+
+    streak = make()
+    for _ in range(2):
+        streak.failed("boom")
+    assert streak.active
+    assert issue_registry.async_get_issue(DOMAIN, "unreachable_x") is None
+    streak.failed("boom")
+    issue = issue_registry.async_get_issue(DOMAIN, "unreachable_x")
+    assert issue is not None
+    assert issue.translation_placeholders == {"error": "boom"}
+    streak.succeeded()
+    assert not streak.active
+    assert issue_registry.async_get_issue(DOMAIN, "unreachable_x") is None
+
+    # a failure ten minutes after the first one raises it too
+    streak.failed("a")
+    freezer.tick(timedelta(minutes=10))
+    streak.failed("b")
+    assert issue_registry.async_get_issue(DOMAIN, "unreachable_x") is not None
+
+    # closed: issue removed, later failures are ignored
+    streak.close()
+    streak.failed("late")
+    streak.failed("late")
+    streak.failed("late")
+    assert issue_registry.async_get_issue(DOMAIN, "unreachable_x") is None
+    assert not streak.active

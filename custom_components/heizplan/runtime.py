@@ -67,6 +67,7 @@ from .const import (
     SERVICE_SET_TEMPERATURE,
 )
 from .engine import Action, HeatDemand, Outlook, Reason, Rise, RoomStatus, SetPreset, Target
+from .issues import set_issue
 
 if TYPE_CHECKING:
     from .coordinator import HeizplanCoordinator
@@ -328,6 +329,76 @@ class ComponentBase:
     @callback
     def _async_on_ha_started(self, _hass: HomeAssistant) -> None:
         self.on_started()
+
+
+class FailureStreak:
+    """Failed calls in a row of one target; raises a repair issue when it lasts.
+
+    The first failure of a streak starts it. After ``after_failures`` failures in a
+    row, or when a failure comes at least ``after`` after the first one, the repair
+    issue ``issue_id`` is created (once). :meth:`succeeded` ends the streak and
+    removes the issue; :meth:`close` does the same and ignores all later failures
+    (the runtime stopped).
+    """
+
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        issue_id: str,
+        *,
+        translation_key: str,
+        placeholders: Callable[[str], dict[str, str]],
+        after_failures: int = 3,
+        after: timedelta = timedelta(minutes=10),
+    ) -> None:
+        """``placeholders(error)`` gives the texts of the issue, called when it is raised."""
+        self.hass = hass
+        self.issue_id = issue_id
+        self._translation_key = translation_key
+        self._placeholders = placeholders
+        self._after_failures = after_failures
+        self._after = after
+        self._since: datetime | None = None
+        self.count = 0
+        self.issue = False
+        self._closed = False
+
+    @property
+    def active(self) -> bool:
+        """Whether a streak is running."""
+        return self.count > 0
+
+    def failed(self, error: str) -> None:
+        """Count a failure; raise the repair issue when the streak is long enough."""
+        if self._closed:  # a call that was still running when the runtime stopped
+            return
+        now = dt_util.utcnow()
+        if self._since is None:
+            self._since = now
+        self.count += 1
+        if self.issue or (self.count < self._after_failures and now - self._since < self._after):
+            return
+        self.issue = True
+        set_issue(
+            self.hass,
+            self.issue_id,
+            True,
+            translation_key=self._translation_key,
+            placeholders=self._placeholders(error),
+        )
+
+    def succeeded(self) -> None:
+        """End the streak; remove the repair issue if it was raised."""
+        if self.issue:
+            set_issue(self.hass, self.issue_id, False)
+        self._since = None
+        self.count = 0
+        self.issue = False
+
+    def close(self) -> None:
+        """End the streak and count no more."""
+        self._closed = True
+        self.succeeded()
 
 
 def service_error(key: str, **placeholders: str) -> ServiceValidationError:
