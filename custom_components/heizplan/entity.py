@@ -99,8 +99,6 @@ class HeizplanEntity(_CoordinatorEntity):
             entry_type=DeviceEntryType.SERVICE,
         )
 
-        self._update_from_coordinator()
-
 
 class HeizplanRoomEntity(_CoordinatorEntity):
     """Entity of one room, on the device of the room's Better Thermostat.
@@ -117,7 +115,6 @@ class HeizplanRoomEntity(_CoordinatorEntity):
         # Attach to the thermostat's device (a device_info with its identifiers
         # is deprecated: it would add our config entry to that device).
         self.device_entry = async_entity_id_to_device(self.coordinator.hass, climate.entity_id)
-        self._update_from_coordinator()
 
     @property
     def climate_entity_id(self) -> str:

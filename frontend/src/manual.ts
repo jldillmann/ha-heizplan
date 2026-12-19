@@ -24,7 +24,7 @@ export const HOLD_MS = 10_000;
 export const canBoost = (card: HeizplanCard, entityId: string): boolean =>
   card.data?.decisions[entityId]?.can_boost ?? false;
 
-export interface Limits {
+interface Limits {
   min: number;
   max: number;
 }

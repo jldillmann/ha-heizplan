@@ -35,7 +35,6 @@ from __future__ import annotations
 from collections.abc import Callable, Coroutine
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-import math
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.const import EVENT_SERVICE_REGISTERED, EVENT_SERVICE_REMOVED
@@ -46,7 +45,7 @@ from homeassistant.util import dt as dt_util
 from .const import CLIMATE_DOMAIN
 from .notifier import NOTIFY_DOMAIN, Notice, Notifier
 from .room_watch import WatchKind
-from .runtime import ChangeKind, ComponentBase, Timer, room_name
+from .runtime import ChangeKind, ComponentBase, Timer, outdoor_temperature, room_name
 
 if TYPE_CHECKING:
     from .coordinator import HeizplanCoordinator
@@ -273,27 +272,12 @@ class Notifications(ComponentBase):
         at = watch.since + timedelta(minutes=self.settings.outage_minutes)
         watch.arm(at, lambda: self._outage_due(entity_id))
 
-    def _outdoor_temperature(self) -> float | None:
-        """Outdoor temperature (sensor state or weather attribute); None if unknown."""
-        source = self.settings.outdoor_sensor
-        state = self.hass.states.get(source) if source else None
-        if state is None:
-            return None
-        raw: Any = (
-            state.attributes.get("temperature") if source.startswith("weather.") else state.state
-        )
-        try:
-            value = float(raw)
-        except TypeError, ValueError:
-            return None
-        return value if math.isfinite(value) else None
-
     def _open_due(self, opening: Opening, entity_id: str) -> None:
         watch = self._open[opening.watch].get(entity_id)
         settings = self.settings
         if watch is None or watch.ignored or not settings.window_notice:
             return
-        outdoor = self._outdoor_temperature()
+        outdoor = outdoor_temperature(self.hass, self.settings)
         if outdoor is not None and outdoor > settings.window_outdoor_max:
             return
         message = f"Seit {_minutes(watch.since, dt_util.utcnow())} Minuten offen"
@@ -350,4 +334,4 @@ class Notifications(ComponentBase):
         return prefix + entity_id.removeprefix(f"{CLIMATE_DOMAIN}.")
 
     def _run(self, coro: Coroutine[Any, Any, None]) -> None:
-        self.coordinator.entry.async_create_background_task(self.hass, coro, "heizplan_notify")
+        self.spawn(coro, "heizplan_notify", background=True)

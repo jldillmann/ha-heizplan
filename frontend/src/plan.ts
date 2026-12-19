@@ -21,7 +21,7 @@ export interface HolidayRule {
 
 export const NO_HOLIDAYS: HolidayRule = { dates: new Map(), weekday: null };
 
-export interface Segment {
+interface Segment {
   from: number; // minutes since midnight
   to: number;
   slot: Slot | null;
@@ -97,7 +97,7 @@ export function slotsOn(plan: RoomPlan, date: Date, holidays: HolidayRule): Slot
 }
 
 /** Last slot before `date` (look back up to 7 days). */
-export function carryOver(plan: RoomPlan, date: Date, holidays: HolidayRule): Slot | null {
+function carryOver(plan: RoomPlan, date: Date, holidays: HolidayRule): Slot | null {
   for (let i = 1; i <= 7; i++) {
     const slots = slotsOn(plan, addDays(date, -i), holidays);
     const last = slots[slots.length - 1];

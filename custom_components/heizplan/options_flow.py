@@ -10,6 +10,7 @@ An alternative to the settings dialog of the card. Nothing is copied into
 from __future__ import annotations
 
 from collections.abc import Mapping
+from dataclasses import fields
 from typing import Any, Final, cast
 
 from homeassistant.config_entries import ConfigEntryState, ConfigFlowResult, OptionsFlow
@@ -36,40 +37,16 @@ from .services import merge_settings
 from .settings import (
     NOTIFY_ACTION_PREFIX,
     SETTING_BOUNDS,
-    WEEKDAYS,
-    AwayMode,
+    SETTING_SECTIONS,
     InvalidSettingError,
-    OverrideMode,
     Settings,
 )
 
 STEP_INIT: Final = "init"
 
-# Sections of the form, in the order and grouping of ``settings.Settings``; the first one is
-# open, the others collapsed. Every setting is in exactly one section (checked by a test).
-SECTIONS: Final[dict[str, tuple[str, ...]]] = {
-    "presence": (
-        "presence_auto",
-        "persons",
-        "away_delay_minutes",
-        "away_mode",
-        "away_temperature",
-        "absence_ends_on_return",
-    ),
-    "manual": ("override_mode", "override_hours"),
-    "preheat": ("preheat", "preheat_sensor", "preheat_direction_sensor", "preheat_km"),
-    "notifications": ("notify_action", "notify_entities", "outage_notice", "outage_minutes"),
-    "windows": (
-        "window_notice",
-        "window_minutes",
-        "window_snooze_minutes",
-        "outdoor_sensor",
-        "window_outdoor_max",
-    ),
-    "holidays": ("holidays", "holiday_calendar", "holiday_weekday"),
-    "boost": ("boost_minutes", "boost_temperature"),
-    "backup": ("backup", "backup_target"),
-}
+# Sections of the form, in the order and grouping of ``settings.Settings`` (metadata
+# ``section``); the first one is open, the others collapsed.
+SECTIONS: Final[dict[str, tuple[str, ...]]] = SETTING_SECTIONS
 
 # Keys of ``options.error`` in strings.json; anything else falls back to ``invalid_setting``.
 ERROR_KEYS: Final = frozenset(
@@ -77,33 +54,24 @@ ERROR_KEYS: Final = frozenset(
 )
 
 _DEFAULTS: Final = Settings()
-_WEEKDAY_KEY: Final = "weekday"  # translation key of the weekday selector
 
-# Entity settings: empty is stored as "" (a list as []); the form suggests the current value
-# so that a cleared field comes back empty instead of falling back to a default.
-_STRING_ENTITIES: Final = (
-    "preheat_sensor",
-    "preheat_direction_sensor",
-    "outdoor_sensor",
-    "holiday_calendar",
-    "backup_target",
-    "notify_action",
+# Settings with a selector spec and an empty-able value: empty is stored as "" (a list as
+# []); the form suggests the current value so that a cleared field comes back empty
+# instead of falling back to a default.
+_STRING_ENTITIES: Final = tuple(
+    f.name
+    for f in fields(Settings)
+    if f.metadata["selector"] and type(getattr(_DEFAULTS, f.name)) is str
 )
-_LIST_ENTITIES: Final = ("persons", "notify_entities")
+_LIST_ENTITIES: Final = tuple(
+    f.name
+    for f in fields(Settings)
+    if f.metadata["selector"] and isinstance(getattr(_DEFAULTS, f.name), list)
+)
 
 
 def _entity(**kwargs: Any) -> EntitySelector:
     return EntitySelector(cast(EntitySelectorConfig, kwargs))
-
-
-def _enum_select(key: str, enum: type[AwayMode] | type[OverrideMode]) -> SelectSelector:
-    return SelectSelector(
-        SelectSelectorConfig(
-            options=[str(member) for member in enum],
-            mode=SelectSelectorMode.DROPDOWN,
-            translation_key=key,
-        )
-    )
 
 
 def _number(name: str) -> NumberSelector:
@@ -140,38 +108,26 @@ def notify_action_options(hass: HomeAssistant, current: str) -> list[SelectOptio
     ]
 
 
-_STATIC: Final[dict[str, Any]] = {
-    "persons": _entity(domain="person", multiple=True),
-    "notify_entities": _entity(domain="notify", multiple=True),
-    # like the card: Proximity sensors first, other sensors that report a distance
-    "preheat_sensor": _entity(
-        filter=[
-            {"domain": "sensor", "integration": "proximity"},
-            {"domain": "sensor", "device_class": "distance"},
-        ]
-    ),
-    "preheat_direction_sensor": _entity(domain="sensor"),
-    # like the card: weather entities and temperature sensors
-    "outdoor_sensor": _entity(
-        filter=[{"domain": "weather"}, {"domain": "sensor", "device_class": "temperature"}]
-    ),
-    "holiday_calendar": _entity(domain="calendar"),
-    "backup_target": _entity(domain="notify", integration="file"),
-    "away_mode": _enum_select("away_mode", AwayMode),
-    "override_mode": _enum_select("override_mode", OverrideMode),
-    "holiday_weekday": SelectSelector(
-        SelectSelectorConfig(
-            options=[str(day) for day in range(WEEKDAYS)],
-            mode=SelectSelectorMode.DROPDOWN,
-            translation_key=_WEEKDAY_KEY,
+def _from_spec(spec: dict[str, Any]) -> Any:
+    """The selector of a plain-data spec (see ``settings.meta``)."""
+    if spec["kind"] == "select":
+        return SelectSelector(
+            SelectSelectorConfig(
+                options=list(spec["options"]),
+                mode=SelectSelectorMode.DROPDOWN,
+                translation_key=spec["translation_key"],
+            )
         )
-    ),
-}
+    config = {k: list(v) if k == "filter" else v for k, v in spec.items() if k != "kind"}
+    return _entity(**config)
+
+
+_SPECS: Final = {f.name: f.metadata["selector"] for f in fields(Settings)}
 
 
 def _selector(hass: HomeAssistant, name: str, current: Any) -> Any:
     """The selector of one setting."""
-    if name == "notify_action":
+    if _SPECS[name] and _SPECS[name]["kind"] == "notify_action":
         return SelectSelector(
             SelectSelectorConfig(
                 options=notify_action_options(hass, current),
@@ -179,8 +135,8 @@ def _selector(hass: HomeAssistant, name: str, current: Any) -> Any:
                 mode=SelectSelectorMode.DROPDOWN,
             )
         )
-    if name in _STATIC:
-        return _STATIC[name]
+    if _SPECS[name] is not None:
+        return _from_spec(_SPECS[name])
     if isinstance(getattr(_DEFAULTS, name), bool):
         return BooleanSelector()
     return _number(name)

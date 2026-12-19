@@ -7,7 +7,7 @@
 import settingsBounds from "./generated/settings-bounds.json";
 import type { Settings } from "./types";
 
-export interface Bounds {
+interface Bounds {
   min: number;
   max: number;
   /** step of the card's stepper */

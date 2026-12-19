@@ -27,7 +27,7 @@ export function applyUpdate(
   return current ? { ...current, ...update.patch } : undefined;
 }
 
-export type StoreListener = (snapshot: StoreSnapshot) => void;
+type StoreListener = (snapshot: StoreSnapshot) => void;
 
 type Subscribe = typeof subscribeState;
 

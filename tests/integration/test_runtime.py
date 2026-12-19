@@ -7,10 +7,21 @@ from unittest.mock import MagicMock
 
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
-from custom_components.heizplan.runtime import ChangeKind, ChangeNotifier, ComponentBase, Timer
+from custom_components.heizplan.const import DOMAIN
+from custom_components.heizplan.runtime import (
+    ChangeKind,
+    ChangeNotifier,
+    ComponentBase,
+    FailureStreak,
+    Timer,
+    outdoor_temperature,
+    state_number,
+)
+from custom_components.heizplan.settings import Settings
 
 from .conftest import WOHNZIMMER, ClimateCalls, SetupHeizplan, set_climate
 
@@ -154,3 +165,96 @@ async def test_room_watch_refreshes_once_per_rooms_change(
     entry.runtime_data.notify(ChangeKind.ROOMS)
     assert refresh.call_count == 1
     assert room_watch.tracked_rooms == {WOHNZIMMER}
+
+
+async def test_failure_streak_raises_the_issue_by_count_or_time(
+    hass: HomeAssistant, issue_registry: ir.IssueRegistry, freezer: FrozenDateTimeFactory
+) -> None:
+    def make() -> FailureStreak:
+        return FailureStreak(
+            hass,
+            "unreachable_x",
+            translation_key="climate_unreachable",
+            placeholders=lambda error: {"error": error},
+            after_failures=3,
+            after=timedelta(minutes=10),
+        )
+
+    streak = make()
+    for _ in range(2):
+        streak.failed("boom")
+    assert streak.count > 0
+    assert issue_registry.async_get_issue(DOMAIN, "unreachable_x") is None
+    streak.failed("boom")
+    issue = issue_registry.async_get_issue(DOMAIN, "unreachable_x")
+    assert issue is not None
+    assert issue.translation_placeholders == {"error": "boom"}
+    streak.succeeded()
+    assert streak.count == 0
+    assert issue_registry.async_get_issue(DOMAIN, "unreachable_x") is None
+
+    # a failure ten minutes after the first one raises it too
+    streak.failed("a")
+    freezer.tick(timedelta(minutes=10))
+    streak.failed("b")
+    assert issue_registry.async_get_issue(DOMAIN, "unreachable_x") is not None
+
+    # closed: issue removed, later failures are ignored
+    streak.close()
+    streak.failed("late")
+    streak.failed("late")
+    streak.failed("late")
+    assert issue_registry.async_get_issue(DOMAIN, "unreachable_x") is None
+    assert streak.count == 0
+
+
+async def test_spawn_uses_entry_tasks(hass: HomeAssistant) -> None:
+    coordinator = MagicMock()
+    coordinator.hass = hass
+    entry = coordinator.entry
+    entry.async_create_task.side_effect = lambda hass, coro, name: hass.async_create_task(coro)
+    entry.async_create_background_task.side_effect = lambda hass, coro, name: (
+        hass.async_create_background_task(coro, name)
+    )
+    calls: list[str] = []
+
+    async def action() -> None:
+        calls.append("tick")
+
+    probe = ComponentBase(coordinator)
+    probe.spawn(action(), "normal")
+    entry.async_create_task.assert_called_once()
+    entry.async_create_background_task.assert_not_called()
+    probe.spawn(action(), "background", background=True)
+    entry.async_create_background_task.assert_called_once()
+    await hass.async_block_till_done()
+    assert calls == ["tick", "tick"]
+
+
+async def test_state_number_reads_finite_numbers_only(hass: HomeAssistant) -> None:
+    hass.states.async_set("sensor.a", " 21.5 ", {"temperature": 7, "bad": "nan"})
+    assert state_number(hass, "sensor.a") == 21.5
+    assert state_number(hass, "sensor.a", "temperature") == 7.0
+    assert state_number(hass, "sensor.a", "bad") is None
+    assert state_number(hass, "sensor.a", "missing") is None
+    assert state_number(hass, "sensor.missing") is None
+    for text in ("nan", "inf", "-Infinity", "unavailable", "unknown", "warm", ""):
+        hass.states.async_set("sensor.b", text)
+        assert state_number(hass, "sensor.b") is None, text
+
+
+async def test_outdoor_temperature_ignores_nan_and_infinity(hass: HomeAssistant) -> None:
+    settings = Settings(outdoor_sensor="sensor.aussen")
+    assert outdoor_temperature(hass, Settings()) is None
+    assert outdoor_temperature(hass, settings) is None  # no state yet
+    hass.states.async_set("sensor.aussen", "-3.5")
+    assert outdoor_temperature(hass, settings) == -3.5
+    for text in ("nan", "inf", "-inf"):
+        hass.states.async_set("sensor.aussen", text)
+        assert outdoor_temperature(hass, settings) is None, text
+
+    weather = Settings(outdoor_sensor="weather.home")
+    hass.states.async_set("weather.home", "sunny", {"temperature": 11.0})
+    assert outdoor_temperature(hass, weather) == 11.0
+    hass.states.async_set("weather.home", "sunny", {"temperature": float("nan")})
+    assert outdoor_temperature(hass, weather) is None

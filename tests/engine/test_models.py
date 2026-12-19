@@ -33,6 +33,21 @@ def test_active_without_until() -> None:
     assert Override(since=SINCE, until=None).active(local(FALL_BACK, "12:00"))
 
 
+def test_rename_entity_follows_backup_target() -> None:
+    settings = Settings(backup=True, backup_target="notify.heizplan_file")
+    assert "backup_target" in ENTITY_SETTINGS
+    assert settings.rename_entity("notify.heizplan_file", "notify.sicherung")
+    assert settings.backup_target == "notify.sicherung"
+
+
+def test_setting_metadata_is_complete() -> None:
+    """Every field has a section; entity settings are strings or lists of strings."""
+    for f in fields(Settings):
+        assert f.metadata["section"], f.name
+    for name in ENTITY_SETTINGS:
+        assert isinstance(getattr(Settings(), name), str | list), name
+
+
 @pytest.mark.parametrize(
     ("now", "expected"),
     [

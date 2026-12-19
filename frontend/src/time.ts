@@ -27,10 +27,6 @@ export function setTimeZone(zone: string | null | undefined): void {
   haTimeZone = zone ?? null;
 }
 
-export function timeZone(): string | null {
-  return haTimeZone;
-}
-
 /** Wall-clock time of the instant `instant` in the Home Assistant time zone. */
 export function toHA(instant: Date | string | number, zone: string | null = haTimeZone): Date {
   const d = instant instanceof Date ? instant : new Date(instant);
@@ -134,12 +130,6 @@ export function parseStamp(s: string): Date {
 export function stampLabel(s: string): string {
   const d = parseStamp(s);
   return `${DAYS[weekday(d)]} ${dShort(d)} ${s.slice(11, 16)}`;
-}
-
-/** "Mo 01.02. 08:00" of an aware ISO timestamp in the Home Assistant time zone. */
-export function instantLabel(iso: string): string {
-  const d = toHA(new Date(iso));
-  return Number.isNaN(d.getTime()) ? "" : `${DAYS[weekday(d)]} ${dShort(d)} ${hhmmOf(iso)}`;
 }
 
 /** "HH:MM" of an aware ISO timestamp in the Home Assistant time zone. */

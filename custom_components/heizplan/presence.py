@@ -242,9 +242,7 @@ class PresenceWatch(ComponentBase):
         self._remember(home, now if home is not None else None)
         if home:
             self.coordinator.history.add(None, "presence_home")
-            self.coordinator.entry.async_create_task(
-                self.hass, self._async_on_return(), "heizplan_presence_home"
-            )
+            self.spawn(self._async_on_return(), "heizplan_presence_home")
         elif home is False:
             self._arm(now)
 
@@ -279,8 +277,6 @@ class PresenceWatch(ComponentBase):
             self._request_away(True)
 
     def _request_away(self, away: bool) -> None:
-        self.coordinator.entry.async_create_task(
-            self.hass,
-            self.coordinator.async_set_away(away, AwaySource.PRESENCE),
-            "heizplan_presence_away",
+        self.spawn(
+            self.coordinator.async_set_away(away, AwaySource.PRESENCE), "heizplan_presence_away"
         )

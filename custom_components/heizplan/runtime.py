@@ -6,7 +6,8 @@
   timers (``override_watch``, ``registry_watch``, ``presence``,
   ``preheat``). The coordinator starts and stops
   them. :class:`ComponentBase` does the bookkeeping (tracked unsubscribe
-  callbacks, owned :class:`Timer` objects, the "Home Assistant started" hook).
+  callbacks, owned :class:`Timer` objects, ``spawn`` / ``every`` for tasks, the
+  "Home Assistant started" hook).
 * :class:`ClimateState` - the attributes of a Better Thermostat climate
   entity that matter for a decision.
 * :class:`Snapshot` - the public, typed view of the runtime state used by
@@ -16,8 +17,9 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections import deque
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Coroutine, Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from enum import Flag, auto
@@ -67,6 +69,8 @@ from .const import (
     SERVICE_SET_TEMPERATURE,
 )
 from .engine import Action, HeatDemand, Outlook, Reason, Rise, RoomStatus, SetPreset, Target
+from .issues import set_issue
+from .settings import Settings
 
 if TYPE_CHECKING:
     from .coordinator import HeizplanCoordinator
@@ -260,6 +264,20 @@ class ComponentBase:
         self._timers.append(timer)
         return timer
 
+    def spawn(
+        self, coro: Coroutine[Any, Any, Any], name: str, *, background: bool = False
+    ) -> asyncio.Task[Any]:
+        """Run ``coro`` as a task of the config entry (the only way components start tasks).
+
+        A normal task is awaited by Home Assistant when the entry unloads and holds up
+        startup; with ``background=True`` it is cancelled on unload and never blocks
+        startup (for work that may wait, such as loads from other integrations).
+        """
+        entry = self.coordinator.entry
+        if background:
+            return entry.async_create_background_task(self.hass, coro, name)
+        return entry.async_create_task(self.hass, coro, name)
+
     def planned_rooms(self) -> frozenset[str]:
         """Thermostats with a plan that exist (rooms minus orphaned)."""
         coordinator = self.coordinator
@@ -330,6 +348,71 @@ class ComponentBase:
         self.on_started()
 
 
+class FailureStreak:
+    """Failed calls in a row of one target; raises a repair issue when it lasts.
+
+    The first failure of a streak starts it. After ``after_failures`` failures in a
+    row, or when a failure comes at least ``after`` after the first one, the repair
+    issue ``issue_id`` is created (once). :meth:`succeeded` ends the streak and
+    removes the issue; :meth:`close` does the same and ignores all later failures
+    (the runtime stopped).
+    """
+
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        issue_id: str,
+        *,
+        translation_key: str,
+        placeholders: Callable[[str], dict[str, str]],
+        after_failures: int,
+        after: timedelta,
+    ) -> None:
+        """``placeholders(error)`` gives the texts of the issue, called when it is raised."""
+        self.hass = hass
+        self.issue_id = issue_id
+        self._translation_key = translation_key
+        self._placeholders = placeholders
+        self._after_failures = after_failures
+        self._after = after
+        self._since: datetime | None = None
+        self.count = 0
+        self.issue = False
+        self._closed = False
+
+    def failed(self, error: str) -> None:
+        """Count a failure; raise the repair issue when the streak is long enough."""
+        if self._closed:  # a call that was still running when the runtime stopped
+            return
+        now = dt_util.utcnow()
+        if self._since is None:
+            self._since = now
+        self.count += 1
+        if self.issue or (self.count < self._after_failures and now - self._since < self._after):
+            return
+        self.issue = True
+        set_issue(
+            self.hass,
+            self.issue_id,
+            True,
+            translation_key=self._translation_key,
+            placeholders=self._placeholders(error),
+        )
+
+    def succeeded(self) -> None:
+        """End the streak; remove the repair issue if it was raised."""
+        if self.issue:
+            set_issue(self.hass, self.issue_id, False)
+        self._since = None
+        self.count = 0
+        self.issue = False
+
+    def close(self) -> None:
+        """End the streak and count no more."""
+        self._closed = True
+        self.succeeded()
+
+
 def service_error(key: str, **placeholders: str) -> ServiceValidationError:
     """A translated validation error (``exceptions`` of ``strings.json``)."""
     return ServiceValidationError(
@@ -378,13 +461,6 @@ def describe(action: Action) -> str:
     return f"{SERVICE_SET_TEMPERATURE}:{action.temperature}"
 
 
-def _as_float(value: Any) -> float | None:
-    try:
-        return float(value)
-    except TypeError, ValueError:
-        return None
-
-
 _NUMBER = re.compile(r"[+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?")  # ASCII, as in JS
 
 
@@ -403,6 +479,27 @@ def parse_temperature(value: Any) -> float | None:
     else:
         return None
     return result if math.isfinite(result) else None
+
+
+def state_number(hass: HomeAssistant, entity_id: str, attribute: str | None = None) -> float | None:
+    """The state (or ``attribute``) of ``entity_id`` as a finite number, else None.
+
+    Missing entities, ``unavailable``/``unknown``, text and NaN/infinity are None
+    (the rules of :func:`parse_temperature`).
+    """
+    state = hass.states.get(entity_id)
+    if state is None:
+        return None
+    return parse_temperature(state.attributes.get(attribute) if attribute else state.state)
+
+
+def outdoor_temperature(hass: HomeAssistant, settings: Settings) -> float | None:
+    """Outdoor temperature of ``settings.outdoor_sensor`` (sensor state or weather
+    attribute); None if not configured or unknown."""
+    source = settings.outdoor_sensor
+    if not source:
+        return None
+    return state_number(hass, source, "temperature" if source.startswith("weather.") else None)
 
 
 def _reject_constant(name: str) -> None:
@@ -452,9 +549,9 @@ class ClimateState:
         blocked_by = attributes.get(ATTR_HEATING_BLOCKED_BY)
         return cls(
             preset=attributes.get(ATTR_PRESET_MODE),
-            temperature=_as_float(attributes.get(ATTR_TEMPERATURE)),
+            temperature=parse_temperature(attributes.get(ATTR_TEMPERATURE)),
             preset_modes=list(attributes.get(ATTR_PRESET_MODES) or []),
-            current_temperature=_as_float(attributes.get(ATTR_CURRENT_TEMPERATURE)),
+            current_temperature=parse_temperature(attributes.get(ATTR_CURRENT_TEMPERATURE)),
             call_for_heat=None if call_for_heat is None else bool(call_for_heat),
             hvac_action=None if hvac_action is None else str(hvac_action),
             heating_blocked_by=str(blocked_by) if blocked_by else None,
@@ -610,12 +707,7 @@ class EventLog(deque[dict[str, Any]]):
 class RoomSnapshot:
     """Typed, read-only view of one room (what room entities read)."""
 
-    entity_id: str
     decision: RoomDecision | None  # None until the room was evaluated
-    deviation: Deviation | None
-    orphaned: bool
-    window_open_since: datetime | None
-    offline_since: datetime | None
     enabled: bool  # plan of the room runs (False: paused or no plan)
     heat: HeatDemand  # planned and current temperature, demand, heating, blocked by
 
