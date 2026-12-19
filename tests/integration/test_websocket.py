@@ -47,7 +47,7 @@ async def test_state(
     assert msg["success"]
     state = msg["result"]
     assert state["api_version"] == API_VERSION
-    assert state["version"] == "1.1.0"
+    assert state["version"] == "1.1.1"
     assert state["active"] is True
     assert state["away"] is False
     assert state["entities"] == {
