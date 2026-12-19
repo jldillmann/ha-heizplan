@@ -45,7 +45,6 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import (
     async_track_point_in_utc_time,
     async_track_state_change_event,
-    async_track_time_interval,
 )
 from homeassistant.helpers.start import async_at_started
 from homeassistant.util import dt as dt_util
@@ -279,17 +278,6 @@ class ComponentBase:
             return entry.async_create_background_task(self.hass, coro, name)
         return entry.async_create_task(self.hass, coro, name)
 
-    def every(
-        self, interval: timedelta, async_action: Callable[[], Coroutine[Any, Any, None]]
-    ) -> None:
-        """Run ``async_action()`` as a background task every ``interval`` (until stop)."""
-
-        @callback
-        def fire(_now: datetime) -> None:
-            self.spawn(async_action(), f"heizplan_{type(self).__name__}_every", background=True)
-
-        self.track(async_track_time_interval(self.hass, fire, interval))
-
     def planned_rooms(self) -> frozenset[str]:
         """Thermostats with a plan that exist (rooms minus orphaned)."""
         coordinator = self.coordinator
@@ -377,8 +365,8 @@ class FailureStreak:
         *,
         translation_key: str,
         placeholders: Callable[[str], dict[str, str]],
-        after_failures: int = 3,
-        after: timedelta = timedelta(minutes=10),
+        after_failures: int,
+        after: timedelta,
     ) -> None:
         """``placeholders(error)`` gives the texts of the issue, called when it is raised."""
         self.hass = hass
@@ -391,11 +379,6 @@ class FailureStreak:
         self.count = 0
         self.issue = False
         self._closed = False
-
-    @property
-    def active(self) -> bool:
-        """Whether a streak is running."""
-        return self.count > 0
 
     def failed(self, error: str) -> None:
         """Count a failure; raise the repair issue when the streak is long enough."""

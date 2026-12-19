@@ -28,11 +28,26 @@ def homeassistant_imports(source: str) -> list[str]:
     return found
 
 
+def relative_imports(source: str) -> list[str]:
+    """Modules of the integration imported relatively (``from .x import y`` -> ``x.py``)."""
+    found: list[str] = []
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.ImportFrom) and node.level == 1:
+            if node.module:
+                found.append(node.module.replace(".", "/") + ".py")
+            else:
+                found += [f"{alias.name}.py" for alias in node.names]
+    return found
+
+
 @pytest.mark.parametrize("module", PURE_MODULES)
 def test_pure_module_has_no_homeassistant_import(module: str) -> None:
     path = COMPONENT / module
     assert path.is_file(), f"{module} does not exist: update PURE_MODULES"
-    assert homeassistant_imports(path.read_text(encoding="utf-8")) == []
+    source = path.read_text(encoding="utf-8")
+    assert homeassistant_imports(source) == []
+    # a pure module may only use other pure modules (else it imports HA indirectly)
+    assert set(relative_imports(source)) <= set(PURE_MODULES)
 
 
 @pytest.mark.parametrize(

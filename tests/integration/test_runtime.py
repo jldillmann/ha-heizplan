@@ -177,19 +177,20 @@ async def test_failure_streak_raises_the_issue_by_count_or_time(
             translation_key="climate_unreachable",
             placeholders=lambda error: {"error": error},
             after_failures=3,
+            after=timedelta(minutes=10),
         )
 
     streak = make()
     for _ in range(2):
         streak.failed("boom")
-    assert streak.active
+    assert streak.count > 0
     assert issue_registry.async_get_issue(DOMAIN, "unreachable_x") is None
     streak.failed("boom")
     issue = issue_registry.async_get_issue(DOMAIN, "unreachable_x")
     assert issue is not None
     assert issue.translation_placeholders == {"error": "boom"}
     streak.succeeded()
-    assert not streak.active
+    assert streak.count == 0
     assert issue_registry.async_get_issue(DOMAIN, "unreachable_x") is None
 
     # a failure ten minutes after the first one raises it too
@@ -204,7 +205,7 @@ async def test_failure_streak_raises_the_issue_by_count_or_time(
     streak.failed("late")
     streak.failed("late")
     assert issue_registry.async_get_issue(DOMAIN, "unreachable_x") is None
-    assert not streak.active
+    assert streak.count == 0
 
 
 async def test_spawn_uses_entry_tasks_and_every_stops_with_the_component(
@@ -230,18 +231,6 @@ async def test_spawn_uses_entry_tasks_and_every_stops_with_the_component(
     entry.async_create_background_task.assert_called_once()
     await hass.async_block_till_done()
     assert calls == ["tick", "tick"]
-
-    calls.clear()
-    probe.every(timedelta(minutes=5), action)
-    freezer.tick(timedelta(minutes=5))
-    async_fire_time_changed(hass)
-    await hass.async_block_till_done()
-    assert calls == ["tick"]
-    probe.async_stop()
-    freezer.tick(timedelta(minutes=5))
-    async_fire_time_changed(hass)
-    await hass.async_block_till_done()
-    assert calls == ["tick"]
 
 
 async def test_state_number_reads_finite_numbers_only(hass: HomeAssistant) -> None:

@@ -29,8 +29,7 @@ always controls the thermostats. Planning document: `docs/plan.md`.
     thermostats), `heat_watch` (heat demand per room), `notifications`
     (notices), `presence`, `preheat`, `backup`, `retry` (re-evaluates failing
     rooms). Tasks of a component go through `ComponentBase.spawn(coro, name,
-    background=False)`, periodic actions through `ComponentBase.every(interval,
-    async_action)`; never call `entry.async_create_task` directly. Repeated
+    background=False)`; never call `entry.async_create_task` directly. Repeated
     failures with a repair issue use `runtime.FailureStreak`.
     `climate_writer` is the only place that calls climate actions on
     thermostats (own contexts, timeout, failures); heat-source adapters

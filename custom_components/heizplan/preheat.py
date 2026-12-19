@@ -50,7 +50,7 @@ from .const import ISSUE_PREHEAT_SENSOR_MISSING
 from .issues import set_issue
 from .models import AwaySource
 from .presence import anyone_home, person_states
-from .runtime import ChangeKind, ComponentBase, Timer, service_error, state_number
+from .runtime import ChangeKind, ComponentBase, Timer, parse_temperature, service_error
 from .settings import Settings
 
 if TYPE_CHECKING:
@@ -134,7 +134,7 @@ def direction_sensor(hass: HomeAssistant, settings: Settings) -> str:
 def distance_km(hass: HomeAssistant, entity_id: str) -> float | None:
     """Distance in km (any length unit; without unit km); None if unknown."""
     state = hass.states.get(entity_id)
-    value = state_number(hass, entity_id)
+    value = None if state is None else parse_temperature(state.state)
     if state is None or value is None or value < 0:
         return None
     unit = state.attributes.get(ATTR_UNIT_OF_MEASUREMENT) or UnitOfLength.KILOMETERS

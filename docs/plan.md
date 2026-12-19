@@ -69,7 +69,7 @@ Der **Coordinator** (`coordinator.py`) hält die Daten und die Entscheidungen, b
 | `BackupWriter` | `backup.py` | Sicherungsdatei: hängt den Export als eine JSON-Zeile an die Datei einer `notify`-Entität der File-Integration (`backup_target`) an, nach einer Ruhezeit seit der letzten Änderung und täglich; schreibt nur, wenn sich der Inhalt geändert hat. Reparaturhinweis, wenn das Ziel fehlt. |
 | `ClimateRetry` | `retry.py` | Bewertet Räume, deren Thermostat sich nicht stellen ließ, alle 5 Minuten erneut, damit der Reparaturhinweis „Thermostat nicht erreichbar“ auch ohne andere Auslöser nach etwa 10 Minuten erscheint. |
 
-Alle Komponenten erben von `runtime.ComponentBase` (Listener und Timer mit `track`/`timer`, werden beim Stoppen automatisch freigegeben; `Timer` mit `at`/`after`/`cancel`). Aufgaben starten Komponenten nur über `spawn(coro, name, background=False)` (Aufgabe des Konfigurationseintrags; `background=True` wird beim Entladen abgebrochen und hält den Start nicht auf), regelmäßige Aktionen über `every(interval, async_action)`. Wiederholte Fehler mit Reparaturhinweis zählt `runtime.FailureStreak` (ein Zähler je Ziel, Hinweis nach drei Fehlschlägen oder zehn Minuten, Ende beim nächsten Erfolg). Meldungen an den Nutzer (Reparaturhinweise) setzt `issues.set_issue`, Fehlertexte kommen aus `runtime.service_error`. Import und Export (Formate, Prüfung) liegen in `transfer.py`.
+Alle Komponenten erben von `runtime.ComponentBase` (Listener und Timer mit `track`/`timer`, werden beim Stoppen automatisch freigegeben; `Timer` mit `at`/`after`/`cancel`). Aufgaben starten Komponenten nur über `spawn(coro, name, background=False)` (Aufgabe des Konfigurationseintrags; `background=True` wird beim Entladen abgebrochen und hält den Start nicht auf). Wiederholte Fehler mit Reparaturhinweis zählt `runtime.FailureStreak` (ein Zähler je Ziel, Hinweis nach drei Fehlschlägen oder zehn Minuten, Ende beim nächsten Erfolg). Meldungen an den Nutzer (Reparaturhinweise) setzt `issues.set_issue`, Fehlertexte kommen aus `runtime.service_error`. Import und Export (Formate, Prüfung) liegen in `transfer.py`.
 
 Geplante Abwesenheiten anlegen, beenden und löschen übernimmt `absences.py` (`coordinator.absences`; keine Komponente, da ohne Listener und Timer).
 
@@ -185,7 +185,7 @@ Das Herzstück ist eine reine Rechenschicht ohne Home-Assistant-Abhängigkeit (`
 | Paralleler Anschluss ist nicht möglich | **Route B ohne VRT.** „aus“ heißt dann: die Therme folgt ihrer eigenen Einstellung. Das braucht eine neue Entscheidung mit dir. |
 | Parallel geht, und das Überschreiben bei angeschlossenem VRT ist sauber | **Route B, VRT bleibt am Bus** (bevorzugt). „aus“ heißt: der Heizplan schweigt, und der VRT übernimmt wieder. |
 | Das Überschreiben kollidiert mit dem VRT, aber dessen Sollwert lässt sich schreiben | **Route A.** Der Heizplan verstellt den Raum-Sollwert des VRT 350; „aus“ stellt deinen eigenen Wert wieder her. |
-| Beides ist problematisch | Der VRT nimmt in „aktiv“ nicht am Bus teil. |
+| Beides ist problematisch | **Route B, VRT getrennt:** in „aktiv“ ist der VRT nicht am Bus; „aus“ schließt ihn wieder an (bzw. Therme nach eigener Einstellung). |
 
 - **Route B:** Der Heizplan sendet den Vorlauf-Sollwert selbst über ebusd (SetMode bzw. B510-Überschreibung), regelmäßig wiederholt.
 - **Route A:** Der Heizplan schreibt den Raum-Sollwert des VRT 350 und lässt den VRT den Vorlauf bestimmen.
@@ -198,7 +198,6 @@ Das Herzstück ist eine reine Rechenschicht ohne Home-Assistant-Abhängigkeit (`
 - *beobachten:* nur lesen, Datensammlung und Übersicht, nichts wird geschrieben.
 - *aktiv:* Der Heizplan schreibt die Vorgabe der Route.
 - Der Wechsel zwischen den Modi ist jederzeit möglich.
-- Ob der VRT 350 am Bus bleiben kann, während der Heizplan überschreibt, wird in der Beobachtungsstufe geklärt.
 
 **Was der Kern dem Modul liefert:** Wärmebedarf je Raum (Soll minus Ist, `hvac_action`, `blocked_by`), nächster geplanter Temperaturanstieg (Zeitpunkt, Raum, Höhe), Abwesend und geplante Abwesenheit, optional die Außentemperatur der Einstellung `outdoor_sensor`.
 
@@ -207,7 +206,7 @@ Das Herzstück ist eine reine Rechenschicht ohne Home-Assistant-Abhängigkeit (`
 **Bausteine im Code**
 
 - `heat_source/logic.py`: reine Logik ohne Home-Assistant-Importe (der Test zur Reinheit der Rechenschicht deckt sie ab).
-- `HeatSourceAdapter`: Protokoll zwischen Logik und Therme; erste Umsetzung `ebusd`, später die zweite Route.
+- `HeatSourceAdapter`: Protokoll zwischen Logik und Therme; Umsetzungen `ebusd_setmode` (Route B) und `ebusd_vrt` (Route A); gebaut wird die gewählte Route.
 - Komponente `heat_source_control`: wird nur bei eingerichtetem Subentry in die Komponentenliste aufgenommen; einziger Schreiber zur Wärmequelle.
 - Im Snapshot der Block `heat_source` (`null` = nicht eingerichtet); Änderungen kommen als `ChangeKind.HEAT_SOURCE` und gehen als Teil-Update (`PATCH_KEYS`) an die Karte.
 
@@ -221,8 +220,8 @@ Das Herzstück ist eine reine Rechenschicht ohne Home-Assistant-Abhängigkeit (`
 
 - feste Ober- und Untergrenzen für jeden Wert, den der Heizplan schreibt
 - höchstens alle paar Minuten schreiben, um den eBUS zu schonen
-- fällt Home Assistant oder die Integration aus, regelt die Therme wieder nach ihrer eigenen Witterungsführung; der Heizplan setzt nichts dauerhaft fest
-- ein eigener Schalter „Thermensteuerung aktiv“, unabhängig vom Raumplan
+- fällt Home Assistant oder die Integration aus, regelt die Therme wieder nach ihrer eigenen Einstellung bzw. dem VRT 350; der Heizplan setzt nichts dauerhaft fest. Ausnahme Route A: Dort bleibt der zuletzt geschriebene VRT-Sollwert bestehen; deshalb stellen *aus* und das Entladen den eigenen Wert wieder her, und geschrieben wird nur innerhalb der festen Grenzen
+- eigene Modusauswahl (*aus* / *beobachten* / *aktiv*), unabhängig vom Raumplan
 
 ## Karte und Dashboard
 
