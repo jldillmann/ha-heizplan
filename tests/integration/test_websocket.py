@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from typing import Any
+from unittest.mock import patch
 
 from homeassistant.core import HomeAssistant
 from homeassistant.setup import async_setup_component
@@ -14,6 +15,7 @@ from custom_components.heizplan.runtime import ChangeKind
 from custom_components.heizplan.websocket import (
     API_VERSION,
     HEAT_PATCH_KEYS,
+    PATCH_KEYS,
     card_state,
     kind_names,
 )
@@ -188,6 +190,32 @@ async def test_partial_subscription_gets_heat_patches(
     assert event["kinds"] == ["decisions", "heat"]
     assert "patch" not in event
     assert event["state"]["api_version"] == API_VERSION
+
+
+async def test_partial_patch_is_the_union_of_the_mapped_kinds(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    hass_ws_client: WebSocketGenerator,  # after the clock is frozen (token times)
+    climate_calls: ClimateCalls,
+) -> None:
+    """Everything flushed is mapped: a patch with the keys of all kinds; else the full state."""
+    entry = await setup_heizplan()
+    coordinator: HeizplanCoordinator = entry.runtime_data
+    client = await _subscribe(hass, hass_ws_client, partial=True)
+
+    mapping = {ChangeKind.HEAT: ("heat",), ChangeKind.STATE: ("heat",)}
+    with patch.dict(PATCH_KEYS, mapping, clear=True):
+        coordinator.notify(ChangeKind.HEAT)
+        coordinator.notify(ChangeKind.STATE)
+        event = (await client.receive_json())["event"]
+        assert event["kinds"] == ["state", "heat"]
+        assert list(event["patch"]) == ["heat"]
+
+        coordinator.notify(ChangeKind.STATE)
+        coordinator.notify(ChangeKind.SETTINGS)  # not mapped
+        event = (await client.receive_json())["event"]
+        assert "patch" not in event
+        assert event["state"]["api_version"] == API_VERSION
 
 
 async def test_unsubscribe(

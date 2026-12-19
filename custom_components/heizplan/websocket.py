@@ -5,7 +5,7 @@
   right away and again after every change of the coordinator. Changes within
   one event loop iteration are sent as one update. With ``partial: true`` (added
   in 1.1, optional) an update of nothing but ``heat`` carries only the changed
-  keys (:class:`CardPatch`, :data:`HEAT_PATCH_KEYS`); the first update and any
+  keys (:class:`CardPatch`, :data:`PATCH_KEYS`); the first update and any
   other change are always the full state. Cards that do not send ``partial``
   keep getting the full state.
 
@@ -21,6 +21,8 @@ The card's types (``frontend/src/types.ts``) mirror this module, checked by
 
 from __future__ import annotations
 
+from functools import reduce
+from operator import or_
 from typing import Any, Final, TypedDict, cast
 
 from homeassistant.components.websocket_api import async_register_command
@@ -51,10 +53,13 @@ HOLIDAY: Final = "Feiertag"  # name of a holiday the calendar has no name for
 # switches of the service device the card toggles (unique id suffix -> key)
 SWITCH_KEYS: Final = ("active", "away")
 
-# Keys of CardState a pure HEAT change can alter (see ``heat.HeatWatch``: it notifies HEAT
-# only for the demand of rooms; ``next_rise`` and everything else change with DECISIONS or
-# SETTINGS). A partial update carries exactly these.
-HEAT_PATCH_KEYS: Final = ("heat",)
+# Keys of CardState that a change of one kind alone can alter (HEAT: see ``heat.HeatWatch``,
+# it notifies HEAT only for the demand of rooms; ``next_rise`` and everything else change
+# with DECISIONS or SETTINGS). A partial update is sent when everything flushed is of
+# these kinds and carries the keys of all of them. A new kind needs an entry here and a
+# value in ``_patch_value``.
+PATCH_KEYS: Final[dict[ChangeKind, tuple[str, ...]]] = {ChangeKind.HEAT: ("heat",)}
+HEAT_PATCH_KEYS: Final = PATCH_KEYS[ChangeKind.HEAT]  # in the contract fixture
 
 _KIND_NAMES: Final = {
     ChangeKind.ROOMS: "rooms",
@@ -63,6 +68,13 @@ _KIND_NAMES: Final = {
     ChangeKind.DECISIONS: "decisions",
     ChangeKind.HEAT: "heat",
 }
+
+
+def _patch_value(coordinator: HeizplanCoordinator, key: str) -> Any:
+    """The value of one key of :data:`PATCH_KEYS` (without building a snapshot)."""
+    if key == "heat":
+        return heat_as_dict(coordinator.heat_watch.demands())
+    raise KeyError(key)  # pragma: no cover - PATCH_KEYS and this function go together
 
 
 class CardState(TypedDict):
@@ -112,9 +124,9 @@ class CardStateUpdate(TypedDict):
 class CardPatchUpdate(TypedDict):
     """Event of a ``partial`` subscription for a pure heat change; added in 1.1."""
 
-    kinds: list[str]  # always ["heat"]
+    kinds: list[str]  # only kinds of PATCH_KEYS (so far ["heat"])
     entity_ids: list[str] | None
-    patch: dict[str, Any]  # HEAT_PATCH_KEYS of CardState; each replaces the card's key
+    patch: dict[str, Any]  # keys of PATCH_KEYS of CardState; each replaces the card's key
 
 
 type CardUpdate = CardStateUpdate | CardPatchUpdate
@@ -220,9 +232,14 @@ class _Subscription:
         kinds = kind_names(kind)
         ids = sorted(entity_ids) if entity_ids is not None else None
         update: CardUpdate
-        if self.partial and kind == ChangeKind.HEAT:
-            # straight from the heat watcher: no snapshot, no stored data
-            patch = {"heat": heat_as_dict(self.coordinator.heat_watch.demands())}
+        if self.partial and kind and not kind & ~reduce(or_, PATCH_KEYS, ChangeKind(0)):
+            # straight from the watchers: no snapshot, no stored data
+            patch = {
+                key: _patch_value(self.coordinator, key)
+                for patch_kind, keys in PATCH_KEYS.items()
+                if kind & patch_kind
+                for key in keys
+            }
             update = {"kinds": kinds, "entity_ids": ids, "patch": patch}
         else:
             update = {
