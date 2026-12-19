@@ -202,3 +202,40 @@ async def test_failure_streak_raises_the_issue_by_count_or_time(
     streak.failed("late")
     assert issue_registry.async_get_issue(DOMAIN, "unreachable_x") is None
     assert not streak.active
+
+
+async def test_spawn_uses_entry_tasks_and_every_stops_with_the_component(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory
+) -> None:
+    coordinator = MagicMock()
+    coordinator.hass = hass
+    entry = coordinator.entry
+    entry.async_create_task.side_effect = lambda hass, coro, name: hass.async_create_task(coro)
+    entry.async_create_background_task.side_effect = lambda hass, coro, name: (
+        hass.async_create_background_task(coro, name)
+    )
+    calls: list[str] = []
+
+    async def action() -> None:
+        calls.append("tick")
+
+    probe = ComponentBase(coordinator)
+    probe.spawn(action(), "normal")
+    entry.async_create_task.assert_called_once()
+    entry.async_create_background_task.assert_not_called()
+    probe.spawn(action(), "background", background=True)
+    entry.async_create_background_task.assert_called_once()
+    await hass.async_block_till_done()
+    assert calls == ["tick", "tick"]
+
+    calls.clear()
+    probe.every(timedelta(minutes=5), action)
+    freezer.tick(timedelta(minutes=5))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert calls == ["tick"]
+    probe.async_stop()
+    freezer.tick(timedelta(minutes=5))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert calls == ["tick"]

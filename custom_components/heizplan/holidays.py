@@ -213,9 +213,7 @@ class HolidayCalendar(ComponentBase):
 
     @callback
     def _request_load(self, reason: str) -> None:
-        self.coordinator.entry.async_create_background_task(
-            self.hass, self.async_load(reason), f"heizplan_holidays_{reason}"
-        )
+        self.spawn(self.async_load(reason), f"heizplan_holidays_{reason}", background=True)
 
     def _track(self, calendar: str | None) -> None:
         """Follow the state of ``calendar`` (load when it becomes available)."""

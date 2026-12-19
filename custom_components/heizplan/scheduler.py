@@ -99,9 +99,7 @@ class Scheduler(ComponentBase):
 
     def _on_timer(self, _now: datetime) -> None:
         # a background task of the entry: cancelled on unload, never blocks startup
-        self.coordinator.entry.async_create_background_task(
-            self.hass, self._async_on_timer(), "heizplan_schedule"
-        )
+        self.spawn(self._async_on_timer(), "heizplan_schedule", background=True)
 
     async def _async_on_timer(self) -> None:
         now = dt_util.utcnow()

@@ -350,4 +350,4 @@ class Notifications(ComponentBase):
         return prefix + entity_id.removeprefix(f"{CLIMATE_DOMAIN}.")
 
     def _run(self, coro: Coroutine[Any, Any, None]) -> None:
-        self.coordinator.entry.async_create_background_task(self.hass, coro, "heizplan_notify")
+        self.spawn(coro, "heizplan_notify", background=True)

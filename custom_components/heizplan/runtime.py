@@ -6,7 +6,8 @@
   timers (``override_watch``, ``registry_watch``, ``presence``,
   ``preheat``). The coordinator starts and stops
   them. :class:`ComponentBase` does the bookkeeping (tracked unsubscribe
-  callbacks, owned :class:`Timer` objects, the "Home Assistant started" hook).
+  callbacks, owned :class:`Timer` objects, ``spawn`` / ``every`` for tasks, the
+  "Home Assistant started" hook).
 * :class:`ClimateState` - the attributes of a Better Thermostat climate
   entity that matter for a decision.
 * :class:`Snapshot` - the public, typed view of the runtime state used by
@@ -16,8 +17,9 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections import deque
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Coroutine, Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from enum import Flag, auto
@@ -43,6 +45,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import (
     async_track_point_in_utc_time,
     async_track_state_change_event,
+    async_track_time_interval,
 )
 from homeassistant.helpers.start import async_at_started
 from homeassistant.util import dt as dt_util
@@ -260,6 +263,31 @@ class ComponentBase:
         timer = Timer(self.hass, action)
         self._timers.append(timer)
         return timer
+
+    def spawn(
+        self, coro: Coroutine[Any, Any, Any], name: str, *, background: bool = False
+    ) -> asyncio.Task[Any]:
+        """Run ``coro`` as a task of the config entry (the only way components start tasks).
+
+        A normal task is awaited by Home Assistant when the entry unloads and holds up
+        startup; with ``background=True`` it is cancelled on unload and never blocks
+        startup (for work that may wait, such as loads from other integrations).
+        """
+        entry = self.coordinator.entry
+        if background:
+            return entry.async_create_background_task(self.hass, coro, name)
+        return entry.async_create_task(self.hass, coro, name)
+
+    def every(
+        self, interval: timedelta, async_action: Callable[[], Coroutine[Any, Any, None]]
+    ) -> None:
+        """Run ``async_action()`` as a background task every ``interval`` (until stop)."""
+
+        @callback
+        def fire(_now: datetime) -> None:
+            self.spawn(async_action(), f"heizplan_{type(self).__name__}_every", background=True)
+
+        self.track(async_track_time_interval(self.hass, fire, interval))
 
     def planned_rooms(self) -> frozenset[str]:
         """Thermostats with a plan that exist (rooms minus orphaned)."""

@@ -345,7 +345,7 @@ class PreheatWatch(ComponentBase):
         self.coordinator.history.add(None, f"preheat_{name}")
         _LOGGER.debug("Heizplan: preheat trigger %s", name)
         handler = self._async_on_far() if name == self._far.name else self._async_on_near()
-        self.coordinator.entry.async_create_task(self.hass, handler, f"heizplan_preheat_{name}")
+        self.spawn(handler, f"heizplan_preheat_{name}")
 
     async def _async_on_near(self) -> None:
         coordinator = self.coordinator
