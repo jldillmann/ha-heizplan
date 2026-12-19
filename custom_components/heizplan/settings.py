@@ -342,6 +342,7 @@ class Settings:
         default="",
         metadata=meta(
             "backup",
+            entity="single",
             redact=True,
             selector={"kind": "entity", "domain": "notify", "integration": "file"},
         ),
