@@ -50,8 +50,8 @@ from .const import ISSUE_PREHEAT_SENSOR_MISSING
 from .issues import set_issue
 from .models import AwaySource
 from .presence import anyone_home, person_states
-from .runtime import ChangeKind, ComponentBase, Timer, service_error
-from .settings import Settings, to_float
+from .runtime import ChangeKind, ComponentBase, Timer, service_error, state_number
+from .settings import Settings
 
 if TYPE_CHECKING:
     from .coordinator import HeizplanCoordinator
@@ -134,13 +134,8 @@ def direction_sensor(hass: HomeAssistant, settings: Settings) -> str:
 def distance_km(hass: HomeAssistant, entity_id: str) -> float | None:
     """Distance in km (any length unit; without unit km); None if unknown."""
     state = hass.states.get(entity_id)
-    if state is None:
-        return None
-    try:
-        value = to_float(state.state)
-    except TypeError, ValueError:
-        return None
-    if value < 0:
+    value = state_number(hass, entity_id)
+    if state is None or value is None or value < 0:
         return None
     unit = state.attributes.get(ATTR_UNIT_OF_MEASUREMENT) or UnitOfLength.KILOMETERS
     try:

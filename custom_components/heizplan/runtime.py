@@ -71,6 +71,7 @@ from .const import (
 )
 from .engine import Action, HeatDemand, Outlook, Reason, Rise, RoomStatus, SetPreset, Target
 from .issues import set_issue
+from .settings import Settings
 
 if TYPE_CHECKING:
     from .coordinator import HeizplanCoordinator
@@ -477,13 +478,6 @@ def describe(action: Action) -> str:
     return f"{SERVICE_SET_TEMPERATURE}:{action.temperature}"
 
 
-def _as_float(value: Any) -> float | None:
-    try:
-        return float(value)
-    except TypeError, ValueError:
-        return None
-
-
 _NUMBER = re.compile(r"[+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?")  # ASCII, as in JS
 
 
@@ -502,6 +496,27 @@ def parse_temperature(value: Any) -> float | None:
     else:
         return None
     return result if math.isfinite(result) else None
+
+
+def state_number(hass: HomeAssistant, entity_id: str, attribute: str | None = None) -> float | None:
+    """The state (or ``attribute``) of ``entity_id`` as a finite number, else None.
+
+    Missing entities, ``unavailable``/``unknown``, text and NaN/infinity are None
+    (the rules of :func:`parse_temperature`).
+    """
+    state = hass.states.get(entity_id)
+    if state is None:
+        return None
+    return parse_temperature(state.attributes.get(attribute) if attribute else state.state)
+
+
+def outdoor_temperature(hass: HomeAssistant, settings: Settings) -> float | None:
+    """Outdoor temperature of ``settings.outdoor_sensor`` (sensor state or weather
+    attribute); None if not configured or unknown."""
+    source = settings.outdoor_sensor
+    if not source:
+        return None
+    return state_number(hass, source, "temperature" if source.startswith("weather.") else None)
 
 
 def _reject_constant(name: str) -> None:
@@ -551,9 +566,9 @@ class ClimateState:
         blocked_by = attributes.get(ATTR_HEATING_BLOCKED_BY)
         return cls(
             preset=attributes.get(ATTR_PRESET_MODE),
-            temperature=_as_float(attributes.get(ATTR_TEMPERATURE)),
+            temperature=parse_temperature(attributes.get(ATTR_TEMPERATURE)),
             preset_modes=list(attributes.get(ATTR_PRESET_MODES) or []),
-            current_temperature=_as_float(attributes.get(ATTR_CURRENT_TEMPERATURE)),
+            current_temperature=parse_temperature(attributes.get(ATTR_CURRENT_TEMPERATURE)),
             call_for_heat=None if call_for_heat is None else bool(call_for_heat),
             hvac_action=None if hvac_action is None else str(hvac_action),
             heating_blocked_by=str(blocked_by) if blocked_by else None,

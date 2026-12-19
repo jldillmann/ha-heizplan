@@ -18,7 +18,10 @@ from custom_components.heizplan.runtime import (
     ComponentBase,
     FailureStreak,
     Timer,
+    outdoor_temperature,
+    state_number,
 )
+from custom_components.heizplan.settings import Settings
 
 from .conftest import WOHNZIMMER, ClimateCalls, SetupHeizplan, set_climate
 
@@ -239,3 +242,32 @@ async def test_spawn_uses_entry_tasks_and_every_stops_with_the_component(
     async_fire_time_changed(hass)
     await hass.async_block_till_done()
     assert calls == ["tick"]
+
+
+async def test_state_number_reads_finite_numbers_only(hass: HomeAssistant) -> None:
+    hass.states.async_set("sensor.a", " 21.5 ", {"temperature": 7, "bad": "nan"})
+    assert state_number(hass, "sensor.a") == 21.5
+    assert state_number(hass, "sensor.a", "temperature") == 7.0
+    assert state_number(hass, "sensor.a", "bad") is None
+    assert state_number(hass, "sensor.a", "missing") is None
+    assert state_number(hass, "sensor.missing") is None
+    for text in ("nan", "inf", "-Infinity", "unavailable", "unknown", "warm", ""):
+        hass.states.async_set("sensor.b", text)
+        assert state_number(hass, "sensor.b") is None, text
+
+
+async def test_outdoor_temperature_ignores_nan_and_infinity(hass: HomeAssistant) -> None:
+    settings = Settings(outdoor_sensor="sensor.aussen")
+    assert outdoor_temperature(hass, Settings()) is None
+    assert outdoor_temperature(hass, settings) is None  # no state yet
+    hass.states.async_set("sensor.aussen", "-3.5")
+    assert outdoor_temperature(hass, settings) == -3.5
+    for text in ("nan", "inf", "-inf"):
+        hass.states.async_set("sensor.aussen", text)
+        assert outdoor_temperature(hass, settings) is None, text
+
+    weather = Settings(outdoor_sensor="weather.home")
+    hass.states.async_set("weather.home", "sunny", {"temperature": 11.0})
+    assert outdoor_temperature(hass, weather) == 11.0
+    hass.states.async_set("weather.home", "sunny", {"temperature": float("nan")})
+    assert outdoor_temperature(hass, weather) is None
