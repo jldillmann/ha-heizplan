@@ -53,7 +53,7 @@ const PRESET_WORDS: Record<string, string[]> = {
 const NUMBER = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/;
 
 /** A finite number, or text that is one (" 21.5 "); null otherwise. */
-export function parseTemperature(value: unknown): number | null {
+function parseTemperature(value: unknown): number | null {
   let result: number;
   if (typeof value === "number") result = value;
   else if (typeof value === "string" && NUMBER.test(value.trim())) result = Number(value.trim());

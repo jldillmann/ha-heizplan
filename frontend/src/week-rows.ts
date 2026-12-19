@@ -10,7 +10,7 @@ import { absenceTemp, holidayName, segments, type HolidayRule } from "./plan";
 import { DAYS, DAYS_LONG, dShort, dateForWeekday, fromMin, isoDate, weekday } from "./time";
 import type { Absence, RoomPlan } from "./types";
 
-export interface WeekRow {
+interface WeekRow {
   /** weekday, 0 = Monday */
   day: number;
   /** next occurrence of the weekday (today included) */

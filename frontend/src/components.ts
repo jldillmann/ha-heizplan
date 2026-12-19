@@ -22,7 +22,7 @@ export function icon(name: string, cls = ""): TemplateResult {
     : html`<span class="ic ${cls}"></span>`;
 }
 
-export interface SwitchOptions {
+interface SwitchOptions {
   checked: boolean;
   label: string;
   title?: string;

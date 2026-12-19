@@ -114,7 +114,7 @@ const KEPT_ATTRIBUTES = ["temperature", "current_temperature", "hvac_action"] as
  * Keep what the statistics and the chart read: time, state and the three
  * attributes (the raw rows carry every attribute of the thermostat).
  */
-export function slimRows(raw: readonly HistoryRow[]): HistoryRow[] {
+function slimRows(raw: readonly HistoryRow[]): HistoryRow[] {
   return raw.map((row) => {
     const source = row.a ?? row.attributes ?? {};
     const a: Record<string, unknown> = {};
