@@ -1,0 +1,48 @@
+"""The pure layers stay free of Home Assistant (see CLAUDE.md, "Layers")."""
+
+from __future__ import annotations
+
+import ast
+from pathlib import Path
+
+import pytest
+
+COMPONENT = Path(__file__).parents[2] / "custom_components" / "heizplan"
+
+# Modules that must not import ``homeassistant``; add new pure modules here
+# (e.g. ``heat_source/logic.py`` in phase 4).
+PURE_MODULES = ("engine.py", "models.py", "settings.py")
+
+
+def homeassistant_imports(source: str) -> list[str]:
+    """Imported module names (also inside functions) that belong to Home Assistant."""
+    found: list[str] = []
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.Import):
+            names = [alias.name for alias in node.names]
+        elif isinstance(node, ast.ImportFrom) and node.level == 0:
+            names = [node.module or ""]
+        else:
+            continue
+        found += [n for n in names if n == "homeassistant" or n.startswith("homeassistant.")]
+    return found
+
+
+@pytest.mark.parametrize("module", PURE_MODULES)
+def test_pure_module_has_no_homeassistant_import(module: str) -> None:
+    path = COMPONENT / module
+    assert path.is_file(), f"{module} does not exist: update PURE_MODULES"
+    assert homeassistant_imports(path.read_text(encoding="utf-8")) == []
+
+
+@pytest.mark.parametrize(
+    ("source", "expected"),
+    [
+        ("import homeassistant.core", ["homeassistant.core"]),
+        ("from homeassistant.util import dt", ["homeassistant.util"]),
+        ("def f():\n    import homeassistant", ["homeassistant"]),
+        ("from . import engine\nimport homeassistantish", []),
+    ],
+)
+def test_detector_finds_imports(source: str, expected: list[str]) -> None:
+    assert homeassistant_imports(source) == expected
