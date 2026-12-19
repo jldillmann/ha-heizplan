@@ -37,16 +37,16 @@ const CARD_MISMATCH_TEXT = {
 import type { Absence, CardConfig, CardState, ResolvedConfig, RoomPlan, Slot } from "./types";
 import type { HistoryRow, Stats } from "./stats-calc";
 
-export interface EditTarget {
+interface EditTarget {
   day: number; // weekday, 0 = Monday
   date: string | null; // ISO date of an exception, null = every week
 }
 
-export interface AbsenceDraft extends Absence {
+interface AbsenceDraft extends Absence {
   isNew: boolean;
 }
 
-export interface StatsEntry {
+interface StatsEntry {
   loading: boolean;
   at: number;
   stats?: Stats;

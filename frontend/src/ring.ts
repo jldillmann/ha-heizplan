@@ -8,7 +8,7 @@ import type { RoomHeat } from "./types";
 const RADIUS = 17;
 const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
 /** a gap of this many °C fills the whole ring */
-export const FULL_RING_GAP = 3;
+const FULL_RING_GAP = 3;
 
 /** Missing heat as a fraction of the ring (0 = target reached, 1 = full). */
 export function heatDemand(current: unknown, target: unknown): number {
@@ -19,11 +19,11 @@ export function heatDemand(current: unknown, target: unknown): number {
 }
 
 /** `blocked_by` of Better Thermostat in summer mode (outdoor temperature above its cut-off) */
-export const SUMMER_MODE = "no_call_for_heat";
+const SUMMER_MODE = "no_call_for_heat";
 /** `hvac_action` values of a thermostat that heats now (`engine.HEATING_ACTIONS`) */
 const HEATING_ACTIONS: readonly unknown[] = ["heating", "preheating"];
 
-export interface HeatView {
+interface HeatView {
   /** ring fill, 0 = target reached, 1 = full */
   demand: number;
   /** the flame is lit: the thermostat heats now */

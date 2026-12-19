@@ -13,16 +13,11 @@ from .const import DOMAIN
 from .coordinator import HeizplanConfigEntry, HeizplanCoordinator
 from .engine import Reason
 from .frontend import async_card_version
+from .settings import REDACTED_SETTINGS
 
-# Settings that identify people, their devices or their whereabouts.
-TO_REDACT_SETTINGS = {
-    "notify_action",
-    "notify_entities",
-    "persons",
-    "backup_target",
-    "preheat_sensor",
-    "preheat_direction_sensor",
-}
+# Settings that identify people, their devices or their whereabouts (marked ``redact`` in
+# the metadata of ``settings.Settings``).
+TO_REDACT_SETTINGS = set(REDACTED_SETTINGS)
 # Absence names are free text ("Skiurlaub bei Oma"); start and end tell when
 # nobody is at home.
 TO_REDACT_ABSENCE = {"name", "start", "end"}

@@ -50,8 +50,8 @@ from .const import ISSUE_PREHEAT_SENSOR_MISSING
 from .issues import set_issue
 from .models import AwaySource
 from .presence import anyone_home, person_states
-from .runtime import ChangeKind, ComponentBase, Timer, service_error
-from .settings import Settings, to_float
+from .runtime import ChangeKind, ComponentBase, Timer, parse_temperature, service_error
+from .settings import Settings
 
 if TYPE_CHECKING:
     from .coordinator import HeizplanCoordinator
@@ -134,13 +134,8 @@ def direction_sensor(hass: HomeAssistant, settings: Settings) -> str:
 def distance_km(hass: HomeAssistant, entity_id: str) -> float | None:
     """Distance in km (any length unit; without unit km); None if unknown."""
     state = hass.states.get(entity_id)
-    if state is None:
-        return None
-    try:
-        value = to_float(state.state)
-    except TypeError, ValueError:
-        return None
-    if value < 0:
+    value = None if state is None else parse_temperature(state.state)
+    if state is None or value is None or value < 0:
         return None
     unit = state.attributes.get(ATTR_UNIT_OF_MEASUREMENT) or UnitOfLength.KILOMETERS
     try:
@@ -345,7 +340,7 @@ class PreheatWatch(ComponentBase):
         self.coordinator.history.add(None, f"preheat_{name}")
         _LOGGER.debug("Heizplan: preheat trigger %s", name)
         handler = self._async_on_far() if name == self._far.name else self._async_on_near()
-        self.coordinator.entry.async_create_task(self.hass, handler, f"heizplan_preheat_{name}")
+        self.spawn(handler, f"heizplan_preheat_{name}")
 
     async def _async_on_near(self) -> None:
         coordinator = self.coordinator

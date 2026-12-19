@@ -100,6 +100,22 @@ class HeizplanCoordinator(ChangeNotifier):
         self.preheat = PreheatWatch(self)
         self.backup = BackupWriter(self)
         self.retry = ClimateRetry(self)
+        self._components: list[Component] = [
+            self.registry,
+            self.overrides,
+            self.deviation_tracker,
+            self.scheduler,
+            self.holiday_calendar,
+            self.notifications,
+            self.room_watch,
+            self.heat_watch,
+            self.presence,
+            self.preheat,
+            self.backup,
+            self.retry,
+        ]
+        # Optional components (set up through a config subentry) are appended here, e.g.
+        # ``if heat_source_configured: self._components.append(self.heat_source_control)``.
         self._lock = asyncio.Lock()
         self._unsub_started: CALLBACK_TYPE | None = None
         self._stopped = False  # after async_stop nothing may re-arm timers
@@ -109,16 +125,8 @@ class HeizplanCoordinator(ChangeNotifier):
 
     @property
     def components(self) -> list[Component]:
-        """Started in this order, stopped in reverse."""
-        components: list[Component] = [
-            self.registry,
-            self.overrides,
-            self.deviation_tracker,
-            self.scheduler,
-        ]
-        components += [self.holiday_calendar, self.notifications, self.room_watch, self.heat_watch]
-        components += [self.presence, self.preheat, self.backup, self.retry]
-        return components
+        """Started in this order, stopped in reverse (built once in ``__init__``)."""
+        return self._components
 
     @property
     def stopped(self) -> bool:
@@ -594,12 +602,7 @@ class HeizplanCoordinator(ChangeNotifier):
         """Typed, read-only view of one room (cheap; for room entities)."""
         plan = self.data.rooms.get(entity_id)
         return RoomSnapshot(
-            entity_id=entity_id,
             decision=self.decisions.get(entity_id),
-            deviation=self.deviation_tracker.deviations.get(entity_id),
-            orphaned=entity_id in self.registry.orphaned,
-            window_open_since=self.room_watch.windows.get(entity_id),
-            offline_since=self.room_watch.offline.get(entity_id),
             enabled=plan is not None and plan.enabled,
             heat=self.heat_watch.demand(entity_id),
         )

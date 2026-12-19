@@ -24,7 +24,7 @@ const KEY_STEPS: Record<string, number> = {
 const pct = (minutes: number): string => `${(minutes / 1440) * 100}%`;
 
 /** "06:15 · 21°" (preset slots: the preset's name and temperature). */
-export function handleLabel(slot: Slot, temps: Record<string, number>): string {
+function handleLabel(slot: Slot, temps: Record<string, number>): string {
   return `${slot.t} · ${slotLabel(slot, temps)}`;
 }
 

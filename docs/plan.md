@@ -23,7 +23,7 @@ Jede Phase endet mit einem lauffähigen Stand, den du installieren kannst.
 | 1 – Kern | Speicher, Zeitplaner, Vorrang-Logik, Erkennung manueller Änderungen, Aktionen, Entitäten | Heizplan steuert die Thermostate (Preset und Solltemperatur) |
 | 2 – Funktionsgleich | Anwesenheit, Vorheizen, geplante Abwesenheit, Feiertage, Boost, Fenster- und Ausfallhinweise, Sicherung, Karte über WebSocket | Anwesenheit, Vorheizen, geplante Abwesenheit, Feiertage, Boost, Hinweise, Sicherung und Karte vollständig |
 | 3 – Aufräumen | Reparaturhinweise, Diagnose, Logbuch, Dashboard auf native Karten, Wärmebedarf-Sensoren sammeln Daten | Version 1.0 |
-| 4 – Therme | Adapter für ebusd oder Hersteller-Integration, Regelung Vorlauf bzw. Heizkurve | erst, wenn du die eBUS-Anbindung hast |
+| 4 – Therme | optionales Modul „Therme“ (Vaillant über ebusd): einrichten, beobachten, steuern; Konzept im Abschnitt „Wärmeerzeuger-Modul“ | Versionen 1.2 (beobachten) und 1.3 (steuern) |
 
 ## Architektur
 
@@ -52,7 +52,7 @@ Drei Schichten mit klaren Grenzen. Nur die mittlere kennt Home Assistant im Deta
 
 ### Laufzeit: Coordinator und Komponenten
 
-Der **Coordinator** (`coordinator.py`) hält die Daten und die Entscheidungen, bewertet die Räume (`async_evaluate`) und bietet die Änderungs-Schnittstelle für Aktionen und Entitäten (`async_set_plan`, `async_boost`, `async_import` …). Der **`ClimateWriter`** (`climate_writer.py`) ist der einzige Ort für Aufrufe von `climate.*`: eigene Kontexte (daran erkennt `OverrideWatch` eigene Änderungen), Zeitlimit, Fehler einmal je Störung melden. Alles, was eigene Listener oder Timer braucht, ist eine **Komponente** mit `async_start()` und `async_stop()` (Protokoll `runtime.Component`). Der Coordinator startet sie in dieser Reihenfolge und stoppt sie umgekehrt:
+Der **Coordinator** (`coordinator.py`) hält die Daten und die Entscheidungen, bewertet die Räume (`async_evaluate`) und bietet die Änderungs-Schnittstelle für Aktionen und Entitäten (`async_set_plan`, `async_boost`, `async_import` …). Der **`ClimateWriter`** (`climate_writer.py`) ist der einzige Ort für Aufrufe von `climate.*` an den Thermostaten (an die Wärmequelle schreiben später nur die Adapter des Wärmeerzeuger-Moduls): eigene Kontexte (daran erkennt `OverrideWatch` eigene Änderungen), Zeitlimit, Fehler einmal je Störung melden. Alles, was eigene Listener oder Timer braucht, ist eine **Komponente** mit `async_start()` und `async_stop()` (Protokoll `runtime.Component`). Der Coordinator baut die Liste einmal im Konstruktor, startet sie in dieser Reihenfolge und stoppt sie umgekehrt (optionale Komponenten werden dort bedingt angehängt):
 
 | Komponente | Datei | Aufgabe |
 | --- | --- | --- |
@@ -61,12 +61,15 @@ Der **Coordinator** (`coordinator.py`) hält die Daten und die Entscheidungen, b
 | `DeviationTracker` | `deviations.py` | Räume, deren Thermostat nach der Karenzzeit nicht auf der Vorgabe steht. |
 | `Scheduler` | `scheduler.py` | Ein Timer auf den nächsten fälligen Zeitpunkt (`engine.due_times`) und die tägliche Auffrischung um Mitternacht. |
 | `HolidayCalendar` | `holidays.py` | Feiertage über `calendar.get_events` (heute −8 bis heute +61, Ende exklusiv am Beginn von heute +62): beim Start, um Mitternacht, bei geänderter Einstellung und wenn der Kalender erreichbar wird. Jede Bewertung beim Start wartet begrenzt darauf; die zuletzt geladenen Feiertage liegen in `.storage/heizplan.holidays_cache` und gelten nach einem Neustart bis zum ersten erfolgreichen Laden. Reparaturhinweis, wenn der Kalender fehlt. |
-| `RoomWatch` | `room_watch.py` | Merkt sich je Raum, seit wann ein Fenster offen ist und seit wann das Thermostat nicht erreichbar ist. Meldet Änderungen mit dem betroffenen Raum an die Zuhörer (`add_listener`) und an den Coordinator (`ChangeKind.STATE`). Die Sensoren „Fenster offen“ und „Thermostate offline“ lesen hier. |
 | `Notifications` | `notifications.py`, `notifier.py` | Fenster-Hinweis und Ausfall-Warnung mit einem Timer je Raum (hört auf `RoomWatch`), Tasten „Erinnern“/„Ignorieren“ (`mobile_app_notification_action`). Versand über `notify.mobile_app_*` bzw. `notify.send_message`. Reparaturhinweis, wenn Aktion oder Entität fehlt. |
+| `RoomWatch` | `room_watch.py` | Merkt sich je Raum, seit wann ein Fenster offen ist und seit wann das Thermostat nicht erreichbar ist. Meldet Änderungen mit dem betroffenen Raum an die Zuhörer (`add_listener`) und an den Coordinator (`ChangeKind.STATE`). Die Sensoren „Fenster offen“ und „Thermostate offline“ lesen hier. |
+| `HeatWatch` | `heat.py` | Wärmebedarf je Raum (Plan und Better-Thermostat-Thermostate ohne Plan) im Cache; meldet nur echte Änderungen als `ChangeKind.HEAT` mit dem betroffenen Raum. Die Wärmebedarf-Entitäten, die Karte und die Diagnose lesen hier. |
 | `PresenceWatch` | `presence.py` | Anwesenheit: Zustände der Personen, Verzögerung beim Gehen, sofortige Reaktion beim Kommen, Abgleich nach Start und Einstellungsänderung. Besitzt ihren Zustand (zu Hause seit wann) und speichert ihn selbst in `.storage/heizplan.presence`. |
 | `PreheatWatch` | `preheat.py` | Vorheizen: Entfernungs- und Richtungssensor der Proximity-Integration, drei Auslöser mit Haltezeit, Reparaturhinweis bei fehlendem Sensor. |
+| `BackupWriter` | `backup.py` | Sicherungsdatei: hängt den Export als eine JSON-Zeile an die Datei einer `notify`-Entität der File-Integration (`backup_target`) an, nach einer Ruhezeit seit der letzten Änderung und täglich; schreibt nur, wenn sich der Inhalt geändert hat. Reparaturhinweis, wenn das Ziel fehlt. |
+| `ClimateRetry` | `retry.py` | Bewertet Räume, deren Thermostat sich nicht stellen ließ, alle 5 Minuten erneut, damit der Reparaturhinweis „Thermostat nicht erreichbar“ auch ohne andere Auslöser nach etwa 10 Minuten erscheint. |
 
-Alle Komponenten erben von `runtime.ComponentBase` (Listener und Timer mit `track`/`timer`, werden beim Stoppen automatisch freigegeben; `Timer` mit `at`/`after`/`cancel`). Meldungen an den Nutzer (Reparaturhinweise) setzt `issues.set_issue`, Fehlertexte kommen aus `runtime.service_error`. Import und Export (Formate, Prüfung) liegen in `transfer.py`.
+Alle Komponenten erben von `runtime.ComponentBase` (Listener und Timer mit `track`/`timer`, werden beim Stoppen automatisch freigegeben; `Timer` mit `at`/`after`/`cancel`). Aufgaben starten Komponenten nur über `spawn(coro, name, background=False)` (Aufgabe des Konfigurationseintrags; `background=True` wird beim Entladen abgebrochen und hält den Start nicht auf). Wiederholte Fehler mit Reparaturhinweis zählt `runtime.FailureStreak` (ein Zähler je Ziel, Hinweis nach drei Fehlschlägen oder zehn Minuten, Ende beim nächsten Erfolg). Meldungen an den Nutzer (Reparaturhinweise) setzt `issues.set_issue`, Fehlertexte kommen aus `runtime.service_error`. Import und Export (Formate, Prüfung) liegen in `transfer.py`.
 
 Geplante Abwesenheiten anlegen, beenden und löschen übernimmt `absences.py` (`coordinator.absences`; keine Komponente, da ohne Listener und Timer).
 
@@ -102,7 +105,7 @@ Alle Daten liegen in einer eigenen Speicherdatei `.storage/heizplan` (Home-Assis
 - **Feiertage** werden nicht gespeichert, sondern täglich aus dem Kalender geladen und im Speicher gehalten.
 - **Umbenennungen:** Benennst du ein Thermostat um, zieht die Integration den Plan automatisch mit. Sie hört dafür auf Änderungen in der Entitäten-Registry.
 - **Entfernte Thermostate** werden nicht gelöscht, sondern als verwaist markiert und als Reparaturhinweis gemeldet.
-- **Einrichtung:** genau eine Instanz, ohne Optionen. Einstellungen ändern die Karte und die Aktion `set_settings`.
+- **Einrichtung:** genau eine Instanz. Einstellungen ändern die Karte, die Aktion `set_settings` und seit 1.1 der Options-Dialog (*Konfigurieren*, gleiche Prüfung wie die Aktion). Metadaten jeder Einstellung (Abschnitt, Grenzen, Entitätsart, Auswahlfeld, Schwärzung in der Diagnose) stehen als `meta(...)` am Feld in `settings.Settings`; `SETTING_BOUNDS`, `ENTITY_SETTINGS`, Options-Abschnitte und Diagnose leiten sich daraus ab. Eine neue Einstellung braucht ein Feld mit `meta(...)`, die Texte in `strings.json` und `translations/`, in der Karte `settings.ts` und `types.ts` sowie ein neu erzeugtes Vertrags-Fixture.
 
 ## Entitäten, Aktionen und Schnittstelle zur Karte
 
@@ -138,7 +141,7 @@ Die Entitäts-IDs entstehen aus den deutschen Namen; Home Assistant macht aus �
 
 **Aktionen** (Domain `heizplan`): `set_plan`, `delete_plan`, `set_order`, `set_exception`, `set_today`, `set_tomorrow`, `set_settings`, `boost`, `reset_override`, `set_absence`, `end_absence`, `export`, `import`, `backup`. `boost` kann mit `until_next_change: true` bis zum nächsten Zeitfenster des Plans laufen (statt für eine Dauer). `set_today` und `set_tomorrow` halten eine Temperatur oder ein Preset als Datums-Ausnahme: heute ab jetzt, morgen ab dem ersten Zeitfenster des Plans, jeweils bis zum Beginn des letzten Zeitfensters dieses Tages (die Abend- und Nachtabsenkung bleibt). Hat der Tag kein späteres Zeitfenster, endet die Ausnahme um 23:59 Uhr mit dem, was der Plan dann hätte. `set_today` beendet eine laufende manuelle Änderung oder einen Boost des Raums und meldet einen Fehler, wenn von heute nichts mehr übrig ist (ab 23:59 Uhr). Jede Aktion prüft ihre Eingaben beim Aufruf, `export` gibt die Daten mit Schemaversion als Antwort zurück, `import` liest nur dieses Format (ältere Schemaversionen über `store.migrate`).
 
-**Karte:** Die Befehle `heizplan/subscribe` und `heizplan/state` liefern der Karte Pläne, Einstellungen und Status. Sie aktualisieren sich bei jeder Änderung sofort; mit dem optionalen Feld `partial` sendet `heizplan/subscribe` bei einer reinen Wärmebedarf-Änderung nur `patch` (`HEAT_PATCH_KEYS`) statt des ganzen Zustands. Änderungen schreibt die Karte über die Aktionen; das funktioniert auch für Nutzer ohne Administratorrechte.
+**Karte:** Die Befehle `heizplan/subscribe` und `heizplan/state` liefern der Karte Pläne, Einstellungen und Status. Sie aktualisieren sich bei jeder Änderung sofort; mit dem optionalen Feld `partial` sendet `heizplan/subscribe` bei einer reinen Wärmebedarf-Änderung nur `patch` statt des ganzen Zustands: Besteht alles, was gesammelt gesendet wird, nur aus Änderungsarten aus `PATCH_KEYS` (derzeit `HEAT` → `heat`), enthält `patch` die Schlüssel dieser Arten, sonst kommt der ganze Zustand. Änderungen schreibt die Karte über die Aktionen; das funktioniert auch für Nutzer ohne Administratorrechte.
 
 **Nachvollziehbarkeit:** Jede Schaltung erscheint im Logbuch, etwa „Wohnzimmer → 21,0 °C nach Plan“ oder „Bad manuell bis 08:30“. Dahinter steht das Ereignis `heizplan_event` (`EventLog.add` für eine feste Liste: Soll gesetzt mit Quelle „nach Plan“, „nach Ausnahme“ oder „heute geändert“, manuelle Änderung erkannt/beendet, Boost, Raum pausiert/fortgesetzt, Ausnahmen, Abwesend, Abwesenheit geplant/beginnt/endet, Überschreibungen beendet, Sicherung) mit dem Kontext des Auslösers; `logbook.py` formuliert die deutschen Texte. Dazu gibt es eine Diagnose-Datei zum Herunterladen.
 
@@ -171,33 +174,54 @@ Das Herzstück ist eine reine Rechenschicht ohne Home-Assistant-Abhängigkeit (`
 - **Feiertage:** Kalender täglich und bei Änderung der Einstellung über `calendar.get_events` laden. Ein mehrtägiger Termin zählt an jedem Tag, den er abdeckt (ganztägige Termine von Beginn bis vor das Ende, Termine mit Uhrzeit an jedem berührten lokalen Datum), begrenzt auf den geladenen Zeitraum heute −8 bis heute +61. Das betrifft z. B. Kalender mit Schulferien.
 - **Reparaturhinweise** statt stiller Fehler, zum Beispiel: Thermostat fehlt, Benachrichtigungsdienst existiert nicht mehr, Proximity-Sensor entfernt, Thermostat lässt sich nicht stellen (nach drei Fehlversuchen oder 10 Minuten, Wiederholung alle 5 Minuten), alte Karten-Ressource noch eingetragen. Die Liste mit Ursache und Lösung steht im README unter „Fehlersuche“.
 
-## Wärmeerzeuger-Modul (Gastherme über eBUS)
+## Wärmeerzeuger-Modul (Phase 4: Therme über eBUS)
 
-Die Thermensteuerung kommt als eigenes Modul `heat_source` hinzu, das nur über eine feste Schnittstelle mit dem Kern spricht. In Phase 3 sammelt der Kern nur Daten; die Regelung folgt in Phase 4, sobald klar ist, was deine Therme über eBUS anbietet.
+**Ausgangslage:** Vaillant-Gastherme, nur Heizen, kein Außenfühler; Raumregler calorMATIC 350 (VRT 350); als Anbindung ein ebusd mit C6-Stick und ein Mosquitto-Broker. Das Modul ist optional: ohne Einrichtung verhält sich der Heizplan wie bisher.
 
-**Was der Kern dem Modul liefert**
+**Regelroute (offen, Entscheidung nach der Beobachtung).** Ob der VRT 350 und der C6-Stick gleichzeitig am Bus laufen können, ist noch nicht getestet; beides zugleich kann Probleme machen. Entschieden wird nach der Beobachtungsstufe, je nach Ergebnis:
 
-- Wärmebedarf je Raum: Differenz Soll minus Ist, ob das Thermostat gerade heizt (`hvac_action`) und was das Heizen blockiert (`blocked_by`)
-- nächster geplanter Temperaturanstieg (Zeitpunkt, Raum, Höhe)
-- Abwesend, geplante Abwesenheit, Außentemperatur
+| Ergebnis der Beobachtung | Route |
+| --- | --- |
+| Paralleler Anschluss ist nicht möglich | **Route B ohne VRT.** „aus“ heißt dann: die Therme folgt ihrer eigenen Einstellung. Das braucht eine neue Entscheidung mit dir. |
+| Parallel geht, und das Überschreiben bei angeschlossenem VRT ist sauber | **Route B, VRT bleibt am Bus** (bevorzugt). „aus“ heißt: der Heizplan schweigt, und der VRT übernimmt wieder. |
+| Das Überschreiben kollidiert mit dem VRT, aber dessen Sollwert lässt sich schreiben | **Route A.** Der Heizplan verstellt den Raum-Sollwert des VRT 350; „aus“ stellt deinen eigenen Wert wieder her. |
+| Beides ist problematisch | **Route B, VRT getrennt:** in „aktiv“ ist der VRT nicht am Bus; „aus“ schließt ihn wieder an (bzw. Therme nach eigener Einstellung). |
 
-**Was das Modul später steuern kann** (je nach Therme)
+- **Route B:** Der Heizplan sendet den Vorlauf-Sollwert selbst über ebusd (SetMode bzw. B510-Überschreibung), regelmäßig wiederholt.
+- **Route A:** Der Heizplan schreibt den Raum-Sollwert des VRT 350 und lässt den VRT den Vorlauf bestimmen.
+- **Lesen** über die Entitäten der ebusd-MQTT-Discovery, **Schreiben** über `mqtt.publish` auf die `…/set`-Themen von ebusd. MQTT ist nur `after_dependencies` im Manifest, keine harte Abhängigkeit.
+- Die Architektur trägt beide Routen: Das Protokoll `HeatSourceAdapter` hat zwei ebusd-Umsetzungen, `ebusd_setmode` (B, Vorlauf-Sollwert) und `ebusd_vrt` (A, Raum-Sollwert des VRT). Logik, Modi, Übersicht und Subentry sind für beide gleich.
 
-- Vorlauf-Sollwert oder Parallelverschiebung der Heizkurve
-- Raum-Sollwert an der Therme oder Sperre bzw. Sommerbetrieb
+**Einrichtung und Modi.** Das Modul wird als eigener Konfigurations-Subentry „Therme“ eingerichtet. Modi: *nicht eingerichtet* / *aus* / *beobachten* / *aktiv*.
 
-**Anbindung über Adapter.** Der Heizplan spricht nie direkt eBUS, sondern Home-Assistant-Entitäten:
+- *aus:* Der Heizplan fasst die Therme nicht an; die Regelung geht an den VRT 350 bzw. die Therme zurück (genaue Bedeutung je nach Route, siehe oben).
+- *beobachten:* nur lesen, Datensammlung und Übersicht, nichts wird geschrieben.
+- *aktiv:* Der Heizplan schreibt die Vorgabe der Route.
+- Der Wechsel zwischen den Modi ist jederzeit möglich.
 
-- `ebusd` über MQTT (Number-, Select- und Sensor-Entitäten)
-- eine Hersteller-Integration, die die Therme als `climate` oder `water_heater` zeigt
-- „nur lesen“ für die Datensammlung
+**Was der Kern dem Modul liefert:** Wärmebedarf je Raum (Soll minus Ist, `hvac_action`, `blocked_by`), nächster geplanter Temperaturanstieg (Zeitpunkt, Raum, Höhe), Abwesend und geplante Abwesenheit, optional die Außentemperatur der Einstellung `outdoor_sensor`.
+
+**Oberfläche:** eine eigene Dashboard-Ansicht „Therme“ (Strategie) mit dem Element `heizplan-heat-source-card`.
+
+**Bausteine im Code**
+
+- `heat_source/logic.py`: reine Logik ohne Home-Assistant-Importe (der Test zur Reinheit der Rechenschicht deckt sie ab).
+- `HeatSourceAdapter`: Protokoll zwischen Logik und Therme; Umsetzungen `ebusd_setmode` (Route B) und `ebusd_vrt` (Route A); gebaut wird die gewählte Route.
+- Komponente `heat_source_control`: wird nur bei eingerichtetem Subentry in die Komponentenliste aufgenommen; einziger Schreiber zur Wärmequelle.
+- Im Snapshot der Block `heat_source` (`null` = nicht eingerichtet); Änderungen kommen als `ChangeKind.HEAT_SOURCE` und gehen als Teil-Update (`PATCH_KEYS`) an die Karte.
+
+**Stufen**
+
+1. Einrichtung (du): ebusd, Stick und MQTT stehen, die Entitäten sind sichtbar.
+2. Beobachten (Version 1.2): Subentry, lesen, Übersicht; die Route wird entschieden.
+3. Steuern (Version 1.3): schreiben nach der gewählten Route.
 
 **Sicherheitsregeln, die von Anfang an gelten**
 
 - feste Ober- und Untergrenzen für jeden Wert, den der Heizplan schreibt
 - höchstens alle paar Minuten schreiben, um den eBUS zu schonen
-- fällt Home Assistant oder die Integration aus, regelt die Therme wieder nach ihrer eigenen Witterungsführung; der Heizplan setzt nichts dauerhaft fest
-- ein eigener Schalter „Thermensteuerung aktiv“, unabhängig vom Raumplan
+- fällt Home Assistant oder die Integration aus, regelt die Therme wieder nach ihrer eigenen Einstellung bzw. dem VRT 350; der Heizplan setzt nichts dauerhaft fest. Ausnahme Route A: Dort bleibt der zuletzt geschriebene VRT-Sollwert bestehen; deshalb stellen *aus* und das Entladen den eigenen Wert wieder her, und geschrieben wird nur innerhalb der festen Grenzen
+- eigene Modusauswahl (*aus* / *beobachten* / *aktiv*), unabhängig vom Raumplan
 
 ## Karte und Dashboard
 
@@ -244,25 +268,29 @@ ha-heizplan/
 │  ├─ __init__.py          Einrichtung, Abbau, Aktionen registrieren
 │  ├─ manifest.json        Domain, Version, Abhängigkeiten
 │  ├─ const.py
-│  ├─ config_flow.py       Einrichtung
+│  ├─ config_flow.py  options_flow.py   Einrichtung und Einstellungen
 │  ├─ store.py             Speicher und Migrationen
 │  ├─ models.py            Datenklassen: Raum, Zeitfenster, Abwesenheit
-│  ├─ settings.py          Einstellungen, Umwandlung und Prüfung
+│  ├─ settings.py          Einstellungen mit Metadaten, Umwandlung und Prüfung (ohne HA)
 │  ├─ engine.py            Vorrang und nächster Wechsel (ohne HA)
 │  ├─ transfer.py          Export- und Importformat
 │  ├─ coordinator.py       Daten, Entscheidungen, Änderungs-Schnittstelle
-│  ├─ runtime.py           gemeinsame Typen der Laufzeit (ChangeKind, Snapshot)
-│  ├─ scheduler.py  climate_writer.py  override_watch.py
-│  ├─ registry_watch.py  deviations.py   Komponenten der Laufzeit
-│  ├─ presence.py          Anwesenheit und Vorheizen
+│  ├─ runtime.py           gemeinsame Typen der Laufzeit (ChangeKind, Snapshot,
+│  │                       ComponentBase, FailureStreak, state_number)
+│  ├─ climate_writer.py    einziger Aufrufer von climate.*
+│  ├─ registry_watch.py  override_watch.py  deviations.py  scheduler.py
 │  ├─ holidays.py          Feiertage aus dem Kalender
-│  ├─ notifications.py  notifier.py   Fenster- und Ausfallhinweise
-│  ├─ heat_source/         später: Thermen-Adapter
+│  ├─ notifications.py  notifier.py  room_watch.py   Fenster- und Ausfallhinweise
+│  ├─ heat.py              Wärmebedarf je Raum (HeatWatch)
+│  ├─ presence.py  preheat.py   Anwesenheit, Vorheizen
+│  ├─ backup.py  retry.py  absences.py   Sicherung, Wiederholung, geplante Abwesenheiten
+│  ├─ heat_source/         Phase 4 (noch nicht vorhanden): Logik, Adapter, Steuerung
+│  ├─ entity.py            Basisklassen der Entitäten
 │  ├─ switch.py  sensor.py  binary_sensor.py
 │  ├─ services.py  services.yaml
 │  ├─ websocket.py         Schnittstelle zur Karte
 │  ├─ frontend.py          Karte ausliefern und registrieren
-│  ├─ repairs.py  diagnostics.py  logbook.py
+│  ├─ issues.py  repairs.py  diagnostics.py  logbook.py
 │  ├─ strings.json  translations/de.json   Texte nur auf Deutsch
 │  └─ www/heizplan-card.js gebaute Karte
 ├─ frontend/              Quelltext der Karte (TypeScript + Lit), esbuild
@@ -298,6 +326,6 @@ Am 10.12.2026 gemeinsam festgelegt:
 | Repo-Name und Domain | `ha-heizplan`, Domain `heizplan` |
 | Sprache | Code und Bezeichner auf Englisch; Oberfläche, README und Doku nur auf Deutsch |
 | Lizenz | MIT |
-| Therme | erst, wenn die eBUS-Anbindung steht; bis dahin nur Datensammlung |
+| Therme | optionales Modul in Stufen (Einrichtung, Beobachten, Steuern); die Regelroute wird nach der Beobachtung entschieden |
 
 Nächster Schritt: Sobald das Repo angelegt und freigegeben ist, kommt Phase 0. Dazu gehören das Grundgerüst und CI.
