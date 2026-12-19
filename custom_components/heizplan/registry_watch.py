@@ -1,7 +1,7 @@
 """Entity registry: renamed and removed thermostats.
 
 * A renamed entity takes its plan, override, order entry, absence
-  temperatures and settings along (``HeizplanCoordinator.rename_entity``).
+  temperatures and settings along (``HeizplanCoordinator.room_renamed``).
 * A removed thermostat keeps its plan but is marked *orphaned* and reported
   as a fixable repair issue (the fix deletes the plan). Adding it again
   clears the issue and evaluates the room.

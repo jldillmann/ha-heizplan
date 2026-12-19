@@ -602,12 +602,7 @@ class HeizplanCoordinator(ChangeNotifier):
         """Typed, read-only view of one room (cheap; for room entities)."""
         plan = self.data.rooms.get(entity_id)
         return RoomSnapshot(
-            entity_id=entity_id,
             decision=self.decisions.get(entity_id),
-            deviation=self.deviation_tracker.deviations.get(entity_id),
-            orphaned=entity_id in self.registry.orphaned,
-            window_open_since=self.room_watch.windows.get(entity_id),
-            offline_since=self.room_watch.offline.get(entity_id),
             enabled=plan is not None and plan.enabled,
             heat=self.heat_watch.demand(entity_id),
         )

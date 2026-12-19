@@ -724,12 +724,7 @@ class EventLog(deque[dict[str, Any]]):
 class RoomSnapshot:
     """Typed, read-only view of one room (what room entities read)."""
 
-    entity_id: str
     decision: RoomDecision | None  # None until the room was evaluated
-    deviation: Deviation | None
-    orphaned: bool
-    window_open_since: datetime | None
-    offline_since: datetime | None
     enabled: bool  # plan of the room runs (False: paused or no plan)
     heat: HeatDemand  # planned and current temperature, demand, heating, blocked by
 
