@@ -25,7 +25,7 @@ const HOUR = 3600000;
 const MINUTE = 60000;
 const PAD = { left: 34, right: 12, top: 12, bottom: 46 };
 
-export const RANGES: { id: ChartRange; label: string }[] = [
+const RANGES: { id: ChartRange; label: string }[] = [
   { id: "today", label: "Heute" },
   { id: "7d", label: "7 Tage" },
 ];

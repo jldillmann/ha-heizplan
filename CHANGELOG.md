@@ -7,6 +7,11 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 
 ## [Unreleased]
 
+### Behoben
+
+- Sicherung: Wird die Entität des Sicherungsziels (`backup_target`) umbenannt, übernimmt Heizplan den neuen Namen.
+- Ungültige Sensorwerte (NaN, unendlich) von Thermostaten und Sensoren werden ignoriert statt verrechnet.
+
 ## [1.1.0] – 2026-12-18
 
 ### Hinzugefügt

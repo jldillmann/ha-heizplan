@@ -11,9 +11,9 @@ import type { HassEntity } from "./hass";
 import { UNAVAILABLE_STATES, type CardState, type Decision, type Slot } from "./types";
 
 /** Badge of a room without a stored plan: the card shows the default template, nothing is controlled. */
-export const NO_PLAN = "Vorlage – nicht aktiv";
+const NO_PLAN = "Vorlage – nicht aktiv";
 
-export type BadgeKind = "offline" | "muted" | "boost" | "hand" | "away";
+type BadgeKind = "offline" | "muted" | "boost" | "hand" | "away";
 
 export interface StatusView {
   badge?: {
@@ -40,7 +40,7 @@ export function targetSlot(target: number | string | null | undefined): Slot | n
   return typeof target === "number" ? { t: "00:00", temp: target } : { t: "00:00", preset: target };
 }
 
-export interface StatusContext {
+interface StatusContext {
   /** a plan is stored for the room (without one the card shows the template: NO_PLAN) */
   hasPlan: boolean;
   /** since when the thermostat is unreachable (ISO), if known */

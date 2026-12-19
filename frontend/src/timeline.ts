@@ -31,7 +31,7 @@ const pct = (minutes: number): string => `${(minutes / 1440) * 100}%`;
 export const barWidth = (cardWidth: number): number =>
   Math.max(200, cardWidth - (cardWidth < 560 ? 76 : 110));
 
-export interface BarOptions {
+interface BarOptions {
   /** today's bar: mark the active segment and draw the now line */
   live: boolean;
   /** taller bar of the week view (segment labels, no hour ruler of its own) */

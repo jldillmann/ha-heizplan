@@ -26,9 +26,14 @@ always controls the thermostats. Planning document: `docs/plan.md`.
     `async_stop`; `runtime.ComponentBase` does the unsubscribe/timer
     bookkeeping): `scheduler`, `override_watch`, `registry_watch`,
     `deviations`, `holidays`, `room_watch` (open windows, unreachable
-    thermostats), `notifications` (notices), `presence`, `preheat`, `backup`.
-    `climate_writer` is the only place that calls climate actions (own
-    contexts, timeout, failures). Listeners get a `ChangeKind`
+    thermostats), `heat_watch` (heat demand per room), `notifications`
+    (notices), `presence`, `preheat`, `backup`, `retry` (re-evaluates failing
+    rooms). Tasks of a component go through `ComponentBase.spawn(coro, name,
+    background=False)`; never call `entry.async_create_task` directly. Repeated
+    failures with a repair issue use `runtime.FailureStreak`.
+    `climate_writer` is the only place that calls climate actions on
+    thermostats (own contexts, timeout, failures); heat-source adapters
+    (Phase 4) are the only writers to the heat source. Listeners get a `ChangeKind`
     (and the rooms it is about). Entities read the coordinator's data and
     component state (house-wide ones) or `coordinator.room_snapshot(entity_id)`
     (per room, `HeizplanRoomEntity`); `coordinator.snapshot()` is the typed

@@ -2,7 +2,7 @@
 
 import type { Slot } from "./types";
 
-export const PRESETS: Record<string, string> = {
+const PRESETS: Record<string, string> = {
   none: "Kein Preset",
   eco: "Eco",
   away: "Abwesend",
@@ -53,7 +53,7 @@ export function slotLabel(
 }
 
 /** mdi icon of a preset (drawn in the timeline instead of the name). */
-export const PRESET_ICONS: Record<string, string> = {
+const PRESET_ICONS: Record<string, string> = {
   sleep: "weather-night",
   eco: "leaf",
   away: "home-export-outline",

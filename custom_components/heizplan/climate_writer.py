@@ -24,15 +24,13 @@ from __future__ import annotations
 import asyncio
 from collections import deque
 from collections.abc import Collection
-from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import timedelta
 import logging
 from typing import Any
 
 from homeassistant.const import ATTR_ENTITY_ID, ATTR_TEMPERATURE
 from homeassistant.core import Context, HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.util import dt as dt_util
 import probatio
 
 from .const import (
@@ -44,8 +42,7 @@ from .const import (
     SERVICE_SET_TEMPERATURE,
 )
 from .engine import Action, SetPreset
-from .issues import set_issue
-from .runtime import EventLog, describe, room_name
+from .runtime import EventLog, FailureStreak, describe, room_name
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -59,15 +56,6 @@ def unreachable_issue_id(entity_id: str) -> str:
     return f"{ISSUE_CLIMATE_UNREACHABLE}_{entity_id}"
 
 
-@dataclass(slots=True)
-class _Streak:
-    """Failed calls in a row of one room."""
-
-    since: datetime
-    count: int = 0
-    issue: bool = False
-
-
 class ClimateWriter:
     """Executes climate actions and remembers the contexts of its own calls."""
 
@@ -75,7 +63,7 @@ class ClimateWriter:
         self.hass = hass
         self._log = log
         self._own_contexts: deque[str] = deque(maxlen=OWN_CONTEXTS)
-        self._failing: dict[str, _Streak] = {}  # rooms whose last climate call failed
+        self._failing: dict[str, FailureStreak] = {}  # rooms whose last climate call failed
         self._closed = False  # the runtime stopped: failures are no longer counted
 
     # ------------------------------------------------------------------
@@ -105,7 +93,9 @@ class ClimateWriter:
     def close(self) -> None:
         """The runtime stops: forget all failures, remove their repair issues, count no more."""
         self._closed = True
-        self.retain(())
+        for streak in self._failing.values():
+            streak.close()
+        self._failing.clear()
 
     async def async_apply(
         self, entity_id: str, actions: list[Action], context: Context | None = None
@@ -152,31 +142,27 @@ class ClimateWriter:
         self._succeeded(entity_id)
 
     def _failed(self, entity_id: str, action: Action, error: str) -> None:
-        """Count the failure; raise the repair issue when the streak is long enough."""
+        """Count the failure (the streak raises the repair issue when long enough)."""
         if self._closed:  # a call that was still running when the runtime stopped
             return
-        now = dt_util.utcnow()
-        streak = self._failing.setdefault(entity_id, _Streak(since=now))
-        streak.count += 1
+        streak = self._failing.get(entity_id)
+        if streak is None:
+            streak = self._failing[entity_id] = FailureStreak(
+                self.hass,
+                unreachable_issue_id(entity_id),
+                translation_key=ISSUE_CLIMATE_UNREACHABLE,
+                placeholders=lambda err: {
+                    "entity_id": entity_id,
+                    "room": room_name(self.hass, entity_id),
+                    "error": err,
+                },
+                after_failures=ISSUE_AFTER_FAILURES,
+                after=ISSUE_AFTER,
+            )
         self._log.add(entity_id, "error", action=describe(action), error=error)
-        if streak.issue or (
-            streak.count < ISSUE_AFTER_FAILURES and now - streak.since < ISSUE_AFTER
-        ):
-            return
-        streak.issue = True
-        set_issue(
-            self.hass,
-            unreachable_issue_id(entity_id),
-            True,
-            translation_key=ISSUE_CLIMATE_UNREACHABLE,
-            placeholders={
-                "entity_id": entity_id,
-                "room": room_name(self.hass, entity_id),
-                "error": error,
-            },
-        )
+        streak.failed(error)
 
     def _succeeded(self, entity_id: str) -> None:
         streak = self._failing.pop(entity_id, None)
-        if streak is not None and streak.issue:
-            set_issue(self.hass, unreachable_issue_id(entity_id), False)
+        if streak is not None:
+            streak.succeeded()

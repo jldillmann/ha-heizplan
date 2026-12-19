@@ -133,9 +133,7 @@ class BackupWriter(ComponentBase):
     def _run(self, trigger: str, *, skip_if: Callable[[], str | None]) -> None:
         if not self.enabled:
             return
-        self.coordinator.entry.async_create_task(
-            self.hass, self._async_scheduled(trigger, skip_if), "heizplan_backup"
-        )
+        self.spawn(self._async_scheduled(trigger, skip_if), "heizplan_backup")
 
     async def _async_scheduled(self, trigger: str, skip_if: Callable[[], str | None]) -> None:
         if self._content() == skip_if():

@@ -170,8 +170,8 @@ export const SCHEMES: Record<string, Scheme> = {
   },
 };
 
-export const DEFAULT_SCHEME = "nord";
-export const NONE_COLOR = "var(--divider-color, #ccc)";
+const DEFAULT_SCHEME = "nord";
+const NONE_COLOR = "var(--divider-color, #ccc)";
 const UNKNOWN_PRESET = "#8d6e63";
 
 export function schemeOf(name: string | undefined): Scheme {

@@ -16,7 +16,7 @@ export const RECHECK_MS = 250;
 export const RECHECK_FOR_MS = 60_000;
 
 type Registry = Pick<CustomElementRegistry, "get" | "define">;
-export type Elements = readonly (readonly [string, CustomElementConstructor])[];
+type Elements = readonly (readonly [string, CustomElementConstructor])[];
 
 /** Define what `registry` lacks; how many were defined. Never throws: one failing element
  * must not keep the others (or the card's announcements) from being registered. */
