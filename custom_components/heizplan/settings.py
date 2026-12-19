@@ -171,7 +171,7 @@ def meta(
     constants, the options form, the redaction and the rename handling follow from the
     metadata. By hand remain: ``frontend/src/settings.ts`` (card dialog) and
     ``frontend/src/types.ts`` (type), the German strings in ``strings.json`` and
-    ``translations/de.json`` (options flow labels), the contract fixture (regenerate
+    ``translations/*.json`` (options flow labels), the contract fixture (regenerate
     through ``tests/integration/test_contract.py``) and a line in the CHANGELOG.
     """
     return {
