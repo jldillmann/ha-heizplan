@@ -299,8 +299,8 @@ class BurnerStartsSensor(HeatSourceEntity, SensorEntity):
     _attr_entity_category = EntityCategory.DIAGNOSTIC
 
     def _update_from_coordinator(self) -> None:
-        self._attr_available = self.control.connected()
-        self._attr_native_value = self.control.stats().starts
+        self._attr_available = self.control.reader.connected()
+        self._attr_native_value = self.control.reader.stats().starts
 
 
 class BurnerRunTimeSensor(HeatSourceEntity, SensorEntity):
@@ -313,5 +313,5 @@ class BurnerRunTimeSensor(HeatSourceEntity, SensorEntity):
     _attr_entity_category = EntityCategory.DIAGNOSTIC
 
     def _update_from_coordinator(self) -> None:
-        self._attr_available = self.control.connected()
-        self._attr_native_value = self.control.stats().average_minutes
+        self._attr_available = self.control.reader.connected()
+        self._attr_native_value = self.control.reader.stats().average_minutes

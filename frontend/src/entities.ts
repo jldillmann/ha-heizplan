@@ -20,16 +20,24 @@ export function heizplanEntity(
   )?.entity_id;
 }
 
-/** Thermostats shown by the card (unsorted). */
-export function thermostats(hass: HomeAssistant, config: CardConfig): string[] {
-  if (Array.isArray(config.entities)) return config.entities.filter((e) => hass.states[e]);
+/**
+ * What can be a thermostat of the card according to config and registry, whether it has a
+ * state or not; `all_climate` also searches the states (entities without a registry entry).
+ */
+export function thermostatCandidates(hass: HomeAssistant, config: CardConfig): string[] {
+  if (Array.isArray(config.entities)) return config.entities;
   const exclude = config.exclude ?? [];
-  return Object.keys(hass.states).filter((e) => {
+  return Object.keys(config.all_climate ? hass.states : hass.entities).filter((e) => {
     if (!e.startsWith("climate.")) return false;
     const entry = hass.entities[e];
     if (!config.all_climate && entry?.platform !== BT_PLATFORM) return false;
     return !exclude.includes(e) && !entry?.hidden;
   });
+}
+
+/** Thermostats shown by the card (unsorted). */
+export function thermostats(hass: HomeAssistant, config: CardConfig): string[] {
+  return thermostatCandidates(hass, config).filter((e) => hass.states[e]);
 }
 
 /** Area name, otherwise friendly name, otherwise entity id. */

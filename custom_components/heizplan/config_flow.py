@@ -18,8 +18,9 @@ from homeassistant.helpers import selector
 import probatio
 
 from .const import DOMAIN
+from .heat_source.adapter import ADAPTERS
 from .heat_source.control import SUBENTRY_TYPE
-from .heat_source.logic import PARAMS, HeatSourceMode
+from .heat_source.logic import PARAMS, HeatSourceMode, params_error
 
 
 class HeizplanConfigFlow(ConfigFlow, domain=DOMAIN):
@@ -52,45 +53,46 @@ class HeizplanConfigFlow(ConfigFlow, domain=DOMAIN):
         return self.async_show_form(step_id="user")
 
 
-ADAPTERS = ["ebusd"]
-# units shown next to the parameters
-_UNITS = {"rise_lead": "min", "curve_slope": "K/K", "gain": "K/K"}
-
-
 def _heat_source_schema(data: Mapping[str, Any]) -> probatio.Schema:
     fields: dict[Any, Any] = {
         probatio.Required("adapter", default=data.get("adapter", "ebusd")): selector.SelectSelector(
-            selector.SelectSelectorConfig(options=ADAPTERS, translation_key="adapter")
+            selector.SelectSelectorConfig(options=list(ADAPTERS), translation_key="adapter")
         ),
         probatio.Required("mqtt_prefix", default=data.get("mqtt_prefix", "ebusd")): str,
         probatio.Required("circuit", default=data.get("circuit", "bai")): str,
     }
-    for key, (default, low, high) in PARAMS.items():
-        fields[probatio.Required(key, default=data.get(key, default))] = selector.NumberSelector(
-            selector.NumberSelectorConfig(
-                min=low,
-                max=high,
-                step=0.1 if key == "curve_slope" else 0.5 if key != "rise_lead" else 5,
-                unit_of_measurement=_UNITS.get(key, "°C"),
-                mode=selector.NumberSelectorMode.BOX,
+    for key, spec in PARAMS.items():
+        fields[probatio.Required(key, default=data.get(key, spec.default))] = (
+            selector.NumberSelector(
+                selector.NumberSelectorConfig(
+                    min=spec.minimum,
+                    max=spec.maximum,
+                    step=spec.step,
+                    unit_of_measurement=spec.unit,
+                    mode=selector.NumberSelectorMode.BOX,
+                )
             )
         )
     return probatio.Schema(fields)
 
 
+def _clean(user_input: Mapping[str, Any]) -> dict[str, Any]:
+    """The input as stored: topic parts without surrounding slashes and spaces."""
+    cleaned = dict(user_input)
+    for key in ("mqtt_prefix", "circuit"):
+        cleaned[key] = str(cleaned[key]).strip("/ ")
+    return cleaned
+
+
 def _validate(hass_components: set[str], user_input: Mapping[str, Any]) -> dict[str, str]:
-    errors: dict[str, str] = {}
+    """Errors of cleaned input (:func:`_clean`)."""
     if "mqtt" not in hass_components:
-        errors["base"] = "mqtt_missing"
-    elif (
-        not str(user_input["mqtt_prefix"]).strip("/ ")
-        or not str(user_input["circuit"]).strip("/ ")
-        or any(c in str(user_input[k]) for k in ("mqtt_prefix", "circuit") for c in "+#")
-    ):
-        errors["base"] = "invalid_topic"
-    elif float(user_input["flow_min"]) > float(user_input["flow_max"]):
-        errors["base"] = "flow_range"
-    return errors
+        return {"base": "mqtt_missing"}
+    topic = (str(user_input[k]) for k in ("mqtt_prefix", "circuit"))
+    if any(not part or any(c in part for c in "+# ") for part in topic):
+        return {"base": "invalid_topic"}
+    error = params_error(user_input)
+    return {"base": error} if error else {}
 
 
 class HeatSourceSubentryFlow(ConfigSubentryFlow):
@@ -103,6 +105,7 @@ class HeatSourceSubentryFlow(ConfigSubentryFlow):
             return self.async_abort(reason="already_configured")
         errors: dict[str, str] = {}
         if user_input is not None:
+            user_input = _clean(user_input)
             errors = _validate(self.hass.config.components, user_input)
             if not errors:
                 return self.async_create_entry(
@@ -120,6 +123,7 @@ class HeatSourceSubentryFlow(ConfigSubentryFlow):
         subentry = self._get_reconfigure_subentry()
         errors: dict[str, str] = {}
         if user_input is not None:
+            user_input = _clean(user_input)
             errors = _validate(self.hass.config.components, user_input)
             if not errors:
                 return self.async_update_and_abort(

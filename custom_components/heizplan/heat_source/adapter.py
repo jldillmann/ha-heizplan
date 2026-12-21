@@ -1,0 +1,48 @@
+"""Interface between the heat source component and the way a boiler is reached.
+
+An adapter is the only place that knows topics, message names or entity ids of a heat
+source. :mod:`.reader` drives it: subscribes, polls with the adapter's intervals and
+treats values older than the adapter's ``live`` ages as unknown. New ways to reach a
+heat source (a vendor integration, a heat pump) add an entry to :data:`ADAPTERS`.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Mapping
+from datetime import timedelta
+from typing import Any, Protocol
+
+from homeassistant.core import CALLBACK_TYPE, HomeAssistant
+
+from .ebusd import EbusdAdapter, ValueCallback
+
+
+class HeatSourceAdapter(Protocol):
+    """Reads (and from 1.3 writes) one heat source."""
+
+    @property
+    def poll(self) -> Mapping[timedelta, tuple[str, ...]]:
+        """What to ask for how often."""
+
+    @property
+    def live(self) -> Mapping[str, timedelta]:
+        """Live values and how long they hold (others: parameters and counters)."""
+
+    async def async_subscribe(self) -> CALLBACK_TYPE | None:
+        """Start receiving values; None while the transport (MQTT) is not available."""
+
+    async def async_request(self, messages: tuple[str, ...]) -> None:
+        """Ask for these values now (they arrive through the value callback)."""
+
+
+type AdapterFactory = Callable[[HomeAssistant, Mapping[str, Any], ValueCallback], HeatSourceAdapter]
+
+ADAPTERS: dict[str, AdapterFactory] = {"ebusd": EbusdAdapter}
+
+
+def create_adapter(
+    hass: HomeAssistant, data: Mapping[str, Any], on_value: ValueCallback
+) -> HeatSourceAdapter:
+    """The adapter the subentry is set up with (ebusd if unknown)."""
+    factory = ADAPTERS.get(str(data.get("adapter", "ebusd")), EbusdAdapter)
+    return factory(hass, data, on_value)

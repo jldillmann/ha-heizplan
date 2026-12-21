@@ -10,9 +10,16 @@ import { LitElement, html, nothing, type PropertyValues, type TemplateResult } f
 import { HeizplanApi, errorText, isCompatible } from "./api";
 import type { ImportPreview } from "./backup";
 import { schemeOf, type Scheme } from "./colors";
-import { persons, roomName, roomPresetTemperatures, thermostats } from "./entities";
+import {
+  persons,
+  roomName,
+  roomPresetTemperatures,
+  thermostatCandidates,
+  thermostats,
+} from "./entities";
 import type { HomeAssistant, LovelaceCardEditor } from "./hass";
 import { baseSlots, clone, defaultPlan, normPlan, sortByOrder, type HolidayRule } from "./plan";
+import { MIN_MAX_ERROR, minAboveMax } from "./settings-bounds";
 import { renderAbsencePanel } from "./absences";
 import { icon } from "./components";
 import { renderAlerts, renderTop } from "./header";
@@ -20,20 +27,16 @@ import { ManualControl } from "./manual";
 import { renderRoom } from "./room";
 import { holidayRule, timelineContext } from "./room-context";
 import { renderSettings } from "./settings";
-import { storeFor, type StoreSnapshot } from "./store";
+import { renderFailure, renderMismatch } from "./notices";
+import { HeizplanStoreController } from "./store-controller";
 import { ensureStats } from "./stats-view";
 import { cardStyles } from "./styles";
 import type { TimelineContext } from "./timeline";
-import { dateForWeekday, everyMinute, fromIso, isoDate, nowHA, setTimeZone } from "./time";
-import { API_VERSION } from "./types";
-import { CARD_VERSION, cardMismatch } from "./version";
+import { dateForWeekday, fromIso, isoDate, nowHA } from "./time";
+import { CARD_VERSION } from "./version";
 
 export { CARD_VERSION };
 
-const CARD_MISMATCH_TEXT = {
-  reload: "Neue Version installiert – bitte Seite neu laden.",
-  restart: "Neue Version installiert – bitte Home Assistant neu starten.",
-};
 import type { Absence, CardConfig, CardState, ResolvedConfig, RoomPlan, Slot } from "./types";
 import type { HistoryRow, Stats } from "./stats-calc";
 
@@ -112,16 +115,34 @@ export class HeizplanCard extends LitElement {
   dragHint: Record<string, { t: string; before: string }> = {};
 
   readonly api = new HeizplanApi(() => this.hass as HomeAssistant);
-  private unsubscribe: (() => void) | null = null;
-  private stopClock: (() => void) | undefined;
-  private resizeObserver: ResizeObserver | undefined;
+  private readonly store = new HeizplanStoreController(this, {
+    clock: true,
+    onResize: (entries) => {
+      const w = entries[0]?.contentRect.width;
+      if (w && Math.abs(w - this.width) > 1) this.width = w;
+    },
+    onSnapshot: (snapshot) => {
+      this.connectionError = snapshot.error;
+      if (snapshot.state && snapshot.state !== this.data) {
+        this.data = snapshot.state;
+        if (this.localOrder && sameList(this.localOrder, snapshot.state.order))
+          this.localOrder = null;
+      }
+      this.requestUpdate();
+    },
+  });
+  /** climate entities the card may show, until the registries or the config change */
+  private candidates?: { keys: unknown[]; list: string[] };
+  private sorted?: { keys: unknown[]; list: string[] };
   private signature: unknown[] = [];
 
   /* ---------- Lovelace API ---------- */
 
   setConfig(config: CardConfig): void {
     if (typeof config !== "object") throw new Error("Ungültige Konfiguration");
-    this.config = { ...DEFAULTS, ...config };
+    const merged = { ...DEFAULTS, ...config };
+    if (minAboveMax(merged.min_temp, merged.max_temp)) throw new Error(MIN_MAX_ERROR);
+    this.config = merged;
   }
 
   static getStubConfig(): Partial<CardConfig> {
@@ -146,16 +167,7 @@ export class HeizplanCard extends LitElement {
 
   override connectedCallback(): void {
     super.connectedCallback();
-    this.stopClock = everyMinute(() => {
-      this.requestUpdate();
-    });
-    this.resizeObserver = new ResizeObserver((entries) => {
-      const w = entries[0]?.contentRect.width;
-      if (w && Math.abs(w - this.width) > 1) this.width = w;
-    });
-    this.resizeObserver.observe(this);
     document.addEventListener("pointerdown", this.closeWeekPick, true);
-    this.subscribe();
   }
 
   /** A press outside the week rows closes their details (tap on a phone, where nothing "leaves"). */
@@ -173,27 +185,10 @@ export class HeizplanCard extends LitElement {
     super.disconnectedCallback();
     document.removeEventListener("pointerdown", this.closeWeekPick, true);
     this.manual.flush();
-    this.stopClock?.();
-    this.resizeObserver?.disconnect();
-    this.unsubscribe?.();
-    this.unsubscribe = null;
-  }
-
-  /** Listen to the shared state of the connection (one subscription for all cards). */
-  private subscribe(): void {
-    if (this.unsubscribe || !this.hass || !this.isConnected) return;
-    this.unsubscribe = storeFor(this.hass).subscribe((snapshot: StoreSnapshot) => {
-      this.connectionError = snapshot.error;
-      if (snapshot.state && snapshot.state !== this.data) {
-        this.data = snapshot.state;
-        if (this.localOrder && sameList(this.localOrder, snapshot.state.order))
-          this.localOrder = null;
-      }
-      this.requestUpdate();
-    });
   }
 
   protected override shouldUpdate(changed: PropertyValues): boolean {
+    if (this.store.hassUpdate(changed)) return true;
     if (changed.size !== 1 || !changed.has("hass") || !this.hass) return true;
     // only hass changed: update if anything the card shows changed
     const signature = this.currentSignature();
@@ -205,15 +200,19 @@ export class HeizplanCard extends LitElement {
 
   protected override willUpdate(changed: PropertyValues): void {
     if (changed.has("hass") && this.hass) {
-      setTimeZone(this.hass.config.time_zone);
-      storeFor(this.hass); // hands the newest hass to the shared store
-      this.subscribe();
       this.manual.sync();
     }
   }
 
   private currentSignature(): unknown[] {
-    return this.watchedEntities().map((e) => this.hass?.states[e]);
+    const hass = this.hass;
+    return [
+      // renamed areas and entities change names and order, not the watched states
+      hass?.entities,
+      hass?.areas,
+      hass?.devices,
+      ...this.watchedEntities().map((e) => hass?.states[e]),
+    ];
   }
 
   protected override updated(): void {
@@ -266,10 +265,31 @@ export class HeizplanCard extends LitElement {
   }
 
   get entities(): string[] {
-    if (!this.hass) return [];
-    const list = thermostats(this.hass, this.config);
+    const hass = this.hass;
+    if (!hass) return [];
+    const list = this.thermostatCandidates(hass).filter((e) => hass.states[e]);
     if (Array.isArray(this.config.entities)) return list;
-    return sortByOrder(list, this.order, (e) => this.name(e));
+    // sorting by name is kept until the names, the order or the thermostats change
+    const keys = [this.candidates, this.order.join(), list.join()];
+    if (!this.sorted || keys.some((key, i) => key !== this.sorted?.keys[i]))
+      this.sorted = { keys, list: sortByOrder(list, this.order, (e) => this.name(e)) };
+    return this.sorted.list;
+  }
+
+  /**
+   * Searching all states is too much for every state change: the thermostats are read from
+   * the registry. Only `all_climate` includes entities without a registry entry.
+   */
+  private thermostatCandidates(hass: HomeAssistant): string[] {
+    const keys = [this.config, hass.entities, hass.areas, hass.devices];
+    const changed = !this.candidates || keys.some((key, i) => key !== this.candidates?.keys[i]);
+    if (this.config.all_climate && !Array.isArray(this.config.entities)) {
+      const list = thermostats(hass, this.config);
+      if (changed || list.join() !== this.candidates?.list.join()) this.candidates = { keys, list };
+    } else if (changed) {
+      this.candidates = { keys, list: thermostatCandidates(hass, this.config) };
+    }
+    return this.candidates?.list ?? [];
   }
 
   name(entityId: string): string {
@@ -379,23 +399,10 @@ export class HeizplanCard extends LitElement {
     const data = this.data;
     const body = !data
       ? this.connectionError
-        ? this.renderFailure(this.connectionError)
+        ? renderFailure(this.connectionError)
         : this.renderLoading()
-      : !isCompatible(data)
-        ? this.renderFailure(
-            `Die Karte passt nicht zur Version der Integration (Schnittstelle ${data.api_version}, erwartet ${API_VERSION}). Lade die Seite neu. In der App: Einstellungen → Companion App → Frontend-Cache zurücksetzen.`,
-          )
-        : html`${this.renderMismatch(data.version)}${this.renderBody(data)}`;
+      : html`${renderMismatch(data)}${isCompatible(data) ? this.renderBody(data) : nothing}`;
     return html`<ha-card> ${renderTop(this)} ${body} </ha-card>`;
-  }
-
-  /** Notice when the card and the running integration are different versions. */
-  private renderMismatch(integrationVersion: string): TemplateResult | typeof nothing {
-    const mismatch = cardMismatch(integrationVersion);
-    // a reload does not help when Home Assistant itself has to restart: no button then
-    return mismatch
-      ? this.renderFailure(CARD_MISMATCH_TEXT[mismatch], mismatch === "reload")
-      : nothing;
   }
 
   /** Placeholder rows while the first state is on its way. */
@@ -414,25 +421,6 @@ export class HeizplanCard extends LitElement {
             <span class="sk temp"></span>
           </div>`,
       )}
-    </div>`;
-  }
-
-  /** An error that a reload may fix, with the button for it. */
-  private renderFailure(text: string, withReload = true): TemplateResult {
-    return html`<div class="alert">
-      <span>${text}</span>
-      ${
-        withReload
-          ? html`<button
-              class="btn"
-              @click=${() => {
-                location.reload();
-              }}
-            >
-              ${icon("reload")}Seite neu laden
-            </button>`
-          : nothing
-      }
     </div>`;
   }
 

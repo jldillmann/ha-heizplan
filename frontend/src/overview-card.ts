@@ -9,6 +9,7 @@ import { heizplanEntity, plannedRooms, roomName, roomPresetTemperatures } from "
 import { fmt, slotLabel } from "./format";
 import type { HomeAssistant } from "./hass";
 import { MODE_LABELS, withUnit } from "./heat-source-data";
+import { renderMismatch } from "./notices";
 import {
   BURNER_WINDOW_MS,
   burnerSegments,
@@ -24,9 +25,9 @@ import {
 } from "./overview-data";
 import type { HistoryRow } from "./stats-calc";
 import { targetSlot } from "./status";
-import { storeFor } from "./store";
+import { HeizplanStoreController } from "./store-controller";
 import { cardStyles } from "./styles";
-import { everyMinute, hhmmOf, isoDate, DAYS, setTimeZone, toHA, weekday } from "./time";
+import { hhmmOf, isoDate, DAYS, toHA, weekday } from "./time";
 import type { CardConfig, CardState, HeatSource } from "./types";
 
 const HISTORY_REFRESH_MS = 5 * 60000;
@@ -395,13 +396,6 @@ const styles = css`
       transform: rotate(360deg);
     }
   }
-  @media (prefers-reduced-motion: reduce) {
-    .pipes .flows,
-    .pipes .rotor.spin,
-    .burning .fire {
-      animation: none;
-    }
-  }
 `;
 
 const flame = html`<svg class="fire" width="28" height="35" viewBox="0 0 24 30" aria-hidden="true">
@@ -451,9 +445,20 @@ export class HeizplanOverviewCard extends LitElement {
   history?: { rows: HistoryRow[] | null };
   pipes: Pipes | null = null;
 
-  private unsubscribe: (() => void) | null = null;
-  private stopClock: (() => void) | undefined;
-  private resizeObserver: ResizeObserver | undefined;
+  private readonly store = new HeizplanStoreController(this, {
+    heatSource: true,
+    // "seit N min" and the age of the burner history move with the clock
+    clock: true,
+    onResize: () => {
+      this.measure();
+    },
+    onSnapshot: (snapshot) => {
+      this.connectionError = snapshot.error;
+      this.data = snapshot.state;
+    },
+  });
+  /** boiler and tiles the pipes were last measured for */
+  private layout = "";
   private signature: unknown[] = [];
   private cache?: { keys: unknown[]; burner: string | undefined; rooms: string[] };
   /** burner state and time of the last history request */
@@ -475,33 +480,10 @@ export class HeizplanOverviewCard extends LitElement {
     return { columns: "full", min_columns: 6, rows: "auto" };
   }
 
-  override connectedCallback(): void {
-    super.connectedCallback();
-    // "seit N min" and the age of the burner history move with the clock
-    this.stopClock = everyMinute(() => {
-      this.requestUpdate();
-    });
-    this.resizeObserver = new ResizeObserver(() => {
-      this.measure();
-    });
-    this.resizeObserver.observe(this);
-    this.subscribe();
-  }
-
   override disconnectedCallback(): void {
     super.disconnectedCallback();
-    this.stopClock?.();
-    this.resizeObserver?.disconnect();
-    this.unsubscribe?.();
-    this.unsubscribe = null;
-  }
-
-  private subscribe(): void {
-    if (this.unsubscribe || !this.hass || !this.isConnected) return;
-    this.unsubscribe = storeFor(this.hass).subscribe((snapshot) => {
-      this.connectionError = snapshot.error;
-      this.data = snapshot.state;
-    }, true);
+    // a new observer after reconnecting has to learn the elements again
+    this.layout = "";
   }
 
   /**
@@ -545,20 +527,13 @@ export class HeizplanOverviewCard extends LitElement {
   }
 
   protected override shouldUpdate(changed: PropertyValues): boolean {
+    if (this.store.hassUpdate(changed)) return true;
     if (changed.size !== 1 || !changed.has("hass")) return true;
     const signature = this.currentSignature();
     return (
       signature.length !== this.signature.length ||
       signature.some((s, i) => s !== this.signature[i])
     );
-  }
-
-  protected override willUpdate(changed: PropertyValues): void {
-    if (changed.has("hass") && this.hass) {
-      setTimeZone(this.hass.config.time_zone);
-      storeFor(this.hass); // hands the newest hass to the shared store
-      this.subscribe();
-    }
   }
 
   protected override updated(): void {
@@ -570,6 +545,18 @@ export class HeizplanOverviewCard extends LitElement {
       if (!last || last.state !== state || Date.now() - last.at >= HISTORY_REFRESH_MS)
         void this.loadHistory(entity, state);
     }
+    this.followLayout();
+  }
+
+  /** Measure again when the boiler appears or the number or order of the tiles changes. */
+  private followLayout(): void {
+    const boiler = this.renderRoot.querySelector(".boiler");
+    const tiles = [...this.renderRoot.querySelectorAll<HTMLElement>(".tile")];
+    const layout = boiler ? `boiler ${tiles.map((t) => t.dataset.room).join()}` : "";
+    if (layout === this.layout) return;
+    this.layout = layout;
+    // the boiler can change its height without the card changing its own
+    if (boiler) this.store.observe(boiler);
     this.measure();
   }
 
@@ -621,10 +608,9 @@ export class HeizplanOverviewCard extends LitElement {
     if (!data)
       return html`${error}
         <div class="dim-text">Lädt …</div>`;
-    if (!isCompatible(data))
-      return html`<div class="alert">Karte und Integration passen nicht zusammen.</div>`;
+    if (!isCompatible(data)) return html`${renderMismatch(data)}`;
     const source = data.heat_source;
-    return html`${error}${this.renderChips(data)}${source ? this.renderBurner() : nothing}
+    return html`${error}${renderMismatch(data)}${this.renderChips(data)}${source ? this.renderBurner() : nothing}
     ${this.renderPlant(data, source)}`;
   }
 

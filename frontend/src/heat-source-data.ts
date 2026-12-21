@@ -2,8 +2,8 @@
 
 import { fmt } from "./format";
 import {
-  HEAT_SOURCE_PARAM_BOUNDS,
   HEAT_SOURCE_PARAMS_KEYS,
+  HEAT_SOURCE_PARAMS_META,
   type HeatSource,
   type HeatSourceForeign,
   type HeatSourceMode,
@@ -21,17 +21,14 @@ export const MODE_LABELS: Record<HeatSourceMode, string> = {
   observe: "Beobachten",
 };
 
-/** The flow parameters as the form shows them. */
-export const PARAM_FIELDS: Record<
-  keyof HeatSourceParams,
-  { label: string; unit: string; step: number }
-> = {
-  flow_min: { label: "Vorlauf mindestens", unit: "°C", step: 0.5 },
-  flow_max: { label: "Vorlauf höchstens", unit: "°C", step: 0.5 },
-  flow_base: { label: "Grundwert des Vorlaufs (ohne Außentemperatur)", unit: "°C", step: 0.5 },
-  curve_slope: { label: "Steigung der Heizkurve (mit Außentemperatur)", unit: "K/K", step: 0.1 },
-  gain: { label: "Zuschlag je Kelvin Raumbedarf", unit: "K / K", step: 0.5 },
-  rise_lead: { label: "Vorlaufzeit vor geplantem Anstieg", unit: "min", step: 5 },
+/** Labels of the flow parameters; bounds, step and unit are in HEAT_SOURCE_PARAMS_META. */
+export const PARAM_LABELS: Record<keyof HeatSourceParams, string> = {
+  flow_min: "Vorlauf mindestens",
+  flow_max: "Vorlauf höchstens",
+  flow_base: "Grundwert des Vorlaufs (ohne Außentemperatur)",
+  curve_slope: "Steigung der Heizkurve (mit Außentemperatur)",
+  gain: "Zuschlag je Kelvin Raumbedarf",
+  rise_lead: "Vorlaufzeit vor geplantem Anstieg",
 };
 
 export type ParamDraft = Record<keyof HeatSourceParams, string>;
@@ -56,10 +53,10 @@ export function paramChanges(
     const value = Number(text);
     // untouched values are not checked: they are not sent
     if (text !== "" && value === initial[key]) continue;
-    const { label } = PARAM_FIELDS[key];
+    const label = PARAM_LABELS[key];
     if (text === "" || !Number.isFinite(value))
       return { error: `„${label}“: Bitte eine Zahl eingeben.` };
-    const [, low, high] = HEAT_SOURCE_PARAM_BOUNDS[key];
+    const { minimum: low, maximum: high } = HEAT_SOURCE_PARAMS_META[key];
     if (value < low || value > high)
       return {
         error: `„${label}“ muss zwischen ${low.toLocaleString("de-DE")} und ${high.toLocaleString("de-DE")} liegen.`,

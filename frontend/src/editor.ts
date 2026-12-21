@@ -3,6 +3,7 @@
 import { LitElement, html, nothing, type TemplateResult } from "lit";
 import { SCHEMES } from "./colors";
 import type { HomeAssistant } from "./hass";
+import { MIN_MAX_ERROR, minAboveMax } from "./settings-bounds";
 import type { CardConfig } from "./types";
 
 const SCHEMA = [
@@ -64,25 +65,30 @@ export class HeizplanCardEditor extends LitElement {
 
   protected override render(): TemplateResult | typeof nothing {
     if (!this.hass || !this.config) return nothing;
-    return html`<ha-form
-      .hass=${this.hass}
-      .data=${this.config}
-      .schema=${SCHEMA}
-      .computeLabel=${(s: { name: string }) => LABELS[s.name] ?? s.name}
-      @value-changed=${(e: CustomEvent<{ value: CardConfig }>) => {
-        const value = { ...e.detail.value };
-        for (const [k, v] of Object.entries(value)) {
-          if (v === "" || (Array.isArray(v) && !v.length)) delete value[k as keyof CardConfig];
-        }
-        this.config = value;
-        this.dispatchEvent(
-          new CustomEvent("config-changed", {
-            detail: { config: value },
-            bubbles: true,
-            composed: true,
-          }),
-        );
-      }}
-    ></ha-form>`;
+    const { min_temp: min = 5, max_temp: max = 30 } = this.config;
+    return html`${
+        minAboveMax(min, max)
+          ? html`<ha-alert alert-type="error" role="alert">${MIN_MAX_ERROR}</ha-alert>`
+          : nothing
+      }<ha-form
+        .hass=${this.hass}
+        .data=${this.config}
+        .schema=${SCHEMA}
+        .computeLabel=${(s: { name: string }) => LABELS[s.name] ?? s.name}
+        @value-changed=${(e: CustomEvent<{ value: CardConfig }>) => {
+          const value = { ...e.detail.value };
+          for (const [k, v] of Object.entries(value)) {
+            if (v === "" || (Array.isArray(v) && !v.length)) delete value[k as keyof CardConfig];
+          }
+          this.config = value;
+          this.dispatchEvent(
+            new CustomEvent("config-changed", {
+              detail: { config: value },
+              bubbles: true,
+              composed: true,
+            }),
+          );
+        }}
+      ></ha-form>`;
   }
 }

@@ -250,6 +250,29 @@ test.describe("states", () => {
     ).toBeVisible();
   });
 
+  for (const [name, query] of [
+    ["plan card", "card"],
+    ["heat source card", "heat-source-card"],
+    ["overview card", "overview-card"],
+  ] as const) {
+    test(`newer card, old integration (${name}): restart hint without reload button`, async ({
+      page,
+    }) => {
+      await page.clock.setFixedTime(NOW);
+      await page.goto(`/frontend/test/e2e/index.html?s=old-integration&card=${query}`);
+      const alert = page.locator(".alert", { hasText: "Schnittstelle 0" });
+      await expect(alert).toContainText("Bitte Home Assistant neu starten.");
+      await expect(page.getByRole("button", { name: "Seite neu laden" })).toHaveCount(0);
+    });
+  }
+
+  test("reduced motion: nothing animates", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await open(page, "loading");
+    const skeleton = page.locator("heizplan-card .sk").first();
+    await expect(skeleton).toHaveCSS("animation-name", "none");
+  });
+
   test("summer mode: badge, no flame", async ({ page }) => {
     await open(page, "summer");
     const room = page.locator('[data-room="climate.bad"]');

@@ -4,6 +4,12 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    ignore:
+      # Pinned in requirements_test.txt: the test plugin (phacc 0.13.375) patches
+      # habluetooth.util.recover_adapter, which habluetooth 10 removed. Drop the pin
+      # and this entry with the next phacc release.
+      - dependency-name: "habluetooth"
+        versions: [">7.3.0"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
