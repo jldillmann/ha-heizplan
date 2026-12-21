@@ -246,6 +246,29 @@
             }
           }
         }
+      },
+      "flow_proposal": {
+        "name": "Vorlauf-Vorschlag"
+      },
+      "proposal_reason": {
+        "name": "Vorschlag",
+        "state": {
+          "inactive": "Heizplan aus",
+          "no_demand": "Kein Bedarf – sperren",
+          "demand": "Wärmebedarf",
+          "rise": "Vor geplantem Anstieg"
+        },
+        "state_attributes": {
+          "rooms": {
+            "name": "Räume"
+          }
+        }
+      },
+      "burner_starts": {
+        "name": "Brennerstarts 24 h"
+      },
+      "burner_run_time": {
+        "name": "Brennerlaufzeit (Mittel 24 h)"
       }
     },
     "binary_sensor": {
@@ -255,6 +278,18 @@
           "rooms": {
             "name": "Räume"
           }
+        }
+      },
+      "heat_source_connected": {
+        "name": "Verbindung zur Therme"
+      }
+    },
+    "select": {
+      "heat_source_mode": {
+        "name": "Thermensteuerung",
+        "state": {
+          "off": "Aus",
+          "observe": "Beobachten"
         }
       }
     }
@@ -298,6 +333,10 @@
     "climate_unreachable": {
       "title": "Thermostat lässt sich nicht stellen: {room}",
       "description": "Heizplan konnte das Thermostat `{entity_id}` dreimal hintereinander oder seit mindestens 10 Minuten nicht stellen. Solange das so bleibt, gilt dort nicht die Vorgabe des Heizplans; Heizplan versucht es alle 5 Minuten erneut.\n\nLetzter Fehler: {error}\n\nPrüfe, ob Better Thermostat und das Thermostat erreichbar sind (Batterie, Funk, Integration). Sobald Heizplan das Thermostat wieder stellen kann, verschwindet dieser Hinweis."
+    },
+    "heat_source_mqtt": {
+      "title": "Heizplan erreicht die Therme nicht (MQTT fehlt)",
+      "description": "Die Therme ist in Heizplan eingerichtet, aber MQTT ist nicht verfügbar. Heizplan kann die Werte von ebusd nicht lesen.\n\nRichte die MQTT-Integration ein bzw. prüfe, ob der Broker läuft, und lade Heizplan danach neu. Wenn du die Thermensteuerung nicht nutzt, stelle sie am Gerät „Therme“ auf „Aus“; dann verschwindet dieser Hinweis."
     }
   },
   "services": {
@@ -652,6 +691,86 @@
         "5": "Samstag",
         "6": "Sonntag"
       }
+    },
+    "adapter": {
+      "options": {
+        "ebusd": "ebusd (MQTT)"
+      }
+    }
+  },
+  "config_subentries": {
+    "heat_source": {
+      "initiate_flow": {
+        "user": "Therme hinzufügen",
+        "reconfigure": "Therme neu konfigurieren"
+      },
+      "entry_type": "Therme",
+      "step": {
+        "user": {
+          "title": "Therme einrichten",
+          "description": "Heizplan liest die Therme über ebusd (MQTT) und schlägt einen Vorlauf vor. In dieser Version wird nur beobachtet: Heizplan schreibt nichts an die Therme. Der Modus lässt sich jederzeit am Gerät „Therme“ umschalten.",
+          "data": {
+            "adapter": "Anbindung",
+            "mqtt_prefix": "MQTT-Präfix von ebusd",
+            "circuit": "Kreis der Therme",
+            "flow_min": "Vorlauf mindestens",
+            "flow_max": "Vorlauf höchstens",
+            "flow_base": "Vorlauf ohne Bedarf (ohne Außentemperatur)",
+            "curve_slope": "Steigung der Heizkurve (mit Außentemperatur)",
+            "gain": "Zuschlag je Kelvin Raumbedarf",
+            "rise_lead": "Vorlaufzeit vor einem geplanten Anstieg"
+          },
+          "data_description": {
+            "mqtt_prefix": "Erster Teil der ebusd-Themen, z. B. „ebusd“ für ebusd/bai/FlowTemp.",
+            "circuit": "Kreis der Therme in ebusd, bei Vaillant meist „bai“.",
+            "flow_min": "Niedrigster Vorlauf, den Heizplan vorschlägt.",
+            "flow_max": "Höchster Vorlauf, den Heizplan vorschlägt. Die Grenze der Therme (d.71) gilt zusätzlich.",
+            "flow_base": "Vorlauf, wenn ein Raum Wärme braucht, aber kaum unter dem Soll liegt. Gilt nur, wenn in den Einstellungen keine Außentemperatur gewählt ist.",
+            "curve_slope": "Mit Außentemperatur: Vorlauf = 20 °C + Steigung × (20 °C − außen).",
+            "gain": "So viel Kelvin mehr Vorlauf je Kelvin, die der bedürftigste Raum unter seinem Soll liegt.",
+            "rise_lead": "So lange vor einem geplanten Anstieg der Solltemperatur zählt der Raum schon als Bedarf. 0 schaltet das aus."
+          }
+        },
+        "reconfigure": {
+          "title": "Therme neu konfigurieren",
+          "description": "Änderungen laden Heizplan neu. Der Modus bleibt erhalten.",
+          "data": {
+            "adapter": "Anbindung",
+            "mqtt_prefix": "MQTT-Präfix von ebusd",
+            "circuit": "Kreis der Therme",
+            "flow_min": "Vorlauf mindestens",
+            "flow_max": "Vorlauf höchstens",
+            "flow_base": "Vorlauf ohne Bedarf (ohne Außentemperatur)",
+            "curve_slope": "Steigung der Heizkurve (mit Außentemperatur)",
+            "gain": "Zuschlag je Kelvin Raumbedarf",
+            "rise_lead": "Vorlaufzeit vor einem geplanten Anstieg"
+          },
+          "data_description": {
+            "mqtt_prefix": "Erster Teil der ebusd-Themen, z. B. „ebusd“ für ebusd/bai/FlowTemp.",
+            "circuit": "Kreis der Therme in ebusd, bei Vaillant meist „bai“.",
+            "flow_min": "Niedrigster Vorlauf, den Heizplan vorschlägt.",
+            "flow_max": "Höchster Vorlauf, den Heizplan vorschlägt. Die Grenze der Therme (d.71) gilt zusätzlich.",
+            "flow_base": "Vorlauf, wenn ein Raum Wärme braucht, aber kaum unter dem Soll liegt. Gilt nur, wenn in den Einstellungen keine Außentemperatur gewählt ist.",
+            "curve_slope": "Mit Außentemperatur: Vorlauf = 20 °C + Steigung × (20 °C − außen).",
+            "gain": "So viel Kelvin mehr Vorlauf je Kelvin, die der bedürftigste Raum unter seinem Soll liegt.",
+            "rise_lead": "So lange vor einem geplanten Anstieg der Solltemperatur zählt der Raum schon als Bedarf. 0 schaltet das aus."
+          }
+        }
+      },
+      "error": {
+        "mqtt_missing": "MQTT ist nicht eingerichtet. Richte zuerst die MQTT-Integration ein.",
+        "invalid_topic": "Präfix und Kreis dürfen nicht leer sein und kein „+“ oder „#“ enthalten.",
+        "flow_range": "„Vorlauf mindestens“ darf nicht über „Vorlauf höchstens“ liegen."
+      },
+      "abort": {
+        "already_configured": "Es ist bereits eine Therme eingerichtet.",
+        "reconfigure_successful": "Die Therme wurde neu konfiguriert."
+      }
+    }
+  },
+  "device": {
+    "heat_source": {
+      "name": "Therme"
     }
   }
 }

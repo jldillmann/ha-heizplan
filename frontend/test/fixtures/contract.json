@@ -15,6 +15,7 @@
     "thermostats_offline",
     "heat",
     "next_rise",
+    "heat_source",
     "away_source",
     "away_since",
     "away_due",

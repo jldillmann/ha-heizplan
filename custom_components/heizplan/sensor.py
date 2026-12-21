@@ -6,14 +6,22 @@ from collections.abc import Mapping
 from datetime import datetime
 
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, SensorStateClass
-from homeassistant.const import EntityCategory, UnitOfTemperature
+from homeassistant.const import EntityCategory, UnitOfTemperature, UnitOfTime
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .coordinator import HeizplanConfigEntry
 from .engine import RoomStatus
-from .entity import HeizplanEntity, HeizplanRoomEntity, async_setup_room_entities
+from .entity import (
+    HeatSourceEntity,
+    HeizplanEntity,
+    HeizplanRoomEntity,
+    async_setup_heat_source_entities,
+    async_setup_room_entities,
+)
+from .heat_source.control import HeatSourceControl
+from .heat_source.logic import Reason
 from .room_watch import as_attributes
 from .runtime import ChangeKind, target_value
 
@@ -39,6 +47,18 @@ async def async_setup_entry(
         ]
     )
     async_setup_room_entities(entry, async_add_entities, "sensor", _room_sensors)
+    async_setup_heat_source_entities(entry, async_add_entities, _heat_source_sensors)
+
+
+def _heat_source_sensors(
+    entry: HeizplanConfigEntry, control: HeatSourceControl
+) -> list[HeatSourceEntity]:
+    return [
+        FlowProposalSensor(entry, control, "flow_proposal"),
+        ProposalReasonSensor(entry, control, "proposal_reason"),
+        BurnerStartsSensor(entry, control, "burner_starts"),
+        BurnerRunTimeSensor(entry, control, "burner_run_time"),
+    ]
 
 
 def _room_sensors(
@@ -241,3 +261,57 @@ class RoomHeatDemandSensor(_RoomSensor):
         if heat.blocked_by is not None:
             attributes["blocked_by"] = heat.blocked_by
         self._attr_extra_state_attributes = attributes
+
+
+class FlowProposalSensor(HeatSourceEntity, SensorEntity):
+    """Flow temperature Heizplan proposes (unknown while heating should be blocked)."""
+
+    _attr_device_class = SensorDeviceClass.TEMPERATURE
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_native_unit_of_measurement = UnitOfTemperature.CELSIUS
+    _attr_suggested_display_precision = 1
+
+    def _update_from_coordinator(self) -> None:
+        proposal = self.control.proposal
+        self._attr_native_value = proposal.flow if proposal else None
+
+
+class ProposalReasonSensor(HeatSourceEntity, SensorEntity):
+    """Why the proposal is what it is; unknown in mode off."""
+
+    _attr_device_class = SensorDeviceClass.ENUM
+    _unrecorded_attributes = frozenset({"rooms"})
+
+    def __init__(self, entry: HeizplanConfigEntry, control: HeatSourceControl, key: str) -> None:
+        super().__init__(entry, control, key)
+        self._attr_options = [str(reason) for reason in Reason]
+
+    def _update_from_coordinator(self) -> None:
+        proposal = self.control.proposal
+        self._attr_native_value = str(proposal.reason) if proposal else None
+        self._attr_extra_state_attributes = {"rooms": list(proposal.rooms) if proposal else []}
+
+
+class BurnerStartsSensor(HeatSourceEntity, SensorEntity):
+    """Burner starts within the last 24 hours (of the time observed)."""
+
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def _update_from_coordinator(self) -> None:
+        self._attr_available = self.control.connected()
+        self._attr_native_value = self.control.stats().starts
+
+
+class BurnerRunTimeSensor(HeatSourceEntity, SensorEntity):
+    """Mean burner run time within the last 24 hours."""
+
+    _attr_device_class = SensorDeviceClass.DURATION
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_native_unit_of_measurement = UnitOfTime.MINUTES
+    _attr_suggested_display_precision = 1
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def _update_from_coordinator(self) -> None:
+        self._attr_available = self.control.connected()
+        self._attr_native_value = self.control.stats().average_minutes

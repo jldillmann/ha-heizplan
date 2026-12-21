@@ -63,6 +63,24 @@
       },
       "room_heat_demand": {
         "default": "mdi:thermometer-chevron-up"
+      },
+      "flow_proposal": {
+        "default": "mdi:thermometer-water"
+      },
+      "proposal_reason": {
+        "default": "mdi:help-circle-outline",
+        "state": {
+          "inactive": "mdi:calendar-remove",
+          "no_demand": "mdi:fire-off",
+          "demand": "mdi:fire",
+          "rise": "mdi:thermometer-plus"
+        }
+      },
+      "burner_starts": {
+        "default": "mdi:counter"
+      },
+      "burner_run_time": {
+        "default": "mdi:timer-outline"
       }
     },
     "binary_sensor": {
@@ -71,23 +89,66 @@
         "state": {
           "on": "mdi:radiator"
         }
+      },
+      "heat_source_connected": {
+        "default": "mdi:lan-connect",
+        "state": {
+          "off": "mdi:lan-disconnect"
+        }
+      }
+    },
+    "select": {
+      "heat_source_mode": {
+        "default": "mdi:water-boiler",
+        "state": {
+          "off": "mdi:water-boiler-off",
+          "observe": "mdi:eye-outline"
+        }
       }
     }
   },
   "services": {
-    "set_plan": { "service": "mdi:calendar-edit" },
-    "delete_plan": { "service": "mdi:calendar-remove" },
-    "set_exception": { "service": "mdi:calendar-star" },
-    "set_today": { "service": "mdi:calendar-today" },
-    "set_tomorrow": { "service": "mdi:calendar-arrow-right" },
-    "set_settings": { "service": "mdi:cog" },
-    "boost": { "service": "mdi:fire" },
-    "reset_override": { "service": "mdi:undo-variant" },
-    "export": { "service": "mdi:export" },
-    "import": { "service": "mdi:import" },
-    "set_absence": { "service": "mdi:airplane-takeoff" },
-    "end_absence": { "service": "mdi:airplane-landing" },
-    "set_order": { "service": "mdi:sort" },
-    "backup": { "service": "mdi:backup-restore" }
+    "set_plan": {
+      "service": "mdi:calendar-edit"
+    },
+    "delete_plan": {
+      "service": "mdi:calendar-remove"
+    },
+    "set_exception": {
+      "service": "mdi:calendar-star"
+    },
+    "set_today": {
+      "service": "mdi:calendar-today"
+    },
+    "set_tomorrow": {
+      "service": "mdi:calendar-arrow-right"
+    },
+    "set_settings": {
+      "service": "mdi:cog"
+    },
+    "boost": {
+      "service": "mdi:fire"
+    },
+    "reset_override": {
+      "service": "mdi:undo-variant"
+    },
+    "export": {
+      "service": "mdi:export"
+    },
+    "import": {
+      "service": "mdi:import"
+    },
+    "set_absence": {
+      "service": "mdi:airplane-takeoff"
+    },
+    "end_absence": {
+      "service": "mdi:airplane-landing"
+    },
+    "set_order": {
+      "service": "mdi:sort"
+    },
+    "backup": {
+      "service": "mdi:backup-restore"
+    }
   }
 }

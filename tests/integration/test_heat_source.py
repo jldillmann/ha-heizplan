@@ -1,0 +1,369 @@
+"""Heat source ("Therme"): subentry flow, reading over ebusd, proposal, mode, entities."""
+
+from __future__ import annotations
+
+from datetime import timedelta
+import json
+from typing import Any
+
+from freezegun.api import FrozenDateTimeFactory
+from homeassistant.config_entries import ConfigSubentryData
+from homeassistant.core import HomeAssistant
+from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import issue_registry as ir
+import pytest
+from pytest_homeassistant_custom_component.common import (
+    MockConfigEntry,
+    async_fire_mqtt_message,
+    async_fire_time_changed,
+)
+from pytest_homeassistant_custom_component.typing import MqttMockHAClient, WebSocketGenerator
+
+from custom_components.heizplan.const import (
+    DOMAIN,
+    ISSUE_HEAT_SOURCE_MQTT,
+    STORAGE_KEY,
+    STORAGE_MINOR_VERSION,
+    STORAGE_VERSION,
+)
+from custom_components.heizplan.heat_source.ebusd import parse
+from custom_components.heizplan.heat_source.logic import HeatSourceMode, Reason
+from custom_components.heizplan.logbook import describe
+
+from .conftest import DEFAULT_PLAN, WOHNZIMMER, set_climate
+
+SETUP = {
+    "adapter": "ebusd",
+    "mqtt_prefix": "ebusd",
+    "circuit": "bai",
+    "flow_min": 30.0,
+    "flow_max": 60.0,
+    "flow_base": 40.0,
+    "curve_slope": 1.0,
+    "gain": 10.0,
+    "rise_lead": 30.0,
+}
+
+
+@pytest.fixture
+def expected_lingering_timers() -> bool:
+    """The MQTT mock leaves its periodic timer behind with a frozen clock."""
+    return True
+
+
+def published(mqtt_mock: MqttMockHAClient) -> list[tuple[str, str, bool]]:
+    """Topic, payload and retain flag of everything published."""
+    return [(c.args[0], c.args[1], c.args[3]) for c in mqtt_mock.async_publish.call_args_list]
+
+
+def sensor_id(hass: HomeAssistant, domain: str, key: str) -> str:
+    registry = er.async_get(hass)
+    found = [
+        e.entity_id
+        for e in registry.entities.values()
+        if e.platform == DOMAIN and e.domain == domain and e.unique_id.endswith(f"_{key}")
+    ]
+    assert len(found) == 1, found
+    return found[0]
+
+
+async def setup_with_heat_source(
+    hass: HomeAssistant, hass_storage: dict[str, Any], mode: str = "observe"
+) -> MockConfigEntry:
+    hass_storage[STORAGE_KEY] = {
+        "version": STORAGE_VERSION,
+        "minor_version": STORAGE_MINOR_VERSION,
+        "key": STORAGE_KEY,
+        "data": {"rooms": {WOHNZIMMER: DEFAULT_PLAN}, "order": []},
+    }
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="Heizplan",
+        data={},
+        minor_version=2,
+        subentries_data=[
+            ConfigSubentryData(
+                data={**SETUP, "mode": mode},
+                subentry_type="heat_source",
+                title="Therme",
+                unique_id=None,
+            )
+        ],
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    return entry
+
+
+def test_parse_json_and_plain_payloads() -> None:
+    flow = json.dumps({"temp": {"value": 45.5}, "sensor": {"value": "ok"}})
+    assert parse("FlowTemp", flow) == {"flow": 45.5}
+    assert parse("FlowTemp", "45.50;ok") == {"flow": 45.5}
+    assert parse("Flame", json.dumps({"onoff": {"value": "on"}})) == {"flame": True}
+    assert parse("Flame", "off") == {"flame": False}
+    assert parse("Statenumber", json.dumps({"0": {"name": "", "value": 31}})) == {
+        "state_number": 31.0
+    }
+    assert parse("WaterPressure", "1.851") == {"pressure": 1.851}
+    assert parse("HcPumpMode", "post_run") == {"pump_mode": "post_run"}
+    assert parse("FlowTemp", "-;err") == {}
+    assert parse("FlowTemp", "nan") == {}
+    assert parse("Unknown", "1") == {}
+    assert parse("SetMode", "auto;45.0;60.0;-;0;0;1;0;0;0") == {"setmode": (45.0, False)}
+    blocked = {
+        "hcmode": {"value": "auto"},
+        "flowtempdesired": {"value": 0.0},
+        "hwctempdesired": {"value": 60.0},
+        "hwcflowtempdesired": {"value": None},
+        "disablehc": {"value": 1},
+    }
+    assert parse("SetMode", json.dumps(blocked)) == {"setmode": (0.0, True)}
+
+
+async def test_subentry_flow(hass: HomeAssistant, mqtt_mock: MqttMockHAClient) -> None:
+    entry = MockConfigEntry(domain=DOMAIN, title="Heizplan", data={}, minor_version=2)
+    entry.add_to_hass(hass)
+
+    result = await hass.config_entries.subentries.async_init(
+        (entry.entry_id, "heat_source"), context={"source": "user"}
+    )
+    assert result["type"] is FlowResultType.FORM
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"], {**SETUP, "flow_min": 50.0, "flow_max": 40.0}
+    )
+    assert result["errors"] == {"base": "flow_range"}
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"], {**SETUP, "circuit": "bai/#"}
+    )
+    assert result["errors"] == {"base": "invalid_topic"}
+    result = await hass.config_entries.subentries.async_configure(result["flow_id"], SETUP)
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    (subentry,) = entry.subentries.values()
+    assert subentry.data == {**SETUP, "mode": "observe"}
+
+    # only one heat source
+    result = await hass.config_entries.subentries.async_init(
+        (entry.entry_id, "heat_source"), context={"source": "user"}
+    )
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "already_configured"
+
+    # reconfigure keeps the mode
+    result = await entry.start_subentry_reconfigure_flow(hass, subentry.subentry_id)
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"], {**SETUP, "gain": 5.0}
+    )
+    assert result["reason"] == "reconfigure_successful"
+    assert entry.subentries[subentry.subentry_id].data["gain"] == 5.0
+    assert entry.subentries[subentry.subentry_id].data["mode"] == "observe"
+
+
+async def test_subentry_flow_needs_mqtt(hass: HomeAssistant) -> None:
+    entry = MockConfigEntry(domain=DOMAIN, title="Heizplan", data={}, minor_version=2)
+    entry.add_to_hass(hass)
+    result = await hass.config_entries.subentries.async_init(
+        (entry.entry_id, "heat_source"), context={"source": "user"}
+    )
+    result = await hass.config_entries.subentries.async_configure(result["flow_id"], SETUP)
+    assert result["errors"] == {"base": "mqtt_missing"}
+
+
+async def test_without_heat_source_nothing_is_set_up(
+    hass: HomeAssistant, setup_heizplan: Any
+) -> None:
+    entry = await setup_heizplan()
+    assert entry.runtime_data.heat_source is None
+    assert entry.runtime_data.snapshot().heat_source is None
+    assert hass.states.async_entity_ids("select") == []
+
+
+@pytest.mark.usefixtures("frozen", "climate_calls")
+async def test_observe_reads_and_proposes(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    mqtt_mock: MqttMockHAClient,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    set_climate(hass, WOHNZIMMER, current_temperature=18.0, hvac_action="heating")
+    entry = await setup_with_heat_source(hass, hass_storage)
+    control = entry.runtime_data.heat_source
+    assert control is not None
+    # asks ebusd for the values right away (never retained, never a write)
+    assert ("ebusd/bai/FlowTemp/get", "", False) in published(mqtt_mock)
+    assert all(topic.endswith("/get") for topic, _, _ in published(mqtt_mock))
+
+    async_fire_mqtt_message(hass, "ebusd/bai/FlowTemp", '{"temp": {"value": 45.5}}')
+    async_fire_mqtt_message(hass, "ebusd/bai/ReturnTemp", "40.0;ok")
+    async_fire_mqtt_message(hass, "ebusd/bai/Flame", "on")
+    async_fire_mqtt_message(hass, "ebusd/bai/FlowsetHcMax", "50")
+    async_fire_mqtt_message(hass, "ebusd/bai/SetMode", "auto;55.0;60.0;-;0;0;1;0;0;0")
+    async_fire_mqtt_message(hass, "ebusd/bai/HcStarts", "88700")
+    async_fire_mqtt_message(hass, "ebusd/bai/HcUnderHundredStarts", "20")
+    await hass.async_block_till_done()
+
+    snapshot = control.snapshot()
+    assert snapshot.connected
+    assert snapshot.values.flow == 45.5
+    assert snapshot.values.return_ == 40.0
+    assert snapshot.values.flame is True
+    assert snapshot.device["starts_total"] == 88720
+    assert snapshot.foreign is not None
+    assert snapshot.foreign.flow == 55.0
+    # 2 K below the setpoint: 40 + 10 * 2 = 60, capped by d.71 (50)
+    proposal = control.proposal
+    assert proposal is not None
+    assert proposal.reason is Reason.DEMAND
+    assert proposal.rooms == (WOHNZIMMER,)
+    assert proposal.flow == 50.0
+    assert hass.states.get(sensor_id(hass, "sensor", "flow_proposal")).state == "50.0"
+    state = hass.states.get(sensor_id(hass, "sensor", "proposal_reason"))
+    assert state is not None
+    assert state.state == str(proposal.reason)
+    assert hass.states.get(sensor_id(hass, "binary_sensor", "heat_source_connected")).state == "on"
+
+    # the burner run is counted when the flame goes out
+    freezer.tick(timedelta(minutes=3))
+    async_fire_mqtt_message(hass, "ebusd/bai/Flame", "off")
+    await hass.async_block_till_done()
+    assert control.stats().starts == 1
+    assert control.stats().average_minutes == pytest.approx(3.0)
+
+    # history: one sample per two minutes; the card gets it in the snapshot
+    freezer.tick(timedelta(minutes=2))
+    async_fire_time_changed(hass, fire_all=True)
+    await hass.async_block_till_done()
+    assert control.snapshot().history
+
+    # no message for more than 3 minutes: disconnected, values unknown
+    freezer.tick(timedelta(minutes=16))
+    async_fire_time_changed(hass, fire_all=True)
+    await hass.async_block_till_done()
+    assert not control.connected()
+    assert control.values().flow is None
+    assert control.foreign() is None
+    assert hass.states.get(sensor_id(hass, "binary_sensor", "heat_source_connected")).state == "off"
+
+
+@pytest.mark.usefixtures("frozen", "climate_calls")
+async def test_proposal_follows_the_rooms(
+    hass: HomeAssistant, hass_storage: dict[str, Any], mqtt_mock: MqttMockHAClient
+) -> None:
+    set_climate(hass, WOHNZIMMER, current_temperature=20.5, hvac_action="idle")
+    entry = await setup_with_heat_source(hass, hass_storage)
+    control = entry.runtime_data.heat_source
+    assert control is not None
+    assert control.proposal is not None
+    assert control.proposal.reason is Reason.NO_DEMAND
+    assert not control.proposal.request
+
+    set_climate(hass, WOHNZIMMER, current_temperature=19.0, hvac_action="heating")
+    await hass.async_block_till_done()
+    assert control.proposal.reason is Reason.DEMAND
+    assert control.proposal.flow == 50.0  # 40 + 10 * 1
+
+    await hass.services.async_call(
+        "switch", "turn_off", {"entity_id": "switch.heizplan_aktiv"}, blocking=True
+    )
+    await hass.async_block_till_done()
+    assert control.proposal.reason is Reason.INACTIVE
+    assert control.proposal.flow is None
+
+
+@pytest.mark.usefixtures("frozen")
+async def test_mode_off_reads_nothing_and_switches_without_reload(
+    hass: HomeAssistant, hass_storage: dict[str, Any], mqtt_mock: MqttMockHAClient
+) -> None:
+    entry = await setup_with_heat_source(hass, hass_storage, mode="off")
+    control = entry.runtime_data.heat_source
+    assert control is not None
+    assert mqtt_mock.async_publish.call_count == 0
+    assert control.proposal is None
+    select = sensor_id(hass, "select", "heat_source_mode")
+    assert hass.states.get(select).state == "off"
+    assert hass.states.get(sensor_id(hass, "binary_sensor", "heat_source_connected")).state == (
+        "unavailable"
+    )
+    coordinator = entry.runtime_data
+
+    await hass.services.async_call(
+        "select", "select_option", {"entity_id": select, "option": "observe"}, blocking=True
+    )
+    await hass.async_block_till_done()
+    assert entry.runtime_data is coordinator  # no reload
+    assert control.mode is HeatSourceMode.OBSERVE
+    (subentry,) = entry.subentries.values()
+    assert subentry.data["mode"] == "observe"
+    assert hass.states.get(select).state == "observe"
+    assert ("ebusd/bai/FlowTemp/get", "", False) in published(mqtt_mock)
+    event = coordinator.history[-1]
+    assert event["event"] == "heat_source_mode"
+    assert describe(hass, event)["message"] == "Thermensteuerung: beobachten"
+
+    async_fire_mqtt_message(hass, "ebusd/bai/FlowTemp", "50.0")
+    await hass.async_block_till_done()
+    await hass.services.async_call(
+        "select", "select_option", {"entity_id": select, "option": "off"}, blocking=True
+    )
+    await hass.async_block_till_done()
+    assert control.values().flow is None  # forgotten
+    async_fire_mqtt_message(hass, "ebusd/bai/FlowTemp", "51.0")
+    await hass.async_block_till_done()
+    assert control.values().flow is None  # unsubscribed
+
+
+@pytest.mark.usefixtures("frozen")
+async def test_reconfigure_and_removal_reload(
+    hass: HomeAssistant, hass_storage: dict[str, Any], mqtt_mock: MqttMockHAClient
+) -> None:
+    entry = await setup_with_heat_source(hass, hass_storage)
+    first = entry.runtime_data
+    (subentry,) = entry.subentries.values()
+    hass.config_entries.async_update_subentry(entry, subentry, data={**subentry.data, "gain": 3.0})
+    await hass.async_block_till_done()
+    assert entry.runtime_data is not first
+    assert entry.runtime_data.heat_source is not None
+    assert entry.runtime_data.heat_source.params.gain == 3.0
+
+    second = entry.runtime_data
+    hass.config_entries.async_remove_subentry(entry, subentry.subentry_id)
+    await hass.async_block_till_done()
+    assert entry.runtime_data is not second
+    assert entry.runtime_data.heat_source is None
+
+
+@pytest.mark.usefixtures("frozen")
+async def test_missing_mqtt_raises_an_issue(
+    hass: HomeAssistant, hass_storage: dict[str, Any]
+) -> None:
+    entry = await setup_with_heat_source(hass, hass_storage)
+    control = entry.runtime_data.heat_source
+    assert control is not None
+    assert control.mqtt_missing
+    assert ir.async_get(hass).async_get_issue(DOMAIN, ISSUE_HEAT_SOURCE_MQTT) is not None
+    await control.async_set_mode(HeatSourceMode.OFF)
+    assert ir.async_get(hass).async_get_issue(DOMAIN, ISSUE_HEAT_SOURCE_MQTT) is None
+
+
+@pytest.mark.usefixtures("frozen", "climate_calls")
+async def test_card_gets_the_heat_source(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    mqtt_mock: MqttMockHAClient,
+    hass_ws_client: WebSocketGenerator,
+) -> None:
+    await setup_with_heat_source(hass, hass_storage)
+    client = await hass_ws_client(hass)
+    await client.send_json_auto_id({"type": "heizplan/subscribe", "partial": True})
+    assert (await client.receive_json())["success"]
+    first = (await client.receive_json())["event"]
+    assert first["state"]["heat_source"]["mode"] == "observe"
+    assert first["state"]["heat_source"]["params"]["gain"] == 10.0
+
+    async_fire_mqtt_message(hass, "ebusd/bai/FlowTemp", "47.5")
+    await hass.async_block_till_done()
+    event = (await client.receive_json())["event"]
+    assert event["kinds"] == ["heat_source"]
+    assert event["patch"]["heat_source"]["values"]["flow"] == 47.5
+    assert event["patch"]["heat_source"]["connected"] is True

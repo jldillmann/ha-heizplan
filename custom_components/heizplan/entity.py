@@ -3,6 +3,9 @@
 * :class:`HeizplanEntity` - house-wide entities on the Heizplan service device.
 * :class:`HeizplanRoomEntity` - per-room entities on the device of the room's
   Better Thermostat (the device page of the thermostat shows them).
+* :class:`HeatSourceEntity` - entities of the heat source ("Therme") on its own
+  device, attached to the config subentry; added by
+  :func:`async_setup_heat_source_entities` only when a heat source is set up.
 * :func:`async_setup_room_entities` - platform helper: adds the room entities
   of every room with a plan, follows plans coming and going (``ChangeKind.ROOMS``)
   and removes the registry entries of rooms without a plan.
@@ -27,6 +30,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .const import DOMAIN
 from .coordinator import HeizplanConfigEntry, HeizplanCoordinator
+from .heat_source.control import HeatSourceControl
 from .runtime import ChangeKind, RoomSnapshot
 
 _HEX = frozenset(string.hexdigits.lower())
@@ -98,6 +102,34 @@ class HeizplanEntity(_CoordinatorEntity):
             name="Heizplan",
             entry_type=DeviceEntryType.SERVICE,
         )
+
+
+class HeatSourceEntity(_CoordinatorEntity):
+    """Entity of the heat source device ("Therme", on the config subentry)."""
+
+    _change_kinds = ChangeKind.HEAT_SOURCE
+
+    def __init__(self, entry: HeizplanConfigEntry, control: HeatSourceControl, key: str) -> None:
+        super().__init__(entry.runtime_data)
+        self.control = control
+        self._attr_translation_key = key
+        self._attr_unique_id = f"{entry.entry_id}_{control.subentry_id}_{key}"
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, f"{entry.entry_id}_{control.subentry_id}")},
+            translation_key="heat_source",
+        )
+
+
+@callback
+def async_setup_heat_source_entities(
+    entry: HeizplanConfigEntry,
+    async_add_entities: AddConfigEntryEntitiesCallback,
+    factory: Callable[[HeizplanConfigEntry, HeatSourceControl], Sequence[HeatSourceEntity]],
+) -> None:
+    """Add the entities of the heat source, if one is set up."""
+    control = entry.runtime_data.heat_source
+    if control is not None:
+        async_add_entities(factory(entry, control), config_subentry_id=control.subentry_id)
 
 
 class HeizplanRoomEntity(_CoordinatorEntity):

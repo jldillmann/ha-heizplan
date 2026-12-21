@@ -80,7 +80,8 @@ def test_error_keys_and_labels_are_translated() -> None:
     for key, names in SECTIONS.items():
         assert set(sections[key]["data"]) == set(names), key
         assert set(sections[key]["data_description"]) <= set(names), key
-    assert set(strings["selector"]) == {"away_mode", "override_mode", "weekday"}
+    # "adapter" belongs to the subentry flow of the heat source
+    assert set(strings["selector"]) == {"adapter", "away_mode", "override_mode", "weekday"}
 
 
 def test_flatten_empty_entities() -> None:
