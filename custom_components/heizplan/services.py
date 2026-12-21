@@ -31,7 +31,7 @@ import probatio
 from .const import CLIMATE_DOMAIN, DOMAIN
 from .coordinator import HeizplanCoordinator, loaded_coordinator
 from .engine import Target
-from .heat_source.logic import PARAMS
+from .heat_source.logic import PARAMS, params_error
 from .models import DEFAULT_ABSENCE_TEMPERATURE, Absence, RoomPlan, Slot
 from .preheat import check_preheat_settings
 from .runtime import ClimateState, service_error
@@ -130,7 +130,7 @@ HEAT_SOURCE_PARAMS_SCHEMA = probatio.Schema(
         probatio.Optional(key): probatio.All(
             probatio.Coerce(float), probatio.Range(min=low, max=high)
         )
-        for key, (_default, low, high) in PARAMS.items()
+        for key, (_default, low, high, _step, _unit) in PARAMS.items()
     }
 )
 IMPORT_SCHEMA = probatio.Schema(
@@ -350,7 +350,7 @@ async def _set_heat_source_params(call: ServiceCall) -> None:
         raise service_error("no_heat_source")
     values = dict(call.data)
     merged = {**source.params.as_dict(), **values}
-    if merged["flow_min"] > merged["flow_max"]:
+    if params_error(merged):
         raise service_error("heat_source_flow_range")
     source.set_params(values)
 

@@ -1,6 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { RECHECK_FOR_MS, RECHECK_MS, defineMissing, registerElements } from "../../src/register";
+import {
+  RECHECK_FOR_MS,
+  RECHECK_MS,
+  defineMissing,
+  registerElements,
+  warnOtherVersion,
+} from "../../src/register";
 
 class FakeRegistry {
   readonly map = new Map<string, unknown>();
@@ -56,5 +62,20 @@ describe("registerElements", () => {
       ]),
     ).toBe(1);
     expect(registry.get("x-new")).not.toBe(Base);
+  });
+});
+
+describe("warnOtherVersion", () => {
+  it("warns once about a bundle of another version", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const page = { __heizplanVersion: "1.2.1" };
+    warnOtherVersion(page, "1.2.1");
+    expect(warn).not.toHaveBeenCalled();
+    warnOtherVersion(page, "1.2.2");
+    warnOtherVersion(page, "1.2.2");
+    expect(warn).toHaveBeenCalledTimes(1);
+    warnOtherVersion({}, "1.2.2"); // a bundle older than the check
+    expect(warn).toHaveBeenCalledTimes(2);
+    warn.mockRestore();
   });
 });

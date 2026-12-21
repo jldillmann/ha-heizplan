@@ -113,5 +113,7 @@ declare global {
     customCardFeatures?: CustomCardFeatureEntry[];
     /** set by the bundle once its elements are registered (loaded twice: no-op) */
     __heizplanRegistered?: boolean;
+    __heizplanVersion?: string;
+    __heizplanWarned?: boolean;
   }
 }

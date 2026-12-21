@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from homeassistant.components.select import SelectEntity
+from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
@@ -29,6 +30,8 @@ async def async_setup_entry(
 
 class HeatSourceModeSelect(HeatSourceEntity, SelectEntity):
     """What Heizplan does with the boiler: off or observe."""
+
+    _attr_entity_category = EntityCategory.CONFIG
 
     def __init__(self, entry: HeizplanConfigEntry, control: HeatSourceControl, key: str) -> None:
         super().__init__(entry, control, key)

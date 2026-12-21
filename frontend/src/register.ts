@@ -60,3 +60,17 @@ export function registerElements(
     timers.clearInterval(handle);
   };
 }
+
+/** A second Heizplan bundle of another version on the page (an old resource next to the new one). */
+export function warnOtherVersion(
+  page: { __heizplanVersion?: string; __heizplanWarned?: boolean },
+  version: string,
+): void {
+  // without a version: a bundle older than this check
+  const other = page.__heizplanVersion ?? "unbekannt";
+  if (other === version || page.__heizplanWarned) return;
+  page.__heizplanWarned = true;
+  console.warn(
+    `Heizplan: Die Karte ist doppelt eingebunden (Version ${other} ist aktiv, ${version} wird ignoriert). Prüfe die Dashboard-Ressourcen.`,
+  );
+}

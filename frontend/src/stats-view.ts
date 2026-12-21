@@ -33,7 +33,8 @@ export function ensureStats(card: HeizplanCard, entityId: string): void {
       card.requestUpdate();
     },
     (err: unknown) => {
-      card.stats[entityId] = { loading: false, at: Date.now(), error: errorText(err) };
+      // range and time stay: the next attempt waits REFRESH_MS instead of following each render
+      card.stats[entityId] = { loading: false, at: Date.now(), range, error: errorText(err) };
       card.requestUpdate();
     },
   );

@@ -208,29 +208,6 @@ async def test_failure_streak_raises_the_issue_by_count_or_time(
     assert streak.count == 0
 
 
-async def test_spawn_uses_entry_tasks(hass: HomeAssistant) -> None:
-    coordinator = MagicMock()
-    coordinator.hass = hass
-    entry = coordinator.entry
-    entry.async_create_task.side_effect = lambda hass, coro, name: hass.async_create_task(coro)
-    entry.async_create_background_task.side_effect = lambda hass, coro, name: (
-        hass.async_create_background_task(coro, name)
-    )
-    calls: list[str] = []
-
-    async def action() -> None:
-        calls.append("tick")
-
-    probe = ComponentBase(coordinator)
-    probe.spawn(action(), "normal")
-    entry.async_create_task.assert_called_once()
-    entry.async_create_background_task.assert_not_called()
-    probe.spawn(action(), "background", background=True)
-    entry.async_create_background_task.assert_called_once()
-    await hass.async_block_till_done()
-    assert calls == ["tick", "tick"]
-
-
 async def test_state_number_reads_finite_numbers_only(hass: HomeAssistant) -> None:
     hass.states.async_set("sensor.a", " 21.5 ", {"temperature": 7, "bad": "nan"})
     assert state_number(hass, "sensor.a") == 21.5

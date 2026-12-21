@@ -62,7 +62,6 @@ PATCH_KEYS: Final[dict[ChangeKind, tuple[str, ...]]] = {
     ChangeKind.HEAT: ("heat",),
     ChangeKind.HEAT_SOURCE: ("heat_source",),
 }
-HEAT_PATCH_KEYS: Final = PATCH_KEYS[ChangeKind.HEAT]  # in the contract fixture
 
 _KIND_NAMES: Final = {
     ChangeKind.ROOMS: "rooms",

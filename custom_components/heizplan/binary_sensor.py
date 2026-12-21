@@ -54,7 +54,7 @@ class HeatSourceConnectedSensor(HeatSourceEntity, BinarySensorEntity):
 
     def _update_from_coordinator(self) -> None:
         self._attr_available = self.control.mode is not HeatSourceMode.OFF
-        self._attr_is_on = self.control.connected()
+        self._attr_is_on = self.control.reader.connected()
 
 
 class BoilerValueSensor(HeatSourceEntity, BinarySensorEntity):
@@ -63,7 +63,7 @@ class BoilerValueSensor(HeatSourceEntity, BinarySensorEntity):
     _attr_device_class = BinarySensorDeviceClass.RUNNING
 
     def _update_from_coordinator(self) -> None:
-        values = self.control.values()
+        values = self.control.reader.values()
         value = values.flame if self._attr_translation_key == "burner" else values.pump
         self._attr_available = value is not None
         self._attr_is_on = bool(value)

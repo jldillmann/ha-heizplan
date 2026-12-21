@@ -418,6 +418,10 @@ async def test_import_needs_data(
             },
             id="naive_override",
         ),
+        pytest.param(
+            {"version": 1, "data": {"rooms": {"light.flur": DEFAULT_PLAN}}},
+            id="not_a_thermostat",
+        ),
     ],
 )
 async def test_import_invalid(

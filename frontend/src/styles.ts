@@ -714,13 +714,6 @@ export const cardStyles = css`
     z-index: 4;
     transition: left 0.8s ease;
   }
-  @media (prefers-reduced-motion: reduce) {
-    .now,
-    .seg,
-    .ring .arc {
-      transition: none;
-    }
-  }
   .week {
     margin-top: 12px;
   }
@@ -1259,11 +1252,6 @@ export const cardStyles = css`
   @keyframes pulse {
     50% {
       opacity: 0.45;
-    }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .sk {
-      animation: none;
     }
   }
 
@@ -1968,5 +1956,14 @@ export const cardStyles = css`
       rgba(0, 0, 0, 0.08) 0 4px,
       transparent 4px 9px
     );
+  }
+  /* all cards: no movement for those who asked for less of it */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      transition: none !important;
+      animation: none !important;
+    }
   }
 `;

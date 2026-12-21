@@ -17,7 +17,7 @@ import {
   heatChartData,
   INFO,
   MODE_LABELS,
-  PARAM_FIELDS,
+  PARAM_LABELS,
   paramChanges,
   paramDraft,
   proposalText,
@@ -27,13 +27,14 @@ import {
   type ParamDraft,
   type Series,
 } from "./heat-source-data";
-import { storeFor } from "./store";
+import { renderMismatch } from "./notices";
+import { HeizplanStoreController } from "./store-controller";
 import { cardStyles } from "./styles";
-import { pad, setTimeZone, toHA } from "./time";
+import { pad, toHA } from "./time";
 import {
   HEAT_SOURCE_ENUMS,
-  HEAT_SOURCE_PARAM_BOUNDS,
   HEAT_SOURCE_PARAMS_KEYS,
+  HEAT_SOURCE_PARAMS_META,
   type CardConfig,
   type CardState,
   type HeatSource,
@@ -232,8 +233,17 @@ export class HeizplanHeatSourceCard extends LitElement {
   } | null = null;
 
   private readonly api = new HeizplanApi(() => this.hass as HomeAssistant);
-  private unsubscribe: (() => void) | null = null;
-  private resizeObserver: ResizeObserver | undefined;
+  private readonly store = new HeizplanStoreController(this, {
+    heatSource: true,
+    onResize: (entries) => {
+      const w = entries[0]?.contentRect.width;
+      if (w && Math.abs(w - this.width) > 1) this.width = w;
+    },
+    onSnapshot: (snapshot) => {
+      this.connectionError = snapshot.error;
+      this.data = snapshot.state;
+    },
+  });
 
   setConfig(config: CardConfig): void {
     if (typeof config !== "object") throw new Error("Ungültige Konfiguration");
@@ -252,41 +262,10 @@ export class HeizplanHeatSourceCard extends LitElement {
     return { columns: "full", min_columns: 6, rows: "auto" };
   }
 
-  override connectedCallback(): void {
-    super.connectedCallback();
-    this.resizeObserver = new ResizeObserver((entries) => {
-      const w = entries[0]?.contentRect.width;
-      if (w && Math.abs(w - this.width) > 1) this.width = w;
-    });
-    this.resizeObserver.observe(this);
-    this.subscribe();
-  }
-
-  override disconnectedCallback(): void {
-    super.disconnectedCallback();
-    this.resizeObserver?.disconnect();
-    this.unsubscribe?.();
-    this.unsubscribe = null;
-  }
-
-  private subscribe(): void {
-    if (this.unsubscribe || !this.hass || !this.isConnected) return;
-    this.unsubscribe = storeFor(this.hass).subscribe((snapshot) => {
-      this.connectionError = snapshot.error;
-      this.data = snapshot.state;
-    }, true);
-  }
-
   protected override shouldUpdate(changed: PropertyValues): boolean {
+    if (this.store.hassUpdate(changed)) return true;
     // only room names come from hass: the integration's updates are frequent enough for them
     return !(changed.size === 1 && changed.has("hass") && this.data);
-  }
-
-  protected override willUpdate(changed: PropertyValues): void {
-    if (changed.has("hass") && this.hass) {
-      setTimeZone(this.hass.config.time_zone);
-      this.subscribe();
-    }
   }
 
   protected override render(): TemplateResult {
@@ -301,6 +280,7 @@ export class HeizplanHeatSourceCard extends LitElement {
       </div>
       ${error ? html`<div class="alert" role="alert">${error}</div>` : nothing}
       ${source && this.isAdmin ? this.renderForm(source) : nothing}
+      ${compatible && this.data ? renderMismatch(this.data) : nothing}
       ${this.renderBody(compatible, source)}
     </ha-card>`;
   }
@@ -323,16 +303,16 @@ export class HeizplanHeatSourceCard extends LitElement {
     >
       <h3>Vorlauf-Parameter</h3>
       ${HEAT_SOURCE_PARAMS_KEYS.map((key) => {
-        const { label, unit, step } = PARAM_FIELDS[key];
-        const [, min, max] = HEAT_SOURCE_PARAM_BOUNDS[key];
+        const label = PARAM_LABELS[key];
+        const { minimum, maximum, step, unit } = HEAT_SOURCE_PARAMS_META[key];
         return html`<label>
           <span>${label}</span>
           <input
             type="number"
             inputmode="decimal"
             name=${key}
-            min=${min}
-            max=${max}
+            min=${minimum}
+            max=${maximum}
             step=${step}
             .value=${form.draft[key]}
             @input=${(e: Event) => {
@@ -386,9 +366,8 @@ export class HeizplanHeatSourceCard extends LitElement {
     compatible: boolean,
     source: HeatSource | null | undefined,
   ): TemplateResult | typeof nothing {
-    if (!compatible)
-      return html`<div class="alert">Karte und Integration passen nicht zusammen.</div>`;
     if (!this.data) return html`<div class="sub">Lädt …</div>`;
+    if (!compatible) return renderMismatch(this.data);
     if (!source)
       return html`<div class="sub">
         Keine Therme eingerichtet – unter Einstellungen → Geräte &amp; Dienste → Heizplan → „Therme
@@ -594,8 +573,8 @@ function renderStats({ stats }: HeatSource): TemplateResult {
   return html`<h3>Statistik</h3>
     ${list([
       ["Brennerstarts (24 h)", num(stats.starts), "starts"],
-      ["Mittlere Laufzeit", withUnit(stats.average_minutes, "min")],
-      ["Kurze Läufe (< 5 min)", num(stats.short)],
+      ["Mittlere Laufzeit (24 h)", withUnit(stats.average_minutes, "min")],
+      ["Kurze Läufe (24 h, < 5 min)", num(stats.short)],
       ["Beobachtungsdauer", withUnit(stats.hours_observed, "Std.")],
     ])}
     ${
