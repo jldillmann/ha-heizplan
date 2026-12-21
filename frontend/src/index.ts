@@ -6,7 +6,7 @@ import { HeizplanCardEditor } from "./editor";
 import { FEATURE_TYPE, featureSupported } from "./feature-support";
 import { HeizplanHeatSourceCard } from "./heat-source-card";
 import { HeizplanOverviewCard } from "./overview-card";
-import { registerElements } from "./register";
+import { registerElements, warnOtherVersion } from "./register";
 import { STRATEGY_ELEMENT, STRATEGY_TYPE } from "./strategy";
 import { HeizplanDashboardStrategy } from "./strategy-element";
 import { HeizplanTimelineFeature } from "./tile-feature";
@@ -14,6 +14,7 @@ import { HeizplanTimelineFeature } from "./tile-feature";
 // Only once per page, even if the bundle is loaded twice (an old resource next to the new one).
 if (!window.__heizplanRegistered) {
   window.__heizplanRegistered = true;
+  window.__heizplanVersion = CARD_VERSION;
 
   // The strategy first: Home Assistant waits only 5 s for it when a dashboard opens. Each
   // element is re-checked for a while, in case Home Assistant swaps the registry later.
@@ -73,4 +74,6 @@ if (!window.__heizplanRegistered) {
     "background:#ff6f00;color:#fff;font-weight:700",
     "",
   );
+} else {
+  warnOtherVersion(window, CARD_VERSION);
 }

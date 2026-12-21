@@ -5,16 +5,17 @@
  */
 
 import { css, html, LitElement, nothing, type PropertyValues, type TemplateResult } from "lit";
+import { isCompatible } from "./api";
 import { schemeOf } from "./colors";
 import { icon } from "./components";
 import type { HomeAssistant } from "./hass";
 import { normPlan } from "./plan";
 import { timelineContext } from "./room-context";
-import { storeFor, type StoreSnapshot } from "./store";
+import { HeizplanStoreController } from "./store-controller";
 import { describeStatus, statusContext, statusName } from "./status";
 import { cardStyles } from "./styles";
 import { renderBar } from "./timeline";
-import { everyMinute, pad, setTimeZone } from "./time";
+import { pad } from "./time";
 import type { CardState } from "./types";
 
 import { FEATURE_TYPE, type FeatureContext } from "./feature-support";
@@ -85,10 +86,15 @@ export class HeizplanTimelineFeature extends LitElement {
   config: FeatureConfig = { type: `custom:${FEATURE_TYPE}` };
   data?: CardState;
 
-  private unsubscribe: (() => void) | null = null;
+  private readonly store = new HeizplanStoreController(this, {
+    // the now line moves once a minute
+    clock: true,
+    onSnapshot: (snapshot) => {
+      this.data = snapshot.state;
+    },
+  });
   private seenState: unknown;
   private shown = false;
-  private stopClock: (() => void) | undefined;
 
   static getStubConfig(): FeatureConfig {
     return { type: `custom:${FEATURE_TYPE}` };
@@ -98,39 +104,9 @@ export class HeizplanTimelineFeature extends LitElement {
     this.config = config;
   }
 
-  override connectedCallback(): void {
-    super.connectedCallback();
-    // the now line moves once a minute
-    this.stopClock = everyMinute(() => {
-      this.requestUpdate();
-    });
-    this.subscribe();
-  }
-
-  override disconnectedCallback(): void {
-    super.disconnectedCallback();
-    this.stopClock?.();
-    this.unsubscribe?.();
-    this.unsubscribe = null;
-  }
-
-  protected override willUpdate(changed: PropertyValues): void {
-    if (changed.has("hass") && this.hass) {
-      setTimeZone(this.hass.config.time_zone);
-      storeFor(this.hass); // hands the newest hass to the shared store
-      this.subscribe();
-    }
-  }
-
-  private subscribe(): void {
-    if (this.unsubscribe || !this.hass || !this.isConnected) return;
-    this.unsubscribe = storeFor(this.hass).subscribe((snapshot: StoreSnapshot) => {
-      this.data = snapshot.state;
-    });
-  }
-
   /** Redraw only when the thermostat's own state or the plan data changed (not on every state of HA). */
   protected override shouldUpdate(changed: PropertyValues): boolean {
+    if (this.store.hassUpdate(changed)) return true;
     if (changed.size === 1 && changed.has("hass")) {
       const entityId = this.context?.entity_id;
       const state = entityId ? this.hass?.states[entityId] : undefined;
@@ -152,7 +128,8 @@ export class HeizplanTimelineFeature extends LitElement {
     const thermostat = entityId ? hass?.states[entityId] : undefined;
     this.seenState = thermostat;
     // a room without a plan shows nothing (the feature hides itself)
-    if (!entityId || !data || !hass || !stored || !thermostat) return nothing;
+    if (!entityId || !data || !isCompatible(data) || !hass || !stored || !thermostat)
+      return nothing;
     this.shown = true;
     const ctx = timelineContext(hass, data, schemeOf(this.config.farbschema), 400);
     const plan = normPlan(stored, ctx.now);

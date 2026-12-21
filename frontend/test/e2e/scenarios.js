@@ -362,6 +362,11 @@ export function scenario(s, hass, STATE) {
     case "incompatible":
       STATE.api_version = 99;
       break;
+    case "old-integration":
+      // HACS updated both, Home Assistant still runs the old integration with another interface
+      STATE.api_version = 0;
+      STATE.version = "0.1.0";
+      break;
     case "noplan": {
       // a fourth thermostat without a stored plan: the card shows the default template
       const id = "climate.kueche";

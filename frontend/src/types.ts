@@ -232,15 +232,23 @@ export interface HeatSourceParams {
   rise_lead: number;
 }
 
-/** `logic.PARAMS`: flow parameter -> [default, min, max] */
-export const HEAT_SOURCE_PARAM_BOUNDS = {
-  flow_min: [30, 20, 60],
-  flow_max: [60, 30, 80],
-  flow_base: [40, 20, 70],
-  curve_slope: [1, 0.2, 3],
-  gain: [10, 0, 30],
-  rise_lead: [30, 0, 180],
-} as const satisfies Record<keyof HeatSourceParams, readonly [number, number, number]>;
+export interface HeatSourceParamMeta {
+  default: number;
+  minimum: number;
+  maximum: number;
+  step: number;
+  unit: "°C" | "K/K" | "min";
+}
+
+/** `logic.PARAMS`: what the integration accepts per flow parameter */
+export const HEAT_SOURCE_PARAMS_META = {
+  flow_min: { default: 30, minimum: 20, maximum: 60, step: 0.5, unit: "°C" },
+  flow_max: { default: 60, minimum: 30, maximum: 80, step: 0.5, unit: "°C" },
+  flow_base: { default: 40, minimum: 20, maximum: 70, step: 0.5, unit: "°C" },
+  curve_slope: { default: 1, minimum: 0.2, maximum: 3, step: 0.1, unit: "K/K" },
+  gain: { default: 10, minimum: 0, maximum: 30, step: 0.5, unit: "K/K" },
+  rise_lead: { default: 30, minimum: 0, maximum: 180, step: 5, unit: "min" },
+} as const satisfies Record<keyof HeatSourceParams, HeatSourceParamMeta>;
 
 export interface HeatSource {
   mode: HeatSourceMode;

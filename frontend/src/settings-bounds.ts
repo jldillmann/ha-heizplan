@@ -29,3 +29,9 @@ export function stepSetting(key: NumericSetting, value: number, steps: number): 
   const next = Math.round((value + steps * step) * 10) / 10;
   return Math.max(min, Math.min(max, next));
 }
+
+/** Card configuration with a minimum above the maximum (card and editor). */
+export const MIN_MAX_ERROR = "Ungültige Konfiguration: „Minimum“ darf nicht über „Maximum“ liegen.";
+
+/** Also for numbers written as text in YAML. */
+export const minAboveMax = (min: unknown, max: unknown): boolean => Number(min) > Number(max);

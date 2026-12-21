@@ -7,6 +7,27 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 
 ## [Unreleased]
 
+### Behoben
+
+- Heizdauer: Konnte der Verlauf nicht gelesen werden, fragte die Karte ununterbrochen erneut an. Jetzt versucht sie es erst nach 10 Minuten wieder.
+- Passt die Karte nicht zur Integration, nennt der Hinweis den richtigen Schritt (Seite neu laden oder Home Assistant neu starten) – auch in der Übersicht und der Thermen-Karte.
+- Umbenannte Bereiche und Entitäten erscheinen sofort in der Karte.
+- Die Zeitstrahl-Funktion der Kachel zeigt nichts mehr an, wenn sie nicht zur Version der Integration passt.
+- Karteneditor: Ein Minimum über dem Maximum wird mit einer Fehlermeldung abgelehnt.
+- Therme: Wurde der Modus schnell zwischen „Aus“ und „Beobachten“ gewechselt, während der Start noch auf MQTT wartete, las Heizplan danach nichts. Jetzt liest er zuverlässig.
+- Therme: Ist MQTT beim Start nicht bereit, versucht Heizplan es von selbst erneut (10 s bis 5 min); der Reparaturhinweis verschwindet, sobald MQTT da ist.
+- Therme: Gespeicherte (retained) MQTT-Nachrichten zählen nicht mehr als aktuelle Werte oder als Verbindung.
+- Therme: Der Vorschlag folgt einer geänderten Außentemperatur sofort; liegt „Vorlauf mindestens“ über d.71 der Therme, wird höchstens d.71 vorgeschlagen.
+- Therme: Bei einem MQTT-Ausfall steht nur noch eine Warnung im Protokoll statt einer Fehlermeldung je Abfrage.
+- Therme einrichten: Präfix und Kreis werden ohne Leer- und Schrägstriche gespeichert.
+- Import: Räume müssen Thermostate (`climate.*`) sein.
+
+### Geändert
+
+- Ist in den Systemeinstellungen „Bewegung reduzieren“ aktiv, verzichten alle Karten auf Animationen und Übergänge.
+- Thermen-Karte: Die Statistikwerte sind mit „24 h“ beschriftet.
+- „Thermensteuerung“ ist eine Konfigurations-Entität und erscheint nicht mehr auf automatisch erzeugten Dashboards.
+
 ## [1.2.1] – 2026-12-21
 
 ### Hinzugefügt
