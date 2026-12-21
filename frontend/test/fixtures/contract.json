@@ -272,6 +272,80 @@
       }
     }
   ],
+  "heat_source": [
+    "mode",
+    "connected",
+    "values",
+    "device",
+    "knob",
+    "proposal",
+    "foreign",
+    "stats",
+    "recommendations",
+    "spread",
+    "params",
+    "history"
+  ],
+  "heat_source_values": [
+    "flow",
+    "return",
+    "flame",
+    "state_number",
+    "modulation",
+    "pressure",
+    "flow_desired",
+    "external_min"
+  ],
+  "heat_source_proposal": [
+    "reason",
+    "request",
+    "flow",
+    "rooms",
+    "kelvin"
+  ],
+  "heat_source_foreign": [
+    "at",
+    "flow",
+    "blocked"
+  ],
+  "heat_source_stats": [
+    "starts",
+    "average_minutes",
+    "short",
+    "hours_observed"
+  ],
+  "heat_source_params": [
+    "flow_min",
+    "flow_max",
+    "flow_base",
+    "curve_slope",
+    "gain",
+    "rise_lead"
+  ],
+  "heat_source_sample": [
+    "at",
+    "flow",
+    "return",
+    "flame",
+    "proposal",
+    "foreign"
+  ],
+  "heat_source_enums": {
+    "mode": [
+      "off",
+      "observe"
+    ],
+    "reason": [
+      "inactive",
+      "no_demand",
+      "demand",
+      "rise"
+    ],
+    "recommendation": [
+      "short_cycling",
+      "low_spread"
+    ]
+  },
   "enums": {
     "away_source": [
       "manual",

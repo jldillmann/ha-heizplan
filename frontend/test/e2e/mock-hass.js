@@ -155,6 +155,7 @@ export const STATE = {
   },
   order: [],
   preheat_direction_sensor: "",
+  heat_source: null,
   holidays: { "2026-12-25": "1. Weihnachtstag", "2026-12-26": "2. Weihnachtstag" },
   next_change: { at: "2026-12-10T15:30:00+00:00", entity_id: "climate.wohnzimmer", target: 21.5 },
   decisions: {
@@ -270,6 +271,14 @@ export function createHass(onChange) {
         STATE.rooms[data.entity_id] = data.plan;
         listener?.({ kinds: ["rooms"], entity_ids: [data.entity_id], state: { ...STATE } });
       }
+      if (domain === "select" && service === "select_option") {
+        STATE.heat_source = { ...STATE.heat_source, mode: data.option };
+        listener?.({
+          kinds: ["heat_source"],
+          entity_ids: null,
+          patch: { heat_source: STATE.heat_source },
+        });
+      }
       onChange?.();
     },
     async callWS(message) {
@@ -280,6 +289,7 @@ export function createHass(onChange) {
         return { context: {}, response };
       }
       calls.push(message);
+      if (message.type === "heizplan/state") return STATE;
       if (message.type === "history/history_during_period") {
         const id = message.entity_ids[0];
         const start = Date.parse(message.start_time);

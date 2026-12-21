@@ -1,9 +1,10 @@
-/** Entry point: registers the dashboard strategy, <heizplan-card> and the tile feature. */
+/** Entry point: registers the dashboard strategy, the cards and the tile feature. */
 
 import { CARD_VERSION, HeizplanCard } from "./card";
 import { HeizplanChart } from "./chart-element";
 import { HeizplanCardEditor } from "./editor";
 import { FEATURE_TYPE, featureSupported } from "./feature-support";
+import { HeizplanHeatSourceCard } from "./heat-source-card";
 import { registerElements } from "./register";
 import { STRATEGY_ELEMENT, STRATEGY_TYPE } from "./strategy";
 import { HeizplanDashboardStrategy } from "./strategy-element";
@@ -19,6 +20,7 @@ if (!window.__heizplanRegistered) {
     [
       [STRATEGY_ELEMENT, HeizplanDashboardStrategy],
       ["heizplan-card", HeizplanCard],
+      ["heizplan-heat-source-card", HeizplanHeatSourceCard],
       [FEATURE_TYPE, HeizplanTimelineFeature],
       ["heizplan-card-editor", HeizplanCardEditor],
       ["heizplan-chart", HeizplanChart],
@@ -44,6 +46,15 @@ if (!window.__heizplanRegistered) {
       type: "heizplan-card",
       name: "Heizplan",
       description: "Wochenplan-Editor für Better Thermostat",
+      preview: false,
+      documentationURL: "https://github.com/jldillmann/ha-heizplan",
+    });
+
+  if (!window.customCards.some((e) => e.type === "heizplan-heat-source-card"))
+    window.customCards.push({
+      type: "heizplan-heat-source-card",
+      name: "Heizplan Therme",
+      description: "Vorlauf-Vorschlag und Werte der Therme",
       preview: false,
       documentationURL: "https://github.com/jldillmann/ha-heizplan",
     });

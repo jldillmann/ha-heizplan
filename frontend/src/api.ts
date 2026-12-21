@@ -4,7 +4,15 @@
  */
 
 import type { HomeAssistant } from "./hass";
-import type { Absence, CardState, CardStopped, CardUpdate, RoomPlan, Settings } from "./types";
+import type {
+  Absence,
+  CardState,
+  CardStopped,
+  CardUpdate,
+  HeatSourceMode,
+  RoomPlan,
+  Settings,
+} from "./types";
 import { API_VERSION } from "./types";
 
 export const DOMAIN = "heizplan";
@@ -179,6 +187,10 @@ export class HeizplanApi {
   async backup(): Promise<number> {
     const result = await this.callWithResponse<{ rooms: number }>("backup");
     return result.rooms;
+  }
+
+  setHeatSourceMode(entityId: string, mode: HeatSourceMode): Promise<unknown> {
+    return this.action("select", "select_option", { entity_id: entityId, option: mode });
   }
 
   toggle(entityId: string): Promise<unknown> {

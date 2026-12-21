@@ -26,6 +26,18 @@ from pytest_homeassistant_custom_component.typing import WebSocketGenerator
 
 from custom_components.heizplan.engine import HeatDemand, Outlook, Reason, Rise, RoomStatus, Target
 from custom_components.heizplan.heat import number_preset_temperatures
+from custom_components.heizplan.heat_source.control import HeatSourceSnapshot
+from custom_components.heizplan.heat_source.logic import (
+    BoilerValues,
+    BurnerStats,
+    FlowParams,
+    HeatSourceMode,
+    Proposal,
+    Recommendation,
+    Sample,
+    SetModeSeen,
+)
+from custom_components.heizplan.heat_source.logic import Reason as HsReason
 from custom_components.heizplan.models import (
     Absence,
     AwaySource,
@@ -124,6 +136,40 @@ def _preset_vectors() -> list[dict[str, Any]]:
     ]
 
 
+def _heat_source_contract() -> dict[str, Any]:
+    """Keys of the heat source block (``CardState.heat_source``) and its parts."""
+    proposal = Proposal(HsReason.DEMAND, 45.0, (WOHNZIMMER,), 1.0)
+    sample = Sample(NOW, 45.0, 40.0, True, 45.0, 50.0)
+    snapshot = HeatSourceSnapshot(
+        mode=HeatSourceMode.OBSERVE,
+        connected=True,
+        values=BoilerValues(),
+        device={},
+        knob=None,
+        proposal=proposal,
+        foreign=SetModeSeen(NOW, 50.0, False),
+        stats=BurnerStats(),
+        recommendations=(),
+        spread=None,
+        params=FlowParams(),
+        history=(sample,),
+    ).as_dict()
+    return {
+        "heat_source": _keys(snapshot),
+        "heat_source_values": _keys(snapshot["values"]),
+        "heat_source_proposal": _keys(snapshot["proposal"]),
+        "heat_source_foreign": _keys(snapshot["foreign"]),
+        "heat_source_stats": _keys(snapshot["stats"]),
+        "heat_source_params": _keys(snapshot["params"]),
+        "heat_source_sample": _keys(snapshot["history"][0]),
+        "heat_source_enums": {
+            "mode": [m.value for m in HeatSourceMode],
+            "reason": [r.value for r in HsReason],
+            "recommendation": [r.value for r in Recommendation],
+        },
+    }
+
+
 def contract() -> dict[str, Any]:
     """Keys and enum values the card relies on."""
     target = Target(temperature=21.0)
@@ -160,6 +206,7 @@ def contract() -> dict[str, Any]:
         "next_change": _keys(NextChange(at=NOW, entity_id=None, target=target).as_dict()),
         "next_rise": _keys(Rise(NOW, WOHNZIMMER, 21.0, 4.0).as_dict()),
         "preset_temperatures": _preset_vectors(),
+        **_heat_source_contract(),
         "enums": {
             "away_source": [s.value for s in AwaySource],
             "away_mode": [m.value for m in AwayMode],

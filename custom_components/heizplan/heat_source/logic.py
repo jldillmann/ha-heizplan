@@ -8,7 +8,7 @@ rise, the outdoor temperature and the values read from the boiler.
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from enum import StrEnum
 import math
@@ -289,7 +289,6 @@ class BoilerValues:
     pressure: float | None = None
     flow_desired: float | None = None
     external_min: float | None = None
-    settings: dict[str, Any] = field(default_factory=dict)  # device parameters and counters
 
     def as_dict(self) -> dict[str, Any]:
         return {

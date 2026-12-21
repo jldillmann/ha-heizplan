@@ -21,6 +21,64 @@ function addRoom(hass, STATE, id, name, extra = {}, dec = {}) {
     preset_temperatures: { ...st.attributes.bt_preset_temperatures },
   };
 }
+/** A boiler observed for 5.5 hours; the room controller asks for more than the proposal. */
+function heatSourceFixture(hass, STATE) {
+  hass.entities["select.therme_thermensteuerung"] = {
+    entity_id: "select.therme_thermensteuerung",
+    platform: "heizplan",
+    translation_key: "heat_source_mode",
+  };
+  const now = Date.parse("2026-12-10T10:30:00+01:00");
+  const history = Array.from({ length: 120 }, (_, i) => {
+    const flame = i % 20 < 7;
+    const flow = Math.round((42 + (flame ? (i % 20) * 1.4 : 9 - (i % 20) * 0.4)) * 10) / 10;
+    return {
+      at: new Date(now - (119 - i) * 120000).toISOString(),
+      flow,
+      return: flow - (flame ? 6 : 3),
+      flame,
+      proposal: i > 30 && i < 50 ? null : i < 80 ? 46 : 50,
+      foreign: i < 60 ? 55 : 52,
+    };
+  });
+  STATE.heat_source = {
+    mode: "observe",
+    connected: true,
+    values: {
+      flow: 48.5,
+      return: 42,
+      flame: true,
+      state_number: 4,
+      modulation: 38,
+      pressure: 1.4,
+      flow_desired: 50,
+      external_min: 55,
+    },
+    device: {
+      partload_kw: 15,
+      block_time: 20,
+      flowset_max: 75,
+      pump_mode: "Komfort",
+      postrun: 5,
+      burner_hours: 8421,
+      starts_total: 30567,
+    },
+    knob: 50,
+    proposal: {
+      reason: "demand",
+      request: true,
+      flow: 50,
+      rooms: ["climate.bad", "climate.wohnzimmer"],
+      kelvin: 1.9,
+    },
+    foreign: { at: new Date(now - 10000).toISOString(), flow: 55, blocked: false },
+    stats: { starts: 14, average_minutes: 3.8, short: 9, hours_observed: 5.5 },
+    recommendations: ["short_cycling", "low_spread"],
+    spread: 6,
+    params: { flow_min: 30, flow_max: 60, flow_base: 40, curve_slope: 1, gain: 10, rise_lead: 30 },
+    history,
+  };
+}
 /** A running absence (Skiurlaub until Mon 18:00): Badezimmer 18 °C, Wohnzimmer 16 °C, both lowered. */
 function absenceFixture(hass, STATE) {
   STATE.absences = [
@@ -67,6 +125,9 @@ function absenceFixture(hass, STATE) {
 }
 export function scenario(s, hass, STATE) {
   switch (s) {
+    case "heat-source":
+      heatSourceFixture(hass, STATE);
+      break;
     case "empty":
       for (const id of Object.keys(hass.states))
         if (id.startsWith("climate.")) delete hass.states[id];

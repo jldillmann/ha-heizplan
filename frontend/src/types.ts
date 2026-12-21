@@ -158,6 +158,95 @@ export interface RoomHeat {
   preset_temperatures: Record<string, number>;
 }
 
+/* ---------- heat_source (heat_source/control.py, logic.py) ---------- */
+
+export type HeatSourceMode = "off" | "observe";
+export type ProposalReason = "inactive" | "no_demand" | "demand" | "rise";
+export type Recommendation = "short_cycling" | "low_spread";
+
+/** `BoilerValues` (null: unknown or too old) */
+export interface HeatSourceValues {
+  flow: number | null;
+  return: number | null;
+  flame: boolean | null;
+  state_number: number | null;
+  modulation: number | null;
+  pressure: number | null;
+  flow_desired: number | null;
+  external_min: number | null;
+}
+
+/** device parameters and counters, read hourly; each may be missing */
+export interface HeatSourceDevice {
+  partload_kw?: number;
+  block_time?: number;
+  flowset_max?: number;
+  pump_mode?: string;
+  postrun?: number;
+  burner_hours?: number;
+  starts_total?: number;
+}
+
+/** `Proposal`; `flow` null: block heating (or no proposal) */
+export interface HeatSourceProposal {
+  reason: ProposalReason;
+  request: boolean;
+  flow: number | null;
+  /** driving rooms (climate entity ids), neediest first */
+  rooms: string[];
+  /** demand of the neediest room in K */
+  kelvin: number;
+}
+
+/** `SetMode` of another controller on the bus */
+export interface HeatSourceForeign {
+  at: string;
+  flow: number | null;
+  blocked: boolean;
+}
+
+export interface HeatSourceStats {
+  starts: number;
+  average_minutes: number | null;
+  short: number;
+  hours_observed: number;
+}
+
+export interface HeatSourceSample {
+  at: string;
+  flow: number | null;
+  return: number | null;
+  flame: boolean | null;
+  proposal: number | null;
+  foreign: number | null;
+}
+
+export interface HeatSourceParams {
+  flow_min: number;
+  flow_max: number;
+  flow_base: number;
+  curve_slope: number;
+  gain: number;
+  rise_lead: number;
+}
+
+export interface HeatSource {
+  mode: HeatSourceMode;
+  connected: boolean;
+  values: HeatSourceValues;
+  device: HeatSourceDevice;
+  /** knob setting of the boiler, when it shows */
+  knob: number | null;
+  proposal: HeatSourceProposal | null;
+  foreign: HeatSourceForeign | null;
+  stats: HeatSourceStats;
+  recommendations: Recommendation[];
+  spread: number | null;
+  params: HeatSourceParams;
+  /** every 2 minutes, up to 4 hours */
+  history: HeatSourceSample[];
+}
+
 export interface CardState {
   api_version: number;
   version: string;
@@ -192,11 +281,13 @@ export interface CardState {
   /** entity_id -> heat demand of the rooms with a plan */
   heat: Record<string, RoomHeat>;
   next_rise: NextRise | null;
+  /** null: no heat source set up */
+  heat_source: HeatSource | null;
   /** effective direction sensor of the preheat sensor (configured, detected or fallback) */
   preheat_direction_sensor: string;
 }
 
-export type ChangeKindName = "rooms" | "settings" | "state" | "decisions" | "heat";
+export type ChangeKindName = "rooms" | "settings" | "state" | "decisions" | "heat" | "heat_source";
 
 /** keys of `CardState` a pure heat change can alter (`websocket.HEAT_PATCH_KEYS`) */
 export type HeatPatchKey = "heat";
@@ -207,11 +298,11 @@ export interface CardStateUpdate {
   state: CardState;
 }
 
-/** subscribed with `partial: true`, a pure heat change: the keys replace those of the state */
+/** subscribed with `partial: true`, only heat and/or boiler changes: the keys replace those of the state */
 export interface CardPatchUpdate {
   kinds: ChangeKindName[];
   entity_ids: string[] | null;
-  patch: Pick<CardState, HeatPatchKey>;
+  patch: Partial<Pick<CardState, HeatPatchKey | "heat_source">>;
 }
 
 export type CardUpdate = CardStateUpdate | CardPatchUpdate;
@@ -251,6 +342,7 @@ export const CARD_STATE_KEYS = [
   "thermostats_offline",
   "heat",
   "next_rise",
+  "heat_source",
   "preheat_direction_sensor",
 ] as const satisfies readonly (keyof CardState)[];
 
@@ -365,6 +457,74 @@ export const NEXT_RISE_KEYS = [
   "delta",
 ] as const satisfies readonly (keyof NextRise)[];
 
+export const HEAT_SOURCE_KEYS = [
+  "mode",
+  "connected",
+  "values",
+  "device",
+  "knob",
+  "proposal",
+  "foreign",
+  "stats",
+  "recommendations",
+  "spread",
+  "params",
+  "history",
+] as const satisfies readonly (keyof HeatSource)[];
+export const HEAT_SOURCE_VALUES_KEYS = [
+  "flow",
+  "return",
+  "flame",
+  "state_number",
+  "modulation",
+  "pressure",
+  "flow_desired",
+  "external_min",
+] as const satisfies readonly (keyof HeatSourceValues)[];
+export const HEAT_SOURCE_PROPOSAL_KEYS = [
+  "reason",
+  "request",
+  "flow",
+  "rooms",
+  "kelvin",
+] as const satisfies readonly (keyof HeatSourceProposal)[];
+export const HEAT_SOURCE_FOREIGN_KEYS = [
+  "at",
+  "flow",
+  "blocked",
+] as const satisfies readonly (keyof HeatSourceForeign)[];
+export const HEAT_SOURCE_STATS_KEYS = [
+  "starts",
+  "average_minutes",
+  "short",
+  "hours_observed",
+] as const satisfies readonly (keyof HeatSourceStats)[];
+export const HEAT_SOURCE_PARAMS_KEYS = [
+  "flow_min",
+  "flow_max",
+  "flow_base",
+  "curve_slope",
+  "gain",
+  "rise_lead",
+] as const satisfies readonly (keyof HeatSourceParams)[];
+export const HEAT_SOURCE_SAMPLE_KEYS = [
+  "at",
+  "flow",
+  "return",
+  "flame",
+  "proposal",
+  "foreign",
+] as const satisfies readonly (keyof HeatSourceSample)[];
+export const HEAT_SOURCE_ENUMS = {
+  mode: ["off", "observe"],
+  reason: ["inactive", "no_demand", "demand", "rise"],
+  recommendation: ["short_cycling", "low_spread"],
+} as const satisfies {
+  mode: readonly HeatSourceMode[];
+  reason: readonly ProposalReason[];
+  recommendation: readonly Recommendation[];
+};
+
 export const ENUMS = {
   away_source: ["manual", "presence", "preheat"],
   away_mode: ["away", "eco", "temperature"],
@@ -409,6 +569,13 @@ export const KEY_CHECKS: Record<string, true> = {
   card_stopped: true satisfies Exact<CardStopped, typeof CARD_STOPPED_KEYS>,
   next_change: true satisfies Exact<NextChange, typeof NEXT_CHANGE_KEYS>,
   next_rise: true satisfies Exact<NextRise, typeof NEXT_RISE_KEYS>,
+  heat_source: true satisfies Exact<HeatSource, typeof HEAT_SOURCE_KEYS>,
+  heat_source_values: true satisfies Exact<HeatSourceValues, typeof HEAT_SOURCE_VALUES_KEYS>,
+  heat_source_proposal: true satisfies Exact<HeatSourceProposal, typeof HEAT_SOURCE_PROPOSAL_KEYS>,
+  heat_source_foreign: true satisfies Exact<HeatSourceForeign, typeof HEAT_SOURCE_FOREIGN_KEYS>,
+  heat_source_stats: true satisfies Exact<HeatSourceStats, typeof HEAT_SOURCE_STATS_KEYS>,
+  heat_source_params: true satisfies Exact<HeatSourceParams, typeof HEAT_SOURCE_PARAMS_KEYS>,
+  heat_source_sample: true satisfies Exact<HeatSourceSample, typeof HEAT_SOURCE_SAMPLE_KEYS>,
 };
 
 /* ---------- card configuration ---------- */

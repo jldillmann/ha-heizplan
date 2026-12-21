@@ -2,17 +2,17 @@
  * Dashboard strategy `custom:heizplan`: builds the "Heizung" dashboard
  * (heading with badges, the Heizplan card, one tile per room with a plan)
  * from the state of the integration, so no YAML and no entity id has to be
- * typed. Listed under "Dashboard hinzufügen" (Home Assistant 2026.5+).
+ * typed; plus a view "Therme" if a heat source is set up. Listed under "Dashboard hinzufügen" (Home Assistant 2026.5+).
  * This module is the pure part; the element is in strategy-element.ts.
  */
 
+import { heizplanEntity } from "./entities";
 import type { EntityRegistryDisplayEntry } from "./hass";
 import { sortByOrder } from "./plan";
 import type { CardState } from "./types";
 
 export const STRATEGY_TYPE = "heizplan";
 export const STRATEGY_ELEMENT = `ll-strategy-dashboard-${STRATEGY_TYPE}`;
-const DOMAIN = "heizplan";
 
 export interface StrategyConfig {
   type: string;
@@ -29,19 +29,6 @@ export interface RoomInfo {
   name(entityId: string): string;
   /** the thermostat offers presets */
   hasPresets(entityId: string): boolean;
-}
-
-/** Entity id of a Heizplan sensor by its translation key (never by its id or name). */
-export function heizplanSensor(
-  registry: readonly EntityRegistryDisplayEntry[],
-  translationKey: string,
-): string | undefined {
-  return registry.find(
-    (e) =>
-      e.platform === DOMAIN &&
-      e.translation_key === translationKey &&
-      e.entity_id.startsWith("sensor."),
-  )?.entity_id;
 }
 
 const switchBadge = (entity: string, name: string, color: string): Lovelace => ({
@@ -63,6 +50,22 @@ const countBadge = (entity: string, name: string, color: string): Lovelace => ({
   show_icon: true,
   color,
   visibility: [{ condition: "numeric_state", entity, above: 0 }],
+});
+
+/** The boiler, only when one is set up. */
+const heatSourceView = (): Lovelace => ({
+  title: "Therme",
+  path: "therme",
+  icon: "mdi:water-boiler",
+  type: "sections",
+  max_columns: 2,
+  sections: [
+    {
+      type: "grid",
+      column_span: 2,
+      cards: [{ type: "custom:heizplan-heat-source-card", grid_options: { columns: "full" } }],
+    },
+  ],
 });
 
 function notLoadedView(): Lovelace {
@@ -105,11 +108,11 @@ export function buildDashboard(
   const badges: Lovelace[] = [];
   if (state.entities.active) badges.push(switchBadge(state.entities.active, "Aktiv", "green"));
   if (state.entities.away) badges.push(switchBadge(state.entities.away, "Abwesend", "blue-grey"));
-  const windows = heizplanSensor(registry, "window_open");
+  const windows = heizplanEntity(registry, "sensor", "window_open");
   if (windows) badges.push(countBadge(windows, "Fenster offen", "light-blue"));
-  const doors = heizplanSensor(registry, "doors_open");
+  const doors = heizplanEntity(registry, "sensor", "doors_open");
   if (doors) badges.push(countBadge(doors, "Türen offen", "cyan"));
-  const offline = heizplanSensor(registry, "thermostats_offline");
+  const offline = heizplanEntity(registry, "sensor", "thermostats_offline");
   if (offline) badges.push(countBadge(offline, "Offline", "red"));
 
   const sections: Lovelace[] = [
@@ -165,6 +168,7 @@ export function buildDashboard(
         max_columns: 2,
         sections,
       },
+      ...(state.heat_source ? [heatSourceView()] : []),
     ],
   };
 }
