@@ -187,7 +187,7 @@ export class HeizplanHeatSourceCard extends LitElement {
     this.unsubscribe = storeFor(this.hass).subscribe((snapshot) => {
       this.connectionError = snapshot.error;
       this.data = snapshot.state;
-    });
+    }, true);
   }
 
   protected override shouldUpdate(changed: PropertyValues): boolean {
@@ -364,11 +364,11 @@ const list = (items: readonly (readonly [string, string])[]): TemplateResult =>
     )}
   </dl>`;
 
-/** A whole number with its unit ("8.421 h"), "–" if unknown. */
-const whole = (value: number | null | undefined, unit = ""): string =>
+/** A number with its unit, one decimal only when needed ("8.421 h", "10,5 kW"); "–" if unknown. */
+const num = (value: number | null | undefined, unit = ""): string =>
   value === null || value === undefined
     ? "–"
-    : `${Math.round(value).toLocaleString("de-DE")} ${unit}`.trim();
+    : `${value.toLocaleString("de-DE", { maximumFractionDigits: 1 })} ${unit}`.trim();
 
 function renderValues({ values: v, knob }: HeatSource): TemplateResult {
   const spread = v.flow !== null && v.return !== null ? v.flow - v.return : null;
@@ -378,7 +378,7 @@ function renderValues({ values: v, knob }: HeatSource): TemplateResult {
       ["Rücklauf", withUnit(v.return, "°C")],
       ["Spreizung", withUnit(spread, "K")],
       ["Brenner", v.flame === null ? "–" : v.flame ? "an" : "aus"],
-      ["Modulation", whole(v.modulation, "%")],
+      ["Modulation", num(v.modulation, "%")],
       ["Wasserdruck", withUnit(v.pressure, "bar")],
       ["Status", v.state_number === null ? "–" : `S.${v.state_number}`],
       ["Vorlauf-Soll der Therme", withUnit(v.flow_desired, "°C")],
@@ -389,10 +389,10 @@ function renderValues({ values: v, knob }: HeatSource): TemplateResult {
 function renderStats({ stats }: HeatSource): TemplateResult {
   return html`<h3>Statistik</h3>
     ${list([
-      ["Brennerstarts (24 h)", whole(stats.starts)],
+      ["Brennerstarts (24 h)", num(stats.starts)],
       ["Mittlere Laufzeit", withUnit(stats.average_minutes, "min")],
-      ["Kurze Läufe (< 5 min)", whole(stats.short)],
-      ["Beobachtet seit", withUnit(stats.hours_observed, "Std.")],
+      ["Kurze Läufe (< 5 min)", num(stats.short)],
+      ["Beobachtungsdauer", withUnit(stats.hours_observed, "Std.")],
     ])}
     ${
       stats.hours_observed < 24
@@ -405,12 +405,12 @@ function renderDevice({ device: d }: HeatSource): TemplateResult {
   return html`<h3>Einstellungen der Therme</h3>
     <div class="sub">Nur gelesen – Heizplan ändert keine Einstellungen der Therme.</div>
     ${list([
-      ["Teillast d.00", whole(d.partload_kw, "kW")],
-      ["Sperrzeit d.02", whole(d.block_time, "min")],
-      ["Max. Vorlauf d.71", whole(d.flowset_max, "°C")],
+      ["Teillast d.00", num(d.partload_kw, "kW")],
+      ["Sperrzeit d.02", num(d.block_time, "min")],
+      ["Max. Vorlauf d.71", num(d.flowset_max, "°C")],
       ["Pumpe", d.pump_mode ?? "–"],
-      ["Pumpennachlauf", whole(d.postrun, "min")],
-      ["Brennerstunden", whole(d.burner_hours, "h")],
-      ["Brennerstarts gesamt", whole(d.starts_total)],
+      ["Pumpennachlauf", num(d.postrun, "min")],
+      ["Brennerstunden", num(d.burner_hours, "h")],
+      ["Brennerstarts gesamt", num(d.starts_total)],
     ])}`;
 }

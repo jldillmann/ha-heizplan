@@ -159,9 +159,15 @@ def proposal(
     """The flow Heizplan proposes (``docs/plan.md``, "Vorschlag")."""
     if not active:
         return Proposal(Reason.INACTIVE)
+    needs = list(needs)
     driving = {n.entity_id: max(0.0, n.kelvin) for n in needs if n.needed and n.online}
+    offline = {n.entity_id for n in needs if not n.online}
     reason = Reason.DEMAND
-    if rise is not None and timedelta(0) <= rise.at - now <= timedelta(minutes=params.rise_lead):
+    if (
+        rise is not None
+        and rise.entity_id not in offline
+        and timedelta(0) <= rise.at - now <= timedelta(minutes=params.rise_lead)
+    ):
         if not driving:
             reason = Reason.RISE
         driving[rise.entity_id] = max(driving.get(rise.entity_id, 0.0), rise.delta)

@@ -55,7 +55,7 @@ function heatSourceFixture(hass, STATE) {
       external_min: 55,
     },
     device: {
-      partload_kw: 15,
+      partload_kw: 10.5,
       block_time: 20,
       flowset_max: 75,
       pump_mode: "Komfort",

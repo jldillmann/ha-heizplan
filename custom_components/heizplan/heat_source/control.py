@@ -58,6 +58,8 @@ _MAX_AGE: Final = {
     **dict.fromkeys(_MEDIUM_KEYS, timedelta(seconds=sorted(POLL)[1] * STALE_INTERVALS)),
 }
 SETMODE_MAX_AGE: Final = timedelta(minutes=2)  # a controller sends it every ~10 s
+# new values are told to the listeners at most this often (each update carries the history)
+NOTIFY_DELAY: Final = timedelta(seconds=30)
 
 
 def setup_key(data: Mapping[str, Any]) -> dict[str, Any]:
@@ -133,6 +135,10 @@ class HeatSourceControl(ComponentBase):
         self._history: deque[Sample] = deque(maxlen=HISTORY_SAMPLES)
         self._observed_since: datetime | None = None
         self._reading: list[CALLBACK_TYPE] = []
+        self._starting = False
+        self._generation = 0  # raised by every stop: a pending start then gives up
+        self._rise_timer = self.timer(lambda _now: self._recompute())
+        self._notify_timer = self.timer(lambda _now: self._notify())
         self.proposal: Proposal | None = None
         self.mqtt_missing = False
 
@@ -154,9 +160,18 @@ class HeatSourceControl(ComponentBase):
         self._stop_reading()
 
     async def _async_start_reading(self) -> None:
-        if self._reading:
+        if self._reading or self._starting:
             return
-        unsub = await self._adapter.async_subscribe()
+        generation = self._generation
+        self._starting = True
+        try:
+            unsub = await self._adapter.async_subscribe()
+        finally:
+            self._starting = False
+        if generation != self._generation:  # stopped or switched off meanwhile
+            if unsub is not None:
+                unsub()
+            return
         self.mqtt_missing = unsub is None
         set_issue(self.hass, ISSUE_HEAT_SOURCE_MQTT, self.mqtt_missing)
         if unsub is None or self.mode is HeatSourceMode.OFF:
@@ -198,6 +213,8 @@ class HeatSourceControl(ComponentBase):
         )
 
     def _stop_reading(self) -> None:
+        self._generation += 1
+        self._notify_timer.cancel()
         for unsub in self._reading:
             unsub()
         self._reading.clear()
@@ -239,27 +256,36 @@ class HeatSourceControl(ComponentBase):
 
     @callback
     def _on_value(self, key: str, value: Any, at: datetime) -> None:
-        if self.mode is HeatSourceMode.OFF:
+        if self.mode is HeatSourceMode.OFF or not self._reading:
             return
+        reconnected = not self.connected(at)
         self._last_message = at
         if key == "setmode":
             flow, blocked = value
             self._foreign = SetModeSeen(at, flow, blocked)
-            self._notify()
-            return
-        if key == "flame":
-            self._track_flame(bool(value), at)
-        previous = self._values.get(key)
-        self._values[key] = (value, at)
-        if previous is None or previous[0] != value:
-            if key == "flowset_max":
+        else:
+            if key == "flame":
+                self._track_flame(bool(value), at)
+            previous = self._values.get(key)
+            self._values[key] = (value, at)
+            if key == "flowset_max" and (previous is None or previous[0] != value):
                 self._recompute()
-            else:
-                self._notify()
+        if reconnected:
+            self._notify()
+        elif not self._notify_timer.armed:
+            self._notify_timer.after(NOTIFY_DELAY)
 
     def _track_flame(self, on: bool, at: datetime) -> None:
+        """Count a run only from a seen off->on to a seen on->off (called before storing)."""
+        previous = self._values.get("flame")
         running = bool(self._runs) and self._runs[-1].end is None
-        if on and not running:
+        if previous is None or at - previous[1] > _MAX_AGE["flame"]:
+            # unknown before: a run open across the gap ended at the latest when last seen,
+            # and one burning now has an unknown start
+            if running and previous is not None:
+                self._runs[-1] = replace(self._runs[-1], end=previous[1])
+            return
+        if on and not previous[0] and not running:
             self._runs.append(BurnerRun(at))
         elif not on and running:
             self._runs[-1] = replace(self._runs[-1], end=at)
@@ -316,6 +342,7 @@ class HeatSourceControl(ComponentBase):
     def _recompute(self) -> None:
         if self.mode is HeatSourceMode.OFF:
             proposal = None
+            self._rise_timer.cancel()
         else:
             coordinator = self.coordinator
             needing = set(coordinator.heat_watch.needing())
@@ -325,10 +352,17 @@ class HeatSourceControl(ComponentBase):
             ]
             rise = coordinator.scheduler.next_rise
             flowset = self._values.get("flowset_max")
+            now = dt_util.utcnow()
+            # the proposal changes when the rise enters its lead time: recompute then
+            lead_start = rise.at - timedelta(minutes=self.params.rise_lead) if rise else None
+            if lead_start is not None and lead_start > now:
+                self._rise_timer.at(lead_start)
+            else:
+                self._rise_timer.cancel()
             proposal = logic.proposal(
                 needs,
                 UpcomingRise(rise.at, rise.entity_id, rise.delta) if rise else None,
-                dt_util.utcnow(),
+                now,
                 active=coordinator.data.active,
                 outdoor=outdoor_temperature(self.hass, coordinator.data.settings),
                 params=self.params,

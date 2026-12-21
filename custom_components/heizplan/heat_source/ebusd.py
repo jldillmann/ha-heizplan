@@ -139,6 +139,8 @@ class EbusdAdapter:
 
     async def async_subscribe(self) -> CALLBACK_TYPE | None:
         """Subscribe to the circuit's messages; None if MQTT is not available."""
+        if "mqtt" not in self.hass.config.components:
+            return None
         from homeassistant.components import mqtt  # noqa: PLC0415 - optional dependency
 
         if not await mqtt.async_wait_for_mqtt_client(self.hass):

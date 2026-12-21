@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import asyncio
 from datetime import timedelta
 import json
 from typing import Any
+from unittest.mock import patch
 
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.config_entries import ConfigSubentryData
@@ -196,6 +198,7 @@ async def test_observe_reads_and_proposes(
 
     async_fire_mqtt_message(hass, "ebusd/bai/FlowTemp", '{"temp": {"value": 45.5}}')
     async_fire_mqtt_message(hass, "ebusd/bai/ReturnTemp", "40.0;ok")
+    async_fire_mqtt_message(hass, "ebusd/bai/Flame", "off")
     async_fire_mqtt_message(hass, "ebusd/bai/Flame", "on")
     async_fire_mqtt_message(hass, "ebusd/bai/FlowsetHcMax", "50")
     async_fire_mqtt_message(hass, "ebusd/bai/SetMode", "auto;55.0;60.0;-;0;0;1;0;0;0")
@@ -250,10 +253,17 @@ async def test_observe_reads_and_proposes(
 async def test_proposal_follows_the_rooms(
     hass: HomeAssistant, hass_storage: dict[str, Any], mqtt_mock: MqttMockHAClient
 ) -> None:
-    set_climate(hass, WOHNZIMMER, current_temperature=20.5, hvac_action="idle")
+    set_climate(
+        hass,
+        WOHNZIMMER,
+        current_temperature=20.5,
+        hvac_action="idle",
+        bt_preset_temperatures={"sleep": 17.0},
+    )
     entry = await setup_with_heat_source(hass, hass_storage)
     control = entry.runtime_data.heat_source
     assert control is not None
+    assert entry.runtime_data.scheduler.next_rise is not None
     assert control.proposal is not None
     assert control.proposal.reason is Reason.NO_DEMAND
     assert not control.proposal.request
@@ -367,3 +377,102 @@ async def test_card_gets_the_heat_source(
     assert event["kinds"] == ["heat_source"]
     assert event["patch"]["heat_source"]["values"]["flow"] == 47.5
     assert event["patch"]["heat_source"]["connected"] is True
+
+
+@pytest.mark.usefixtures("frozen", "climate_calls")
+async def test_burner_runs_need_both_edges(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    mqtt_mock: MqttMockHAClient,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    entry = await setup_with_heat_source(hass, hass_storage)
+    control = entry.runtime_data.heat_source
+    assert control is not None
+
+    async def flame(value: str, minutes: float = 1) -> None:
+        async_fire_mqtt_message(hass, "ebusd/bai/Flame", value)
+        await hass.async_block_till_done()
+        freezer.tick(timedelta(minutes=minutes))
+
+    await flame("on")  # already burning when observation starts: start unknown
+    await flame("off")
+    assert control.stats().starts == 0
+    await flame("on")
+    await flame("on", minutes=30)  # then nothing for 30 minutes
+    await flame("off")  # after the gap: the run ended at the latest when last seen
+    stats = control.stats()
+    assert stats.starts == 1
+    assert stats.average_minutes == pytest.approx(1.0)
+    await flame("on")  # after "off" seen a minute ago: a new run
+    await flame("off", minutes=0)
+    assert control.stats().starts == 2
+
+
+@pytest.mark.usefixtures("frozen", "climate_calls")
+async def test_rise_enters_the_lead_time_on_its_own(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    mqtt_mock: MqttMockHAClient,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    # 05:00 (sleep preset); the plan rises to 21 °C at 06:00
+    set_climate(
+        hass,
+        WOHNZIMMER,
+        current_temperature=20.5,
+        hvac_action="idle",
+        bt_preset_temperatures={"sleep": 17.0},
+    )
+    entry = await setup_with_heat_source(hass, hass_storage)
+    control = entry.runtime_data.heat_source
+    assert control is not None
+    assert entry.runtime_data.scheduler.next_rise is not None
+    assert control.proposal is not None
+    assert control.proposal.reason is Reason.NO_DEMAND
+    freezer.move_to("2026-12-10T05:31:00+01:00")
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert control.proposal.reason is Reason.RISE
+    assert control.proposal.rooms == (WOHNZIMMER,)
+
+
+@pytest.mark.usefixtures("frozen")
+async def test_stop_while_waiting_for_mqtt_leaves_nothing_running(
+    hass: HomeAssistant, hass_storage: dict[str, Any], mqtt_mock: MqttMockHAClient
+) -> None:
+    entry = await setup_with_heat_source(hass, hass_storage, mode="off")
+    control = entry.runtime_data.heat_source
+    assert control is not None
+    gate = asyncio.Event()
+    subscribe = control._adapter.async_subscribe
+
+    async def slow_subscribe() -> Any:
+        await gate.wait()
+        return await subscribe()
+
+    with patch.object(control._adapter, "async_subscribe", slow_subscribe):
+        first = hass.async_create_task(control.async_set_mode(HeatSourceMode.OBSERVE))
+        await asyncio.sleep(0)
+        # a second start while the first waits does nothing
+        control.mode = HeatSourceMode.OFF
+        await control.async_set_mode(HeatSourceMode.OBSERVE)
+        control.async_stop()  # unload while the start waits
+        gate.set()
+        await first
+    assert control._reading == []
+    async_fire_mqtt_message(hass, "ebusd/bai/FlowTemp", "50.0")
+    await hass.async_block_till_done()
+    assert control.values().flow is None
+
+
+@pytest.mark.usefixtures("frozen")
+async def test_removing_the_heat_source_clears_its_issue(
+    hass: HomeAssistant, hass_storage: dict[str, Any]
+) -> None:
+    entry = await setup_with_heat_source(hass, hass_storage)
+    assert ir.async_get(hass).async_get_issue(DOMAIN, ISSUE_HEAT_SOURCE_MQTT) is not None
+    (subentry,) = entry.subentries.values()
+    hass.config_entries.async_remove_subentry(entry, subentry.subentry_id)
+    await hass.async_block_till_done()
+    assert ir.async_get(hass).async_get_issue(DOMAIN, ISSUE_HEAT_SOURCE_MQTT) is None

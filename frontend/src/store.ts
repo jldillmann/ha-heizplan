@@ -33,7 +33,8 @@ type Subscribe = typeof subscribeState;
 
 export class HeizplanStore {
   private snapshot: StoreSnapshot = { error: null };
-  private readonly listeners = new Set<StoreListener>();
+  /** listener -> whether it shows the heat source */
+  private readonly listeners = new Map<StoreListener, boolean>();
   private close: (() => void) | null = null;
 
   /** The latest `hass` of any consumer (it is replaced on every state change). */
@@ -54,9 +55,13 @@ export class HeizplanStore {
     return this.listeners.size;
   }
 
-  /** Listen to changes; the listener is called at once if there is data. Returns the unsubscribe function. */
-  subscribe(listener: StoreListener): () => void {
-    this.listeners.add(listener);
+  /**
+   * Listen to changes; the listener is called at once if there is data. Returns the unsubscribe
+   * function. Updates of nothing but the heat source (frequent, with its history) reach only
+   * listeners with `heatSource`.
+   */
+  subscribe(listener: StoreListener, heatSource = false): () => void {
+    this.listeners.set(listener, heatSource);
     if (this.snapshot.state || this.snapshot.error) listener(this.snapshot);
     this.connect();
     return () => {
@@ -70,7 +75,7 @@ export class HeizplanStore {
     this.close = this.subscribeToServer(this.hass, {
       update: (update) => {
         const state = applyUpdate(this.snapshot.state, update);
-        if (state) this.publish({ state, error: null });
+        if (state) this.publish({ state, error: null }, update.kinds.join() === "heat_source");
       },
       error: (message) => {
         this.publish({ state: this.snapshot.state, error: message });
@@ -83,9 +88,11 @@ export class HeizplanStore {
     this.close = null;
   }
 
-  private publish(snapshot: StoreSnapshot): void {
+  private publish(snapshot: StoreSnapshot, heatSourceOnly = false): void {
     this.snapshot = snapshot;
-    for (const listener of [...this.listeners]) listener(snapshot);
+    for (const [listener, heatSource] of [...this.listeners]) {
+      if (heatSource || !heatSourceOnly) listener(snapshot);
+    }
   }
 }
 

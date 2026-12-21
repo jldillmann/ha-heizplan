@@ -141,3 +141,10 @@ def test_spread() -> None:
     stats = burner_stats([], NOW, NOW)
     assert recommendations(stats, 5.0) == (Recommendation.LOW_SPREAD,)
     assert recommendations(stats, 12.0) == ()
+
+
+def test_rise_of_an_unreachable_room_is_ignored() -> None:
+    soon = UpcomingRise(NOW + timedelta(minutes=20), "climate.bad", 2.0)
+    assert propose([RoomNeed("climate.bad", 0.0, False, online=False)], soon).reason is (
+        Reason.NO_DEMAND
+    )

@@ -27,6 +27,8 @@ test("observe mode shows proposal, values, chart and recommendations", async ({ 
   await expect(card.getByText("Verbunden")).toBeVisible();
   await expect(card.getByText("6,5 K")).toBeVisible();
   await expect(card.getByText("S.4")).toBeVisible();
+  await expect(card.getByText("10,5 kW", { exact: true })).toBeVisible();
+  await expect(card.getByText("Beobachtungsdauer")).toBeVisible();
   await expect(card.getByText("Noch keine 24 Stunden beobachtet.")).toBeVisible();
   await expect(card.getByText("Der Brenner taktet")).toBeVisible();
   await expect(card.locator("path.hflow")).toHaveCount(1);
