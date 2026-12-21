@@ -38,7 +38,7 @@ FIELDS: Final[dict[str, Field]] = {
     "return": Field("ReturnTemp", "temp"),
     "flame": Field("Flame", "onoff", kind="onoff"),
     "state_number": Field("Statenumber", "0"),
-    "pump": Field("StatusCirPump", "onoff", kind="onoff"),
+    "pump": Field("WP", "onoff", kind="onoff"),  # d.10, the internal heating pump
     "modulation": Field("ModulationDesired", "0"),
     "pressure": Field("WaterPressure", "press"),
     "flow_desired": Field("FlowTempDesired", "temp"),
@@ -54,7 +54,7 @@ FIELDS: Final[dict[str, Field]] = {
 }
 # messages read on our own, by interval in seconds
 POLL: Final[dict[int, tuple[str, ...]]] = {
-    60: ("FlowTemp", "ReturnTemp", "Flame", "Statenumber", "StatusCirPump"),
+    60: ("FlowTemp", "ReturnTemp", "Flame", "Statenumber", "WP"),
     300: ("ModulationDesired", "WaterPressure", "FlowTempDesired", "ExtFlowTempDesiredMin"),
     3600: (
         "PartloadHcKW",

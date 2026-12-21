@@ -7,6 +7,7 @@ import {
   pipeGeometry,
   roomLine,
   waterFlows,
+  withLiveState,
 } from "../../src/overview-data";
 import { setTimeZone } from "../../src/time";
 import type { CardState, HeatSource, RoomHeat } from "../../src/types";
@@ -40,6 +41,24 @@ describe("burner timeline", () => {
     expect(burnerSegments([row("on", -30)], 0, min(5))).toEqual([
       { from: 0, to: min(5), on: true },
     ]);
+  });
+
+  it("appends the live state while the recorder lags behind", () => {
+    const rows = [row("off", 0), row("on", 10)];
+    const live = (state: string, minute: number): { state: string; last_changed: string } => ({
+      state,
+      last_changed: new Date(min(minute)).toISOString(),
+    });
+    expect(withLiveState(rows, live("off", 20))).toEqual([...rows, row("off", 20)]);
+    expect(burnerSegments(withLiveState(rows, live("off", 20)), 0, min(30)).at(-1)).toEqual({
+      from: min(20),
+      to: min(30),
+      on: false,
+    });
+    // already recorded, older or unknown: the history stays as it is
+    expect(withLiveState(rows, live("on", 10))).toBe(rows);
+    expect(withLiveState(rows, live("off", 5))).toBe(rows);
+    expect(withLiveState(rows, undefined)).toBe(rows);
   });
 
   it("counts starts from off and averages only finished runs", () => {

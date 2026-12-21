@@ -17,6 +17,7 @@ import {
   pipeGeometry,
   roomLine,
   waterFlows,
+  withLiveState,
   type Pipe,
   type Pipes,
   type Rect,
@@ -446,14 +447,15 @@ export class HeizplanOverviewCard extends LitElement {
   hass?: HomeAssistant;
   data?: CardState;
   connectionError: string | null = null;
-  /** history of the burner sensor up to `at` (null rows: could not be read) */
-  history?: { at: number; rows: HistoryRow[] | null };
+  /** history of the burner sensor (null rows: could not be read) */
+  history?: { rows: HistoryRow[] | null };
   pipes: Pipes | null = null;
 
   private unsubscribe: (() => void) | null = null;
   private stopClock: (() => void) | undefined;
   private resizeObserver: ResizeObserver | undefined;
   private signature: unknown[] = [];
+  private cache?: { keys: unknown[]; burner: string | undefined; rooms: string[] };
   /** burner state and time of the last history request */
   private fetched: { state: string | undefined; at: number } | null = null;
 
@@ -502,19 +504,38 @@ export class HeizplanOverviewCard extends LitElement {
     }, true);
   }
 
+  /**
+   * The burner sensor and the planned rooms. Searching the registry and sorting is
+   * too much for every state change: kept until the registries or the data change.
+   */
+  private get lookup(): { burner: string | undefined; rooms: string[] } {
+    const hass = this.hass;
+    const data = this.data;
+    if (!hass || !data) return { burner: undefined, rooms: [] };
+    const keys = [data, hass.entities, hass.areas, hass.devices];
+    if (!this.cache || keys.some((key, i) => key !== this.cache?.keys[i])) {
+      this.cache = {
+        keys,
+        burner: data.heat_source
+          ? heizplanEntity(Object.values(hass.entities), "binary_sensor", "burner")
+          : undefined,
+        rooms: plannedRooms(
+          data,
+          () => true,
+          (e) => roomName(hass, e),
+        ),
+      };
+    }
+    return this.cache;
+  }
+
   private get burnerEntity(): string | undefined {
-    if (!this.data?.heat_source) return undefined;
-    return heizplanEntity(Object.values(this.hass?.entities ?? {}), "binary_sensor", "burner");
+    return this.lookup.burner;
   }
 
   private get rooms(): string[] {
-    const hass = this.hass;
-    if (!hass || !this.data) return [];
-    return plannedRooms(
-      this.data,
-      (e) => hass.states[e] !== undefined,
-      (e) => roomName(hass, e),
-    );
+    // states come and go without a change of the registries
+    return this.lookup.rooms.filter((e) => this.hass?.states[e] !== undefined);
   }
 
   /** The entity states the card shows besides the state of the integration. */
@@ -570,7 +591,7 @@ export class HeizplanOverviewCard extends LitElement {
       console.warn("Heizplan: burner history not available", err);
     }
     // an older answer must not replace a newer one
-    if (this.fetched === request) this.history = { at: request.at, rows };
+    if (this.fetched === request) this.history = { rows };
   }
 
   /** Draw the pipes between the places the boiler and the tiles really have. */
@@ -621,7 +642,14 @@ export class HeizplanOverviewCard extends LitElement {
       ${Number.isFinite(temperature) ? chip(`Außen ${fmt(temperature)} °C`) : nothing}
       ${data.active ? chip("Heizplan aktiv", "ok") : chip("Heizplan aus", "warn")}
       ${data.away ? chip("Abwesend", "warn") : nothing}
-      ${source ? chip(`Therme · ${MODE_LABELS[source.mode]}`, "warn") : nothing}
+      ${
+        source
+          ? chip(
+              `Therme · ${MODE_LABELS[source.mode]}`,
+              source.mode === "off" || !source.connected ? "warn" : "",
+            )
+          : nothing
+      }
       ${data.next_change ? chip(this.nextText(data.next_change)) : nothing}
     </div>`;
   }
@@ -638,15 +666,19 @@ export class HeizplanOverviewCard extends LitElement {
 
   private renderBurner(): TemplateResult {
     const history = this.history;
-    const to = history?.at ?? Date.now();
+    const to = Date.now();
     const from = to - BURNER_WINDOW_MS;
-    const segments = history?.rows ? burnerSegments(history.rows, from, to) : null;
+    const entity = this.burnerEntity;
+    const live = entity ? this.hass?.states[entity] : undefined;
+    const segments = history?.rows
+      ? burnerSegments(withLiveState(history.rows, live), from, to)
+      : null;
     const percent = (t: number): string => `${(((t - from) / (to - from)) * 100).toFixed(2)}%`;
     const summary = segments
       ? burnerStatsText(segments)
       : history
         ? "Verlauf nicht verfügbar"
-        : this.burnerEntity
+        : entity
           ? "Lädt …"
           : "Brenner-Sensor nicht gefunden";
     return html`<section class="burner">

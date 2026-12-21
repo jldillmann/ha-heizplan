@@ -60,6 +60,8 @@ class HeatSourceConnectedSensor(HeatSourceEntity, BinarySensorEntity):
 class BoilerValueSensor(HeatSourceEntity, BinarySensorEntity):
     """Burner (flame) or heating pump as read from the boiler; unavailable while unknown."""
 
+    _attr_device_class = BinarySensorDeviceClass.RUNNING
+
     def _update_from_coordinator(self) -> None:
         values = self.control.values()
         value = values.flame if self._attr_translation_key == "burner" else values.pump

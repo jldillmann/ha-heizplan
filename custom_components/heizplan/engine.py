@@ -41,9 +41,6 @@ LOOKBACK_DAYS = 7  # how far back to look for the last slot
 LOOKAHEAD_DAYS = 8  # how many days (today included) to search for the next slot
 TEMPERATURE_TOLERANCE = 0.05
 PRESET_NONE = "none"
-# A room needs heat from this difference (K) between target and current temperature on
-# (or while Better Thermostat calls for heat) and no longer below the lower one: the gap
-# keeps the house-wide "needs heat" from flickering around the thermostat's own hysteresis.
 _JUST_BEFORE = timedelta(seconds=1)  # next_rise: the target before a change
 
 

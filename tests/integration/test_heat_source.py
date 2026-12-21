@@ -537,7 +537,7 @@ async def test_burner_and_pump_sensors(
     pump = sensor_id(hass, "binary_sensor", "heat_source_pump")
     assert hass.states.get(burner).state == "unavailable"
     async_fire_mqtt_message(hass, "ebusd/bai/Flame", "on")
-    async_fire_mqtt_message(hass, "ebusd/bai/StatusCirPump", '{"onoff": {"value": "on"}}')
+    async_fire_mqtt_message(hass, "ebusd/bai/WP", '{"onoff": {"value": "on"}}')
     await hass.async_block_till_done()
     assert hass.states.get(burner).state == "on"  # the first value after a gap: at once
     freezer.tick(timedelta(seconds=31))  # later ones at most every 30 s

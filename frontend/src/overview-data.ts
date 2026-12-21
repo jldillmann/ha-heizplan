@@ -42,6 +42,19 @@ export function burnerSegments(rows: readonly HistoryRow[], from: number, to: nu
 }
 
 /**
+ * The history rows completed by the live state of the sensor: the recorder writes
+ * with a delay, so its last change may still be missing in the answer.
+ */
+export function withLiveState(
+  rows: readonly HistoryRow[],
+  live: { state: string; last_changed: string } | undefined,
+): readonly HistoryRow[] {
+  if (!live) return rows;
+  const lu = Date.parse(live.last_changed) / 1000;
+  return lu > (rows[rows.length - 1]?.lu ?? 0) ? [...rows, { s: live.state, lu }] : rows;
+}
+
+/**
  * Starts (off -> on) within the segments and the mean length of those runs that
  * have also ended with off; null while none has.
  */

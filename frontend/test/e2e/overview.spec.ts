@@ -68,6 +68,37 @@ for (const theme of ["light", "dark"] as const) {
   });
 }
 
+test("a burner change shows at once, before the recorder has it", async ({ page }) => {
+  await open(page, "overview");
+  const card = page.locator("heizplan-overview-card");
+  await expect(card.locator(".timeline i.on")).toHaveCount(14);
+  await page.evaluate(() => {
+    const w = window as unknown as {
+      hass: { states: Record<string, object> };
+      card: { hass: object };
+    };
+    const id = "binary_sensor.therme_brenner";
+    w.hass.states[id] = {
+      ...w.hass.states[id],
+      state: "off",
+      last_changed: "2026-12-10T10:25:00+01:00",
+    };
+    w.card.hass = { ...w.hass };
+  });
+  // the run that was still going on ends five minutes before now
+  await expect
+    .poll(() =>
+      card
+        .locator(".timeline i.on")
+        .last()
+        .evaluate(
+          (i) =>
+            parseFloat((i as HTMLElement).style.left) + parseFloat((i as HTMLElement).style.width),
+        ),
+    )
+    .toBeCloseTo(((12 * 60 - 5) / (12 * 60)) * 100, 1);
+});
+
 test("a tap on a room opens the dialog of its thermostat", async ({ page }) => {
   await open(page, "overview");
   const card = page.locator("heizplan-overview-card");

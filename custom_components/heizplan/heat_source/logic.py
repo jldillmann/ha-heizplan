@@ -95,7 +95,7 @@ class RoomNeed:
 
     entity_id: str
     kelvin: float  # target - current (0 if it does not heat)
-    needed: bool  # needs heat (with hysteresis)
+    needed: bool  # needs heat (Better Thermostat heats it)
     online: bool = True
 
 
