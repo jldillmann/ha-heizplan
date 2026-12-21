@@ -331,6 +331,38 @@
     "proposal",
     "foreign"
   ],
+  "heat_source_param_bounds": {
+    "flow_min": [
+      30.0,
+      20.0,
+      60.0
+    ],
+    "flow_max": [
+      60.0,
+      30.0,
+      80.0
+    ],
+    "flow_base": [
+      40.0,
+      20.0,
+      70.0
+    ],
+    "curve_slope": [
+      1.0,
+      0.2,
+      3.0
+    ],
+    "gain": [
+      10.0,
+      0.0,
+      30.0
+    ],
+    "rise_lead": [
+      30.0,
+      0.0,
+      180.0
+    ]
+  },
   "heat_source_enums": {
     "mode": [
       "off",
