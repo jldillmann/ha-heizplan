@@ -44,6 +44,10 @@ Wer das Dashboard selbst gestalten will, nimmt die Vorlage in [`examples/dashboa
 
 Die Karte liest ihre Daten über die WebSocket-Befehle `heizplan/state` und `heizplan/subscribe` (bei reinen Änderungen des Wärmebedarfs oder der Therme auf Wunsch nur der geänderte Teil, Feld `partial`) und schreibt über die Aktionen der Integration. Lesen dürfen alle angemeldeten Benutzer, wie bei den Zuständen der Entitäten: Pläne, Abwesenheiten und Einstellungen (darin auch die ausgewählten Personen, Sensoren und Benachrichtigungsziele) sind für alle sichtbar, die das Dashboard sehen. Einstellungen ändern, Pläne löschen und Importieren können nur Administratoren.
 
+### Übersicht (`custom:heizplan-overview-card`)
+
+Die erste Ansicht des Dashboards „Heizung“ zeigt nur, was gerade passiert: Außentemperatur, Zustand von Heizplan und Therme und den nächsten Wechsel, je Raum mit Plan Ist- und Solltemperatur und Status (heizt, Soll erreicht, Fenster offen, offline …). Mit eingerichteter Therme kommen die Brennerläufe der letzten 12 Stunden (aus dem Verlauf von Home Assistant), Vorlauf, Rücklauf, Modulation und Spreizung sowie die Rohrleitungen zu den Räumen dazu; sie bewegen sich nur, wenn geheizt wird. Ein Tipp auf einen Raum öffnet den Dialog seines Thermostats. Die Karte lässt sich auch in eigene Dashboards einfügen, am besten in eine Ansicht über die ganze Breite (`type: panel`).
+
 ## Therme (ab 1.2, Beobachten)
 
 Heizplan kann die Therme über [ebusd](https://github.com/john30/ebusd) mitlesen und einen Vorlauf vorschlagen. **Version 1.2 schreibt nie an die Therme** – weder Sollwerte noch Einstellungen.
@@ -55,7 +59,9 @@ Heizplan kann die Therme über [ebusd](https://github.com/john30/ebusd) mitlesen
 - **Aus:** Heizplan liest und steuert die Therme nicht.
 - **Beobachten:** Heizplan liest die Werte, berechnet den Vorschlag aus dem Wärmebedarf der Räume und zählt die Brennerläufe.
 
-**Entitäten** (am Gerät „Therme“): Thermensteuerung, Vorlauf-Vorschlag, Vorschlag (Begründung), Brennerstarts 24 h, Brennerlaufzeit (Mittel 24 h) und Verbindung zur Therme.
+**Entitäten** (am Gerät „Therme“): Thermensteuerung, Vorlauf-Vorschlag, Vorschlag (Begründung), Brennerstarts 24 h, Brennerlaufzeit (Mittel 24 h), Verbindung zur Therme, Brenner und Heizungspumpe.
+
+**Vorlauf-Parameter ändern:** Administratoren öffnen mit dem Zahnrad in der Thermen-Karte ein Formular für „Vorlauf mindestens“, „Vorlauf höchstens“, Grundwert, Steigung der Heizkurve, Zuschlag je Kelvin Raumbedarf und Vorlaufzeit vor geplantem Anstieg. Gespeichert wird nur, was geändert wurde; die Werte gelten sofort, ohne Neuladen. In Automationen geht dasselbe mit der Aktion `heizplan.set_heat_source_params` (nur Administratoren, alle Felder optional). Die ⓘ-Knöpfe der Karte erklären die Begriffe.
 
 **Anzeige:** Das Dashboard „Heizung“ bekommt die Ansicht „Therme“ (nach dem Einrichten die Seite neu laden). Sie zeigt die Karte `custom:heizplan-heat-source-card`, die sich auch in eigene Dashboards einfügen lässt: Vorschlag neben der Vorgabe des Raumreglers, aktuelle Werte, Verlauf der letzten 4 Stunden, Brennerstatistik, Einstellungen der Therme (nur gelesen) und Empfehlungen. Statistik und Verlauf beginnen nach einem Neustart von Home Assistant neu.
 
@@ -97,6 +103,7 @@ Ob ein Raum heizt, liest Heizplan nur aus `hvac_action` von Better Thermostat (�
 | `boost`, `reset_override` | Boost starten, manuelle Änderung oder Boost beenden |
 | `set_absence`, `end_absence` | geplante Abwesenheit anlegen bzw. beenden |
 | `set_settings` | Einstellungen ändern (Feld `values`) |
+| `set_heat_source_params` | Vorlauf-Parameter der Therme ändern (nur Administratoren) |
 | `export`, `import`, `backup` | Daten ausgeben, einspielen, in die Sicherungsdatei schreiben |
 
 Außerdem schreibt Heizplan jede Schaltung ins Logbuch.

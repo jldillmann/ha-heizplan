@@ -20,6 +20,7 @@ import {
   HEAT_KEYS,
   HEAT_SOURCE_ENUMS,
   HEAT_SOURCE_KEYS,
+  HEAT_SOURCE_PARAM_BOUNDS,
   HEAT_SOURCE_VALUES_KEYS,
   HEAT_SOURCE_PROPOSAL_KEYS,
   HEAT_SOURCE_FOREIGN_KEYS,
@@ -72,6 +73,10 @@ describe("types.ts mirrors models.py, settings.py and websocket.py", () => {
 
   it("has the same enums of the heat source", () => {
     expect(HEAT_SOURCE_ENUMS).toEqual(contract.heat_source_enums);
+  });
+
+  it("has the same bounds of the flow parameters", () => {
+    expect(HEAT_SOURCE_PARAM_BOUNDS).toEqual(contract.heat_source_param_bounds);
   });
 
   it("has the same enums and API version", () => {

@@ -1,0 +1,113 @@
+// The overview card (desktop and mobile, light and dark).
+import { expect, test, type Page } from "@playwright/test";
+
+const NOW = new Date("2026-12-10T10:30:00+01:00");
+const OUT = "../docs/screenshots";
+
+async function open(page: Page, scenario: string, dark = false): Promise<void> {
+  await page.clock.setFixedTime(NOW);
+  await page.goto(
+    `/frontend/test/e2e/index.html?s=${scenario}&card=overview-card${dark ? "&dark" : ""}`,
+  );
+}
+
+const noHorizontalScroll = (page: Page): Promise<boolean> =>
+  page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
+
+/** The end point of every supply branch next to the left middle of its tile. */
+const branchesMeetTiles = (page: Page): Promise<boolean> =>
+  page.locator("heizplan-overview-card").evaluate((card) => {
+    const root = card.shadowRoot as ShadowRoot;
+    const tiles = [...root.querySelectorAll(".tile")].map((t) => t.getBoundingClientRect());
+    const paths = [...root.querySelectorAll<SVGPathElement>("path.branch")];
+    return tiles.every((tile) =>
+      paths.some((path) => {
+        const end = path.getPointAtLength(path.getTotalLength());
+        const matrix = path.getScreenCTM() as DOMMatrix;
+        const x = end.x + matrix.e;
+        const y = end.y + matrix.f;
+        return Math.abs(x - tile.left) < 2 && y > tile.top && y < tile.bottom;
+      }),
+    );
+  });
+
+for (const theme of ["light", "dark"] as const) {
+  test(`boiler, burner and rooms while heating (${theme})`, async ({ page }, info) => {
+    await open(page, "overview", theme === "dark");
+    const card = page.locator("heizplan-overview-card");
+    await expect(card.locator(".ovchip")).toHaveText([
+      "Außen 3,0 °C",
+      "Heizplan aktiv",
+      "Therme · Beobachten",
+      /^Nächster Wechsel 16:30 · Wohnzimmer/,
+    ]);
+    await expect(card.locator(".bhead")).toContainText("14 Starts · Ø 9 min");
+    await expect(card.locator(".timeline i.on")).toHaveCount(14);
+    await expect(card.locator(".timeline i.gap")).toHaveCount(1);
+    await expect(card.locator(".boiler")).toContainText("Brenner an");
+    await expect(card.locator(".boiler")).toContainText("Modulation 38 % · Spreizung 6,5 K");
+    await expect(card.locator(".tile .tline")).toHaveText([
+      "heizt · 1,8 K",
+      "heizt · 1,4 K",
+      "heizt · 0,4 K",
+      "Soll erreicht",
+      "Fenster offen · seit 6 min",
+    ]);
+    // three heating rooms and the main pipes move, supply and return each
+    await expect(card.locator("path.branch.flows")).toHaveCount(6);
+    await expect(card.locator("path.main.flows")).toHaveCount(2);
+    await expect(card.locator(".rotor.spin")).toHaveCount(1);
+    await expect.poll(() => branchesMeetTiles(page)).toBe(true);
+    expect(await noHorizontalScroll(page)).toBe(true);
+    const height = await page.evaluate(() => document.documentElement.scrollHeight);
+    await page.setViewportSize({ width: page.viewportSize()?.width ?? 1280, height });
+    await page.screenshot({
+      path: `${OUT}/haus-${info.project.name}-${theme}.png`,
+      fullPage: true,
+    });
+  });
+}
+
+test("a tap on a room opens the dialog of its thermostat", async ({ page }) => {
+  await open(page, "overview");
+  const card = page.locator("heizplan-overview-card");
+  await card.getByRole("button", { name: /Badezimmer/ }).press("Enter");
+  const calls = await page.evaluate(() =>
+    (window as unknown as { hass: { calls: { type?: string }[] } }).hass.calls.filter(
+      (c) => c.type === "more-info",
+    ),
+  );
+  expect(calls).toEqual([{ type: "more-info", entityId: "climate.bad" }]);
+});
+
+test("pipes stay attached with ten rooms and stand still with reduced motion", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await open(page, "overview-many");
+  const card = page.locator("heizplan-overview-card");
+  await expect(card.locator(".tile")).toHaveCount(10);
+  await expect.poll(() => branchesMeetTiles(page)).toBe(true);
+  expect(
+    await card
+      .locator("path.branch.flows")
+      .first()
+      .evaluate((path) => getComputedStyle(path).animationName),
+  ).toBe("none");
+  expect(await noHorizontalScroll(page)).toBe(true);
+});
+
+test("side by side still fits a card just above the narrow layout", async ({ page }) => {
+  await page.setViewportSize({ width: 650, height: 900 });
+  await open(page, "overview");
+  await expect.poll(() => branchesMeetTiles(page)).toBe(true);
+  await expect(page.locator("heizplan-overview-card .ptemp")).toHaveCount(2);
+  expect(await noHorizontalScroll(page)).toBe(true);
+});
+
+test("without a heat source there are only the rooms", async ({ page }) => {
+  await open(page, "base");
+  const card = page.locator("heizplan-overview-card");
+  await expect(card.locator(".tile")).toHaveCount(3);
+  await expect(card.locator(".boiler, .burner, svg.pipes, .key")).toHaveCount(0);
+  await expect(card.getByText("Therme ·")).toHaveCount(0);
+  expect(await noHorizontalScroll(page)).toBe(true);
+});

@@ -10,6 +10,7 @@ import type {
   CardStopped,
   CardUpdate,
   HeatSourceMode,
+  HeatSourceParams,
   RoomPlan,
   Settings,
 } from "./types";
@@ -191,6 +192,10 @@ export class HeizplanApi {
 
   setHeatSourceMode(entityId: string, mode: HeatSourceMode): Promise<unknown> {
     return this.action("select", "select_option", { entity_id: entityId, option: mode });
+  }
+
+  setHeatSourceParams(values: Partial<HeatSourceParams>): Promise<unknown> {
+    return this.call("set_heat_source_params", values);
   }
 
   toggle(entityId: string): Promise<unknown> {

@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  paramChanges,
+  paramDraft,
+  type ParamDraft,
   foreignText,
   heatChartData,
   proposalText,
@@ -86,5 +89,41 @@ describe("chart data of the heat source", () => {
 
   it("has a default range without data", () => {
     expect(heatChartData([], now)).toMatchObject({ min: 30, max: 50, flame: [] });
+  });
+});
+
+describe("flow parameter form", () => {
+  const params = {
+    flow_min: 30,
+    flow_max: 60,
+    flow_base: 40,
+    curve_slope: 1,
+    gain: 10,
+    rise_lead: 30,
+  };
+  const change = (draft: Partial<ParamDraft>, current = params): unknown =>
+    paramChanges(params, current, { ...paramDraft(params), ...draft });
+
+  it("returns only the changed values, also with a decimal comma", () => {
+    expect(change({})).toEqual({ values: {} });
+    expect(change({ curve_slope: "1,4", rise_lead: "0", flow_min: "30.0" })).toEqual({
+      values: { curve_slope: 1.4, rise_lead: 0 },
+    });
+  });
+
+  it("refuses empty and out of bounds values", () => {
+    expect(change({ gain: "" })).toEqual({
+      error: "„Zuschlag je Kelvin Raumbedarf“: Bitte eine Zahl eingeben.",
+    });
+    expect(change({ curve_slope: "3,5" })).toEqual({
+      error: "„Steigung der Heizkurve (mit Außentemperatur)“ muss zwischen 0,2 und 3 liegen.",
+    });
+  });
+
+  it("keeps the minimum flow at or below the maximum, also against newer values", () => {
+    const error = "„Vorlauf mindestens“ darf nicht über „Vorlauf höchstens“ liegen.";
+    expect(change({ flow_min: "55", flow_max: "50" })).toEqual({ error });
+    expect(change({ flow_min: "55" }, { ...params, flow_max: 50 })).toEqual({ error });
+    expect(change({ flow_min: "60" })).toEqual({ values: { flow_min: 60 } });
   });
 });

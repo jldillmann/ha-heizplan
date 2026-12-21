@@ -170,6 +170,8 @@ export interface HeatSourceValues {
   return: number | null;
   flame: boolean | null;
   state_number: number | null;
+  /** the heating circuit pump runs */
+  pump: boolean | null;
   modulation: number | null;
   pressure: number | null;
   flow_desired: number | null;
@@ -229,6 +231,16 @@ export interface HeatSourceParams {
   gain: number;
   rise_lead: number;
 }
+
+/** `logic.PARAMS`: flow parameter -> [default, min, max] */
+export const HEAT_SOURCE_PARAM_BOUNDS = {
+  flow_min: [30, 20, 60],
+  flow_max: [60, 30, 80],
+  flow_base: [40, 20, 70],
+  curve_slope: [1, 0.2, 3],
+  gain: [10, 0, 30],
+  rise_lead: [30, 0, 180],
+} as const satisfies Record<keyof HeatSourceParams, readonly [number, number, number]>;
 
 export interface HeatSource {
   mode: HeatSourceMode;
@@ -476,6 +488,7 @@ export const HEAT_SOURCE_VALUES_KEYS = [
   "return",
   "flame",
   "state_number",
+  "pump",
   "modulation",
   "pressure",
   "flow_desired",

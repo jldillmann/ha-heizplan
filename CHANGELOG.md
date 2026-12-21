@@ -7,6 +7,17 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 
 ## [Unreleased]
 
+### Hinzugefügt
+
+- Übersicht: Karte `custom:heizplan-overview-card`, erste Ansicht im Dashboard „Heizung“. Sie zeigt, was gerade passiert: Brennerläufe der letzten 12 Stunden, Therme, Rohrleitungen und Räume; ein Tipp auf einen Raum öffnet sein Thermostat.
+- Neue Entitäten am Gerät „Therme“: Brenner und Heizungspumpe.
+- Vorlauf-Parameter in der Thermen-Karte ändern (nur Administratoren) und Aktion `heizplan.set_heat_source_params`; die Werte gelten sofort, ohne Neuladen.
+- Thermen-Karte: ⓘ-Erklärungen zu den Begriffen und Anzeige der Heizungspumpe.
+
+### Geändert
+
+- Heizbedarf folgt nur noch Better Thermostat (keine eigene 0,5/0,2-K-Schwelle mehr).
+
 ## [1.2.0] – 2026-12-21
 
 ### Hinzugefügt

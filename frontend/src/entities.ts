@@ -1,6 +1,7 @@
 /** Reading Home Assistant entities: thermostats, names, presets, sensors. */
 
 import type { EntityRegistryDisplayEntry, HomeAssistant } from "./hass";
+import { sortByOrder } from "./plan";
 import type { CardConfig, CardState } from "./types";
 
 const BT_PLATFORM = "better_thermostat";
@@ -41,6 +42,16 @@ export function roomName(hass: HomeAssistant, entityId: string): string {
     hass.states[entityId]?.attributes.friendly_name ??
     entityId
   );
+}
+
+/** Rooms with a plan whose thermostat exists, in the stored order, then by name. */
+export function plannedRooms(
+  data: CardState,
+  exists: (entityId: string) => boolean,
+  name: (entityId: string) => string,
+): string[] {
+  const rooms = Object.keys(data.rooms).filter((e) => exists(e) && !data.orphaned.includes(e));
+  return sortByOrder(rooms, data.order, name);
 }
 
 export function presetModes(hass: HomeAssistant, entityId: string): string[] {

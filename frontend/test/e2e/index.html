@@ -56,9 +56,12 @@
       import { scenario } from "./scenarios.js";
       await import("../../../custom_components/heizplan/www/heizplan-card.js");
       const params = new URLSearchParams(location.search);
-      // ?card=heat-source-card shows the card of the boiler (fixed list, no free tag names)
+      // ?card=heat-source-card|overview-card shows another card (fixed list, no free tag names)
       const tag =
-        params.get("card") === "heat-source-card" ? "heizplan-heat-source-card" : "heizplan-card";
+        {
+          "heat-source-card": "heizplan-heat-source-card",
+          "overview-card": "heizplan-overview-card",
+        }[params.get("card")] ?? "heizplan-card";
       const card = document.createElement(tag);
       card.setConfig({ type: `custom:${tag}` });
       window.hass = createHass(() => {
