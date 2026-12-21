@@ -14,7 +14,6 @@ from custom_components.heizplan.coordinator import HeizplanCoordinator
 from custom_components.heizplan.runtime import ChangeKind
 from custom_components.heizplan.websocket import (
     API_VERSION,
-    HEAT_PATCH_KEYS,
     PATCH_KEYS,
     card_state,
     kind_names,
@@ -179,9 +178,9 @@ async def test_partial_subscription_gets_heat_patches(
     assert event["kinds"] == ["heat"]
     assert event["entity_ids"] == [WOHNZIMMER]
     assert "state" not in event
-    assert list(event["patch"]) == list(HEAT_PATCH_KEYS)
+    assert list(event["patch"]) == list(PATCH_KEYS[ChangeKind.HEAT])
     full = card_state(hass, coordinator)
-    assert event["patch"] == {key: full[key] for key in HEAT_PATCH_KEYS}  # type: ignore[literal-required]
+    assert event["patch"] == {key: full[key] for key in PATCH_KEYS[ChangeKind.HEAT]}  # type: ignore[literal-required]
 
     # HEAT together with another kind is the full state
     coordinator.notify(ChangeKind.HEAT, [WOHNZIMMER])

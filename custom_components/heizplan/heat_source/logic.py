@@ -13,7 +13,7 @@ from datetime import datetime, timedelta
 from enum import StrEnum
 import math
 from statistics import fmean
-from typing import Any, Final
+from typing import Any, Final, NamedTuple
 
 ROOM_REFERENCE: Final = 20.0  # °C, room temperature of the heating curve
 SHORT_RUN: Final = timedelta(minutes=5)  # a burner run shorter than this is "short"
@@ -49,33 +49,51 @@ class Recommendation(StrEnum):
     LOW_SPREAD = "low_spread"  # flow and return close together: a lower flow is enough
 
 
-# parameter -> (default, minimum, maximum); stored in the config subentry
-PARAMS: Final[dict[str, tuple[float, float, float]]] = {
-    "flow_min": (30.0, 20.0, 60.0),  # °C, lowest proposed flow
-    "flow_max": (60.0, 30.0, 80.0),  # °C, highest proposed flow (also capped by d.71)
-    "flow_base": (40.0, 20.0, 70.0),  # °C, flow without demand and without outdoor temperature
-    "curve_slope": (1.0, 0.2, 3.0),  # K flow per K outdoor below 20 °C
-    "gain": (10.0, 0.0, 30.0),  # K flow per K demand of the neediest room
-    "rise_lead": (30.0, 0.0, 180.0),  # min before a planned rise counts as demand
+class ParamSpec(NamedTuple):
+    """A flow parameter: default, bounds, step and unit (config flow, action, card)."""
+
+    default: float
+    minimum: float
+    maximum: float
+    step: float
+    unit: str
+
+
+# parameter -> spec; stored in the config subentry. The one place for these numbers: the
+# config flow, the action schema and (through the contract file) the card read them here.
+PARAMS: Final[dict[str, ParamSpec]] = {
+    "flow_min": ParamSpec(30.0, 20.0, 60.0, 0.5, "°C"),  # lowest proposed flow
+    "flow_max": ParamSpec(60.0, 30.0, 80.0, 0.5, "°C"),  # highest (also capped by d.71)
+    "flow_base": ParamSpec(40.0, 20.0, 70.0, 0.5, "°C"),  # flow without outdoor temperature
+    "curve_slope": ParamSpec(1.0, 0.2, 3.0, 0.1, "K/K"),  # K flow per K outdoor below 20 °C
+    "gain": ParamSpec(10.0, 0.0, 30.0, 0.5, "K/K"),  # K flow per K demand of the neediest room
+    "rise_lead": ParamSpec(30.0, 0.0, 180.0, 5.0, "min"),  # before a planned rise
 }
+
+
+def params_error(values: Mapping[str, Any]) -> str | None:
+    """Translation key of what is wrong with a complete set of flow parameters, or None."""
+    if float(values["flow_min"]) > float(values["flow_max"]):
+        return "flow_range"
+    return None
 
 
 @dataclass(frozen=True, slots=True)
 class FlowParams:
     """How the flow is proposed (see :data:`PARAMS`)."""
 
-    flow_min: float = PARAMS["flow_min"][0]
-    flow_max: float = PARAMS["flow_max"][0]
-    flow_base: float = PARAMS["flow_base"][0]
-    curve_slope: float = PARAMS["curve_slope"][0]
-    gain: float = PARAMS["gain"][0]
-    rise_lead: float = PARAMS["rise_lead"][0]
+    flow_min: float = PARAMS["flow_min"].default
+    flow_max: float = PARAMS["flow_max"].default
+    flow_base: float = PARAMS["flow_base"].default
+    curve_slope: float = PARAMS["curve_slope"].default
+    gain: float = PARAMS["gain"].default
+    rise_lead: float = PARAMS["rise_lead"].default
 
     @classmethod
     def from_dict(cls, data: Mapping[str, Any]) -> FlowParams:
         """Read the parameters; missing or unusable ones get their default, all are clamped."""
         values: dict[str, float] = {}
-        for key, (default, low, high) in PARAMS.items():
+        for key, (default, low, high, _step, _unit) in PARAMS.items():
             try:
                 value = float(str(data.get(key, default)))
             except ValueError:
@@ -175,8 +193,9 @@ def proposal(
         return Proposal(Reason.NO_DEMAND)
     rooms = tuple(sorted(driving, key=lambda room: (-driving[room], room)))
     kelvin = driving[rooms[0]]
-    low = params.flow_min
-    high = max(low, flow_limit(params, flowset_max))
+    # d.71 wins over flow_min: never propose more than the boiler allows
+    high = flow_limit(params, flowset_max)
+    low = min(params.flow_min, high)
     flow = min(high, max(low, base_flow(params, outdoor) + params.gain * kelvin))
     return Proposal(reason, round(flow * 2) / 2, rooms, kelvin)
 

@@ -48,7 +48,7 @@ Drei Schichten mit klaren Grenzen. Nur die mittlere kennt Home Assistant im Deta
 - **engine:** reine Funktionen, bekommen Daten und Uhrzeit hinein, geben Vorgaben und Zeitpunkte zurück.
 - **Laufzeit** (Coordinator und seine Komponenten): einziger Ort, der Timer setzt, Zustände liest und Aktionen an den Thermostaten ausführt.
 - **store:** lesen, schreiben, Schema-Migrationen (`store.migrate`, auch für importierte Exporte).
-- **Plattformen** (`switch`, `sensor`, `binary_sensor`): dünne Hüllen um den Zustand des Coordinators. Gemeinsame Basis in `entity.py`: `HeizplanEntity` (Entitäten der Integration) und `HeizplanRoomEntity` (eine Entität je Thermostat: hängt am Gerät des Thermostats, liest `coordinator.room_snapshot(entity_id)`); `async_setup_room_entities` legt Raum-Entitäten an und entfernt sie wieder, wenn ein Raum verschwindet. Gelesen wird aus den Daten und dem Zustand der Komponenten; `coordinator.snapshot()` gehört der Diagnose und der WebSocket-Schnittstelle.
+- **Plattformen** (`switch`, `sensor`, `binary_sensor`, `select`): dünne Hüllen um den Zustand des Coordinators. Gemeinsame Basis in `entity.py`: `HeizplanEntity` (Entitäten der Integration) und `HeizplanRoomEntity` (eine Entität je Thermostat: hängt am Gerät des Thermostats, liest `coordinator.room_snapshot(entity_id)`); `async_setup_room_entities` legt Raum-Entitäten an und entfernt sie wieder, wenn ein Raum verschwindet. Gelesen wird aus den Daten und dem Zustand der Komponenten; `coordinator.snapshot()` gehört der Diagnose und der WebSocket-Schnittstelle.
 
 ### Laufzeit: Coordinator und Komponenten
 
@@ -192,8 +192,10 @@ Das Herzstück ist eine reine Rechenschicht ohne Home-Assistant-Abhängigkeit (`
 **Bausteine im Code** (`custom_components/heizplan/heat_source/`)
 
 - `logic.py` – rein (in `PURE_MODULES`): `proposal()` (Vorschlag), `burner_stats()` (Brennerläufe der letzten 24 h), `recommendations()` (Takten, kleine Spreizung), `knob_limit()` (Drehknopf aus `FlowTempDesired` < `ExtFlowTempDesiredMin`).
-- `ebusd.py` – Adapter, einziger Ort, der Topics kennt. Abonniert `<präfix>/<kreis>/<Name>` (JSON von `--mqttjson` oder `wert;…`) und fordert Werte direkt an (`…/<Name>/get`, leere Nachricht), weil ebusds eigene Abfrage jeden Wert nur etwa alle 7 min liest: alle 60 s `FlowTemp`, `ReturnTemp`, `Flame`, `Statenumber`, `WP` (d.10, Heizungspumpe); alle 5 min `ModulationDesired`, `WaterPressure`, `FlowTempDesired`, `ExtFlowTempDesiredMin`; stündlich Geräteparameter (`PartloadHcKW` d.00, `BlockTimeHcMax` d.02, `FlowsetHcMax` d.71, `HcPumpMode`, `WPPostrunTime`) und Zähler (`HcStarts`, `HcUnderHundredStarts`, `HcHours`). `SetMode` eines Reglers am Bus wird mitgelesen. MQTT ist nur `after_dependencies`; fehlt es, gibt es einen Reparaturhinweis.
-- `control.py` – Komponente `HeatSourceControl`, nur bei eingerichtetem Subentry in der Komponentenliste: liest außerhalb von *aus*, rechnet den Vorschlag bei `DECISIONS`, `HEAT`, `SETTINGS`, `STATE`, bei geändertem d.71 und zu Beginn der Vorlaufzeit eines geplanten Anstiegs neu, meldet neue Messwerte höchstens alle 30 s, führt Brennerläufe (aus `Flame`; gezählt nur von gesehenem Aus→An bis An→Aus, Lücken beenden einen Lauf) und einen Verlauf (4 h im 2-Minuten-Raster) im Speicher und meldet `ChangeKind.HEAT_SOURCE`. Ohne Nachricht seit 3 Minuten gilt die Verbindung als getrennt. Ab 1.3 einziger Schreiber zur Therme.
+- `adapter.py` – Schnittstelle `HeatSourceAdapter` (`poll`: was wie oft abfragen, `live`: wie lange ein Wert gilt, `async_subscribe`, `async_request`; ab 1.3 Schreiben) und `ADAPTERS`; eine neue Anbindung (Hersteller-Integration, Wärmepumpe) ist ein weiterer Eintrag.
+- `ebusd.py` – Adapter, einziger Ort, der Topics kennt; ignoriert gespeicherte (retained) Nachrichten. Abonniert `<präfix>/<kreis>/<Name>` (JSON von `--mqttjson` oder `wert;…`) und fordert Werte direkt an (`…/<Name>/get`, leere Nachricht), weil ebusds eigene Abfrage jeden Wert nur etwa alle 7 min liest: alle 60 s `FlowTemp`, `ReturnTemp`, `Flame`, `Statenumber`, `WP` (d.10, Heizungspumpe); alle 5 min `ModulationDesired`, `WaterPressure`, `FlowTempDesired`, `ExtFlowTempDesiredMin`; stündlich Geräteparameter (`PartloadHcKW` d.00, `BlockTimeHcMax` d.02, `FlowsetHcMax` d.71, `HcPumpMode`, `WPPostrunTime`) und Zähler (`HcStarts`, `HcUnderHundredStarts`, `HcHours`). `SetMode` eines Reglers am Bus wird mitgelesen. MQTT ist nur `after_dependencies`; fehlt es, gibt es einen Reparaturhinweis.
+- `reader.py` – `BoilerReader` (gehört der Komponente): eine Start-Aufgabe (bei fehlendem MQTT neue Versuche nach 10 s … 5 min, Reparaturhinweis), Abfragen im Takt des Adapters, Werte mit Alter, Verbindung, Brennerläufe, Verlauf; Stopp bricht auch einen wartenden Start ab.
+- `control.py` – Komponente `HeatSourceControl`, nur bei eingerichtetem Subentry in der Komponentenliste: Modus, Vorlauf-Parameter, Vorschlag; liest (über den Reader) außerhalb von *aus*, rechnet den Vorschlag bei `DECISIONS`, `HEAT`, `SETTINGS`, `STATE`, bei geänderter Außentemperatur (`outdoor_sensor`), geändertem d.71 und zu Beginn der Vorlaufzeit eines geplanten Anstiegs neu, meldet neue Messwerte höchstens alle 30 s, führt Brennerläufe (aus `Flame`; gezählt nur von gesehenem Aus→An bis An→Aus, Lücken beenden einen Lauf) und einen Verlauf (4 h im 2-Minuten-Raster) im Speicher und meldet `ChangeKind.HEAT_SOURCE`. Ohne Nachricht seit 3 Minuten gilt die Verbindung als getrennt. Ab 1.3 einziger Schreiber zur Therme.
 - Entitäten (Gerät „Therme“ am Subentry): Auswahl *Modus*; Sensoren *Vorlauf-Vorschlag*, *Vorschlag* (Grund), *Brennerstarts 24 h*, *Brennerlaufzeit* (Mittel 24 h); Binärsensoren *Brenner* und *Heizungspumpe* (für den Verlauf in Home Assistant und die Übersicht) und *Verbindung* (Diagnose). Was ebusd schon als Entität anlegt (Vorlauf, Rücklauf …), wird nicht doppelt angelegt.
 - Snapshot/WebSocket: Block `heat_source` (`null` = nicht eingerichtet), Teil-Update bei `ChangeKind.HEAT_SOURCE`. `ChangeKind.ALL` enthält `HEAT_SOURCE` nicht, damit nicht jede Entität jede Minute neu geschrieben wird.
 - Karten: `heizplan-overview-card` (erste Ansicht „Übersicht“ des Strategie-Dashboards: nur der Ist-Zustand – Brenner-Zeitleiste 12 h aus dem HA-Verlauf des Sensors „Brenner“, Therme, Leitungen, die nur bei tatsächlichem Durchfluss fließen, Raumkacheln; ohne Therme nur die Räume) und `heizplan-heat-source-card` (Ansicht „Therme“, nur wenn eingerichtet: Vorschlag, Vergleich mit dem Raumregler, Verlauf, Parameter, Erklärungen).
@@ -275,14 +277,14 @@ ha-heizplan/
 │  ├─ heat.py              Wärmebedarf je Raum (HeatWatch)
 │  ├─ presence.py  preheat.py   Anwesenheit, Vorheizen
 │  ├─ backup.py  retry.py  absences.py   Sicherung, Wiederholung, geplante Abwesenheiten
-│  ├─ heat_source/         Phase 4: Logik, ebusd-Adapter, Komponente
+│  ├─ heat_source/         Phase 4: logic, adapter, ebusd, reader, control
 │  ├─ entity.py            Basisklassen der Entitäten
 │  ├─ switch.py  sensor.py  binary_sensor.py
 │  ├─ services.py  services.yaml
 │  ├─ websocket.py         Schnittstelle zur Karte
 │  ├─ frontend.py          Karte ausliefern und registrieren
 │  ├─ issues.py  repairs.py  diagnostics.py  logbook.py
-│  ├─ strings.json  translations/de.json   Texte nur auf Deutsch
+│  ├─ strings.json  translations/de.json, en.json   Texte nur auf Deutsch (Kopien von strings.json: script/sync_translations.py)
 │  └─ www/heizplan-card.js gebaute Karte
 ├─ frontend/              Quelltext der Karte (TypeScript + Lit), esbuild
 ├─ tests/                 pytest-homeassistant-custom-component

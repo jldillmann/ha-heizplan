@@ -8,64 +8,67 @@ polling reaches each value only every few minutes).
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 import json
 import logging
 import math
 from typing import Any, Final
 
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.util import dt as dt_util
 
 _LOGGER = logging.getLogger(__name__)
 
 
+FAST: Final = 60  # s
+MEDIUM: Final = 300
+SLOW: Final = 3600
+STALE_INTERVALS: Final = 3  # a value older than this many poll intervals is unknown
+
+
 @dataclass(frozen=True, slots=True)
 class Field:
-    """Where a value is in a message: field name (JSON) and position (plain text)."""
+    """Where a value is in a message (field name in JSON, position in plain text) and how
+    often Heizplan asks for it (seconds)."""
 
     message: str
     name: str
+    poll: int
     index: int = 0
     kind: str = "number"  # number, onoff, text
 
 
 # key -> field; the keys are what the rest of Heizplan uses
 FIELDS: Final[dict[str, Field]] = {
-    "flow": Field("FlowTemp", "temp"),
-    "return": Field("ReturnTemp", "temp"),
-    "flame": Field("Flame", "onoff", kind="onoff"),
-    "state_number": Field("Statenumber", "0"),
-    "pump": Field("WP", "onoff", kind="onoff"),  # d.10, the internal heating pump
-    "modulation": Field("ModulationDesired", "0"),
-    "pressure": Field("WaterPressure", "press"),
-    "flow_desired": Field("FlowTempDesired", "temp"),
-    "external_min": Field("ExtFlowTempDesiredMin", "temp"),
-    "partload_kw": Field("PartloadHcKW", "power"),
-    "block_time": Field("BlockTimeHcMax", "minutes"),
-    "flowset_max": Field("FlowsetHcMax", "temp"),
-    "pump_mode": Field("HcPumpMode", "0", kind="text"),
-    "postrun": Field("WPPostrunTime", "minutes"),
-    "starts_hundreds": Field("HcStarts", "cnt"),
-    "starts_rest": Field("HcUnderHundredStarts", "cnt"),
-    "burner_hours": Field("HcHours", "hours"),
+    "flow": Field("FlowTemp", "temp", FAST),
+    "return": Field("ReturnTemp", "temp", FAST),
+    "flame": Field("Flame", "onoff", FAST, kind="onoff"),
+    "state_number": Field("Statenumber", "0", FAST),
+    "pump": Field("WP", "onoff", FAST, kind="onoff"),  # d.10, the internal heating pump
+    "modulation": Field("ModulationDesired", "0", MEDIUM),
+    "pressure": Field("WaterPressure", "press", MEDIUM),
+    "flow_desired": Field("FlowTempDesired", "temp", MEDIUM),
+    "external_min": Field("ExtFlowTempDesiredMin", "temp", MEDIUM),
+    "partload_kw": Field("PartloadHcKW", "power", SLOW),
+    "block_time": Field("BlockTimeHcMax", "minutes", SLOW),
+    "flowset_max": Field("FlowsetHcMax", "temp", SLOW),
+    "pump_mode": Field("HcPumpMode", "0", SLOW, kind="text"),
+    "postrun": Field("WPPostrunTime", "minutes", SLOW),
+    "starts_hundreds": Field("HcStarts", "cnt", SLOW),
+    "starts_rest": Field("HcUnderHundredStarts", "cnt", SLOW),
+    "burner_hours": Field("HcHours", "hours", SLOW),
 }
-# messages read on our own, by interval in seconds
-POLL: Final[dict[int, tuple[str, ...]]] = {
-    60: ("FlowTemp", "ReturnTemp", "Flame", "Statenumber", "WP"),
-    300: ("ModulationDesired", "WaterPressure", "FlowTempDesired", "ExtFlowTempDesiredMin"),
-    3600: (
-        "PartloadHcKW",
-        "BlockTimeHcMax",
-        "FlowsetHcMax",
-        "HcPumpMode",
-        "WPPostrunTime",
-        "HcStarts",
-        "HcUnderHundredStarts",
-        "HcHours",
-    ),
+# messages read on our own, by interval
+POLL: Final[dict[timedelta, tuple[str, ...]]] = {
+    timedelta(seconds=seconds): tuple(f.message for f in FIELDS.values() if f.poll == seconds)
+    for seconds in (FAST, MEDIUM, SLOW)
+}
+# live values (not device parameters and counters, read hourly) and how long they hold
+LIVE: Final[dict[str, timedelta]] = {
+    key: timedelta(seconds=f.poll * STALE_INTERVALS) for key, f in FIELDS.items() if f.poll < SLOW
 }
 SETMODE: Final = "SetMode"  # sent by a controller on the bus (VRT 350)
 _BY_MESSAGE: Final = {f.message: (key, f) for key, f in FIELDS.items()}
@@ -131,12 +134,21 @@ def parse(message: str, payload: str) -> dict[str, Any]:
 
 
 class EbusdAdapter:
-    """Reads the boiler through ebusd's MQTT topics (never writes in 1.2)."""
+    """Reads the boiler through ebusd's MQTT topics (never writes in 1.2).
 
-    def __init__(self, hass: HomeAssistant, prefix: str, circuit: str, on_value: ValueCallback):
+    Implements :class:`.adapter.HeatSourceAdapter`.
+    """
+
+    poll = POLL
+    live = LIVE
+
+    def __init__(self, hass: HomeAssistant, data: Mapping[str, Any], on_value: ValueCallback):
         self.hass = hass
-        self.base = f"{prefix.strip('/')}/{circuit.strip('/')}"
+        prefix = str(data.get("mqtt_prefix", "ebusd")).strip("/ ")
+        circuit = str(data.get("circuit", "bai")).strip("/ ")
+        self.base = f"{prefix}/{circuit}"
         self._on_value = on_value
+        self._publish_failed = False
 
     async def async_subscribe(self) -> CALLBACK_TYPE | None:
         """Subscribe to the circuit's messages; None if MQTT is not available."""
@@ -149,6 +161,8 @@ class EbusdAdapter:
 
         @callback
         def received(msg: mqtt.ReceiveMessage) -> None:
+            if msg.retain:  # a stored old value says nothing about the boiler now
+                return
             payload = msg.payload if isinstance(msg.payload, str) else msg.payload.decode()
             name = msg.topic.rsplit("/", 1)[-1]
             now = dt_util.utcnow()
@@ -161,7 +175,14 @@ class EbusdAdapter:
         """Ask ebusd to read these messages now (answers arrive as normal messages)."""
         from homeassistant.components import mqtt  # noqa: PLC0415 - optional dependency
 
-        for message in messages:
-            await mqtt.async_publish(
-                self.hass, f"{self.base}/{message}/get", "", qos=0, retain=False
-            )
+        try:
+            for message in messages:
+                await mqtt.async_publish(
+                    self.hass, f"{self.base}/{message}/get", "", qos=0, retain=False
+                )
+        except HomeAssistantError as err:
+            if not self._publish_failed:  # once per outage; missing values show anyway
+                _LOGGER.warning("Heizplan: cannot ask ebusd for values: %s", err)
+            self._publish_failed = True
+        else:
+            self._publish_failed = False

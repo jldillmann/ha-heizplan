@@ -58,7 +58,7 @@ from custom_components.heizplan.runtime import (
 from custom_components.heizplan.settings import SETTING_BOUNDS, AwayMode, OverrideMode, Settings
 from custom_components.heizplan.websocket import (
     API_VERSION,
-    HEAT_PATCH_KEYS,
+    PATCH_KEYS,
     SWITCH_KEYS,
     CardPatchUpdate,
     CardState,
@@ -163,7 +163,7 @@ def _heat_source_contract() -> dict[str, Any]:
         "heat_source_stats": _keys(snapshot["stats"]),
         "heat_source_params": _keys(snapshot["params"]),
         "heat_source_sample": _keys(snapshot["history"][0]),
-        "heat_source_param_bounds": {k: list(v) for k, v in PARAMS.items()},
+        "heat_source_params_meta": {k: v._asdict() for k, v in PARAMS.items()},
         "heat_source_enums": {
             "mode": [m.value for m in HeatSourceMode],
             "reason": [r.value for r in HsReason],
@@ -192,7 +192,7 @@ def contract() -> dict[str, Any]:
         "card_state": list(get_type_hints(CardState)),
         "card_update": list(get_type_hints(CardStateUpdate)),
         "card_patch": list(get_type_hints(CardPatchUpdate)),
-        "heat_patch_keys": list(HEAT_PATCH_KEYS),
+        "heat_patch_keys": list(PATCH_KEYS[ChangeKind.HEAT]),
         "card_stopped": list(get_type_hints(CardStopped)),
         "entities": list(SWITCH_KEYS),
         "unavailable_states": sorted(UNAVAILABLE_STATES),

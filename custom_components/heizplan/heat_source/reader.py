@@ -1,0 +1,228 @@
+"""Reading the boiler: values, connection, burner runs and the short history.
+
+:class:`BoilerReader` belongs to :class:`.control.HeatSourceControl` and uses its timers
+and tasks (``ComponentBase``). :meth:`BoilerReader.start` runs one start task: it
+subscribes through the adapter, retrying with growing waits while the transport (MQTT)
+is missing, then polls with the adapter's intervals. :meth:`BoilerReader.stop` cancels
+that task and every subscription and forgets all values, so a stop while the start
+still waits leaves nothing behind.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from collections import deque
+from collections.abc import Callable
+from dataclasses import replace
+from datetime import datetime, timedelta
+from functools import partial
+from typing import TYPE_CHECKING, Any, Final
+
+from homeassistant.core import CALLBACK_TYPE, callback
+from homeassistant.helpers.event import async_track_time_interval
+from homeassistant.util import dt as dt_util
+
+from . import logic
+from .adapter import create_adapter
+from .logic import BoilerValues, BurnerRun, Sample, SetModeSeen
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
+
+    from ..runtime import ComponentBase
+
+CONNECTION_TIMEOUT: Final = timedelta(minutes=3)
+SAMPLE_INTERVAL: Final = timedelta(minutes=2)
+HISTORY_SAMPLES: Final = 120  # 4 hours
+RUNS_KEPT: Final = 500
+SETMODE_MAX_AGE: Final = timedelta(minutes=2)  # a controller sends it every ~10 s
+RETRY_DELAYS: Final = (10, 30, 60, 300)  # s between attempts while MQTT is missing
+
+
+class BoilerReader:
+    """Values of the boiler as read through the adapter (see module docstring)."""
+
+    def __init__(
+        self,
+        owner: ComponentBase,
+        data: Mapping[str, Any],
+        on_change: Callable[[bool, bool], None],
+        on_missing: Callable[[bool], None],
+        sample: Callable[[datetime], Sample],
+    ) -> None:
+        """``on_change(at_once, limit_changed)`` after new values or a new history point
+        (at once: tell now, e.g. after a gap, else may be delayed); ``on_missing(bool)``
+        when the transport goes missing or comes back; ``sample(now)`` builds a history
+        point (it needs the proposal of the owner)."""
+        self._owner = owner
+        self._adapter = create_adapter(owner.hass, data, self._on_value)
+        self._on_change = on_change
+        self._on_missing = on_missing
+        self._sample = sample
+        self._values: dict[str, tuple[Any, datetime]] = {}
+        self._last_message: datetime | None = None
+        self._foreign: SetModeSeen | None = None
+        self._runs: deque[BurnerRun] = deque(maxlen=RUNS_KEPT)
+        self.history: deque[Sample] = deque(maxlen=HISTORY_SAMPLES)
+        self._observed_since: datetime | None = None
+        self._unsubs: list[CALLBACK_TYPE] = []
+        self._task: asyncio.Task[None] | None = None
+
+    @property
+    def reading(self) -> bool:
+        """Subscribed and polling."""
+        return bool(self._unsubs)
+
+    # ------------------------------------------------------------------
+    # lifecycle
+    # ------------------------------------------------------------------
+
+    def start(self) -> None:
+        """Start reading (once; a start that is already on its way is kept)."""
+        if self._unsubs or (self._task is not None and not self._task.done()):
+            return
+        self._task = self._owner.spawn(self._async_start(), "heizplan heat source", background=True)
+
+    async def _async_start(self) -> None:
+        attempt = 0
+        while (unsub := await self._adapter.async_subscribe()) is None:
+            self._on_missing(True)
+            await asyncio.sleep(RETRY_DELAYS[min(attempt, len(RETRY_DELAYS) - 1)])
+            attempt += 1
+        self._on_missing(False)
+        hass = self._owner.hass
+        self._unsubs.append(unsub)
+        self._observed_since = dt_util.utcnow()
+        for interval, messages in self._adapter.poll.items():
+            self._unsubs.append(
+                async_track_time_interval(
+                    hass,
+                    partial(self._poll, messages),
+                    interval,
+                    name=f"heizplan heat source poll {interval}",
+                )
+            )
+        self._unsubs.append(
+            async_track_time_interval(
+                hass, self._take_sample, SAMPLE_INTERVAL, name="heizplan heat source sample"
+            )
+        )
+        for messages in self._adapter.poll.values():
+            self._request(messages)
+
+    @callback
+    def _poll(self, messages: tuple[str, ...], _now: datetime) -> None:
+        self._request(messages)
+
+    def _request(self, messages: tuple[str, ...]) -> None:
+        self._owner.spawn(
+            self._adapter.async_request(messages), "heizplan heat source request", background=True
+        )
+
+    def stop(self) -> None:
+        """Stop reading at once (also a start that still waits) and forget all values."""
+        if self._task is not None and not self._task.done():
+            self._task.cancel()
+        self._task = None
+        for unsub in self._unsubs:
+            unsub()
+        self._unsubs.clear()
+        self._values.clear()
+        self._last_message = None
+        self._foreign = None
+        self._runs.clear()
+        self.history.clear()
+        self._observed_since = None
+
+    # ------------------------------------------------------------------
+    # values
+    # ------------------------------------------------------------------
+
+    @callback
+    def _on_value(self, key: str, value: Any, at: datetime) -> None:
+        if not self._unsubs:
+            return
+        reconnected = not self.connected(at)
+        self._last_message = at
+        limit_changed = False
+        if key == "setmode":
+            flow, blocked = value
+            self._foreign = SetModeSeen(at, flow, blocked)
+        else:
+            if key == "flame":
+                self._track_flame(bool(value), at)
+            previous = self._values.get(key)
+            self._values[key] = (value, at)
+            limit_changed = key == "flowset_max" and (previous is None or previous[0] != value)
+        self._on_change(reconnected, limit_changed)
+
+    def _track_flame(self, on: bool, at: datetime) -> None:
+        """Count a run only from a seen off->on to a seen on->off (called before storing)."""
+        previous = self._values.get("flame")
+        running = bool(self._runs) and self._runs[-1].end is None
+        if previous is None or at - previous[1] > self._adapter.live["flame"]:
+            # unknown before: a run open across the gap ended at the latest when last seen,
+            # and one burning now has an unknown start
+            if running and previous is not None:
+                self._runs[-1] = replace(self._runs[-1], end=previous[1])
+            return
+        if on and not previous[0] and not running:
+            self._runs.append(BurnerRun(at))
+        elif not on and running:
+            self._runs[-1] = replace(self._runs[-1], end=at)
+
+    def value(self, key: str, now: datetime | None = None) -> Any:
+        """A value read (None: never read, or a live value that is too old)."""
+        found = self._values.get(key)
+        if found is None:
+            return None
+        value, at = found
+        max_age = self._adapter.live.get(key)
+        now = now or dt_util.utcnow()
+        return None if max_age is not None and now - at > max_age else value
+
+    def values(self, now: datetime | None = None) -> BoilerValues:
+        """The live values, without stale ones."""
+        now = now or dt_util.utcnow()
+        state = self.value("state_number", now)
+        return BoilerValues(
+            flow=self.value("flow", now),
+            return_=self.value("return", now),
+            flame=self.value("flame", now),
+            state_number=int(state) if state is not None else None,
+            pump=self.value("pump", now),
+            modulation=self.value("modulation", now),
+            pressure=self.value("pressure", now),
+            flow_desired=self.value("flow_desired", now),
+            external_min=self.value("external_min", now),
+        )
+
+    def device(self) -> dict[str, Any]:
+        """Device parameters and counters (read hourly, never written)."""
+        live = self._adapter.live
+        found = {k: v[0] for k, v in self._values.items() if k not in live}
+        hundreds, rest = found.pop("starts_hundreds", None), found.pop("starts_rest", None)
+        if hundreds is not None and rest is not None:
+            found["starts_total"] = int(hundreds + rest)
+        return found
+
+    def connected(self, now: datetime | None = None) -> bool:
+        """A message arrived within the last 3 minutes."""
+        now = now or dt_util.utcnow()
+        return self._last_message is not None and now - self._last_message <= CONNECTION_TIMEOUT
+
+    def foreign(self, now: datetime | None = None) -> SetModeSeen | None:
+        """SetMode of another controller, if it was seen recently."""
+        now = now or dt_util.utcnow()
+        seen = self._foreign
+        return seen if seen is not None and now - seen.at <= SETMODE_MAX_AGE else None
+
+    def stats(self, now: datetime | None = None) -> logic.BurnerStats:
+        """Burner runs of the last 24 hours (while reading)."""
+        now = now or dt_util.utcnow()
+        return logic.burner_stats(self._runs, now, self._observed_since or now)
+
+    @callback
+    def _take_sample(self, now: datetime) -> None:
+        self.history.append(self._sample(now))
+        self._on_change(True, False)

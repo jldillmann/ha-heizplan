@@ -16,6 +16,7 @@ from custom_components.heizplan.heat_source.logic import (
     burner_stats,
     knob_limit,
     mean_spread,
+    params_error,
     proposal,
     recommendations,
 )
@@ -60,7 +61,7 @@ def test_demand_scales_with_the_neediest_room() -> None:
         (0.0, None, 40.0),  # call for heat without a difference: base value
         (5.0, None, 60.0),  # capped by flow_max
         (5.0, 55.0, 55.0),  # capped by the boiler's d.71
-        (5.0, 20.0, 30.0),  # d.71 below flow_min: flow_min wins
+        (5.0, 20.0, 20.0),  # d.71 below flow_min: never more than the boiler allows
         (0.13, None, 41.5),  # rounded to 0.5
     ],
 )
@@ -148,3 +149,8 @@ def test_rise_of_an_unreachable_room_is_ignored() -> None:
     assert propose([RoomNeed("climate.bad", 0.0, False, online=False)], soon).reason is (
         Reason.NO_DEMAND
     )
+
+
+def test_params_error() -> None:
+    assert params_error({"flow_min": 50, "flow_max": 40}) == "flow_range"
+    assert params_error({"flow_min": 40, "flow_max": 40}) is None
