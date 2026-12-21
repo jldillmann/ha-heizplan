@@ -42,7 +42,22 @@ Wer das Dashboard selbst gestalten will, nimmt die Vorlage in [`examples/dashboa
 - Werden die Dashboard-Ressourcen im YAML-Modus verwaltet (`lovelace: resource_mode: yaml`), kann Heizplan sie nicht selbst eintragen. Ein Reparaturhinweis nennt dann die Adresse `/heizplan_static/heizplan-card.js`, die unter `resources:` als `type: module` eingetragen werden muss; sie bleibt bei Updates gleich.
 - Beim Entfernen der Integration wird die Ressource wieder gelöscht.
 
-Die Karte liest ihre Daten über die WebSocket-Befehle `heizplan/state` und `heizplan/subscribe` (bei reinen Wärmebedarf-Änderungen auf Wunsch nur der geänderte Teil, Feld `partial`) und schreibt über die Aktionen der Integration. Lesen dürfen alle angemeldeten Benutzer, wie bei den Zuständen der Entitäten: Pläne, Abwesenheiten und Einstellungen (darin auch die ausgewählten Personen, Sensoren und Benachrichtigungsziele) sind für alle sichtbar, die das Dashboard sehen. Einstellungen ändern, Pläne löschen und Importieren können nur Administratoren.
+Die Karte liest ihre Daten über die WebSocket-Befehle `heizplan/state` und `heizplan/subscribe` (bei reinen Änderungen des Wärmebedarfs oder der Therme auf Wunsch nur der geänderte Teil, Feld `partial`) und schreibt über die Aktionen der Integration. Lesen dürfen alle angemeldeten Benutzer, wie bei den Zuständen der Entitäten: Pläne, Abwesenheiten und Einstellungen (darin auch die ausgewählten Personen, Sensoren und Benachrichtigungsziele) sind für alle sichtbar, die das Dashboard sehen. Einstellungen ändern, Pläne löschen und Importieren können nur Administratoren.
+
+## Therme (ab 1.2, Beobachten)
+
+Heizplan kann die Therme über [ebusd](https://github.com/john30/ebusd) mitlesen und einen Vorlauf vorschlagen. **Version 1.2 schreibt nie an die Therme** – weder Sollwerte noch Einstellungen.
+
+**Einrichten:** Voraussetzung sind ebusd mit MQTT-Anbindung und die MQTT-Integration in Home Assistant. Unter **Einstellungen → Geräte & Dienste → Heizplan → „Therme hinzufügen“** das MQTT-Präfix von ebusd (Standard `ebusd`) und den Kreis der Therme (Standard `bai`) angeben.
+
+**Modi** (Entität „Thermensteuerung“ oder Schalter in der Karte):
+
+- **Aus:** Heizplan liest und steuert die Therme nicht.
+- **Beobachten:** Heizplan liest die Werte, berechnet den Vorschlag aus dem Wärmebedarf der Räume und zählt die Brennerläufe.
+
+**Entitäten** (am Gerät „Therme“): Thermensteuerung, Vorlauf-Vorschlag, Vorschlag (Begründung), Brennerstarts 24 h, Brennerlaufzeit (Mittel 24 h) und Verbindung zur Therme.
+
+**Anzeige:** Das Dashboard „Heizung“ bekommt die Ansicht „Therme“ (nach dem Einrichten die Seite neu laden). Sie zeigt die Karte `custom:heizplan-heat-source-card`, die sich auch in eigene Dashboards einfügen lässt: Vorschlag neben der Vorgabe des Raumreglers, aktuelle Werte, Verlauf der letzten 4 Stunden, Brennerstatistik, Einstellungen der Therme (nur gelesen) und Empfehlungen. Statistik und Verlauf beginnen nach einem Neustart von Home Assistant neu.
 
 ## Entitäten und Aktionen
 

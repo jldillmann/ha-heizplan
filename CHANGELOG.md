@@ -7,6 +7,12 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 
 ## [Unreleased]
 
+### Neu
+
+- Therme beobachten: Über **Therme hinzufügen** liest Heizplan die Therme per ebusd (MQTT), schlägt aus dem Wärmebedarf der Räume einen Vorlauf vor und zählt die Brennerläufe. Modi „Aus“ und „Beobachten“; an die Therme wird nichts geschrieben. Neue Entitäten am Gerät „Therme“: Thermensteuerung, Vorlauf-Vorschlag, Vorschlag, Brennerstarts 24 h, Brennerlaufzeit und Verbindung zur Therme.
+- Karte `custom:heizplan-heat-source-card` und Ansicht „Therme“ im Dashboard „Heizung“: Vorschlag neben der Vorgabe des Raumreglers, aktuelle Werte, Verlauf, Statistik, Einstellungen der Therme (nur gelesen) und Empfehlungen.
+- WebSocket: Der Zustand enthält `heat_source`; mit `partial: true` kommt eine reine Änderung der Therme als `patch`.
+
 ## [1.1.1] – 2026-12-19
 
 ### Behoben

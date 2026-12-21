@@ -35,6 +35,7 @@ from .const import DOMAIN, SAVE_DELAY
 from .deviations import DeviationTracker
 from .engine import DecisionInputs, Reason, RoomStatus, Target
 from .heat import HeatWatch
+from .heat_source.control import SUBENTRY_TYPE, HeatSourceControl
 from .holidays import HolidayCalendar
 from .models import AwaySource, HeizplanData, Override, OverrideKind, RoomPlan, Slot
 from .notifications import Notifications
@@ -114,8 +115,17 @@ class HeizplanCoordinator(ChangeNotifier):
             self.backup,
             self.retry,
         ]
-        # Optional components (set up through a config subentry) are appended here, e.g.
-        # ``if heat_source_configured: self._components.append(self.heat_source_control)``.
+        # Optional components, set up through a config subentry.
+        self.heat_source: HeatSourceControl | None = next(
+            (
+                HeatSourceControl(self, subentry)
+                for subentry in entry.subentries.values()
+                if subentry.subentry_type == SUBENTRY_TYPE
+            ),
+            None,
+        )
+        if self.heat_source is not None:
+            self._components.append(self.heat_source)
         self._lock = asyncio.Lock()
         self._unsub_started: CALLBACK_TYPE | None = None
         self._stopped = False  # after async_stop nothing may re-arm timers
@@ -627,6 +637,7 @@ class HeizplanCoordinator(ChangeNotifier):
             backup_last=self.backup.last,
             heat=self.heat_watch.demands(),
             next_rise=self.scheduler.next_rise,
+            heat_source=self.heat_source.snapshot() if self.heat_source else None,
         )
 
 

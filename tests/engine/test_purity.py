@@ -11,7 +11,7 @@ COMPONENT = Path(__file__).parents[2] / "custom_components" / "heizplan"
 
 # Modules that must not import ``homeassistant``; add new pure modules here
 # (e.g. ``heat_source/logic.py`` in phase 4).
-PURE_MODULES = ("engine.py", "models.py", "settings.py")
+PURE_MODULES = ("engine.py", "models.py", "settings.py", "heat_source/logic.py")
 
 
 def homeassistant_imports(source: str) -> list[str]:

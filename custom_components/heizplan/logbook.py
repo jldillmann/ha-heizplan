@@ -188,6 +188,14 @@ def _backup(hass: HomeAssistant, room: str, data: Mapping[str, Any]) -> str:
     return f"Sicherung geschrieben ({'1 Raum' if count == 1 else f'{count} Räume'})"
 
 
+MODES = {"off": "aus", "observe": "beobachten"}
+
+
+def _heat_source_mode(hass: HomeAssistant, room: str, data: Mapping[str, Any]) -> str:
+    mode = str(data.get("mode"))
+    return f"Thermensteuerung: {MODES.get(mode, mode)}"
+
+
 DESCRIBERS: dict[str, Describer] = {
     "set": _set,
     "manual_change": _manual_change,
@@ -203,6 +211,7 @@ DESCRIBERS: dict[str, Describer] = {
     "exception_set": _exception,
     "absence_ended": _absence_ended,
     "backup": _backup,
+    "heat_source_mode": _heat_source_mode,
 }
 
 

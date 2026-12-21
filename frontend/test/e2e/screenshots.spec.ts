@@ -128,6 +128,17 @@ for (const theme of ["light", "dark"] as const) {
       await shot("ux-editor-hint");
     });
 
+    test("screenshot of the heat source card", async ({ page }, info) => {
+      await open(page, "index.html", "heat-source&card=heat-source-card");
+      await expect(page.locator("heizplan-heat-source-card path.hflow")).toHaveCount(1);
+      expect(await noHorizontalScroll(page)).toBe(true);
+      await fitHeight(page);
+      await page.screenshot({
+        path: `${OUT}/therme-${info.project.name}-${theme}.png`,
+        fullPage: true,
+      });
+    });
+
     test("screenshot of the tile feature", async ({ page }, info) => {
       await open(page, "tile.html");
       await expect(page.locator("heizplan-timeline .tf")).toHaveCount(2);

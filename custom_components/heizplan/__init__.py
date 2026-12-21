@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from typing import Any
 
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
@@ -11,7 +12,7 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.typing import ConfigType
 
-from .const import DOMAIN
+from .const import DOMAIN, ISSUE_HEAT_SOURCE_MQTT
 from .coordinator import HeizplanConfigEntry, HeizplanCoordinator
 from .frontend import (
     STABLE_URL,
@@ -19,6 +20,7 @@ from .frontend import (
     async_register_resource,
     async_remove_resource,
 )
+from .heat_source.control import SUBENTRY_TYPE, setup_key
 from .issues import set_issue
 from .services import async_setup_services
 from .store import HeizplanStore
@@ -28,7 +30,12 @@ _LOGGER = logging.getLogger(__name__)
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
-PLATFORMS: list[Platform] = [Platform.BINARY_SENSOR, Platform.SENSOR, Platform.SWITCH]
+PLATFORMS: list[Platform] = [
+    Platform.BINARY_SENSOR,
+    Platform.SELECT,
+    Platform.SENSOR,
+    Platform.SWITCH,
+]
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
@@ -77,6 +84,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: HeizplanConfigEntry) -> 
 
     # Registered first: also stops what was started if the setup fails later.
     entry.async_on_unload(coordinator.async_stop)
+    entry.async_on_unload(entry.add_update_listener(_async_entry_updated))
+    if coordinator.heat_source is None:  # removed: its repair issue goes too
+        set_issue(hass, ISSUE_HEAT_SOURCE_MQTT, False)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     await coordinator.async_start()
     try:
@@ -89,6 +99,24 @@ async def async_setup_entry(hass: HomeAssistant, entry: HeizplanConfigEntry) -> 
             exc_info=True,
         )
     return True
+
+
+def _heat_source_setup(entry: HeizplanConfigEntry) -> list[tuple[str, dict[str, Any]]]:
+    """Subentries of the heat source as set up (without the mode, which needs no reload)."""
+    return sorted(
+        (subentry.subentry_id, setup_key(subentry.data))
+        for subentry in entry.subentries.values()
+        if subentry.subentry_type == SUBENTRY_TYPE
+    )
+
+
+async def _async_entry_updated(hass: HomeAssistant, entry: HeizplanConfigEntry) -> None:
+    """Reload when a heat source was added, removed or set up differently."""
+    coordinator = entry.runtime_data
+    source = coordinator.heat_source
+    loaded = [(source.subentry_id, setup_key(source.setup_data))] if source is not None else []
+    if _heat_source_setup(entry) != loaded:
+        hass.config_entries.async_schedule_reload(entry.entry_id)
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: HeizplanConfigEntry) -> bool:
