@@ -8,6 +8,7 @@ polling reaches each value only every few minutes).
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -156,7 +157,9 @@ class EbusdAdapter:
             return None
         from homeassistant.components import mqtt  # noqa: PLC0415 - optional dependency
 
-        if not await mqtt.async_wait_for_mqtt_client(self.hass):
+        # shielded: the wait shares one future with every integration waiting for MQTT;
+        # cancelling our start (stop, mode off) must not cancel it for them
+        if not await asyncio.shield(mqtt.async_wait_for_mqtt_client(self.hass)):
             return None
 
         @callback

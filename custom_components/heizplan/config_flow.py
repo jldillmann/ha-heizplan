@@ -18,6 +18,7 @@ from homeassistant.helpers import selector
 import probatio
 
 from .const import DOMAIN
+from .heat_source.adapter import ADAPTERS
 from .heat_source.control import SUBENTRY_TYPE
 from .heat_source.logic import PARAMS, HeatSourceMode, params_error
 
@@ -52,13 +53,10 @@ class HeizplanConfigFlow(ConfigFlow, domain=DOMAIN):
         return self.async_show_form(step_id="user")
 
 
-ADAPTERS = ["ebusd"]
-
-
 def _heat_source_schema(data: Mapping[str, Any]) -> probatio.Schema:
     fields: dict[Any, Any] = {
         probatio.Required("adapter", default=data.get("adapter", "ebusd")): selector.SelectSelector(
-            selector.SelectSelectorConfig(options=ADAPTERS, translation_key="adapter")
+            selector.SelectSelectorConfig(options=list(ADAPTERS), translation_key="adapter")
         ),
         probatio.Required("mqtt_prefix", default=data.get("mqtt_prefix", "ebusd")): str,
         probatio.Required("circuit", default=data.get("circuit", "bai")): str,

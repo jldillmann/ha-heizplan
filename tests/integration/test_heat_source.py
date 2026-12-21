@@ -98,7 +98,20 @@ async def setup_with_heat_source(
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
+    await settled(entry)
     return entry
+
+
+async def settled(entry: MockConfigEntry) -> None:
+    """Let the start task of the reader subscribe (or find MQTT missing)."""
+    control = entry.runtime_data.heat_source
+    for _ in range(50):
+        if control is None or control.mode is HeatSourceMode.OFF:
+            return
+        if control.reader.reading or control.mqtt_missing:
+            break
+        await asyncio.sleep(0)
+    await entry.runtime_data.hass.async_block_till_done()
 
 
 def test_parse_json_and_plain_payloads() -> None:
@@ -302,7 +315,7 @@ async def test_mode_off_reads_nothing_and_switches_without_reload(
     await hass.services.async_call(
         "select", "select_option", {"entity_id": select, "option": "observe"}, blocking=True
     )
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)  # the start runs in one
     assert entry.runtime_data is coordinator  # no reload
     assert control.mode is HeatSourceMode.OBSERVE
     (subentry,) = entry.subentries.values()
@@ -656,3 +669,26 @@ async def test_mode_select_is_a_configuration_entity(
     entity = er.async_get(hass).async_get(sensor_id(hass, "select", "heat_source_mode"))
     assert entity is not None
     assert entity.entity_category == EntityCategory.CONFIG
+
+
+@pytest.mark.usefixtures("frozen")
+async def test_stopping_does_not_cancel_the_shared_mqtt_wait(
+    hass: HomeAssistant, hass_storage: dict[str, Any]
+) -> None:
+    """Review of 1.2.2: the MQTT wait is one future shared with other integrations."""
+    shared: asyncio.Future[bool] = hass.loop.create_future()
+
+    async def wait(_hass: HomeAssistant) -> bool:
+        return await shared
+
+    hass.config.components.add("mqtt")
+    with patch("homeassistant.components.mqtt.async_wait_for_mqtt_client", wait):
+        entry = await setup_with_heat_source(hass, hass_storage)
+        control = entry.runtime_data.heat_source
+        assert control is not None
+        await asyncio.sleep(0)
+        await control.async_set_mode(HeatSourceMode.OFF)
+        await asyncio.sleep(0)
+        assert not shared.cancelled()
+        shared.set_result(False)
+        await hass.async_block_till_done()

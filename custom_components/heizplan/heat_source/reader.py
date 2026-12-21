@@ -19,6 +19,7 @@ from functools import partial
 from typing import TYPE_CHECKING, Any, Final
 
 from homeassistant.core import CALLBACK_TYPE, callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.util import dt as dt_util
 
@@ -85,7 +86,7 @@ class BoilerReader:
 
     async def _async_start(self) -> None:
         attempt = 0
-        while (unsub := await self._adapter.async_subscribe()) is None:
+        while (unsub := await self._subscribe()) is None:
             self._on_missing(True)
             await asyncio.sleep(RETRY_DELAYS[min(attempt, len(RETRY_DELAYS) - 1)])
             attempt += 1
@@ -109,6 +110,13 @@ class BoilerReader:
         )
         for messages in self._adapter.poll.values():
             self._request(messages)
+
+    async def _subscribe(self) -> CALLBACK_TYPE | None:
+        """Subscribe through the adapter; a failure counts like a missing transport."""
+        try:
+            return await self._adapter.async_subscribe()
+        except HomeAssistantError:
+            return None
 
     @callback
     def _poll(self, messages: tuple[str, ...], _now: datetime) -> None:
