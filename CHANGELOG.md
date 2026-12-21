@@ -7,6 +7,8 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 
 ## [Unreleased]
 
+## [1.2.1] – 2026-12-21
+
 ### Hinzugefügt
 
 - Übersicht: Karte `custom:heizplan-overview-card`, erste Ansicht im Dashboard „Heizung“. Sie zeigt, was gerade passiert: Brennerläufe der letzten 12 Stunden, Therme, Rohrleitungen und Räume; ein Tipp auf einen Raum öffnet sein Thermostat.
@@ -532,7 +534,8 @@ Erste Vorabversion zum Testen in einer echten Installation (Neueinrichtung, kein
 - Diagnose-Test fand seinen Snapshot je nach Ladereihenfolge der pytest-Plugins
   nicht.
 
-[Unreleased]: https://github.com/jldillmann/ha-heizplan/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/jldillmann/ha-heizplan/compare/v1.2.1...HEAD
+[1.2.1]: https://github.com/jldillmann/ha-heizplan/releases/tag/v1.2.1
 [1.2.0]: https://github.com/jldillmann/ha-heizplan/releases/tag/v1.2.0
 [1.1.1]: https://github.com/jldillmann/ha-heizplan/releases/tag/v1.1.1
 [1.1.0]: https://github.com/jldillmann/ha-heizplan/releases/tag/v1.1.0
