@@ -95,7 +95,7 @@ class RoomNeed:
 
     entity_id: str
     kelvin: float  # target - current (0 if it does not heat)
-    needed: bool  # needs heat (with hysteresis)
+    needed: bool  # needs heat (Better Thermostat heats it)
     online: bool = True
 
 
@@ -291,6 +291,7 @@ class BoilerValues:
     return_: float | None = None
     flame: bool | None = None
     state_number: int | None = None
+    pump: bool | None = None  # heating circuit pump runs
     modulation: float | None = None
     pressure: float | None = None
     flow_desired: float | None = None
@@ -302,6 +303,7 @@ class BoilerValues:
             "return": self.return_,
             "flame": self.flame,
             "state_number": self.state_number,
+            "pump": self.pump,
             "modulation": self.modulation,
             "pressure": self.pressure,
             "flow_desired": self.flow_desired,

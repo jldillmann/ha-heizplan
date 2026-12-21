@@ -31,6 +31,7 @@ import probatio
 from .const import CLIMATE_DOMAIN, DOMAIN
 from .coordinator import HeizplanCoordinator, loaded_coordinator
 from .engine import Target
+from .heat_source.logic import PARAMS
 from .models import DEFAULT_ABSENCE_TEMPERATURE, Absence, RoomPlan, Slot
 from .preheat import check_preheat_settings
 from .runtime import ClimateState, service_error
@@ -51,6 +52,7 @@ SERVICE_BACKUP = "backup"
 SERVICE_SET_ABSENCE = "set_absence"
 SERVICE_END_ABSENCE = "end_absence"
 SERVICE_SET_ORDER = "set_order"
+SERVICE_SET_HEAT_SOURCE_PARAMS = "set_heat_source_params"
 
 ATTR_PLAN = "plan"
 ATTR_DATE = "date"
@@ -122,6 +124,14 @@ RESET_SCHEMA = probatio.Schema({probatio.Optional(ATTR_ENTITY_ID): _CLIMATE})
 # empty list: alphabetical order
 SET_ORDER_SCHEMA = probatio.Schema(
     {probatio.Required(ATTR_ENTITY_ID): probatio.All(cv.ensure_list, [_CLIMATE])}
+)
+HEAT_SOURCE_PARAMS_SCHEMA = probatio.Schema(
+    {
+        probatio.Optional(key): probatio.All(
+            probatio.Coerce(float), probatio.Range(min=low, max=high)
+        )
+        for key, (_default, low, high) in PARAMS.items()
+    }
 )
 IMPORT_SCHEMA = probatio.Schema(
     {
@@ -334,6 +344,17 @@ async def _set_order(call: ServiceCall) -> None:
     coordinator.set_order(known)
 
 
+async def _set_heat_source_params(call: ServiceCall) -> None:
+    source = loaded_coordinator(call.hass).heat_source
+    if source is None:
+        raise service_error("no_heat_source")
+    values = dict(call.data)
+    merged = {**source.params.as_dict(), **values}
+    if merged["flow_min"] > merged["flow_max"]:
+        raise service_error("heat_source_flow_range")
+    source.set_params(values)
+
+
 @callback
 def async_setup_services(hass: HomeAssistant) -> None:
     """Register the actions of the integration."""
@@ -343,6 +364,13 @@ def async_setup_services(hass: HomeAssistant) -> None:
         hass, DOMAIN, SERVICE_DELETE_PLAN, _delete_plan, schema=ENTITY_SCHEMA
     )
     register(DOMAIN, SERVICE_SET_EXCEPTION, _set_exception, schema=SET_EXCEPTION_SCHEMA)
+    async_register_admin_service(
+        hass,
+        DOMAIN,
+        SERVICE_SET_HEAT_SOURCE_PARAMS,
+        _set_heat_source_params,
+        schema=HEAT_SOURCE_PARAMS_SCHEMA,
+    )
     for name, handler in ((SERVICE_SET_TODAY, _set_today), (SERVICE_SET_TOMORROW, _set_tomorrow)):
         register(
             DOMAIN,

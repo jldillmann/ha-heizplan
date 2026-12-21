@@ -28,6 +28,7 @@ from custom_components.heizplan.engine import HeatDemand, Outlook, Reason, Rise,
 from custom_components.heizplan.heat import number_preset_temperatures
 from custom_components.heizplan.heat_source.control import HeatSourceSnapshot
 from custom_components.heizplan.heat_source.logic import (
+    PARAMS,
     BoilerValues,
     BurnerStats,
     FlowParams,
@@ -162,6 +163,7 @@ def _heat_source_contract() -> dict[str, Any]:
         "heat_source_stats": _keys(snapshot["stats"]),
         "heat_source_params": _keys(snapshot["params"]),
         "heat_source_sample": _keys(snapshot["history"][0]),
+        "heat_source_param_bounds": {k: list(v) for k, v in PARAMS.items()},
         "heat_source_enums": {
             "mode": [m.value for m in HeatSourceMode],
             "reason": [r.value for r in HsReason],

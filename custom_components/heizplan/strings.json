@@ -85,6 +85,12 @@
     },
     "nothing_left_today": {
       "message": "Von heute ist nichts mehr übrig (ab 23:59 Uhr). Nutze „Morgen setzen“."
+    },
+    "no_heat_source": {
+      "message": "Es ist keine Therme eingerichtet."
+    },
+    "heat_source_flow_range": {
+      "message": "„Vorlauf mindestens“ darf nicht über „Vorlauf höchstens“ liegen."
     }
   },
   "entity": {
@@ -282,6 +288,12 @@
       },
       "heat_source_connected": {
         "name": "Verbindung zur Therme"
+      },
+      "burner": {
+        "name": "Brenner"
+      },
+      "heat_source_pump": {
+        "name": "Heizungspumpe"
       }
     },
     "select": {
@@ -535,6 +547,36 @@
     "backup": {
       "name": "Sichern",
       "description": "Hängt alle Pläne, Ausnahmen, geplanten Abwesenheiten und Einstellungen als eine JSON-Zeile an die Sicherungsdatei an (Einstellung „Sicherungsdatei“, ein Benachrichtigungsdienst der File-Integration). Das Format ist das der Aktion „Exportieren“; eine Zeile lässt sich mit „Importieren“ wiederherstellen. Nur für Administratoren."
+    },
+    "set_heat_source_params": {
+      "name": "Vorlauf-Parameter der Therme ändern",
+      "description": "Ändert einzelne Parameter für den Vorlauf-Vorschlag; sie gelten sofort, ohne Neuladen. Nur für Administratoren.",
+      "fields": {
+        "flow_min": {
+          "name": "Vorlauf mindestens",
+          "description": "Niedrigster Vorlauf, den Heizplan vorschlägt."
+        },
+        "flow_max": {
+          "name": "Vorlauf höchstens",
+          "description": "Höchster Vorlauf, den Heizplan vorschlägt. Die Grenze der Therme (d.71) gilt zusätzlich."
+        },
+        "flow_base": {
+          "name": "Grundwert des Vorlaufs (ohne Außentemperatur)",
+          "description": "Vorlauf, auf den der Zuschlag je Kelvin Raumbedarf kommt. Gilt nur, wenn in den Einstellungen keine Außentemperatur gewählt ist."
+        },
+        "curve_slope": {
+          "name": "Steigung der Heizkurve (mit Außentemperatur)",
+          "description": "Mit Außentemperatur: Vorlauf = 20 °C + Steigung × (20 °C − außen)."
+        },
+        "gain": {
+          "name": "Zuschlag je Kelvin Raumbedarf",
+          "description": "So viel Kelvin mehr Vorlauf je Kelvin, die der bedürftigste Raum unter seinem Soll liegt."
+        },
+        "rise_lead": {
+          "name": "Vorlaufzeit vor einem geplanten Anstieg",
+          "description": "So lange vor einem geplanten Anstieg der Solltemperatur zählt der Raum schon als Bedarf. 0 schaltet das aus."
+        }
+      }
     }
   },
   "options": {
@@ -733,7 +775,7 @@
         },
         "reconfigure": {
           "title": "Therme neu konfigurieren",
-          "description": "Änderungen laden Heizplan neu. Der Modus bleibt erhalten.",
+          "description": "Präfix und Kreis zu ändern lädt Heizplan neu; die Vorlauf-Parameter gelten sofort. Der Modus bleibt erhalten. Die Parameter lassen sich auch in der Thermen-Karte ändern.",
           "data": {
             "adapter": "Anbindung",
             "mqtt_prefix": "MQTT-Präfix von ebusd",

@@ -39,7 +39,7 @@ test("observe mode shows proposal, values, chart and recommendations", async ({ 
       () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
     ),
   ).toBe(true);
-  expect(await views(page)).toEqual(["heizplan", "therme"]);
+  expect(await views(page)).toEqual(["uebersicht", "heizplan", "therme"]);
 });
 
 test("the mode is switched through the select entity", async ({ page }) => {
@@ -65,5 +65,61 @@ test("without a heat source: a hint, and the dashboard keeps its views", async (
   await expect(
     page.locator("heizplan-heat-source-card").getByText("Keine Therme eingerichtet"),
   ).toBeVisible();
-  expect(await views(page)).toEqual(["heizplan"]);
+  expect(await views(page)).toEqual(["uebersicht", "heizplan"]);
+});
+
+test("the flow parameters are edited in the card: only changed values are sent", async ({
+  page,
+}) => {
+  await open(page, "heat-source");
+  const card = page.locator("heizplan-heat-source-card");
+  const gear = card.getByRole("button", { name: "Vorlauf-Parameter ändern" });
+  await gear.click();
+  const form = card.getByRole("form", { name: "Vorlauf-Parameter" });
+  const min = form.getByLabel("Vorlauf mindestens");
+  await expect(min).toHaveValue("30");
+
+  await min.fill("60");
+  await form.getByLabel("Vorlauf höchstens").fill("50");
+  await form.getByRole("button", { name: "Speichern" }).click();
+  await expect(form.getByRole("alert")).toContainText("darf nicht über");
+
+  await min.fill("35");
+  await form.getByLabel("Vorlauf höchstens").fill("60");
+  await form.getByLabel("Zuschlag je Kelvin Raumbedarf").fill("8.5");
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+    ),
+  ).toBe(true);
+  await form.getByRole("button", { name: "Speichern" }).click();
+  await expect(form).toHaveCount(0);
+  const calls = await page.evaluate(() =>
+    (window as unknown as { hass: { calls: { service?: string }[] } }).hass.calls.filter(
+      (c) => c.service === "set_heat_source_params",
+    ),
+  );
+  expect(calls).toEqual([
+    { domain: "heizplan", service: "set_heat_source_params", data: { flow_min: 35, gain: 8.5 } },
+  ]);
+  await gear.click();
+  await expect(min).toHaveValue("35");
+});
+
+test("only administrators see the parameter button", async ({ page }) => {
+  await open(page, "heat-source-user");
+  const card = page.locator("heizplan-heat-source-card");
+  await expect(card.getByText("Verbunden")).toBeVisible();
+  await expect(card.getByRole("button", { name: "Vorlauf-Parameter ändern" })).toHaveCount(0);
+});
+
+test("info buttons explain the terms", async ({ page }) => {
+  await open(page, "heat-source");
+  const card = page.locator("heizplan-heat-source-card");
+  const note = card.getByText("Vorlauf minus Rücklauf.");
+  await expect(note).toBeHidden();
+  await card.getByRole("button", { name: "Erklärung: Spreizung" }).click();
+  await expect(note).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(note).toBeHidden();
 });

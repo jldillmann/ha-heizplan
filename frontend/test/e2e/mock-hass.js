@@ -202,9 +202,29 @@ export const STATE = {
   },
 };
 
+/** 12 h of the burner: 14 runs, unavailable for a while, on at the end. */
+function burnerHistory(start) {
+  const rows = [{ s: "off", lu: start / 1000 }];
+  const at = (minute, s) => rows.push({ s, lu: start / 1000 + minute * 60 });
+  for (let run = 0; run < 14; run++) {
+    const begin = 20 + run * 50;
+    if (run === 6) {
+      at(begin - 12, "unavailable");
+      at(begin - 4, "off");
+    }
+    at(begin, "on");
+    if (run < 13) at(begin + 7 + (run % 3) * 2, "off");
+  }
+  return rows;
+}
+
 export function createHass(onChange) {
   const calls = [];
   let listener = null;
+  // the card opens the dialog of a thermostat with this event
+  window.addEventListener("hass-more-info", (e) =>
+    calls.push({ type: "more-info", entityId: e.detail.entityId }),
+  );
   const hass = {
     states: {
       "climate.wohnzimmer": climate("climate.wohnzimmer", 20.4, 18, { hvac_action: "heating" }),
@@ -271,8 +291,14 @@ export function createHass(onChange) {
         STATE.rooms[data.entity_id] = data.plan;
         listener?.({ kinds: ["rooms"], entity_ids: [data.entity_id], state: { ...STATE } });
       }
-      if (domain === "select" && service === "select_option") {
-        STATE.heat_source = { ...STATE.heat_source, mode: data.option };
+      const params = domain === "heizplan" && service === "set_heat_source_params";
+      if (params || (domain === "select" && service === "select_option")) {
+        STATE.heat_source = {
+          ...STATE.heat_source,
+          ...(params
+            ? { params: { ...STATE.heat_source.params, ...data } }
+            : { mode: data.option }),
+        };
         listener?.({
           kinds: ["heat_source"],
           entity_ids: null,
@@ -293,6 +319,7 @@ export function createHass(onChange) {
       if (message.type === "history/history_during_period") {
         const id = message.entity_ids[0];
         const start = Date.parse(message.start_time);
+        if (id.startsWith("binary_sensor.")) return { [id]: burnerHistory(start) };
         // a plausible week: Soll steps of the plan, Ist follows it slowly, heating after each rise
         const rows = [];
         const sollAt = (h) => (h < 6 ? 17 : h < 8.5 ? 21 : h < 16.5 ? 18 : h < 22 ? 21.5 : 17);

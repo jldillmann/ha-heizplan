@@ -41,11 +41,6 @@ LOOKBACK_DAYS = 7  # how far back to look for the last slot
 LOOKAHEAD_DAYS = 8  # how many days (today included) to search for the next slot
 TEMPERATURE_TOLERANCE = 0.05
 PRESET_NONE = "none"
-# A room needs heat from this difference (K) between target and current temperature on
-# (or while Better Thermostat calls for heat) and no longer below the lower one: the gap
-# keeps the house-wide "needs heat" from flickering around the thermostat's own hysteresis.
-HEAT_ON_THRESHOLD = 0.5
-HEAT_OFF_THRESHOLD = 0.2
 _JUST_BEFORE = timedelta(seconds=1)  # next_rise: the target before a change
 
 
@@ -695,13 +690,14 @@ class HeatDemand:
         }
 
 
-def needs_heat(demand: HeatDemand, was_needed: bool) -> bool:
-    """Whether a room needs heat, with hysteresis: on from ``HEAT_ON_THRESHOLD`` K or while
-    it heats, off again below ``HEAT_OFF_THRESHOLD`` K when it does not (``was_needed``:
-    before)."""
-    if demand.heating or demand.kelvin >= HEAT_ON_THRESHOLD:
-        return True
-    return was_needed and demand.kelvin >= HEAT_OFF_THRESHOLD
+def needs_heat(demand: HeatDemand) -> bool:
+    """Whether a room needs heat: exactly while Better Thermostat heats it.
+
+    Better Thermostat decides with its own tolerance (and learns from it); a second
+    threshold here would disagree with it. The kelvin of the demand only sets how much
+    flow the heat source should provide.
+    """
+    return demand.heating
 
 
 # hvac_action values of a thermostat that heats now
@@ -712,8 +708,7 @@ def _is_heating(hvac_action: str | None) -> bool:
     """Whether the thermostat reports that it heats.
 
     ``hvac_action`` is the documented signal ("heating" or "preheating" while heating,
-    "idle" once the target is reached); without it the room does not count as heating
-    (the kelvin threshold of :func:`needs_heat` still covers its demand).
+    "idle" once the target is reached); without it the room does not count as heating.
     ``call_for_heat`` of Better Thermostat is never used for this: it is only the
     weather-based shutdown flag (outdoor temperature below the cut-off), the same for all
     rooms on one weather entity.
@@ -814,8 +809,6 @@ __all__ = [
     "BLOCKED_NO_CALL_FOR_HEAT",
     "BLOCKED_WINDOW",
     "HEATING_ACTIONS",
-    "HEAT_OFF_THRESHOLD",
-    "HEAT_ON_THRESHOLD",
     "AbsenceEnd",
     "Action",
     "Decision",

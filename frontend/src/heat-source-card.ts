@@ -8,15 +8,23 @@ import { css, html, LitElement, nothing, svg, type PropertyValues, type Template
 import { errorText, HeizplanApi, isCompatible } from "./api";
 import { yAxis } from "./chart-data";
 import { pathOf } from "./chart-element";
+import { icon } from "./components";
 import { heizplanEntity, roomName } from "./entities";
 import { fmt } from "./format";
 import type { HomeAssistant } from "./hass";
 import {
   foreignText,
   heatChartData,
+  INFO,
+  MODE_LABELS,
+  PARAM_FIELDS,
+  paramChanges,
+  paramDraft,
   proposalText,
   recommendationText,
   withUnit,
+  type InfoKey,
+  type ParamDraft,
   type Series,
 } from "./heat-source-data";
 import { storeFor } from "./store";
@@ -24,17 +32,18 @@ import { cardStyles } from "./styles";
 import { pad, setTimeZone, toHA } from "./time";
 import {
   HEAT_SOURCE_ENUMS,
+  HEAT_SOURCE_PARAM_BOUNDS,
+  HEAT_SOURCE_PARAMS_KEYS,
   type CardConfig,
   type CardState,
   type HeatSource,
   type HeatSourceMode,
+  type HeatSourceParams,
 } from "./types";
 
 const HOUR = 3600000;
 const PAD = { left: 34, right: 8, top: 8, bottom: 22 };
 const CHART_HEIGHT = 190;
-
-const MODE_LABELS: Record<HeatSourceMode, string> = { off: "Aus", observe: "Beobachten" };
 
 const SERIES: { id: Series; label: string }[] = [
   { id: "flow", label: "Vorlauf" },
@@ -121,6 +130,76 @@ const styles = css`
   .legend i.hflame {
     height: 10px;
   }
+  .info {
+    /* a larger target that does not make its label taller */
+    padding: 4px;
+    margin: -6px 0;
+    vertical-align: middle;
+    color: var(--hp-text-2);
+    line-height: 0;
+  }
+  .info .ic {
+    --hp-ic: 18px;
+    --mdc-icon-size: 18px;
+  }
+  .pop {
+    max-width: min(320px, calc(100vw - 48px));
+    padding: 12px 16px;
+    border: 1px solid var(--hp-divider);
+    border-radius: var(--hp-r-s);
+    background: var(--hp-surface);
+    color: var(--hp-text);
+    font-size: var(--hp-fs-m);
+    font-weight: 400;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
+  }
+  .pop strong {
+    display: block;
+    margin-bottom: 4px;
+  }
+  .params {
+    background: var(--hp-surface-2);
+    border-radius: var(--hp-r-s);
+    padding: 12px;
+    margin-bottom: 10px;
+  }
+  .params h3 {
+    margin-top: 0;
+  }
+  .params label {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 8px;
+    font-size: var(--hp-fs-m);
+  }
+  .params label > span:first-child {
+    flex: 1;
+  }
+  .params input {
+    width: 84px;
+    min-height: var(--hp-touch);
+    box-sizing: border-box;
+    padding: 6px 8px;
+    font: inherit;
+    color: var(--hp-text);
+    background: var(--hp-surface);
+    border: 1px solid var(--hp-divider);
+    border-radius: var(--hp-r-s);
+  }
+  .params .unit {
+    width: 34px;
+    color: var(--hp-text-2);
+  }
+  .params .alert {
+    margin: 0 0 8px;
+  }
+  .params .actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+  }
 `;
 
 export class HeizplanHeatSourceCard extends LitElement {
@@ -134,6 +213,7 @@ export class HeizplanHeatSourceCard extends LitElement {
       width: { state: true },
       connectionError: { state: true },
       error: { state: true },
+      form: { state: true },
     };
   }
 
@@ -143,6 +223,13 @@ export class HeizplanHeatSourceCard extends LitElement {
   width = 360;
   connectionError: string | null = null;
   error: string | null = null;
+  /** the open form of the flow parameters: the values it was opened with and the inputs */
+  form: {
+    initial: HeatSourceParams;
+    draft: ParamDraft;
+    error: string | null;
+    saving: boolean;
+  } | null = null;
 
   private readonly api = new HeizplanApi(() => this.hass as HomeAssistant);
   private unsubscribe: (() => void) | null = null;
@@ -213,8 +300,86 @@ export class HeizplanHeatSourceCard extends LitElement {
         ${source ? this.renderControls(source) : nothing}
       </div>
       ${error ? html`<div class="alert" role="alert">${error}</div>` : nothing}
+      ${source && this.isAdmin ? this.renderForm(source) : nothing}
       ${this.renderBody(compatible, source)}
     </ha-card>`;
+  }
+
+  private get isAdmin(): boolean {
+    return this.hass?.user?.is_admin ?? false;
+  }
+
+  private renderForm(source: HeatSource): TemplateResult | typeof nothing {
+    const form = this.form;
+    if (!form) return nothing;
+    return html`<form
+      class="params"
+      novalidate
+      aria-label="Vorlauf-Parameter"
+      @submit=${(e: Event) => {
+        e.preventDefault();
+        void this.saveParams(source.params);
+      }}
+    >
+      <h3>Vorlauf-Parameter</h3>
+      ${HEAT_SOURCE_PARAMS_KEYS.map((key) => {
+        const { label, unit, step } = PARAM_FIELDS[key];
+        const [, min, max] = HEAT_SOURCE_PARAM_BOUNDS[key];
+        return html`<label>
+          <span>${label}</span>
+          <input
+            type="number"
+            inputmode="decimal"
+            name=${key}
+            min=${min}
+            max=${max}
+            step=${step}
+            .value=${form.draft[key]}
+            @input=${(e: Event) => {
+              form.draft[key] = (e.target as HTMLInputElement).value;
+            }}
+          />
+          <span class="unit">${unit}</span>
+        </label>`;
+      })}
+      ${form.error ? html`<div class="alert" role="alert">${form.error}</div>` : nothing}
+      <div class="actions">
+        <button
+          type="button"
+          class="btn"
+          @click=${() => {
+            this.form = null;
+          }}
+        >
+          Abbrechen
+        </button>
+        <button type="submit" class="btn primary" ?disabled=${form.saving}>Speichern</button>
+      </div>
+    </form>`;
+  }
+
+  private async saveParams(current: HeatSourceParams): Promise<void> {
+    const form = this.form;
+    if (!form) return;
+    const result = paramChanges(form.initial, current, form.draft);
+    if ("error" in result) {
+      this.form = { ...form, error: result.error };
+      return;
+    }
+    if (!Object.keys(result.values).length) {
+      this.form = null;
+      return;
+    }
+    const saving = { ...form, error: null, saving: true };
+    this.form = saving;
+    try {
+      await this.api.setHeatSourceParams(result.values);
+      // closed or reopened meanwhile: leave that one alone
+      if (this.form === saving) this.form = null;
+    } catch (err) {
+      if (this.form === saving)
+        this.form = { ...saving, saving: false, error: `Fehlgeschlagen: ${errorText(err)}` };
+    }
   }
 
   private renderBody(
@@ -257,6 +422,28 @@ export class HeizplanHeatSourceCard extends LitElement {
               >${source.connected ? "Verbunden" : "Keine Verbindung"}</span
             >`
       }
+      ${
+        this.isAdmin
+          ? html`<button
+              class="icon gear ${this.form ? "on" : ""}"
+              title="Vorlauf-Parameter ändern"
+              aria-label="Vorlauf-Parameter ändern"
+              aria-expanded=${this.form ? "true" : "false"}
+              @click=${() => {
+                this.form = this.form
+                  ? null
+                  : {
+                      initial: source.params,
+                      draft: paramDraft(source.params),
+                      error: null,
+                      saving: false,
+                    };
+              }}
+            >
+              ${icon("cog")}
+            </button>`
+          : nothing
+      }
       <div class="seg-ctl" role="group" aria-label="Thermensteuerung">
         ${HEAT_SOURCE_ENUMS.mode.map(
           (mode) =>
@@ -289,7 +476,7 @@ export class HeizplanHeatSourceCard extends LitElement {
     const proposal = source.proposal;
     const rooms = hass && proposal ? proposal.rooms.map((e) => roomName(hass, e)) : [];
     return html`<div class="proposal">
-      <div class="big">${proposalText(proposal)}</div>
+      <div class="big">${proposalText(proposal)} ${info("proposal")}</div>
       ${
         rooms.length
           ? html`<div class="sub">
@@ -297,7 +484,7 @@ export class HeizplanHeatSourceCard extends LitElement {
             </div>`
           : nothing
       }
-      <div>${foreignText(source.foreign)}</div>
+      <div>${foreignText(source.foreign)} ${info("foreign")}</div>
     </div>`;
   }
 
@@ -353,12 +540,28 @@ export class HeizplanHeatSourceCard extends LitElement {
   }
 }
 
-const list = (items: readonly (readonly [string, string])[]): TemplateResult =>
+/** ⓘ button with a short explanation (native popover: closes with Escape or a click outside). */
+function info(key: InfoKey): TemplateResult {
+  const [term, text] = INFO[key];
+  return html`<button
+      type="button"
+      class="info"
+      popovertarget="info-${key}"
+      aria-label="Erklärung: ${term}"
+    >
+      ${icon("information-outline")}
+    </button>
+    <div id="info-${key}" class="pop" popover role="note"><strong>${term}</strong>${text}</div>`;
+}
+
+type Item = readonly [label: string, value: string, info?: InfoKey];
+
+const list = (items: readonly Item[]): TemplateResult =>
   html`<dl class="grid">
     ${items.map(
-      ([label, value]) =>
+      ([label, value, key]) =>
         html`<div>
-          <dt>${label}</dt>
+          <dt>${label} ${key ? info(key) : nothing}</dt>
           <dd>${value}</dd>
         </div>`,
     )}
@@ -376,20 +579,21 @@ function renderValues({ values: v, knob }: HeatSource): TemplateResult {
     ${list([
       ["Vorlauf", withUnit(v.flow, "°C")],
       ["Rücklauf", withUnit(v.return, "°C")],
-      ["Spreizung", withUnit(spread, "K")],
+      ["Spreizung", withUnit(spread, "K"), "spread"],
       ["Brenner", v.flame === null ? "–" : v.flame ? "an" : "aus"],
-      ["Modulation", num(v.modulation, "%")],
+      ["Heizungspumpe", v.pump === null ? "–" : v.pump ? "an" : "aus"],
+      ["Modulation", num(v.modulation, "%"), "modulation"],
       ["Wasserdruck", withUnit(v.pressure, "bar")],
       ["Status", v.state_number === null ? "–" : `S.${v.state_number}`],
       ["Vorlauf-Soll der Therme", withUnit(v.flow_desired, "°C")],
-      ...(knob === null ? [] : [["Drehknopf", withUnit(knob, "°C")] as const]),
+      ...(knob === null ? [] : [["Drehknopf", withUnit(knob, "°C"), "knob"] as const]),
     ])}`;
 }
 
 function renderStats({ stats }: HeatSource): TemplateResult {
   return html`<h3>Statistik</h3>
     ${list([
-      ["Brennerstarts (24 h)", num(stats.starts)],
+      ["Brennerstarts (24 h)", num(stats.starts), "starts"],
       ["Mittlere Laufzeit", withUnit(stats.average_minutes, "min")],
       ["Kurze Läufe (< 5 min)", num(stats.short)],
       ["Beobachtungsdauer", withUnit(stats.hours_observed, "Std.")],
@@ -405,11 +609,11 @@ function renderDevice({ device: d }: HeatSource): TemplateResult {
   return html`<h3>Einstellungen der Therme</h3>
     <div class="sub">Nur gelesen – Heizplan ändert keine Einstellungen der Therme.</div>
     ${list([
-      ["Teillast d.00", num(d.partload_kw, "kW")],
-      ["Sperrzeit d.02", num(d.block_time, "min")],
-      ["Max. Vorlauf d.71", num(d.flowset_max, "°C")],
-      ["Pumpe", d.pump_mode ?? "–"],
-      ["Pumpennachlauf", num(d.postrun, "min")],
+      ["Teillast d.00", num(d.partload_kw, "kW"), "partload"],
+      ["Sperrzeit d.02", num(d.block_time, "min"), "block_time"],
+      ["Max. Vorlauf d.71", num(d.flowset_max, "°C"), "flowset_max"],
+      ["Pumpe", d.pump_mode ?? "–", "pump_mode"],
+      ["Pumpennachlauf", num(d.postrun, "min"), "postrun"],
       ["Brennerstunden", num(d.burner_hours, "h")],
       ["Brennerstarts gesamt", num(d.starts_total)],
     ])}`;
