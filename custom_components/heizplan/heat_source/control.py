@@ -51,7 +51,7 @@ HISTORY_SAMPLES: Final = 120  # 4 hours
 RUNS_KEPT: Final = 500
 # a value older than this many poll intervals counts as unknown
 STALE_INTERVALS: Final = 3
-_FAST_KEYS: Final = frozenset({"flow", "return", "flame", "state_number"})
+_FAST_KEYS: Final = frozenset({"flow", "return", "flame", "state_number", "pump"})
 _MEDIUM_KEYS: Final = frozenset({"modulation", "pressure", "flow_desired", "external_min"})
 _MAX_AGE: Final = {
     **dict.fromkeys(_FAST_KEYS, timedelta(seconds=min(POLL) * STALE_INTERVALS)),
@@ -62,9 +62,15 @@ SETMODE_MAX_AGE: Final = timedelta(minutes=2)  # a controller sends it every ~10
 NOTIFY_DELAY: Final = timedelta(seconds=30)
 
 
+SETUP_KEYS: Final = ("adapter", "mqtt_prefix", "circuit")
+
+
 def setup_key(data: Mapping[str, Any]) -> dict[str, Any]:
-    """The subentry data that needs a reload when it changes (everything but the mode)."""
-    return {k: v for k, v in data.items() if k != "mode"}
+    """The subentry data that needs a reload when it changes: how the boiler is reached.
+
+    The mode and the flow parameters are applied while running (:meth:`HeatSourceControl.apply`).
+    """
+    return {k: data.get(k) for k in SETUP_KEYS}
 
 
 @dataclass(frozen=True, slots=True)
@@ -251,6 +257,28 @@ class HeatSourceControl(ComponentBase):
         self._notify()
 
     # ------------------------------------------------------------------
+    # flow parameters
+    # ------------------------------------------------------------------
+
+    def apply(self, data: Mapping[str, Any]) -> None:
+        """Take over changed flow parameters of the subentry (no reload)."""
+        params = FlowParams.from_dict(data)
+        if params != self.params:
+            self.params = params
+            self._recompute()
+            self._notify()
+
+    def set_params(self, values: Mapping[str, float]) -> None:
+        """Change flow parameters (action): stored in the subentry, applied at once."""
+        entry = self.coordinator.entry
+        subentry = entry.subentries.get(self.subentry_id)
+        if subentry is None:
+            return
+        data = {**subentry.data, **values}
+        self.hass.config_entries.async_update_subentry(entry, subentry, data=data)
+        self.apply(data)
+
+    # ------------------------------------------------------------------
     # values
     # ------------------------------------------------------------------
 
@@ -307,6 +335,7 @@ class HeatSourceControl(ComponentBase):
             return_=self._value("return", now),
             flame=self._value("flame", now),
             state_number=int(state) if state is not None else None,
+            pump=self._value("pump", now),
             modulation=self._value("modulation", now),
             pressure=self._value("pressure", now),
             flow_desired=self._value("flow_desired", now),

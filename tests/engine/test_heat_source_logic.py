@@ -44,7 +44,7 @@ def test_demand_scales_with_the_neediest_room() -> None:
         [
             RoomNeed("climate.bad", 0.5, True),
             RoomNeed("climate.kueche", 1.2, True),
-            RoomNeed("climate.flur", 3.0, False),  # not needed (hysteresis)
+            RoomNeed("climate.flur", 3.0, False),  # not heated by Better Thermostat
             RoomNeed("climate.buero", 5.0, True, online=False),  # unreachable
         ]
     )

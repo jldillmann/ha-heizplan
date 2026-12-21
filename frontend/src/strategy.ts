@@ -1,14 +1,13 @@
 /**
  * Dashboard strategy `custom:heizplan`: builds the "Heizung" dashboard
- * (heading with badges, the Heizplan card, one tile per room with a plan)
+ * (the overview first, then heading with badges, the Heizplan card, one tile per room with a plan)
  * from the state of the integration, so no YAML and no entity id has to be
  * typed; plus a view "Therme" if a heat source is set up. Listed under "Dashboard hinzufügen" (Home Assistant 2026.5+).
  * This module is the pure part; the element is in strategy-element.ts.
  */
 
-import { heizplanEntity } from "./entities";
+import { heizplanEntity, plannedRooms } from "./entities";
 import type { EntityRegistryDisplayEntry } from "./hass";
-import { sortByOrder } from "./plan";
 import type { CardState } from "./types";
 
 export const STRATEGY_TYPE = "heizplan";
@@ -50,6 +49,15 @@ const countBadge = (entity: string, name: string, color: string): Lovelace => ({
   show_icon: true,
   color,
   visibility: [{ condition: "numeric_state", entity, above: 0 }],
+});
+
+/** What happens right now, over the whole width. */
+const overviewView = (): Lovelace => ({
+  title: "Übersicht",
+  path: "uebersicht",
+  icon: "mdi:home-thermometer",
+  type: "panel",
+  cards: [{ type: "custom:heizplan-overview-card" }],
 });
 
 /** The boiler, only when one is set up. */
@@ -133,15 +141,17 @@ export function buildDashboard(
     },
   ];
 
-  const withPlan = Object.keys(state.rooms).filter(
-    (e) => rooms.exists(e) && !state.orphaned.includes(e),
+  const withPlan = plannedRooms(
+    state,
+    (e) => rooms.exists(e),
+    (e) => rooms.name(e),
   );
   if ((config.show_rooms ?? true) && withPlan.length) {
     sections.push({
       type: "grid",
       cards: [
         { type: "heading", heading: "Räume", heading_style: "subtitle" },
-        ...sortByOrder(withPlan, state.order, (e) => rooms.name(e)).map((entity) => ({
+        ...withPlan.map((entity) => ({
           type: "tile",
           entity,
           grid_options: { columns: 6 },
@@ -160,6 +170,7 @@ export function buildDashboard(
   return {
     title: "Heizung",
     views: [
+      overviewView(),
       {
         title: "Heizplan",
         path: "heizplan",

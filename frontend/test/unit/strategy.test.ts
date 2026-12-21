@@ -30,7 +30,7 @@ const rooms: RoomInfo = {
 };
 
 type Json = Record<string, unknown>;
-const view = (d: Json): Json => (d.views as Json[])[0] as Json;
+const view = (d: Json): Json => (d.views as Json[])[1] as Json;
 const sections = (d: Json): Json[] => view(d).sections as Json[];
 const cards = (s: Json | undefined): Json[] => (s?.cards ?? []) as Json[];
 
@@ -45,9 +45,24 @@ describe("dashboard strategy", () => {
   it("adds the view Therme only when a heat source is set up", () => {
     const paths = (extra: Partial<CardState>): unknown[] =>
       (buildDashboard(state(extra), registry, rooms).views as Json[]).map((v) => v.path);
-    expect(paths({ heat_source: null })).toEqual(["heizplan"]);
-    expect(paths({})).toEqual(["heizplan"]);
-    expect(paths({ heat_source: {} as CardState["heat_source"] })).toEqual(["heizplan", "therme"]);
+    expect(paths({ heat_source: null })).toEqual(["uebersicht", "heizplan"]);
+    expect(paths({})).toEqual(["uebersicht", "heizplan"]);
+    expect(paths({ heat_source: {} as CardState["heat_source"] })).toEqual([
+      "uebersicht",
+      "heizplan",
+      "therme",
+    ]);
+  });
+
+  it("shows the overview first, over the whole width", () => {
+    const [first] = buildDashboard(state(), registry, rooms).views as Json[];
+    expect(first).toEqual({
+      title: "Übersicht",
+      path: "uebersicht",
+      icon: "mdi:home-thermometer",
+      type: "panel",
+      cards: [{ type: "custom:heizplan-overview-card" }],
+    });
   });
 
   it("builds a sections view: heading with badges, the card, one tile per room in order", () => {
@@ -107,7 +122,7 @@ describe("dashboard strategy", () => {
 
   it("says that Heizplan is not set up or not loaded", () => {
     const d = buildDashboard(null, registry, rooms);
-    const markdown = cards(sections(d)[0])[0];
+    const markdown = cards(((d.views as Json[])[0]?.sections as Json[])[0])[0];
     expect(markdown?.type).toBe("markdown");
     expect(String(markdown?.content)).toContain(
       "Heizplan ist nicht eingerichtet oder nicht geladen",

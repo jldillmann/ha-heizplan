@@ -102,7 +102,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: HeizplanConfigEntry) -> 
 
 
 def _heat_source_setup(entry: HeizplanConfigEntry) -> list[tuple[str, dict[str, Any]]]:
-    """Subentries of the heat source as set up (without the mode, which needs no reload)."""
+    """How each heat source is reached (only that needs a reload; see ``setup_key``)."""
     return sorted(
         (subentry.subentry_id, setup_key(subentry.data))
         for subentry in entry.subentries.values()
@@ -117,6 +117,8 @@ async def _async_entry_updated(hass: HomeAssistant, entry: HeizplanConfigEntry) 
     loaded = [(source.subentry_id, setup_key(source.setup_data))] if source is not None else []
     if _heat_source_setup(entry) != loaded:
         hass.config_entries.async_schedule_reload(entry.entry_id)
+    elif source is not None and (subentry := entry.subentries.get(source.subentry_id)):
+        source.apply(subentry.data)
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: HeizplanConfigEntry) -> bool:

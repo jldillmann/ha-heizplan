@@ -12,7 +12,8 @@ thermostats and tells the listeners ``ChangeKind.HEAT`` (only that room) when th
 demand of a room really changed: another temperature, demand, heating, blocked by or goal.
 A change of the decision alone never ends up as ``HEAT``.
 
-``needing`` tells the rooms that need heat, with hysteresis (:func:`.engine.needs_heat`).
+``needing`` tells the rooms that need heat: those Better Thermostat heats
+(:func:`.engine.needs_heat`).
 """
 
 from __future__ import annotations
@@ -115,7 +116,7 @@ class HeatWatch(ComponentBase):
     def __init__(self, coordinator: HeizplanCoordinator) -> None:
         super().__init__(coordinator)
         self._demands: dict[str, engine.HeatDemand] = {}
-        self._needing: set[str] = set()  # rooms that need heat (with hysteresis)
+        self._needing: set[str] = set()  # rooms that need heat (Better Thermostat heats them)
         self._numbers: dict[str, str] = {}  # number entity on a room's device -> room
         self._bts: frozenset[str] = frozenset()  # enabled Better Thermostats (re-read on re-track)
 
@@ -201,7 +202,7 @@ class HeatWatch(ComponentBase):
         demand = self._compute(entity_id)
         changed = self._demands.get(entity_id) != demand
         self._demands[entity_id] = demand
-        if engine.needs_heat(demand, entity_id in self._needing):
+        if engine.needs_heat(demand):
             self._needing.add(entity_id)
         else:
             self._needing.discard(entity_id)

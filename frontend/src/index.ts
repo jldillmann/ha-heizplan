@@ -5,6 +5,7 @@ import { HeizplanChart } from "./chart-element";
 import { HeizplanCardEditor } from "./editor";
 import { FEATURE_TYPE, featureSupported } from "./feature-support";
 import { HeizplanHeatSourceCard } from "./heat-source-card";
+import { HeizplanOverviewCard } from "./overview-card";
 import { registerElements } from "./register";
 import { STRATEGY_ELEMENT, STRATEGY_TYPE } from "./strategy";
 import { HeizplanDashboardStrategy } from "./strategy-element";
@@ -21,6 +22,7 @@ if (!window.__heizplanRegistered) {
       [STRATEGY_ELEMENT, HeizplanDashboardStrategy],
       ["heizplan-card", HeizplanCard],
       ["heizplan-heat-source-card", HeizplanHeatSourceCard],
+      ["heizplan-overview-card", HeizplanOverviewCard],
       [FEATURE_TYPE, HeizplanTimelineFeature],
       ["heizplan-card-editor", HeizplanCardEditor],
       ["heizplan-chart", HeizplanChart],
@@ -41,23 +43,20 @@ if (!window.__heizplanRegistered) {
     });
 
   window.customCards = window.customCards ?? [];
-  if (!window.customCards.some((e) => e.type === "heizplan-card"))
+  for (const [type, name, description] of [
+    ["heizplan-card", "Heizplan", "Wochenplan-Editor für Better Thermostat"],
+    ["heizplan-heat-source-card", "Heizplan Therme", "Vorlauf-Vorschlag und Werte der Therme"],
+    ["heizplan-overview-card", "Heizplan Übersicht", "Therme und Räume: was gerade passiert"],
+  ] as const) {
+    if (window.customCards.some((e) => e.type === type)) continue;
     window.customCards.push({
-      type: "heizplan-card",
-      name: "Heizplan",
-      description: "Wochenplan-Editor für Better Thermostat",
+      type,
+      name,
+      description,
       preview: false,
       documentationURL: "https://github.com/jldillmann/ha-heizplan",
     });
-
-  if (!window.customCards.some((e) => e.type === "heizplan-heat-source-card"))
-    window.customCards.push({
-      type: "heizplan-heat-source-card",
-      name: "Heizplan Therme",
-      description: "Vorlauf-Vorschlag und Werte der Therme",
-      preview: false,
-      documentationURL: "https://github.com/jldillmann/ha-heizplan",
-    });
+  }
 
   // tile card feature: `features: [{ type: custom:heizplan-timeline }]` on a climate tile
   window.customCardFeatures = window.customCardFeatures ?? [];

@@ -9,8 +9,6 @@ from custom_components.heizplan.engine import (
     BLOCKED_HVAC_OFF,
     BLOCKED_NO_CALL_FOR_HEAT,
     BLOCKED_WINDOW,
-    HEAT_OFF_THRESHOLD,
-    HEAT_ON_THRESHOLD,
     HeatDemand,
     Target,
     heat_demand,
@@ -80,7 +78,7 @@ def test_no_demand_when_there_is_nothing_to_heat(
     assert demand.kelvin == 0.0
     assert not demand.heating
     assert demand.blocked_by == blocked_by
-    assert not needs_heat(demand, was_needed=True)
+    assert not needs_heat(demand)
     assert demand.online == (case.get("online", True))
     if not demand.online:
         assert demand.goal is None
@@ -143,7 +141,7 @@ def test_any_reason_of_better_thermostat_blocks_heating(blocked_by: str) -> None
         blocked_by=blocked_by,
     )
     assert (demand.kelvin, demand.heating, demand.blocked_by) == (0.0, False, blocked_by)
-    assert not needs_heat(demand, was_needed=True)
+    assert not needs_heat(demand)
 
 
 def test_summer_mode_from_blocked_by_alone() -> None:
@@ -170,25 +168,18 @@ def test_unknown_preset_temperature_falls_back_to_the_setpoint() -> None:
     assert heat_demand(Target(temperature=21.0), current=19.0, setpoint=25.0).goal == 21.0
 
 
-def test_needs_heat_with_hysteresis() -> None:
+def test_needs_heat_follows_better_thermostat() -> None:
     def demand(current: float, *, action: str | None = "idle") -> HeatDemand:
         return heat_demand(
             Target(temperature=21.0), current=current, call_for_heat=True, hvac_action=action
         )
 
-    # on from 0.5 K, or while the thermostat heats
-    assert not needs_heat(demand(20.6), False)
-    assert needs_heat(demand(20.5), False)
-    assert needs_heat(demand(20.9, action="heating"), False)
-    assert needs_heat(demand(21.5, action="heating"), False)
-    # call_for_heat alone (outdoor temperature) is no need while hvac_action says idle
-    assert not needs_heat(demand(20.9), False)
-    # once on, it stays on down to 0.2 K and goes off below
-    assert needs_heat(demand(20.7), True)
-    assert needs_heat(demand(20.8), True)
-    assert not needs_heat(demand(20.9), True)
-    assert not needs_heat(demand(21.5), True)
-    assert (HEAT_OFF_THRESHOLD, HEAT_ON_THRESHOLD) == (0.2, 0.5)
+    # only while the thermostat heats, however far below its target the room is
+    assert needs_heat(demand(20.9, action="heating"))
+    assert needs_heat(demand(21.5, action="heating"))
+    assert needs_heat(demand(19.0, action="preheating"))
+    assert not needs_heat(demand(19.0))
+    assert not needs_heat(demand(19.0, action=None))
 
 
 def test_open_door_blocks_heat_like_a_window() -> None:
@@ -197,7 +188,7 @@ def test_open_door_blocks_heat_like_a_window() -> None:
         Target(temperature=21.0), current=18.0, door_open=True, hvac_action="heating"
     )
     assert (demand.kelvin, demand.heating, demand.blocked_by) == (0.0, False, BLOCKED_DOOR)
-    assert not needs_heat(demand, was_needed=True)
+    assert not needs_heat(demand)
     # a window comes first, hvac off before both; BT's own reason always wins
     window = heat_demand(Target(temperature=21.0), current=18.0, door_open=True, window_open=True)
     assert window.blocked_by == BLOCKED_WINDOW

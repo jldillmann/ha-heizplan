@@ -49,6 +49,7 @@ function heatSourceFixture(hass, STATE) {
       return: 42,
       flame: true,
       state_number: 4,
+      pump: true,
       modulation: 38,
       pressure: 1.4,
       flow_desired: 50,
@@ -123,8 +124,64 @@ function absenceFixture(hass, STATE) {
     };
   }
 }
+/**
+ * The overview card: the boiler heats three of five rooms, one has its window open.
+ */
+function overviewFixture(hass, STATE) {
+  heatSourceFixture(hass, STATE);
+  hass.entities["binary_sensor.therme_brenner"] = {
+    entity_id: "binary_sensor.therme_brenner",
+    platform: "heizplan",
+    translation_key: "burner",
+  };
+  hass.states["binary_sensor.therme_brenner"] = {
+    entity_id: "binary_sensor.therme_brenner",
+    state: "on",
+    attributes: {},
+  };
+  hass.states["sensor.aussen"] = { entity_id: "sensor.aussen", state: "3.0", attributes: {} };
+  STATE.settings = { ...STATE.settings, outdoor_sensor: "sensor.aussen" };
+  STATE.overrides = {};
+  addRoom(hass, STATE, "climate.kueche", "Küche", { current_temperature: 20.1 });
+  addRoom(hass, STATE, "climate.schlafzimmer", "Schlafzimmer", { current_temperature: 17.4 });
+  for (const [id, current, target, heating] of [
+    ["climate.wohnzimmer", 19.2, 21, true],
+    ["climate.bad", 20.6, 22, true],
+    ["climate.kueche", 20.1, 20.5, true],
+    ["climate.schlafzimmer", 17.4, 17, false],
+    ["climate.arbeitszimmer", 18, 20, false],
+  ]) {
+    STATE.heat[id] = {
+      ...STATE.heat[id],
+      current_temperature: current,
+      target_temperature: target,
+      demand: Math.max(0, Math.round((target - current) * 10) / 10),
+      heating,
+    };
+  }
+  STATE.order = [
+    "climate.wohnzimmer",
+    "climate.bad",
+    "climate.kueche",
+    "climate.schlafzimmer",
+    "climate.arbeitszimmer",
+  ];
+  STATE.windows_open = { "climate.arbeitszimmer": "2026-12-10T09:24:00+00:00" };
+}
 export function scenario(s, hass, STATE) {
   switch (s) {
+    case "heat-source-user":
+      heatSourceFixture(hass, STATE);
+      hass.user = { is_admin: false };
+      break;
+    case "overview":
+      overviewFixture(hass, STATE);
+      break;
+    case "overview-many":
+      overviewFixture(hass, STATE);
+      for (let i = 0; i < 5; i++)
+        addRoom(hass, STATE, `climate.r${i}`, `Zimmer ${i + 1} mit einem sehr langen Namen`);
+      break;
     case "heat-source":
       heatSourceFixture(hass, STATE);
       break;

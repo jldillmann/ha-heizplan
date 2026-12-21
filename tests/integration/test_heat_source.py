@@ -12,6 +12,7 @@ from freezegun.api import FrozenDateTimeFactory
 from homeassistant.config_entries import ConfigSubentryData
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
 import pytest
@@ -330,13 +331,24 @@ async def test_reconfigure_and_removal_reload(
     entry = await setup_with_heat_source(hass, hass_storage)
     first = entry.runtime_data
     (subentry,) = entry.subentries.values()
+    # flow parameters apply while running
     hass.config_entries.async_update_subentry(entry, subentry, data={**subentry.data, "gain": 3.0})
+    await hass.async_block_till_done()
+    assert entry.runtime_data is first
+    assert first.heat_source is not None
+    assert first.heat_source.params.gain == 3.0
+    # how the boiler is reached needs a reload
+    (subentry,) = entry.subentries.values()
+    hass.config_entries.async_update_subentry(
+        entry, subentry, data={**subentry.data, "circuit": "bai2"}
+    )
     await hass.async_block_till_done()
     assert entry.runtime_data is not first
     assert entry.runtime_data.heat_source is not None
     assert entry.runtime_data.heat_source.params.gain == 3.0
 
     second = entry.runtime_data
+    (subentry,) = entry.subentries.values()
     hass.config_entries.async_remove_subentry(entry, subentry.subentry_id)
     await hass.async_block_till_done()
     assert entry.runtime_data is not second
@@ -476,3 +488,66 @@ async def test_removing_the_heat_source_clears_its_issue(
     hass.config_entries.async_remove_subentry(entry, subentry.subentry_id)
     await hass.async_block_till_done()
     assert ir.async_get(hass).async_get_issue(DOMAIN, ISSUE_HEAT_SOURCE_MQTT) is None
+
+
+@pytest.mark.usefixtures("frozen", "climate_calls")
+async def test_params_action_applies_at_once(
+    hass: HomeAssistant, hass_storage: dict[str, Any], mqtt_mock: MqttMockHAClient
+) -> None:
+    set_climate(hass, WOHNZIMMER, current_temperature=19.0, hvac_action="heating")
+    entry = await setup_with_heat_source(hass, hass_storage)
+    coordinator = entry.runtime_data
+    control = coordinator.heat_source
+    assert control is not None
+    assert control.proposal is not None
+    assert control.proposal.flow == 50.0  # 40 + 10 * 1
+    await hass.services.async_call(
+        DOMAIN, "set_heat_source_params", {"gain": 5, "flow_base": 35}, blocking=True
+    )
+    await hass.async_block_till_done()
+    assert entry.runtime_data is coordinator  # no reload
+    assert control.proposal.flow == 40.0  # 35 + 5 * 1
+    (subentry,) = entry.subentries.values()
+    assert (subentry.data["gain"], subentry.data["flow_base"]) == (5.0, 35.0)
+    with pytest.raises(ServiceValidationError):
+        await hass.services.async_call(
+            DOMAIN, "set_heat_source_params", {"flow_min": 55, "flow_max": 50}, blocking=True
+        )
+    with pytest.raises(vol_invalid()):
+        await hass.services.async_call(
+            DOMAIN, "set_heat_source_params", {"gain": 99}, blocking=True
+        )
+
+
+async def test_params_action_without_heat_source(hass: HomeAssistant, setup_heizplan: Any) -> None:
+    await setup_heizplan()
+    with pytest.raises(ServiceValidationError):
+        await hass.services.async_call(DOMAIN, "set_heat_source_params", {"gain": 5}, blocking=True)
+
+
+@pytest.mark.usefixtures("frozen", "climate_calls")
+async def test_burner_and_pump_sensors(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    mqtt_mock: MqttMockHAClient,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    await setup_with_heat_source(hass, hass_storage)
+    burner = sensor_id(hass, "binary_sensor", "burner")
+    pump = sensor_id(hass, "binary_sensor", "heat_source_pump")
+    assert hass.states.get(burner).state == "unavailable"
+    async_fire_mqtt_message(hass, "ebusd/bai/Flame", "on")
+    async_fire_mqtt_message(hass, "ebusd/bai/WP", '{"onoff": {"value": "on"}}')
+    await hass.async_block_till_done()
+    assert hass.states.get(burner).state == "on"  # the first value after a gap: at once
+    freezer.tick(timedelta(seconds=31))  # later ones at most every 30 s
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert hass.states.get(pump).state == "on"
+
+
+def vol_invalid() -> type[Exception]:
+    """The schema error of actions (probatio replaces voluptuous)."""
+    import probatio  # noqa: PLC0415
+
+    return probatio.Invalid
