@@ -55,13 +55,17 @@
       import { createHass, STATE } from "./mock-hass.js";
       import { scenario } from "./scenarios.js";
       await import("../../../custom_components/heizplan/www/heizplan-card.js");
-      const card = document.createElement("heizplan-card");
-      card.setConfig({ type: "custom:heizplan-card" });
+      const params = new URLSearchParams(location.search);
+      // ?card=heat-source-card shows the card of the boiler (fixed list, no free tag names)
+      const tag =
+        params.get("card") === "heat-source-card" ? "heizplan-heat-source-card" : "heizplan-card";
+      const card = document.createElement(tag);
+      card.setConfig({ type: `custom:${tag}` });
       window.hass = createHass(() => {
         card.hass = { ...window.hass };
       });
       // ?s=<scenario> changes the mock data (see scenarios.js)
-      scenario(new URLSearchParams(location.search).get("s") ?? "base", window.hass, STATE);
+      scenario(params.get("s") ?? "base", window.hass, STATE);
       card.hass = window.hass;
       document.getElementById("root").appendChild(card);
       window.card = card;

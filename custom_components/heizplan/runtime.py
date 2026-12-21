@@ -74,6 +74,7 @@ from .settings import Settings
 
 if TYPE_CHECKING:
     from .coordinator import HeizplanCoordinator
+    from .heat_source.control import HeatSourceSnapshot
 
 UNAVAILABLE_STATES = frozenset({STATE_UNAVAILABLE, STATE_UNKNOWN})
 HISTORY = 50  # entries of the event log kept for diagnostics
@@ -94,6 +95,7 @@ LOGBOOK_EVENTS = frozenset(
         "room_resumed",  # plan of a room resumed
         "exception_set",  # exception of a day set or removed (action, quick action)
         "backup",  # backup file written
+        "heat_source_mode",  # mode of the heat source changed
     }
 )
 
@@ -111,6 +113,9 @@ class ChangeKind(Flag):
     ALL = ROOMS | SETTINGS | STATE | DECISIONS | HEAT
     # The runtime stopped (unload); not part of ALL, ask for it explicitly.
     STOPPED = auto()
+    # The heat source (boiler): mode, values read, proposal. Not part of ALL (it
+    # changes every minute); ask for it explicitly.
+    HEAT_SOURCE = auto()
 
 
 type ChangeListener = Callable[[ChangeKind], None]
@@ -738,6 +743,7 @@ class Snapshot:
     backup_last: datetime | None = None  # last successful backup file write
     heat: Mapping[str, HeatDemand] = field(default_factory=dict)  # per room with a plan
     next_rise: Rise | None = None  # next planned rise of a target temperature
+    heat_source: HeatSourceSnapshot | None = None  # None: no heat source set up
 
     def as_dict(self, *, detail: bool = True) -> dict[str, Any]:
         """JSON-friendly form (nothing personal in it).
@@ -758,6 +764,7 @@ class Snapshot:
             "thermostats_offline": {e: t.isoformat() for e, t in sorted(self.offline.items())},
             "heat": heat_as_dict(self.heat),
             "next_rise": self.next_rise.as_dict() if self.next_rise else None,
+            "heat_source": self.heat_source.as_dict() if self.heat_source else None,
         }
         if detail:
             state["history"] = [dict(h) for h in self.history]

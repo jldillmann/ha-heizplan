@@ -1,16 +1,16 @@
 /* heizplan-card 1.1.1 – built from frontend/, do not edit */
-var et=globalThis,tt=et.ShadowRoot&&(et.ShadyCSS===void 0||et.ShadyCSS.nativeShadow)&&"adoptedStyleSheets"in Document.prototype&&"replace"in CSSStyleSheet.prototype,Ft=Symbol(),Hn=new WeakMap,Ne=class{constructor(t,n,r){if(this._$cssResult$=!0,r!==Ft)throw Error("CSSResult is not constructable. Use `unsafeCSS` or `css` instead.");this.cssText=t,this.t=n}get styleSheet(){let t=this.o,n=this.t;if(tt&&t===void 0){let r=n!==void 0&&n.length===1;r&&(t=Hn.get(n)),t===void 0&&((this.o=t=new CSSStyleSheet).replaceSync(this.cssText),r&&Hn.set(n,t))}return t}toString(){return this.cssText}},Tn=e=>new Ne(typeof e=="string"?e:e+"",void 0,Ft),Ve=(e,...t)=>{let n=e.length===1?e[0]:t.reduce((r,s,i)=>r+(o=>{if(o._$cssResult$===!0)return o.cssText;if(typeof o=="number")return o;throw Error("Value passed to 'css' function must be a 'css' function result: "+o+". Use 'unsafeCSS' to pass non-literal values, but take care to ensure page security.")})(s)+e[i+1],e[0]);return new Ne(n,e,Ft)},Rn=(e,t)=>{if(tt)e.adoptedStyleSheets=t.map(n=>n instanceof CSSStyleSheet?n:n.styleSheet);else for(let n of t){let r=document.createElement("style"),s=et.litNonce;s!==void 0&&r.setAttribute("nonce",s),r.textContent=n.cssText,e.appendChild(r)}},qt=tt?e=>e:e=>e instanceof CSSStyleSheet?(t=>{let n="";for(let r of t.cssRules)n+=r.cssText;return Tn(n)})(e):e;var{is:Qs,defineProperty:ei,getOwnPropertyDescriptor:ti,getOwnPropertyNames:ni,getOwnPropertySymbols:ri,getPrototypeOf:si}=Object,nt=globalThis,Pn=nt.trustedTypes,ii=Pn?Pn.emptyScript:"",oi=nt.reactiveElementPolyfillSupport,Oe=(e,t)=>e,Wt={toAttribute(e,t){switch(t){case Boolean:e=e?ii:null;break;case Object:case Array:e=e==null?e:JSON.stringify(e)}return e},fromAttribute(e,t){let n=e;switch(t){case Boolean:n=e!==null;break;case Number:n=e===null?null:Number(e);break;case Object:case Array:try{n=JSON.parse(e)}catch{n=null}}return n}},Ln=(e,t)=>!Qs(e,t),Mn={attribute:!0,type:String,converter:Wt,reflect:!1,useDefault:!1,hasChanged:Ln};Symbol.metadata??=Symbol("metadata"),nt.litPropertyMetadata??=new WeakMap;var I=class extends HTMLElement{static addInitializer(t){this._$Ei(),(this.l??=[]).push(t)}static get observedAttributes(){return this.finalize(),this._$Eh&&[...this._$Eh.keys()]}static createProperty(t,n=Mn){if(n.state&&(n.attribute=!1),this._$Ei(),this.prototype.hasOwnProperty(t)&&((n=Object.create(n)).wrapped=!0),this.elementProperties.set(t,n),!n.noAccessor){let r=Symbol(),s=this.getPropertyDescriptor(t,r,n);s!==void 0&&ei(this.prototype,t,s)}}static getPropertyDescriptor(t,n,r){let{get:s,set:i}=ti(this.prototype,t)??{get(){return this[n]},set(o){this[n]=o}};return{get:s,set(o){let l=s?.call(this);i?.call(this,o),this.requestUpdate(t,l,r)},configurable:!0,enumerable:!0}}static getPropertyOptions(t){return this.elementProperties.get(t)??Mn}static _$Ei(){if(this.hasOwnProperty(Oe("elementProperties")))return;let t=si(this);t.finalize(),t.l!==void 0&&(this.l=[...t.l]),this.elementProperties=new Map(t.elementProperties)}static finalize(){if(this.hasOwnProperty(Oe("finalized")))return;if(this.finalized=!0,this._$Ei(),this.hasOwnProperty(Oe("properties"))){let n=this.properties,r=[...ni(n),...ri(n)];for(let s of r)this.createProperty(s,n[s])}let t=this[Symbol.metadata];if(t!==null){let n=litPropertyMetadata.get(t);if(n!==void 0)for(let[r,s]of n)this.elementProperties.set(r,s)}this._$Eh=new Map;for(let[n,r]of this.elementProperties){let s=this._$Eu(n,r);s!==void 0&&this._$Eh.set(s,n)}this.elementStyles=this.finalizeStyles(this.styles)}static finalizeStyles(t){let n=[];if(Array.isArray(t)){let r=new Set(t.flat(1/0).reverse());for(let s of r)n.unshift(qt(s))}else t!==void 0&&n.push(qt(t));return n}static _$Eu(t,n){let r=n.attribute;return r===!1?void 0:typeof r=="string"?r:typeof t=="string"?t.toLowerCase():void 0}constructor(){super(),this._$Ep=void 0,this.isUpdatePending=!1,this.hasUpdated=!1,this._$Em=null,this._$Ev()}_$Ev(){this._$ES=new Promise(t=>this.enableUpdating=t),this._$AL=new Map,this._$E_(),this.requestUpdate(),this.constructor.l?.forEach(t=>t(this))}addController(t){(this._$EO??=new Set).add(t),this.renderRoot!==void 0&&this.isConnected&&t.hostConnected?.()}removeController(t){this._$EO?.delete(t)}_$E_(){let t=new Map,n=this.constructor.elementProperties;for(let r of n.keys())this.hasOwnProperty(r)&&(t.set(r,this[r]),delete this[r]);t.size>0&&(this._$Ep=t)}createRenderRoot(){let t=this.shadowRoot??this.attachShadow(this.constructor.shadowRootOptions);return Rn(t,this.constructor.elementStyles),t}connectedCallback(){this.renderRoot??=this.createRenderRoot(),this.enableUpdating(!0),this._$EO?.forEach(t=>t.hostConnected?.())}enableUpdating(t){}disconnectedCallback(){this._$EO?.forEach(t=>t.hostDisconnected?.())}attributeChangedCallback(t,n,r){this._$AK(t,r)}_$ET(t,n){let r=this.constructor.elementProperties.get(t),s=this.constructor._$Eu(t,r);if(s!==void 0&&r.reflect===!0){let i=(r.converter?.toAttribute!==void 0?r.converter:Wt).toAttribute(n,r.type);this._$Em=t,i==null?this.removeAttribute(s):this.setAttribute(s,i),this._$Em=null}}_$AK(t,n){let r=this.constructor,s=r._$Eh.get(t);if(s!==void 0&&this._$Em!==s){let i=r.getPropertyOptions(s),o=typeof i.converter=="function"?{fromAttribute:i.converter}:i.converter?.fromAttribute!==void 0?i.converter:Wt;this._$Em=s;let l=o.fromAttribute(n,i.type);this[s]=l??this._$Ej?.get(s)??l,this._$Em=null}}requestUpdate(t,n,r,s=!1,i){if(t!==void 0){let o=this.constructor;if(s===!1&&(i=this[t]),r??=o.getPropertyOptions(t),!((r.hasChanged??Ln)(i,n)||r.useDefault&&r.reflect&&i===this._$Ej?.get(t)&&!this.hasAttribute(o._$Eu(t,r))))return;this.C(t,n,r)}this.isUpdatePending===!1&&(this._$ES=this._$EP())}C(t,n,{useDefault:r,reflect:s,wrapped:i},o){r&&!(this._$Ej??=new Map).has(t)&&(this._$Ej.set(t,o??n??this[t]),i!==!0||o!==void 0)||(this._$AL.has(t)||(this.hasUpdated||r||(n=void 0),this._$AL.set(t,n)),s===!0&&this._$Em!==t&&(this._$Eq??=new Set).add(t))}async _$EP(){this.isUpdatePending=!0;try{await this._$ES}catch(n){Promise.reject(n)}let t=this.scheduleUpdate();return t!=null&&await t,!this.isUpdatePending}scheduleUpdate(){return this.performUpdate()}performUpdate(){if(!this.isUpdatePending)return;if(!this.hasUpdated){if(this.renderRoot??=this.createRenderRoot(),this._$Ep){for(let[s,i]of this._$Ep)this[s]=i;this._$Ep=void 0}let r=this.constructor.elementProperties;if(r.size>0)for(let[s,i]of r){let{wrapped:o}=i,l=this[s];o!==!0||this._$AL.has(s)||l===void 0||this.C(s,void 0,i,l)}}let t=!1,n=this._$AL;try{t=this.shouldUpdate(n),t?(this.willUpdate(n),this._$EO?.forEach(r=>r.hostUpdate?.()),this.update(n)):this._$EM()}catch(r){throw t=!1,this._$EM(),r}t&&this._$AE(n)}willUpdate(t){}_$AE(t){this._$EO?.forEach(n=>n.hostUpdated?.()),this.hasUpdated||(this.hasUpdated=!0,this.firstUpdated(t)),this.updated(t)}_$EM(){this._$AL=new Map,this.isUpdatePending=!1}get updateComplete(){return this.getUpdateComplete()}getUpdateComplete(){return this._$ES}shouldUpdate(t){return!0}update(t){this._$Eq&&=this._$Eq.forEach(n=>this._$ET(n,this[n])),this._$EM()}updated(t){}firstUpdated(t){}};I.elementStyles=[],I.shadowRootOptions={mode:"open"},I[Oe("elementProperties")]=new Map,I[Oe("finalized")]=new Map,oi?.({ReactiveElement:I}),(nt.reactiveElementVersions??=[]).push("2.1.2");var Zt=globalThis,Dn=e=>e,rt=Zt.trustedTypes,zn=rt?rt.createPolicy("lit-html",{createHTML:e=>e}):void 0,Gt="$lit$",J=`lit$${Math.random().toFixed(9).slice(2)}$`,Xt="?"+J,ai=`<${Xt}>`,de=document,Be=()=>de.createComment(""),je=e=>e===null||typeof e!="object"&&typeof e!="function",It=Array.isArray,jn=e=>It(e)||typeof e?.[Symbol.iterator]=="function",Yt=`[ 	
-\f\r]`,Ue=/<(?:(!--|\/[^a-zA-Z])|(\/?[a-zA-Z][^>\s]*)|(\/?$))/g,Nn=/-->/g,Vn=/>/g,pe=RegExp(`>|${Yt}(?:([^\\s"'>=/]+)(${Yt}*=${Yt}*(?:[^ 	
-\f\r"'\`<>=]|("|')|))|$)`,"g"),On=/'/g,Un=/"/g,Kn=/^(?:script|style|textarea|title)$/i,Jt=e=>(t,...n)=>({_$litType$:e,strings:t,values:n}),a=Jt(1),Q=Jt(2),Io=Jt(3),V=Symbol.for("lit-noChange"),u=Symbol.for("lit-nothing"),Bn=new WeakMap,ce=de.createTreeWalker(de,129);function Fn(e,t){if(!It(e)||!e.hasOwnProperty("raw"))throw Error("invalid template strings array");return zn!==void 0?zn.createHTML(t):t}var qn=(e,t)=>{let n=e.length-1,r=[],s,i=t===2?"<svg>":t===3?"<math>":"",o=Ue;for(let l=0;l<n;l++){let p=e[l],c,d,h=-1,m=0;for(;m<p.length&&(o.lastIndex=m,d=o.exec(p),d!==null);)m=o.lastIndex,o===Ue?d[1]==="!--"?o=Nn:d[1]!==void 0?o=Vn:d[2]!==void 0?(Kn.test(d[2])&&(s=RegExp("</"+d[2],"g")),o=pe):d[3]!==void 0&&(o=pe):o===pe?d[0]===">"?(o=s??Ue,h=-1):d[1]===void 0?h=-2:(h=o.lastIndex-d[2].length,c=d[1],o=d[3]===void 0?pe:d[3]==='"'?Un:On):o===Un||o===On?o=pe:o===Nn||o===Vn?o=Ue:(o=pe,s=void 0);let f=o===pe&&e[l+1].startsWith("/>")?" ":"";i+=o===Ue?p+ai:h>=0?(r.push(c),p.slice(0,h)+Gt+p.slice(h)+J+f):p+J+(h===-2?l:f)}return[Fn(e,i+(e[n]||"<?>")+(t===2?"</svg>":t===3?"</math>":"")),r]},Ke=class e{constructor({strings:t,_$litType$:n},r){let s;this.parts=[];let i=0,o=0,l=t.length-1,p=this.parts,[c,d]=qn(t,n);if(this.el=e.createElement(c,r),ce.currentNode=this.el.content,n===2||n===3){let h=this.el.content.firstChild;h.replaceWith(...h.childNodes)}for(;(s=ce.nextNode())!==null&&p.length<l;){if(s.nodeType===1){if(s.hasAttributes())for(let h of s.getAttributeNames())if(h.endsWith(Gt)){let m=d[o++],f=s.getAttribute(h).split(J),b=/([.?@])?(.*)/.exec(m);p.push({type:1,index:i,name:b[2],strings:f,ctor:b[1]==="."?it:b[1]==="?"?ot:b[1]==="@"?at:me}),s.removeAttribute(h)}else h.startsWith(J)&&(p.push({type:6,index:i}),s.removeAttribute(h));if(Kn.test(s.tagName)){let h=s.textContent.split(J),m=h.length-1;if(m>0){s.textContent=rt?rt.emptyScript:"";for(let f=0;f<m;f++)s.append(h[f],Be()),ce.nextNode(),p.push({type:2,index:++i});s.append(h[m],Be())}}}else if(s.nodeType===8)if(s.data===Xt)p.push({type:2,index:i});else{let h=-1;for(;(h=s.data.indexOf(J,h+1))!==-1;)p.push({type:7,index:i}),h+=J.length-1}i++}}static createElement(t,n){let r=de.createElement("template");return r.innerHTML=t,r}};function ue(e,t,n=e,r){if(t===V)return t;let s=r!==void 0?n._$Co?.[r]:n._$Cl,i=je(t)?void 0:t._$litDirective$;return s?.constructor!==i&&(s?._$AO?.(!1),i===void 0?s=void 0:(s=new i(e),s._$AT(e,n,r)),r!==void 0?(n._$Co??=[])[r]=s:n._$Cl=s),s!==void 0&&(t=ue(e,s._$AS(e,t.values),s,r)),t}var st=class{constructor(t,n){this._$AV=[],this._$AN=void 0,this._$AD=t,this._$AM=n}get parentNode(){return this._$AM.parentNode}get _$AU(){return this._$AM._$AU}u(t){let{el:{content:n},parts:r}=this._$AD,s=(t?.creationScope??de).importNode(n,!0);ce.currentNode=s;let i=ce.nextNode(),o=0,l=0,p=r[0];for(;p!==void 0;){if(o===p.index){let c;p.type===2?c=new $e(i,i.nextSibling,this,t):p.type===1?c=new p.ctor(i,p.name,p.strings,this,t):p.type===6&&(c=new lt(i,this,t)),this._$AV.push(c),p=r[++l]}o!==p?.index&&(i=ce.nextNode(),o++)}return ce.currentNode=de,s}p(t){let n=0;for(let r of this._$AV)r!==void 0&&(r.strings!==void 0?(r._$AI(t,r,n),n+=r.strings.length-2):r._$AI(t[n])),n++}},$e=class e{get _$AU(){return this._$AM?._$AU??this._$Cv}constructor(t,n,r,s){this.type=2,this._$AH=u,this._$AN=void 0,this._$AA=t,this._$AB=n,this._$AM=r,this.options=s,this._$Cv=s?.isConnected??!0}get parentNode(){let t=this._$AA.parentNode,n=this._$AM;return n!==void 0&&t?.nodeType===11&&(t=n.parentNode),t}get startNode(){return this._$AA}get endNode(){return this._$AB}_$AI(t,n=this){t=ue(this,t,n),je(t)?t===u||t==null||t===""?(this._$AH!==u&&this._$AR(),this._$AH=u):t!==this._$AH&&t!==V&&this._(t):t._$litType$!==void 0?this.$(t):t.nodeType!==void 0?this.T(t):jn(t)?this.k(t):this._(t)}O(t){return this._$AA.parentNode.insertBefore(t,this._$AB)}T(t){this._$AH!==t&&(this._$AR(),this._$AH=this.O(t))}_(t){this._$AH!==u&&je(this._$AH)?this._$AA.nextSibling.data=t:this.T(de.createTextNode(t)),this._$AH=t}$(t){let{values:n,_$litType$:r}=t,s=typeof r=="number"?this._$AC(t):(r.el===void 0&&(r.el=Ke.createElement(Fn(r.h,r.h[0]),this.options)),r);if(this._$AH?._$AD===s)this._$AH.p(n);else{let i=new st(s,this),o=i.u(this.options);i.p(n),this.T(o),this._$AH=i}}_$AC(t){let n=Bn.get(t.strings);return n===void 0&&Bn.set(t.strings,n=new Ke(t)),n}k(t){It(this._$AH)||(this._$AH=[],this._$AR());let n=this._$AH,r,s=0;for(let i of t)s===n.length?n.push(r=new e(this.O(Be()),this.O(Be()),this,this.options)):r=n[s],r._$AI(i),s++;s<n.length&&(this._$AR(r&&r._$AB.nextSibling,s),n.length=s)}_$AR(t=this._$AA.nextSibling,n){for(this._$AP?.(!1,!0,n);t!==this._$AB;){let r=Dn(t).nextSibling;Dn(t).remove(),t=r}}setConnected(t){this._$AM===void 0&&(this._$Cv=t,this._$AP?.(t))}},me=class{get tagName(){return this.element.tagName}get _$AU(){return this._$AM._$AU}constructor(t,n,r,s,i){this.type=1,this._$AH=u,this._$AN=void 0,this.element=t,this.name=n,this._$AM=s,this.options=i,r.length>2||r[0]!==""||r[1]!==""?(this._$AH=Array(r.length-1).fill(new String),this.strings=r):this._$AH=u}_$AI(t,n=this,r,s){let i=this.strings,o=!1;if(i===void 0)t=ue(this,t,n,0),o=!je(t)||t!==this._$AH&&t!==V,o&&(this._$AH=t);else{let l=t,p,c;for(t=i[0],p=0;p<i.length-1;p++)c=ue(this,l[r+p],n,p),c===V&&(c=this._$AH[p]),o||=!je(c)||c!==this._$AH[p],c===u?t=u:t!==u&&(t+=(c??"")+i[p+1]),this._$AH[p]=c}o&&!s&&this.j(t)}j(t){t===u?this.element.removeAttribute(this.name):this.element.setAttribute(this.name,t??"")}},it=class extends me{constructor(){super(...arguments),this.type=3}j(t){this.element[this.name]=t===u?void 0:t}},ot=class extends me{constructor(){super(...arguments),this.type=4}j(t){this.element.toggleAttribute(this.name,!!t&&t!==u)}},at=class extends me{constructor(t,n,r,s,i){super(t,n,r,s,i),this.type=5}_$AI(t,n=this){if((t=ue(this,t,n,0)??u)===V)return;let r=this._$AH,s=t===u&&r!==u||t.capture!==r.capture||t.once!==r.once||t.passive!==r.passive,i=t!==u&&(r===u||s);s&&this.element.removeEventListener(this.name,this,r),i&&this.element.addEventListener(this.name,this,t),this._$AH=t}handleEvent(t){typeof this._$AH=="function"?this._$AH.call(this.options?.host??this.element,t):this._$AH.handleEvent(t)}},lt=class{constructor(t,n,r){this.element=t,this.type=6,this._$AN=void 0,this._$AM=n,this.options=r}get _$AU(){return this._$AM._$AU}_$AI(t){ue(this,t)}},Wn={M:Gt,P:J,A:Xt,C:1,L:qn,R:st,D:jn,V:ue,I:$e,H:me,N:ot,U:at,B:it,F:lt},li=Zt.litHtmlPolyfillSupport;li?.(Ke,$e),(Zt.litHtmlVersions??=[]).push("3.3.3");var Yn=(e,t,n)=>{let r=n?.renderBefore??t,s=r._$litPart$;if(s===void 0){let i=n?.renderBefore??null;r._$litPart$=s=new $e(t.insertBefore(Be(),i),i,void 0,n??{})}return s._$AI(e),s};var Qt=globalThis,O=class extends I{constructor(){super(...arguments),this.renderOptions={host:this},this._$Do=void 0}createRenderRoot(){let t=super.createRenderRoot();return this.renderOptions.renderBefore??=t.firstChild,t}update(t){let n=this.render();this.hasUpdated||(this.renderOptions.isConnected=this.isConnected),super.update(t),this._$Do=Yn(n,this.renderRoot,this.renderOptions)}connectedCallback(){super.connectedCallback(),this._$Do?.setConnected(!0)}disconnectedCallback(){super.disconnectedCallback(),this._$Do?.setConnected(!1)}render(){return V}};O._$litElement$=!0,O.finalized=!0,Qt.litElementHydrateSupport?.({LitElement:O});var pi=Qt.litElementPolyfillSupport;pi?.({LitElement:O});(Qt.litElementVersions??=[]).push("4.2.2");var _e=["unavailable","unknown"];var Zn="heizplan",Gn=2e3,ci=3e4;function ee(e){if(e instanceof Error)return e.message;if(typeof e=="object"&&e!==null){let t=e;if(typeof t.message=="string")return t.message;if(typeof t.error?.message=="string")return t.error.message;if(typeof t.code=="string")return t.code}return String(e)}function Xn(e){return e.api_version===1}function In(e,t){let n=!1,r=null,s,i=Gn,o=()=>{n||(clearTimeout(s),s=setTimeout(()=>{p()},i),i=Math.min(i*2,ci))},l=c=>{if("stopped"in c){r=null,t.error("Heizplan wird neu geladen …"),o();return}i=Gn,t.update(c)},p=async()=>{try{let c=await e.connection.subscribeMessage(l,{type:"heizplan/subscribe",partial:!0});if(n){await c().catch(()=>{});return}r=c}catch(c){t.error(ee(c)),o()}};return p(),()=>{n=!0,clearTimeout(s);let c=r;r=null,c&&c().catch(()=>{})}}function Jn(e){return e.callWS({type:"heizplan/state"})}var pt=class{constructor(t){this.hass=t}action(t,n,r){return this.hass().callWS({type:"call_service",domain:t,service:n,service_data:r})}call(t,n={}){return this.action(Zn,t,n)}async callWithResponse(t,n={}){return(await this.hass().callWS({type:"call_service",domain:Zn,service:t,service_data:n,return_response:!0})).response}setPlan(t,n){return this.call("set_plan",{entity_id:t,plan:n})}deletePlan(t){return this.call("delete_plan",{entity_id:t})}boost(t){return this.call("boost",{entity_id:t})}resetOverride(t){return this.call("reset_override",{entity_id:t})}setSettings(t){return this.call("set_settings",{values:t})}setOrder(t){return this.call("set_order",{entity_id:t})}setAbsence(t,n){return this.call("set_absence",{...n?{}:{id:t.id},name:t.name,start:t.start,end:t.end,temperature:t.temp,temperatures:t.temps})}endAbsence(t){return this.call("end_absence",t===void 0?{}:{id:t})}exportData(){return this.callWithResponse("export")}importData(t,n){return this.callWithResponse("import",{data:t,include_settings:n})}async backup(){return(await this.callWithResponse("backup")).rooms}toggle(t){return this.action("switch","toggle",{entity_id:t})}setTemperature(t,n){return this.action("climate","set_temperature",{entity_id:t,temperature:n})}setPreset(t,n){return this.action("climate","set_preset_mode",{entity_id:t,preset_mode:n})}};var di={none:"Kein Preset",eco:"Eco",away:"Abwesend",boost:"Boost",comfort:"Komfort",home:"Zuhause",sleep:"Schlafen",activity:"Aktivität",baby:"Baby"},Qn={towards:"nähert sich",away_from:"entfernt sich",stationary:"unverändert",arrived:"angekommen",unknown:"unbekannt"};function A(e){if(e==null||e==="")return"–";let t=Number(e);return Number.isNaN(t)?"–":t.toFixed(1).replace(".",",")}function Se(e){return`${Number.isInteger(e)?String(e):A(e)}°`}function te(e){return e?di[e]??e.charAt(0).toUpperCase()+e.slice(1):""}var D=e=>"preset"in e;function U(e,t={}){if(!e)return"–";if(!D(e))return Se(e.temp);let n=t[e.preset];return n!==void 0?`${te(e.preset)} ${Se(n)}`:te(e.preset)}var ui={sleep:"weather-night",eco:"leaf",away:"home-export-outline",boost:"rocket-launch",comfort:"sofa",home:"home-outline",activity:"run",baby:"baby-face-outline"};function er(e,t){if(!e)return[];if(!D(e))return[{text:Se(e.temp)}];let n=t[e.preset],r=te(e.preset),s=ui[e.preset],i=n!==void 0?Se(n):void 0;return s?i?[{icon:s,text:i},{text:i},{icon:s,text:""}]:[{icon:s,text:r},{icon:s,text:""}]:i?[{text:`${r} ${i}`},{text:i},{text:r}]:[{text:r}]}var tn=17,tr=(e,t,n=6.6)=>t>=e.text.length*n+(e.icon?tn:0)+8;var nr={stops:[[16,"#55769f"],[18,"#81a1c1"],[19.5,"#a3c4bc"],[21,"#ebcb8b"],[22.5,"#d08770"],[24,"#b5555f"]],presets:{eco:"#a3be8c",away:"#9aa5b1",boost:"#bf616a",comfort:"#d08770",home:"#8fbcbb",sleep:"#62749a",activity:"#ebcb8b",baby:"#b48ead"}},rr={stops:[[16,"#3d6fae"],[18,"#5a8fc8"],[19.5,"#5fae9f"],[21,"#e3b34a"],[22.5,"#d9703c"],[24,"#b93a44"]],presets:{eco:"#78ad5e",away:"#8794a6",boost:"#c0434c",comfort:"#d9703c",home:"#47a39c",sleep:"#5565a8",activity:"#e3b34a",baby:"#a8749a"}},dt={nord:{name:"Nordisch",...nr,active:rr},nord_kraeftig:{name:"Nordisch (kräftig)",...rr},nord_sanft:{name:"Nordisch (sanft)",...nr},regenbogen:{name:"Regenbogen",stops:[[16,"#2f7fe0"],[18,"#1fb5c9"],[19.5,"#3cc77a"],[21,"#d9c62b"],[23,"#e2552a"]],presets:{eco:"#43a047",away:"#78909c",boost:"#dc3431",comfort:"#fb8c00",home:"#26a69a",sleep:"#5c6bc0",activity:"#f9a825",baby:"#ec407a"}},glut:{name:"Glut",stops:[[16,"#fbe9d0"],[18,"#fcc98a"],[20,"#f8994a"],[21.5,"#ec6a2c"],[23,"#c8341f"],[25,"#8a1c16"]],presets:{eco:"#8aa88d",away:"#b0b3b8",boost:"#8a1c16",comfort:"#e86a1c",home:"#c9a678",sleep:"#6f7396",activity:"#e0a93b",baby:"#cf8aa5"}},ozean:{name:"Ozean",stops:[[16,"#1b5e7a"],[18,"#2f8f9d"],[19.5,"#78c2b5"],[21,"#e9d8a6"],[22.5,"#ee9b6b"],[24,"#c93f52"]],presets:{eco:"#5fa777",away:"#94a3ab",boost:"#c93f52",comfort:"#ee9b6b",home:"#2f8f9d",sleep:"#4a5a8c",activity:"#e9c46a",baby:"#e5989b"}},pastell:{name:"Pastell",stops:[[16,"#a9c8ec"],[18,"#b5e0dc"],[19.5,"#cfe8b8"],[21,"#f7e1a1"],[22.5,"#f6bd9b"],[24,"#ef9a9a"]],presets:{eco:"#b9dfb0",away:"#d3d7dc",boost:"#ef9a9a",comfort:"#f6c79b",home:"#a8dcd6",sleep:"#c4c6ea",activity:"#f8de9c",baby:"#f4c2d7"}},mono:{name:"Monochrom",stops:[[16,"#dfe7ee"],[18,"#b7c8d6"],[20,"#7f9bb3"],[22,"#4d6f8c"],[24,"#25445f"]],presets:{eco:"#8fa89a",away:"#c4c8cc",boost:"#25445f",comfort:"#5f7f99",home:"#9db2c2",sleep:"#6b6f8a",activity:"#a39a7a",baby:"#a58d9b"}}},sr="nord",ut="var(--divider-color, #ccc)",mi="#8d6e63";function ht(e){return dt[e??sr]??dt[sr]}var mt=e=>[parseInt(e.slice(1,3),16),parseInt(e.slice(3,5),16),parseInt(e.slice(5,7),16)],lr=e=>`#${e.map(t=>Math.round(t).toString(16).padStart(2,"0")).join("")}`;function hi(e,t){if(e==null)return ut;let n=t.stops,r=n[0],s=n[n.length-1];if(!r||!s)return ut;if(e<=r[0])return r[1];if(e>=s[0])return s[1];for(let i=1;i<n.length;i++){let[o,l]=n[i];if(e<=o){let[p,c]=n[i-1],d=(e-p)/(o-p),h=mt(c),m=mt(l);return lr(h.map((f,b)=>f+((m[b]??f)-f)*d))}}return s[1]}function he(e,t){return e?D(e)?t.presets[e.preset]??mi:hi(e.temp,t):ut}function fi(e){if(!e.startsWith("#"))return e;let[t,n,r]=mt(e).map(b=>b/255),s=Math.max(t,n,r),i=Math.min(t,n,r),o=0,l=0,p=(s+i)/2;if(s!==i){let b=s-i;l=p>.5?b/(2-s-i):b/(s+i),o=s===t?(n-r)/b+(n<r?6:0):s===n?(r-t)/b+2:(t-n)/b+4,o/=6}let c=Math.min(1,l*1.45+.12),d=Math.max(.28,Math.min(.62,p*.94)),h=d<.5?d*(1+c):d+c-d*c,m=2*d-h,f=b=>{let w=(b+1)%1;return w<1/6?m+(h-m)*6*w:w<1/2?h:w<2/3?m+(h-m)*(2/3-w)*6:m};return lr([f(o+1/3),f(o),f(o-1/3)].map(b=>b*255))}function ke(e,t){return e?t.active?he(e,t.active):fi(he(e,t)):ut}var ct="#ffffff",ir="#000000";function or(e){let[t,n,r]=mt(e).map(s=>{let i=s/255;return i<=.03928?i/12.92:Math.pow((i+.055)/1.055,2.4)});return .2126*t+.7152*n+.0722*r}function ar(e,t){let[n,r]=[or(e),or(t)].sort((s,i)=>i-s);return(n+.05)/(r+.05)}function Fe(e){return e.startsWith("#")?ar(e,ct)>=ar(e,ir)?ct:ir:ct}var nn=e=>e===ct;var gi="better_thermostat";function cr(e,t){if(Array.isArray(t.entities))return t.entities.filter(r=>e.states[r]);let n=t.exclude??[];return Object.keys(e.states).filter(r=>{if(!r.startsWith("climate."))return!1;let s=e.entities[r];return!t.all_climate&&s?.platform!==gi?!1:!n.includes(r)&&!s?.hidden})}function ft(e,t){let n=e.entities[t],r=n?.area_id;return!r&&n?.device_id&&(r=e.devices[n.device_id]?.area_id),(r?e.areas[r]?.name:void 0)??e.states[t]?.attributes.friendly_name??t}function gt(e,t){return(e.states[t]?.attributes.preset_modes??[]).filter(n=>n&&n!=="none")}var bi={eco:["eco"],away:["away","abwesend"],boost:["boost"],comfort:["comfort","komfort"],home:["home","zuhause"],sleep:["sleep","schlaf"],activity:["activity","aktiv"],baby:["baby"]},vi=/^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/;function dr(e){let t;if(typeof e=="number")t=e;else if(typeof e=="string"&&vi.test(e.trim()))t=Number(e.trim());else return null;return Number.isFinite(t)?t:null}function xi(e){let t=e;if(typeof t=="string")try{t=JSON.parse(t)}catch{return{}}if(typeof t!="object"||t===null||Array.isArray(t))return{};let n={};for(let[r,s]of Object.entries(t)){let i=dr(s);i!==null&&(n[r.toLowerCase()]=i)}return n}var yi=(e,t,n)=>`${e} ${t??""} ${n??""}`.toLowerCase();function wi(e){let t={};for(let[n,r]of e){if(!n.includes("preset")&&!n.includes("voreinstellung"))continue;let s=dr(r);if(s!==null)for(let[i,o]of Object.entries(bi))t[i]===void 0&&o.some(l=>n.includes(l))&&(t[i]=s)}return t}var pr=new WeakMap;function $i(e,t){let n=pr.get(e.entities);if(!n){n=new Map;for(let[r,s]of Object.entries(e.entities)){let i=s?.device_id;if(!r.startsWith("number.")||!i)continue;let o=n.get(i)??[];o.push(r),n.set(i,o)}pr.set(e.entities,n)}return n.get(t)??[]}function _i(e,t){let n=xi(e.states[t]?.attributes.bt_preset_temperatures),r=e.entities[t]?.device_id;if(!r)return n;let s=[];for(let i of $i(e,r)){let o=e.states[i];o&&s.push([yi(i,e.entities[i]?.translation_key,o.attributes.friendly_name),o.state])}return{...wi(s),...n}}function bt(e,t,n){let r=t?.heat[n];return r?r.preset_temperatures:e?_i(e,n):{}}var vt=(e,t)=>e.states[t]?.attributes.friendly_name??t,Si=e=>e.includes("nearest")||e.includes("nachstgelegen");function ur(e){let t=e.entities,n=i=>{let o=t[i]?.translation_key;if(o)return o==="nearest_dist_to_zone"||o==="dist_to_zone";let l=e.states[i]?.attributes;return l?.device_class==="distance"||["km","m","mi","ft"].includes(l?.unit_of_measurement??"")},r=Object.keys(e.states).filter(i=>i.startsWith("sensor.")&&t[i]?.platform==="proximity"&&n(i));r.length||(r=Object.keys(e.states).filter(i=>i.startsWith("sensor.")&&i.endsWith("_distance")&&i.includes("nearest")));let s=i=>t[i]?.translation_key==="nearest_dist_to_zone"||Si(i)?0:1;return r.sort((i,o)=>s(i)-s(o)||i.localeCompare(o))}function xt(e){return Object.keys(e.states).filter(t=>t.startsWith("person."))}function mr(e){return Object.keys(e.services.notify??{}).filter(t=>t.startsWith("mobile_app_")).map(t=>({value:`notify.${t}`,label:t.slice(11)}))}function ki(e){return e.replace(/ß/g,"ss").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g,"_").replace(/^_+|_+$/g,"")}function hr(e,t,n){let r="notify.mobile_app_";if(!t.startsWith(r))return[];let s=t.slice(r.length);return n.filter(i=>{let o=e.entities[i]?.device_id,l=o?e.devices[o]?.name:void 0;return!!l&&ki(l)===s})}function fr(e){return Object.keys(e.states).filter(t=>t.startsWith("notify.")).map(t=>({value:t,label:vt(e,t)}))}function gr(e){return Object.keys(e.states).filter(t=>t.startsWith("weather.")||t.startsWith("sensor.")&&e.states[t]?.attributes.device_class==="temperature").map(t=>({value:t,label:vt(e,t)})).sort((t,n)=>Number(n.value.startsWith("weather."))-Number(t.value.startsWith("weather."))||t.label.localeCompare(n.label,"de"))}function br(e){return Object.keys(e.states).filter(t=>t.startsWith("calendar.")).map(t=>({value:t,label:vt(e,t),holiday:e.entities[t]?.platform==="holiday"})).sort((t,n)=>Number(n.holiday)-Number(t.holiday)).map(({value:t,label:n})=>({value:t,label:n}))}function vr(e){return Object.keys(e.states).filter(t=>t.startsWith("notify.")&&(e.entities[t]?.platform??"file")==="file").map(t=>({value:t,label:vt(e,t)}))}var E=["Mo","Di","Mi","Do","Fr","Sa","So"],Z=["Montag","Dienstag","Mittwoch","Donnerstag","Freitag","Samstag","Sonntag"],yr=null,rn=null,xr=null;function yt(e){yr=e??null}function L(e,t=yr){let n=e instanceof Date?e:new Date(e);if(!t||Number.isNaN(n.getTime()))return new Date(n.getTime());try{(xr!==t||!rn)&&(rn=new Intl.DateTimeFormat("en-CA",{timeZone:t,year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"}),xr=t);let r={};for(let s of rn.formatToParts(n))r[s.type]=Number(s.value);return new Date(r.year??1970,(r.month??1)-1,r.day??1,(r.hour??0)%24,r.minute??0,r.second??0)}catch{return new Date(n.getTime())}}var wt=()=>L(new Date(Date.now())),C=e=>String(e).padStart(2,"0");function F(e){let[t,n]=e.split(":").map(Number);return(t??0)*60+(n??0)||0}function B(e){let t=Math.max(0,Math.min(1439,Math.round(e)));return`${C(Math.floor(t/60))}:${C(t%60)}`}var wr=e=>e.getHours()*60+e.getMinutes(),y=e=>`${e.getFullYear()}-${C(e.getMonth()+1)}-${C(e.getDate())}`;function z(e){let[t,n,r]=e.split("-").map(Number);return new Date(t??1970,(n??1)-1,r??1)}var k=e=>(e.getDay()+6)%7;function j(e,t){let n=new Date(e.getTime());return n.setDate(n.getDate()+t),n}var q=(e,t)=>j(t,(e-k(t)+7)%7),K=e=>`${C(e.getDate())}.${C(e.getMonth()+1)}.`,sn=(e,t)=>Math.round((z(y(e)).getTime()-z(y(t)).getTime())/864e5);function qe(e,t){let n=sn(e,t);return`${n===0?"heute":n===1?"morgen":E[k(e)]}, ${K(e)}`}var G=e=>`${y(e)}T${C(e.getHours())}:${C(e.getMinutes())}`;function on(e){let[t="1970-01-01",n="00:00"]=e.split("T"),r=z(t),[s,i]=n.split(":").map(Number);return r.setHours(s??0,i??0,0,0),r}function We(e){let t=on(e);return`${E[k(t)]} ${K(t)} ${e.slice(11,16)}`}function re(e){let t=L(new Date(e));return Number.isNaN(t.getTime())?"":`${C(t.getHours())}:${C(t.getMinutes())}`}function Ae(e,t){let n=L(new Date(e));return Number.isNaN(n.getTime())?"":y(n)===y(t)?re(e):`${E[k(n)]} ${K(n)} ${re(e)}`}function Ye(e){let t=Math.round(e/6e4);return`${Math.floor(t/60)}:${C(t%60)} h`}function $t(e){let t,n=setTimeout(()=>{e(),t=setInterval(e,6e4)},6e4-Date.now()%6e4);return()=>{clearTimeout(n),clearInterval(t)}}var St={dates:new Map,weekday:null},fe=e=>structuredClone(e);function _t(){return{enabled:!0,days:Array.from({length:7},(e,t)=>t<5?[{t:"06:00",temp:21},{t:"08:30",temp:18},{t:"16:30",temp:21},{t:"22:00",temp:17}]:[{t:"08:00",temp:21},{t:"23:00",temp:17}]),exceptions:{}}}var kt=e=>e.sort((t,n)=>t.t.localeCompare(n.t));function $r(e){if(!Array.isArray(e))return[];let t=[];for(let n of e){let r=typeof n.t=="string"?n.t.slice(0,5):"";/^\d\d:\d\d$/.test(r)&&(typeof n.preset=="string"&&n.preset?t.push({t:r,preset:n.preset}):n.temp!==null&&n.temp!==void 0&&!Number.isNaN(Number(n.temp))&&t.push({t:r,temp:Number(n.temp)}))}return kt(t)}function Ce(e,t){let n=e??_t(),r=Array.isArray(n.days)&&n.days.length===7?n.days:_t().days,s=y(t),i={};for(let[o,l]of Object.entries(n.exceptions))o>=s&&(i[o]=$r(l));return{enabled:n.enabled,days:r.map($r),exceptions:i}}function At(e,t){return t.weekday!==null&&t.dates.has(y(e))}function Ee(e,t){return At(e,t)?t.dates.get(y(e))??null:null}function ge(e,t,n){let r=At(t,n)?n.weekday:k(t);return e.days[r]??[]}function _r(e,t,n){return e.exceptions[y(t)]??ge(e,t,n)}function Ai(e,t,n){for(let r=1;r<=7;r++){let s=_r(e,j(t,-r),n),i=s[s.length-1];if(i)return i}return null}function be(e,t,n){let r=[],s=0,i=Ai(e,t,n);for(let o of _r(e,t,n)){let l=F(o.t);l>s&&r.push({from:s,to:l,slot:i}),s=Math.max(s,l),i=o}return r.push({from:s,to:1440,slot:i}),r.filter(o=>o.to>o.from)}function He(e,t){let n=G(t);return e.filter(r=>r.end>n).sort((r,s)=>r.start.localeCompare(s.start))}function Ze(e,t){let n=G(t);return e.find(r=>r.start<=n&&n<r.end)??null}var se=(e,t)=>e.temps[t]??e.temp;function Sr(e,t){let n=`${y(t)}T00:00`,r=`${y(j(t,1))}T00:00`;if(!(e.start<r&&e.end>n))return null;let s=e.start>n?F(e.start.slice(11)):0,i=e.end<r?F(e.end.slice(11)):1440;return i>s?{from:s,to:i}:null}function Ct(e,t,n){let r=s=>{let i=t.indexOf(s);return i<0?Number.MAX_SAFE_INTEGER:i};return[...e].sort((s,i)=>r(s)-r(i)||n(s).localeCompare(n(i),"de"))}function kr(e,t,n){let r=[...e],s=r.indexOf(t),i=n==="top"?0:s+n;return s<0||i<0||i>=r.length||s===i||(r.splice(s,1),r.splice(i,0,t)),r}function Ar(e,t,n){let r=[...e],s=r.indexOf(t),i=Math.max(0,Math.min(r.length-1,n));return s<0||s===i||(r.splice(s,1),r.splice(i,0,t)),r}var ne={ATTRIBUTE:1,CHILD:2,PROPERTY:3,BOOLEAN_ATTRIBUTE:4,EVENT:5,ELEMENT:6},Et=e=>(...t)=>({_$litDirective$:e,values:t}),Te=class{constructor(t){}get _$AU(){return this._$AM._$AU}_$AT(t,n,r){this._$Ct=t,this._$AM=n,this._$Ci=r}_$AS(t,n){return this.update(t,n)}update(t,n){return this.render(...n)}};var{I:_a}=Wn;var Cr=e=>e.strings===void 0;var Ci={},Er=(e,t=Ci)=>e._$AH=t;var Hr=Et(class extends Te{constructor(e){if(super(e),e.type!==ne.PROPERTY&&e.type!==ne.ATTRIBUTE&&e.type!==ne.BOOLEAN_ATTRIBUTE)throw Error("The `live` directive is not allowed on child or event bindings");if(!Cr(e))throw Error("`live` bindings can only contain a single expression")}render(e){return e}update(e,[t]){if(t===V||t===u)return t;let n=e.element,r=e.name;if(e.type===ne.PROPERTY){if(t===n[r])return V}else if(e.type===ne.BOOLEAN_ATTRIBUTE){if(!!t===n.hasAttribute(r))return V}else if(e.type===ne.ATTRIBUTE&&n.getAttribute(r)===t+"")return V;return Er(e),t}});var Tr={alert:"M13 14H11V9H13M13 18H11V16H13M1 21H23L12 2L1 21Z","arrow-down":"M11 4H13V16L18.5 10.5L19.92 11.92L12 19.84L4.08 11.92L5.5 10.5L11 16V4Z","door-open":"M12 3C10.89 3 10 3.89 10 5H3V19H2V21H22V19H21V5C21 3.89 20.11 3 19 3H12M12 5H19V19H12V5M5 11H7V13H5V11Z",download:"M5 20H19V18H5M19 9H15V3H9V9H5L12 16L19 9Z",upload:"M9 16H15V10H19L12 3L5 10H9M5 18H19V20H5V18Z","content-copy":"M19 21H8V7H19M19 5H8A2 2 0 0 0 6 7V21A2 2 0 0 0 8 23H19A2 2 0 0 0 21 21V7A2 2 0 0 0 19 5M16 1H4A2 2 0 0 0 2 3V17H4V3H16V1Z","arrow-left":"M20 11V13H8L13.5 18.5L12.08 19.92L4.16 12L12.08 4.08L13.5 5.5L8 11H20Z","arrow-right":"M4 11V13H16L10.5 18.5L11.92 19.92L19.84 12L11.92 4.08L10.5 5.5L16 11H4Z","arrow-up":"M13 20H11V8L5.5 13.5L4.08 12.08L12 4.16L19.92 12.08L18.5 13.5L13 8V20Z","bag-suitcase":"M5 7H19A2 2 0 0 1 21 9V20A2 2 0 0 1 19 22H5A2 2 0 0 1 3 20V9A2 2 0 0 1 5 7M9 3H15V5H9V3M10 11V18H8V11H10M16 11V18H14V11H16Z","calendar-star":"M19 19H5V8H19M16 1V3H8V1H6V3H5C3.89 3 3 3.89 3 5V19A2 2 0 0 0 5 21H19A2 2 0 0 0 21 19V5C21 3.89 20.1 3 19 3H18V1M10.88 12.88L8.5 12.11L10.88 11.34L11.65 8.96L12.42 11.34L14.8 12.11L12.42 12.88L11.65 15.26L10.88 12.88Z","chart-line":"M16 11.78L20.24 4.45L21.97 5.45L16.74 14.5L10.23 10.75L5.46 19H22V21H2V3H4V17.54L9.5 8L16 11.78Z",check:"M21 7L9 19L3.5 13.5L4.91 12.09L9 16.17L19.59 5.59L21 7Z","chevron-down":"M7.41 8.58L12 13.17L16.59 8.58L18 10L12 16L6 10L7.41 8.58Z","chevron-up":"M7.41 15.41L12 10.83L16.59 15.41L18 14L12 8L6 14L7.41 15.41Z",close:"M19 6.41L17.59 5L12 10.59L6.41 5L5 6.41L10.59 12L5 17.59L6.41 19L12 13.41L17.59 19L19 17.59L13.41 12L19 6.41Z",cog:"M12 15.5A3.5 3.5 0 0 1 8.5 12A3.5 3.5 0 0 1 12 8.5A3.5 3.5 0 0 1 15.5 12A3.5 3.5 0 0 1 12 15.5M19.43 12.97C19.47 12.65 19.5 12.33 19.5 12C19.5 11.67 19.47 11.34 19.43 11L21.54 9.37C21.73 9.22 21.78 8.95 21.66 8.73L19.66 5.27C19.54 5.05 19.27 4.96 19.05 5.05L16.56 6.05C16.04 5.66 15.5 5.32 14.87 5.07L14.5 2.42C14.46 2.18 14.25 2 14 2H10C9.75 2 9.54 2.18 9.5 2.42L9.13 5.07C8.5 5.32 7.96 5.66 7.44 6.05L4.95 5.05C4.73 4.96 4.46 5.05 4.34 5.27L2.34 8.73C2.21 8.95 2.27 9.22 2.46 9.37L4.57 11C4.53 11.34 4.5 11.67 4.5 12C4.5 12.33 4.53 12.65 4.57 12.97L2.46 14.63C2.27 14.78 2.21 15.05 2.34 15.27L4.34 18.73C4.46 18.95 4.73 19.03 4.95 18.95L7.44 17.94C7.96 18.34 8.5 18.68 9.13 18.93L9.5 21.58C9.54 21.82 9.75 22 10 22H14C14.25 22 14.46 21.82 14.5 21.58L14.87 18.93C15.5 18.67 16.04 18.34 16.56 17.94L19.05 18.95C19.27 19.03 19.54 18.95 19.66 18.73L21.66 15.27C21.78 15.05 21.73 14.78 21.54 14.63L19.43 12.97Z","delete-outline":"M19 4H15.5L14.5 3H9.5L8.5 4H5V6H19M6 19A2 2 0 0 0 8 21H16A2 2 0 0 0 18 19V7H6V19M8 9H16V19H8V9Z",drag:"M7 19V17H9V19H7M11 19V17H13V19H11M15 19V17H17V19H15M7 15V13H9V15H7M11 15V13H13V15H11M15 15V13H17V15H15M7 11V9H9V11H7M11 11V9H13V11H11M15 11V9H17V11H15M7 7V5H9V7H7M11 7V5H13V7H11M15 7V5H17V7H15Z",fire:"M17.66 11.2C17.43 10.9 17.15 10.64 16.89 10.38C16.22 9.78 15.46 9.35 14.82 8.72C13.33 7.26 13 4.85 13.95 3C13 3.23 12.17 3.75 11.46 4.32C8.87 6.4 7.85 10.07 9.07 13.22C9.11 13.32 9.15 13.42 9.15 13.55C9.15 13.77 9 13.97 8.8 14.05C8.57 14.15 8.33 14.09 8.14 13.93C8.08 13.88 8.04 13.83 8 13.76C6.87 12.33 6.69 10.28 7.45 8.64C5.78 10 4.87 12.3 5 14.47C5.06 14.97 5.12 15.47 5.29 15.97C5.43 16.57 5.7 17.17 6 17.7C7.08 19.43 8.95 20.67 10.96 20.92C13.1 21.19 15.39 20.8 17.03 19.32C18.86 17.66 19.5 15 18.56 12.72L18.43 12.46C18.22 12 17.66 11.2 17.66 11.2Z","hand-back-right":"M6.5 6A1.5 1.5 0 0 1 8 7.5V13H9V4.5A1.5 1.5 0 0 1 12 4.5V12H13V5.5A1.5 1.5 0 0 1 16 5.5V12H17V8.5A1.5 1.5 0 0 1 20 8.5V16A6 6 0 0 1 14 22H12A6 6 0 0 1 7 19L3 13L4.5 12L6 13.5V7.5A1.5 1.5 0 0 1 6.5 6Z",home:"M10 20V14H14V20H19V12H22L12 3L2 12H5V20H10Z","weather-night":"M17.75,4.09L15.22,6.03L16.13,9.09L13.5,7.28L10.87,9.09L11.78,6.03L9.25,4.09L12.44,4L13.5,1L14.56,4L17.75,4.09M21.25,11L19.61,12.25L20.2,14.23L18.5,13.06L16.8,14.23L17.39,12.25L15.75,11L17.81,10.95L18.5,9L19.19,10.95L21.25,11M18.97,15.95C19.8,15.87 20.69,17.05 20.16,17.8C19.84,18.25 19.5,18.67 19.08,19.07C15.17,23 8.84,23 4.94,19.07C1.03,15.17 1.03,8.83 4.94,4.93C5.34,4.53 5.76,4.17 6.21,3.85C6.96,3.32 8.14,4.21 8.06,5.04C7.79,7.9 8.75,10.87 10.95,13.06C13.14,15.26 16.1,16.22 18.97,15.95M17.33,17.97C14.5,17.81 11.7,16.64 9.53,14.5C7.36,12.31 6.2,9.5 6.04,6.68C3.23,9.82 3.34,14.64 6.35,17.66C9.37,20.67 14.19,20.78 17.33,17.97Z","weather-sunny":"M12,7A5,5 0 0,1 17,12A5,5 0 0,1 12,17A5,5 0 0,1 7,12A5,5 0 0,1 12,7M12,9A3,3 0 0,0 9,12A3,3 0 0,0 12,15A3,3 0 0,0 15,12A3,3 0 0,0 12,9M12,2L14.39,5.42C13.65,5.15 12.84,5 12,5C11.16,5 10.35,5.15 9.61,5.42L12,2M3.34,7L7.5,6.65C6.9,7.16 6.36,7.78 5.94,8.5C5.5,9.24 5.25,10 5.11,10.79L3.34,7M3.36,17L5.12,13.23C5.26,14 5.53,14.78 5.95,15.5C6.37,16.24 6.91,16.86 7.5,17.37L3.36,17M20.65,7L18.88,10.79C18.74,10 18.47,9.23 18.05,8.5C17.63,7.78 17.1,7.15 16.5,6.64L20.65,7M20.64,17L16.5,17.36C17.09,16.85 17.62,16.22 18.04,15.5C18.46,14.77 18.73,14 18.87,13.21L20.64,17M12,22L9.59,18.56C10.33,18.83 11.14,19 12,19C12.82,19 13.63,18.83 14.37,18.56L12,22Z",leaf:"M17,8C8,10 5.9,16.17 3.82,21.34L5.71,22L6.66,19.7C7.14,19.87 7.64,20 8,20C19,20 22,3 22,3C21,5 14,5.25 9,6.25C4,7.25 2,11.5 2,13.5C2,15.5 3.75,17.25 3.75,17.25C7,8 17,8 17,8Z",sofa:"M12.5 7C12.5 5.89 13.39 5 14.5 5H18C19.1 5 20 5.9 20 7V9.16C18.84 9.57 18 10.67 18 11.97V14H12.5V7M6 11.96V14H11.5V7C11.5 5.89 10.61 5 9.5 5H6C4.9 5 4 5.9 4 7V9.15C5.16 9.56 6 10.67 6 11.96M20.66 10.03C19.68 10.19 19 11.12 19 12.12V15H5V12C5 10.9 4.11 10 3 10S1 10.9 1 12V17C1 18.1 1.9 19 3 19V21H5V19H19V21H21V19C22.1 19 23 18.1 23 17V12C23 10.79 21.91 9.82 20.66 10.03Z",run:"M13.5,5.5C14.59,5.5 15.5,4.58 15.5,3.5C15.5,2.38 14.59,1.5 13.5,1.5C12.39,1.5 11.5,2.38 11.5,3.5C11.5,4.58 12.39,5.5 13.5,5.5M9.89,19.38L10.89,15L13,17V23H15V15.5L12.89,13.5L13.5,10.5C14.79,12 16.79,13 19,13V11C17.09,11 15.5,10 14.69,8.58L13.69,7C13.29,6.38 12.69,6 12,6C11.69,6 11.5,6.08 11.19,6.08L6,8.28V13H8V9.58L9.79,8.88L8.19,17L3.29,16L2.89,18L9.89,19.38Z","baby-face-outline":"M14.5,9.25A1.25,1.25 0 0,1 15.75,10.5A1.25,1.25 0 0,1 14.5,11.75A1.25,1.25 0 0,1 13.25,10.5A1.25,1.25 0 0,1 14.5,9.25M9.5,9.25A1.25,1.25 0 0,1 10.75,10.5A1.25,1.25 0 0,1 9.5,11.75A1.25,1.25 0 0,1 8.25,10.5A1.25,1.25 0 0,1 9.5,9.25M7.5,14H16.5C15.74,15.77 14,17 12,17C10,17 8.26,15.77 7.5,14M1,12C1,10.19 2.2,8.66 3.86,8.17C5.29,5.11 8.4,3 12,3C15.6,3 18.71,5.11 20.15,8.17C21.8,8.66 23,10.19 23,12C23,13.81 21.8,15.34 20.15,15.83C18.71,18.89 15.6,21 12,21C8.4,21 5.29,18.89 3.86,15.83C2.2,15.34 1,13.81 1,12M12,5C8.82,5 6.14,7.12 5.28,10H5A2,2 0 0,0 3,12A2,2 0 0,0 5,14H5.28C6.14,16.88 8.82,19 12,19C15.18,19 17.86,16.88 18.72,14H19A2,2 0 0,0 21,12A2,2 0 0,0 19,10H18.72C17.86,7.12 15.18,5 12,5Z","home-outline":"M12 5.69L17 10.19V18H15V12H9V18H7V10.19L12 5.69M12 3L2 12H5V20H11V14H13V20H19V12H22","wifi-off":"M2.28,3L1,4.27L2.47,5.74C2.04,6 1.61,6.29 1.2,6.6L3,9C3.53,8.6 4.08,8.25 4.66,7.93L6.89,10.16C6.15,10.5 5.44,10.91 4.8,11.4L6.6,13.8C7.38,13.22 8.26,12.77 9.2,12.47L11.75,15C10.5,15.07 9.34,15.5 8.4,16.2L12,21L14.46,17.73L17.74,21L19,19.72M12,3C9.85,3 7.8,3.38 5.9,4.07L8.29,6.47C9.5,6.16 10.72,6 12,6C15.38,6 18.5,7.11 21,9L22.8,6.6C19.79,4.34 16.06,3 12,3M12,9C11.62,9 11.25,9 10.88,9.05L14.07,12.25C15.29,12.53 16.43,13.07 17.4,13.8L19.2,11.4C17.2,9.89 14.7,9 12,9Z","home-export-outline":"M24 13L20 17V14H11V12H20V9L24 13M4 20V12H1L11 3L18 9.3V10H15.79L11 5.69L6 10.19V18H16V16H18V20H4Z","dots-horizontal":"M16,12A2,2 0 0,1 18,10A2,2 0 0,1 20,12A2,2 0 0,1 18,14A2,2 0 0,1 16,12M10,12A2,2 0 0,1 12,10A2,2 0 0,1 14,12A2,2 0 0,1 12,14A2,2 0 0,1 10,12M4,12A2,2 0 0,1 6,10A2,2 0 0,1 8,12A2,2 0 0,1 6,14A2,2 0 0,1 4,12Z",reload:"M2 12C2 16.97 6.03 21 11 21C13.39 21 15.68 20.06 17.4 18.4L15.9 16.9C14.63 18.25 12.86 19 11 19C4.76 19 1.64 11.46 6.05 7.05C10.46 2.64 18 5.77 18 12H15L19 16H19.1L23 12H20C20 7.03 15.97 3 11 3C6.03 3 2 7.03 2 12Z","thermometer-lines":"M17 3H21V5H17V3M17 7H21V9H17V7M17 11H21V13H17.75L17 12.1V11M21 15V17H19C19 16.31 18.9 15.63 18.71 15H21M7 3V5H3V3H7M7 7V9H3V7H7M7 11V12.1L6.25 13H3V11H7M3 15H5.29C5.1 15.63 5 16.31 5 17H3V15M15 13V5C15 3.34 13.66 2 12 2S9 3.34 9 5V13C6.79 14.66 6.34 17.79 8 20S12.79 22.66 15 21 17.66 16.21 16 14C15.72 13.62 15.38 13.28 15 13M12 4C12.55 4 13 4.45 13 5V8H11V5C11 4.45 11.45 4 12 4Z",minus:"M19 13H5V11H19V13Z","note-edit":"M19 3H5C3.89 3 3 3.89 3 5V19A2 2 0 0 0 5 21H11V19.13L19.39 10.74C19.83 10.3 20.39 10.06 21 10V5C21 3.89 20.1 3 19 3M17 7H7V5H17V7M22.87 13.71L21.71 12.55C21.53 12.37 21.24 12.37 21.06 12.55L20.16 13.45L22 15.29L22.87 14.42C23.05 14.24 23.05 13.95 22.87 13.71M19.45 14.16L13 20.61V22.45H14.84L21.29 16L19.45 14.16Z",pencil:"M20.71 7.04C21.1 6.65 21.1 6 20.71 5.63L18.37 3.29C18 2.9 17.35 2.9 16.96 3.29L15.13 5.12L18.88 8.87M3 17.25V21H6.75L17.81 9.93L14.06 6.18L3 17.25Z",plus:"M19 13H13V19H11V13H5V11H11V5H13V11H19V13Z","rocket-launch":"M13.13 22.19L11.5 18.36C13.07 17.78 14.54 17 15.9 16.09L13.13 22.19M5.64 12.5L1.81 10.87L7.91 8.1C7 9.46 6.22 10.93 5.64 12.5M19.22 4C19.5 4 19.75 4 19.96 4.05C20.13 5.44 19.94 8.3 16.66 11.58C14.96 13.29 12.93 14.6 10.65 15.47L8.5 13.37C9.42 11.06 10.73 9.03 12.42 7.34C15.18 4.58 17.64 4 19.22 4M19.22 2C17.24 2 14.24 2.69 11 5.93C8.81 8.12 7.5 10.53 6.65 12.64C6.37 13.39 6.56 14.21 7.11 14.77L9.24 16.89C9.62 17.27 10.13 17.5 10.66 17.5C10.89 17.5 11.13 17.44 11.36 17.35C13.5 16.53 15.88 15.19 18.07 13C23.73 7.34 21.61 2.39 21.61 2.39S20.7 2 19.22 2Z",thermometer:"M15 13V5A3 3 0 0 0 9 5V13A5 5 0 1 0 15 13M12 4A1 1 0 0 1 13 5V8H11V5A1 1 0 0 1 12 4Z","window-open-variant":"M6 2H18A2 2 0 0 1 20 4V20A2 2 0 0 1 18 22H6A2 2 0 0 1 4 20V4A2 2 0 0 1 6 2M6 4V11H11V4H6M13 4V11H18V4H13M6 13V20H11V13H6M13 13V20H18V13H13Z"};var Rr=e=>customElements.get(e)!==void 0;function g(e,t=""){if(Rr("ha-icon"))return a`<ha-icon class="ic ${t}" icon="mdi:${e}" aria-hidden="true"></ha-icon>`;let n=Tr[e];return n?a`<svg class="ic ${t}" viewBox="0 0 24 24" aria-hidden="true">
+var at=globalThis,lt=at.ShadowRoot&&(at.ShadyCSS===void 0||at.ShadyCSS.nativeShadow)&&"adoptedStyleSheets"in Document.prototype&&"replace"in CSSStyleSheet.prototype,Jt=Symbol(),On=new WeakMap,We=class{constructor(t,n,r){if(this._$cssResult$=!0,r!==Jt)throw Error("CSSResult is not constructable. Use `unsafeCSS` or `css` instead.");this.cssText=t,this.t=n}get styleSheet(){let t=this.o,n=this.t;if(lt&&t===void 0){let r=n!==void 0&&n.length===1;r&&(t=On.get(n)),t===void 0&&((this.o=t=new CSSStyleSheet).replaceSync(this.cssText),r&&On.set(n,t))}return t}toString(){return this.cssText}},Un=e=>new We(typeof e=="string"?e:e+"",void 0,Jt),me=(e,...t)=>{let n=e.length===1?e[0]:t.reduce((r,s,i)=>r+(o=>{if(o._$cssResult$===!0)return o.cssText;if(typeof o=="number")return o;throw Error("Value passed to 'css' function must be a 'css' function result: "+o+". Use 'unsafeCSS' to pass non-literal values, but take care to ensure page security.")})(s)+e[i+1],e[0]);return new We(n,e,Jt)},Bn=(e,t)=>{if(lt)e.adoptedStyleSheets=t.map(n=>n instanceof CSSStyleSheet?n:n.styleSheet);else for(let n of t){let r=document.createElement("style"),s=at.litNonce;s!==void 0&&r.setAttribute("nonce",s),r.textContent=n.cssText,e.appendChild(r)}},Qt=lt?e=>e:e=>e instanceof CSSStyleSheet?(t=>{let n="";for(let r of t.cssRules)n+=r.cssText;return Un(n)})(e):e;var{is:hi,defineProperty:fi,getOwnPropertyDescriptor:gi,getOwnPropertyNames:bi,getOwnPropertySymbols:vi,getPrototypeOf:xi}=Object,pt=globalThis,Kn=pt.trustedTypes,yi=Kn?Kn.emptyScript:"",wi=pt.reactiveElementPolyfillSupport,qe=(e,t)=>e,en={toAttribute(e,t){switch(t){case Boolean:e=e?yi:null;break;case Object:case Array:e=e==null?e:JSON.stringify(e)}return e},fromAttribute(e,t){let n=e;switch(t){case Boolean:n=e!==null;break;case Number:n=e===null?null:Number(e);break;case Object:case Array:try{n=JSON.parse(e)}catch{n=null}}return n}},Fn=(e,t)=>!hi(e,t),jn={attribute:!0,type:String,converter:en,reflect:!1,useDefault:!1,hasChanged:Fn};Symbol.metadata??=Symbol("metadata"),pt.litPropertyMetadata??=new WeakMap;var ne=class extends HTMLElement{static addInitializer(t){this._$Ei(),(this.l??=[]).push(t)}static get observedAttributes(){return this.finalize(),this._$Eh&&[...this._$Eh.keys()]}static createProperty(t,n=jn){if(n.state&&(n.attribute=!1),this._$Ei(),this.prototype.hasOwnProperty(t)&&((n=Object.create(n)).wrapped=!0),this.elementProperties.set(t,n),!n.noAccessor){let r=Symbol(),s=this.getPropertyDescriptor(t,r,n);s!==void 0&&fi(this.prototype,t,s)}}static getPropertyDescriptor(t,n,r){let{get:s,set:i}=gi(this.prototype,t)??{get(){return this[n]},set(o){this[n]=o}};return{get:s,set(o){let l=s?.call(this);i?.call(this,o),this.requestUpdate(t,l,r)},configurable:!0,enumerable:!0}}static getPropertyOptions(t){return this.elementProperties.get(t)??jn}static _$Ei(){if(this.hasOwnProperty(qe("elementProperties")))return;let t=xi(this);t.finalize(),t.l!==void 0&&(this.l=[...t.l]),this.elementProperties=new Map(t.elementProperties)}static finalize(){if(this.hasOwnProperty(qe("finalized")))return;if(this.finalized=!0,this._$Ei(),this.hasOwnProperty(qe("properties"))){let n=this.properties,r=[...bi(n),...vi(n)];for(let s of r)this.createProperty(s,n[s])}let t=this[Symbol.metadata];if(t!==null){let n=litPropertyMetadata.get(t);if(n!==void 0)for(let[r,s]of n)this.elementProperties.set(r,s)}this._$Eh=new Map;for(let[n,r]of this.elementProperties){let s=this._$Eu(n,r);s!==void 0&&this._$Eh.set(s,n)}this.elementStyles=this.finalizeStyles(this.styles)}static finalizeStyles(t){let n=[];if(Array.isArray(t)){let r=new Set(t.flat(1/0).reverse());for(let s of r)n.unshift(Qt(s))}else t!==void 0&&n.push(Qt(t));return n}static _$Eu(t,n){let r=n.attribute;return r===!1?void 0:typeof r=="string"?r:typeof t=="string"?t.toLowerCase():void 0}constructor(){super(),this._$Ep=void 0,this.isUpdatePending=!1,this.hasUpdated=!1,this._$Em=null,this._$Ev()}_$Ev(){this._$ES=new Promise(t=>this.enableUpdating=t),this._$AL=new Map,this._$E_(),this.requestUpdate(),this.constructor.l?.forEach(t=>t(this))}addController(t){(this._$EO??=new Set).add(t),this.renderRoot!==void 0&&this.isConnected&&t.hostConnected?.()}removeController(t){this._$EO?.delete(t)}_$E_(){let t=new Map,n=this.constructor.elementProperties;for(let r of n.keys())this.hasOwnProperty(r)&&(t.set(r,this[r]),delete this[r]);t.size>0&&(this._$Ep=t)}createRenderRoot(){let t=this.shadowRoot??this.attachShadow(this.constructor.shadowRootOptions);return Bn(t,this.constructor.elementStyles),t}connectedCallback(){this.renderRoot??=this.createRenderRoot(),this.enableUpdating(!0),this._$EO?.forEach(t=>t.hostConnected?.())}enableUpdating(t){}disconnectedCallback(){this._$EO?.forEach(t=>t.hostDisconnected?.())}attributeChangedCallback(t,n,r){this._$AK(t,r)}_$ET(t,n){let r=this.constructor.elementProperties.get(t),s=this.constructor._$Eu(t,r);if(s!==void 0&&r.reflect===!0){let i=(r.converter?.toAttribute!==void 0?r.converter:en).toAttribute(n,r.type);this._$Em=t,i==null?this.removeAttribute(s):this.setAttribute(s,i),this._$Em=null}}_$AK(t,n){let r=this.constructor,s=r._$Eh.get(t);if(s!==void 0&&this._$Em!==s){let i=r.getPropertyOptions(s),o=typeof i.converter=="function"?{fromAttribute:i.converter}:i.converter?.fromAttribute!==void 0?i.converter:en;this._$Em=s;let l=o.fromAttribute(n,i.type);this[s]=l??this._$Ej?.get(s)??l,this._$Em=null}}requestUpdate(t,n,r,s=!1,i){if(t!==void 0){let o=this.constructor;if(s===!1&&(i=this[t]),r??=o.getPropertyOptions(t),!((r.hasChanged??Fn)(i,n)||r.useDefault&&r.reflect&&i===this._$Ej?.get(t)&&!this.hasAttribute(o._$Eu(t,r))))return;this.C(t,n,r)}this.isUpdatePending===!1&&(this._$ES=this._$EP())}C(t,n,{useDefault:r,reflect:s,wrapped:i},o){r&&!(this._$Ej??=new Map).has(t)&&(this._$Ej.set(t,o??n??this[t]),i!==!0||o!==void 0)||(this._$AL.has(t)||(this.hasUpdated||r||(n=void 0),this._$AL.set(t,n)),s===!0&&this._$Em!==t&&(this._$Eq??=new Set).add(t))}async _$EP(){this.isUpdatePending=!0;try{await this._$ES}catch(n){Promise.reject(n)}let t=this.scheduleUpdate();return t!=null&&await t,!this.isUpdatePending}scheduleUpdate(){return this.performUpdate()}performUpdate(){if(!this.isUpdatePending)return;if(!this.hasUpdated){if(this.renderRoot??=this.createRenderRoot(),this._$Ep){for(let[s,i]of this._$Ep)this[s]=i;this._$Ep=void 0}let r=this.constructor.elementProperties;if(r.size>0)for(let[s,i]of r){let{wrapped:o}=i,l=this[s];o!==!0||this._$AL.has(s)||l===void 0||this.C(s,void 0,i,l)}}let t=!1,n=this._$AL;try{t=this.shouldUpdate(n),t?(this.willUpdate(n),this._$EO?.forEach(r=>r.hostUpdate?.()),this.update(n)):this._$EM()}catch(r){throw t=!1,this._$EM(),r}t&&this._$AE(n)}willUpdate(t){}_$AE(t){this._$EO?.forEach(n=>n.hostUpdated?.()),this.hasUpdated||(this.hasUpdated=!0,this.firstUpdated(t)),this.updated(t)}_$EM(){this._$AL=new Map,this.isUpdatePending=!1}get updateComplete(){return this.getUpdateComplete()}getUpdateComplete(){return this._$ES}shouldUpdate(t){return!0}update(t){this._$Eq&&=this._$Eq.forEach(n=>this._$ET(n,this[n])),this._$EM()}updated(t){}firstUpdated(t){}};ne.elementStyles=[],ne.shadowRootOptions={mode:"open"},ne[qe("elementProperties")]=new Map,ne[qe("finalized")]=new Map,wi?.({ReactiveElement:ne}),(pt.reactiveElementVersions??=[]).push("2.1.2");var nn=globalThis,Wn=e=>e,ct=nn.trustedTypes,qn=ct?ct.createPolicy("lit-html",{createHTML:e=>e}):void 0,rn="$lit$",re=`lit$${Math.random().toFixed(9).slice(2)}$`,sn="?"+re,$i=`<${sn}>`,ge=document,Ze=()=>ge.createComment(""),Ge=e=>e===null||typeof e!="object"&&typeof e!="function",on=Array.isArray,Jn=e=>on(e)||typeof e?.[Symbol.iterator]=="function",tn=`[ 	
+\f\r]`,Ye=/<(?:(!--|\/[^a-zA-Z])|(\/?[a-zA-Z][^>\s]*)|(\/?$))/g,Yn=/-->/g,Zn=/>/g,he=RegExp(`>|${tn}(?:([^\\s"'>=/]+)(${tn}*=${tn}*(?:[^ 	
+\f\r"'\`<>=]|("|')|))|$)`,"g"),Gn=/'/g,In=/"/g,Qn=/^(?:script|style|textarea|title)$/i,an=e=>(t,...n)=>({_$litType$:e,strings:t,values:n}),a=an(1),U=an(2),ba=an(3),O=Symbol.for("lit-noChange"),d=Symbol.for("lit-nothing"),Xn=new WeakMap,fe=ge.createTreeWalker(ge,129);function er(e,t){if(!on(e)||!e.hasOwnProperty("raw"))throw Error("invalid template strings array");return qn!==void 0?qn.createHTML(t):t}var tr=(e,t)=>{let n=e.length-1,r=[],s,i=t===2?"<svg>":t===3?"<math>":"",o=Ye;for(let l=0;l<n;l++){let p=e[l],c,u,h=-1,m=0;for(;m<p.length&&(o.lastIndex=m,u=o.exec(p),u!==null);)m=o.lastIndex,o===Ye?u[1]==="!--"?o=Yn:u[1]!==void 0?o=Zn:u[2]!==void 0?(Qn.test(u[2])&&(s=RegExp("</"+u[2],"g")),o=he):u[3]!==void 0&&(o=he):o===he?u[0]===">"?(o=s??Ye,h=-1):u[1]===void 0?h=-2:(h=o.lastIndex-u[2].length,c=u[1],o=u[3]===void 0?he:u[3]==='"'?In:Gn):o===In||o===Gn?o=he:o===Yn||o===Zn?o=Ye:(o=he,s=void 0);let f=o===he&&e[l+1].startsWith("/>")?" ":"";i+=o===Ye?p+$i:h>=0?(r.push(c),p.slice(0,h)+rn+p.slice(h)+re+f):p+re+(h===-2?l:f)}return[er(e,i+(e[n]||"<?>")+(t===2?"</svg>":t===3?"</math>":"")),r]},Ie=class e{constructor({strings:t,_$litType$:n},r){let s;this.parts=[];let i=0,o=0,l=t.length-1,p=this.parts,[c,u]=tr(t,n);if(this.el=e.createElement(c,r),fe.currentNode=this.el.content,n===2||n===3){let h=this.el.content.firstChild;h.replaceWith(...h.childNodes)}for(;(s=fe.nextNode())!==null&&p.length<l;){if(s.nodeType===1){if(s.hasAttributes())for(let h of s.getAttributeNames())if(h.endsWith(rn)){let m=u[o++],f=s.getAttribute(h).split(re),g=/([.?@])?(.*)/.exec(m);p.push({type:1,index:i,name:g[2],strings:f,ctor:g[1]==="."?dt:g[1]==="?"?mt:g[1]==="@"?ht:ve}),s.removeAttribute(h)}else h.startsWith(re)&&(p.push({type:6,index:i}),s.removeAttribute(h));if(Qn.test(s.tagName)){let h=s.textContent.split(re),m=h.length-1;if(m>0){s.textContent=ct?ct.emptyScript:"";for(let f=0;f<m;f++)s.append(h[f],Ze()),fe.nextNode(),p.push({type:2,index:++i});s.append(h[m],Ze())}}}else if(s.nodeType===8)if(s.data===sn)p.push({type:2,index:i});else{let h=-1;for(;(h=s.data.indexOf(re,h+1))!==-1;)p.push({type:7,index:i}),h+=re.length-1}i++}}static createElement(t,n){let r=ge.createElement("template");return r.innerHTML=t,r}};function be(e,t,n=e,r){if(t===O)return t;let s=r!==void 0?n._$Co?.[r]:n._$Cl,i=Ge(t)?void 0:t._$litDirective$;return s?.constructor!==i&&(s?._$AO?.(!1),i===void 0?s=void 0:(s=new i(e),s._$AT(e,n,r)),r!==void 0?(n._$Co??=[])[r]=s:n._$Cl=s),s!==void 0&&(t=be(e,s._$AS(e,t.values),s,r)),t}var ut=class{constructor(t,n){this._$AV=[],this._$AN=void 0,this._$AD=t,this._$AM=n}get parentNode(){return this._$AM.parentNode}get _$AU(){return this._$AM._$AU}u(t){let{el:{content:n},parts:r}=this._$AD,s=(t?.creationScope??ge).importNode(n,!0);fe.currentNode=s;let i=fe.nextNode(),o=0,l=0,p=r[0];for(;p!==void 0;){if(o===p.index){let c;p.type===2?c=new Ce(i,i.nextSibling,this,t):p.type===1?c=new p.ctor(i,p.name,p.strings,this,t):p.type===6&&(c=new ft(i,this,t)),this._$AV.push(c),p=r[++l]}o!==p?.index&&(i=fe.nextNode(),o++)}return fe.currentNode=ge,s}p(t){let n=0;for(let r of this._$AV)r!==void 0&&(r.strings!==void 0?(r._$AI(t,r,n),n+=r.strings.length-2):r._$AI(t[n])),n++}},Ce=class e{get _$AU(){return this._$AM?._$AU??this._$Cv}constructor(t,n,r,s){this.type=2,this._$AH=d,this._$AN=void 0,this._$AA=t,this._$AB=n,this._$AM=r,this.options=s,this._$Cv=s?.isConnected??!0}get parentNode(){let t=this._$AA.parentNode,n=this._$AM;return n!==void 0&&t?.nodeType===11&&(t=n.parentNode),t}get startNode(){return this._$AA}get endNode(){return this._$AB}_$AI(t,n=this){t=be(this,t,n),Ge(t)?t===d||t==null||t===""?(this._$AH!==d&&this._$AR(),this._$AH=d):t!==this._$AH&&t!==O&&this._(t):t._$litType$!==void 0?this.$(t):t.nodeType!==void 0?this.T(t):Jn(t)?this.k(t):this._(t)}O(t){return this._$AA.parentNode.insertBefore(t,this._$AB)}T(t){this._$AH!==t&&(this._$AR(),this._$AH=this.O(t))}_(t){this._$AH!==d&&Ge(this._$AH)?this._$AA.nextSibling.data=t:this.T(ge.createTextNode(t)),this._$AH=t}$(t){let{values:n,_$litType$:r}=t,s=typeof r=="number"?this._$AC(t):(r.el===void 0&&(r.el=Ie.createElement(er(r.h,r.h[0]),this.options)),r);if(this._$AH?._$AD===s)this._$AH.p(n);else{let i=new ut(s,this),o=i.u(this.options);i.p(n),this.T(o),this._$AH=i}}_$AC(t){let n=Xn.get(t.strings);return n===void 0&&Xn.set(t.strings,n=new Ie(t)),n}k(t){on(this._$AH)||(this._$AH=[],this._$AR());let n=this._$AH,r,s=0;for(let i of t)s===n.length?n.push(r=new e(this.O(Ze()),this.O(Ze()),this,this.options)):r=n[s],r._$AI(i),s++;s<n.length&&(this._$AR(r&&r._$AB.nextSibling,s),n.length=s)}_$AR(t=this._$AA.nextSibling,n){for(this._$AP?.(!1,!0,n);t!==this._$AB;){let r=Wn(t).nextSibling;Wn(t).remove(),t=r}}setConnected(t){this._$AM===void 0&&(this._$Cv=t,this._$AP?.(t))}},ve=class{get tagName(){return this.element.tagName}get _$AU(){return this._$AM._$AU}constructor(t,n,r,s,i){this.type=1,this._$AH=d,this._$AN=void 0,this.element=t,this.name=n,this._$AM=s,this.options=i,r.length>2||r[0]!==""||r[1]!==""?(this._$AH=Array(r.length-1).fill(new String),this.strings=r):this._$AH=d}_$AI(t,n=this,r,s){let i=this.strings,o=!1;if(i===void 0)t=be(this,t,n,0),o=!Ge(t)||t!==this._$AH&&t!==O,o&&(this._$AH=t);else{let l=t,p,c;for(t=i[0],p=0;p<i.length-1;p++)c=be(this,l[r+p],n,p),c===O&&(c=this._$AH[p]),o||=!Ge(c)||c!==this._$AH[p],c===d?t=d:t!==d&&(t+=(c??"")+i[p+1]),this._$AH[p]=c}o&&!s&&this.j(t)}j(t){t===d?this.element.removeAttribute(this.name):this.element.setAttribute(this.name,t??"")}},dt=class extends ve{constructor(){super(...arguments),this.type=3}j(t){this.element[this.name]=t===d?void 0:t}},mt=class extends ve{constructor(){super(...arguments),this.type=4}j(t){this.element.toggleAttribute(this.name,!!t&&t!==d)}},ht=class extends ve{constructor(t,n,r,s,i){super(t,n,r,s,i),this.type=5}_$AI(t,n=this){if((t=be(this,t,n,0)??d)===O)return;let r=this._$AH,s=t===d&&r!==d||t.capture!==r.capture||t.once!==r.once||t.passive!==r.passive,i=t!==d&&(r===d||s);s&&this.element.removeEventListener(this.name,this,r),i&&this.element.addEventListener(this.name,this,t),this._$AH=t}handleEvent(t){typeof this._$AH=="function"?this._$AH.call(this.options?.host??this.element,t):this._$AH.handleEvent(t)}},ft=class{constructor(t,n,r){this.element=t,this.type=6,this._$AN=void 0,this._$AM=n,this.options=r}get _$AU(){return this._$AM._$AU}_$AI(t){be(this,t)}},nr={M:rn,P:re,A:sn,C:1,L:tr,R:ut,D:Jn,V:be,I:Ce,H:ve,N:mt,U:ht,B:dt,F:ft},_i=nn.litHtmlPolyfillSupport;_i?.(Ie,Ce),(nn.litHtmlVersions??=[]).push("3.3.3");var rr=(e,t,n)=>{let r=n?.renderBefore??t,s=r._$litPart$;if(s===void 0){let i=n?.renderBefore??null;r._$litPart$=s=new Ce(t.insertBefore(Ze(),i),i,void 0,n??{})}return s._$AI(e),s};var ln=globalThis,D=class extends ne{constructor(){super(...arguments),this.renderOptions={host:this},this._$Do=void 0}createRenderRoot(){let t=super.createRenderRoot();return this.renderOptions.renderBefore??=t.firstChild,t}update(t){let n=this.render();this.hasUpdated||(this.renderOptions.isConnected=this.isConnected),super.update(t),this._$Do=rr(n,this.renderRoot,this.renderOptions)}connectedCallback(){super.connectedCallback(),this._$Do?.setConnected(!0)}disconnectedCallback(){super.disconnectedCallback(),this._$Do?.setConnected(!1)}render(){return O}};D._$litElement$=!0,D.finalized=!0,ln.litElementHydrateSupport?.({LitElement:D});var Si=ln.litElementPolyfillSupport;Si?.({LitElement:D});(ln.litElementVersions??=[]).push("4.2.2");var Ee=["unavailable","unknown"];var sr={mode:["off","observe"],reason:["inactive","no_demand","demand","rise"],recommendation:["short_cycling","low_spread"]};var ir="heizplan",or=2e3,ki=3e4;function Z(e){if(e instanceof Error)return e.message;if(typeof e=="object"&&e!==null){let t=e;if(typeof t.message=="string")return t.message;if(typeof t.error?.message=="string")return t.error.message;if(typeof t.code=="string")return t.code}return String(e)}function gt(e){return e.api_version===1}function ar(e,t){let n=!1,r=null,s,i=or,o=()=>{n||(clearTimeout(s),s=setTimeout(()=>{p()},i),i=Math.min(i*2,ki))},l=c=>{if("stopped"in c){r=null,t.error("Heizplan wird neu geladen …"),o();return}i=or,t.update(c)},p=async()=>{try{let c=await e.connection.subscribeMessage(l,{type:"heizplan/subscribe",partial:!0});if(n){await c().catch(()=>{});return}r=c}catch(c){t.error(Z(c)),o()}};return p(),()=>{n=!0,clearTimeout(s);let c=r;r=null,c&&c().catch(()=>{})}}function lr(e){return e.callWS({type:"heizplan/state"})}var He=class{constructor(t){this.hass=t}action(t,n,r){return this.hass().callWS({type:"call_service",domain:t,service:n,service_data:r})}call(t,n={}){return this.action(ir,t,n)}async callWithResponse(t,n={}){return(await this.hass().callWS({type:"call_service",domain:ir,service:t,service_data:n,return_response:!0})).response}setPlan(t,n){return this.call("set_plan",{entity_id:t,plan:n})}deletePlan(t){return this.call("delete_plan",{entity_id:t})}boost(t){return this.call("boost",{entity_id:t})}resetOverride(t){return this.call("reset_override",{entity_id:t})}setSettings(t){return this.call("set_settings",{values:t})}setOrder(t){return this.call("set_order",{entity_id:t})}setAbsence(t,n){return this.call("set_absence",{...n?{}:{id:t.id},name:t.name,start:t.start,end:t.end,temperature:t.temp,temperatures:t.temps})}endAbsence(t){return this.call("end_absence",t===void 0?{}:{id:t})}exportData(){return this.callWithResponse("export")}importData(t,n){return this.callWithResponse("import",{data:t,include_settings:n})}async backup(){return(await this.callWithResponse("backup")).rooms}setHeatSourceMode(t,n){return this.action("select","select_option",{entity_id:t,option:n})}toggle(t){return this.action("switch","toggle",{entity_id:t})}setTemperature(t,n){return this.action("climate","set_temperature",{entity_id:t,temperature:n})}setPreset(t,n){return this.action("climate","set_preset_mode",{entity_id:t,preset_mode:n})}};var Ai={none:"Kein Preset",eco:"Eco",away:"Abwesend",boost:"Boost",comfort:"Komfort",home:"Zuhause",sleep:"Schlafen",activity:"Aktivität",baby:"Baby"},pr={towards:"nähert sich",away_from:"entfernt sich",stationary:"unverändert",arrived:"angekommen",unknown:"unbekannt"};function k(e){if(e==null||e==="")return"–";let t=Number(e);return Number.isNaN(t)?"–":t.toFixed(1).replace(".",",")}function Te(e){return`${Number.isInteger(e)?String(e):k(e)}°`}function se(e){return e?Ai[e]??e.charAt(0).toUpperCase()+e.slice(1):""}var z=e=>"preset"in e;function B(e,t={}){if(!e)return"–";if(!z(e))return Te(e.temp);let n=t[e.preset];return n!==void 0?`${se(e.preset)} ${Te(n)}`:se(e.preset)}var Ci={sleep:"weather-night",eco:"leaf",away:"home-export-outline",boost:"rocket-launch",comfort:"sofa",home:"home-outline",activity:"run",baby:"baby-face-outline"};function cr(e,t){if(!e)return[];if(!z(e))return[{text:Te(e.temp)}];let n=t[e.preset],r=se(e.preset),s=Ci[e.preset],i=n!==void 0?Te(n):void 0;return s?i?[{icon:s,text:i},{text:i},{icon:s,text:""}]:[{icon:s,text:r},{icon:s,text:""}]:i?[{text:`${r} ${i}`},{text:i},{text:r}]:[{text:r}]}var cn=17,ur=(e,t,n=6.6)=>t>=e.text.length*n+(e.icon?cn:0)+8;var dr={stops:[[16,"#55769f"],[18,"#81a1c1"],[19.5,"#a3c4bc"],[21,"#ebcb8b"],[22.5,"#d08770"],[24,"#b5555f"]],presets:{eco:"#a3be8c",away:"#9aa5b1",boost:"#bf616a",comfort:"#d08770",home:"#8fbcbb",sleep:"#62749a",activity:"#ebcb8b",baby:"#b48ead"}},mr={stops:[[16,"#3d6fae"],[18,"#5a8fc8"],[19.5,"#5fae9f"],[21,"#e3b34a"],[22.5,"#d9703c"],[24,"#b93a44"]],presets:{eco:"#78ad5e",away:"#8794a6",boost:"#c0434c",comfort:"#d9703c",home:"#47a39c",sleep:"#5565a8",activity:"#e3b34a",baby:"#a8749a"}},vt={nord:{name:"Nordisch",...dr,active:mr},nord_kraeftig:{name:"Nordisch (kräftig)",...mr},nord_sanft:{name:"Nordisch (sanft)",...dr},regenbogen:{name:"Regenbogen",stops:[[16,"#2f7fe0"],[18,"#1fb5c9"],[19.5,"#3cc77a"],[21,"#d9c62b"],[23,"#e2552a"]],presets:{eco:"#43a047",away:"#78909c",boost:"#dc3431",comfort:"#fb8c00",home:"#26a69a",sleep:"#5c6bc0",activity:"#f9a825",baby:"#ec407a"}},glut:{name:"Glut",stops:[[16,"#fbe9d0"],[18,"#fcc98a"],[20,"#f8994a"],[21.5,"#ec6a2c"],[23,"#c8341f"],[25,"#8a1c16"]],presets:{eco:"#8aa88d",away:"#b0b3b8",boost:"#8a1c16",comfort:"#e86a1c",home:"#c9a678",sleep:"#6f7396",activity:"#e0a93b",baby:"#cf8aa5"}},ozean:{name:"Ozean",stops:[[16,"#1b5e7a"],[18,"#2f8f9d"],[19.5,"#78c2b5"],[21,"#e9d8a6"],[22.5,"#ee9b6b"],[24,"#c93f52"]],presets:{eco:"#5fa777",away:"#94a3ab",boost:"#c93f52",comfort:"#ee9b6b",home:"#2f8f9d",sleep:"#4a5a8c",activity:"#e9c46a",baby:"#e5989b"}},pastell:{name:"Pastell",stops:[[16,"#a9c8ec"],[18,"#b5e0dc"],[19.5,"#cfe8b8"],[21,"#f7e1a1"],[22.5,"#f6bd9b"],[24,"#ef9a9a"]],presets:{eco:"#b9dfb0",away:"#d3d7dc",boost:"#ef9a9a",comfort:"#f6c79b",home:"#a8dcd6",sleep:"#c4c6ea",activity:"#f8de9c",baby:"#f4c2d7"}},mono:{name:"Monochrom",stops:[[16,"#dfe7ee"],[18,"#b7c8d6"],[20,"#7f9bb3"],[22,"#4d6f8c"],[24,"#25445f"]],presets:{eco:"#8fa89a",away:"#c4c8cc",boost:"#25445f",comfort:"#5f7f99",home:"#9db2c2",sleep:"#6b6f8a",activity:"#a39a7a",baby:"#a58d9b"}}},hr="nord",xt="var(--divider-color, #ccc)",Ei="#8d6e63";function wt(e){return vt[e??hr]??vt[hr]}var yt=e=>[parseInt(e.slice(1,3),16),parseInt(e.slice(3,5),16),parseInt(e.slice(5,7),16)],vr=e=>`#${e.map(t=>Math.round(t).toString(16).padStart(2,"0")).join("")}`;function Hi(e,t){if(e==null)return xt;let n=t.stops,r=n[0],s=n[n.length-1];if(!r||!s)return xt;if(e<=r[0])return r[1];if(e>=s[0])return s[1];for(let i=1;i<n.length;i++){let[o,l]=n[i];if(e<=o){let[p,c]=n[i-1],u=(e-p)/(o-p),h=yt(c),m=yt(l);return vr(h.map((f,g)=>f+((m[g]??f)-f)*u))}}return s[1]}function xe(e,t){return e?z(e)?t.presets[e.preset]??Ei:Hi(e.temp,t):xt}function Ti(e){if(!e.startsWith("#"))return e;let[t,n,r]=yt(e).map(g=>g/255),s=Math.max(t,n,r),i=Math.min(t,n,r),o=0,l=0,p=(s+i)/2;if(s!==i){let g=s-i;l=p>.5?g/(2-s-i):g/(s+i),o=s===t?(n-r)/g+(n<r?6:0):s===n?(r-t)/g+2:(t-n)/g+4,o/=6}let c=Math.min(1,l*1.45+.12),u=Math.max(.28,Math.min(.62,p*.94)),h=u<.5?u*(1+c):u+c-u*c,m=2*u-h,f=g=>{let y=(g+1)%1;return y<1/6?m+(h-m)*6*y:y<1/2?h:y<2/3?m+(h-m)*(2/3-y)*6:m};return vr([f(o+1/3),f(o),f(o-1/3)].map(g=>g*255))}function Re(e,t){return e?t.active?xe(e,t.active):Ti(xe(e,t)):xt}var bt="#ffffff",fr="#000000";function gr(e){let[t,n,r]=yt(e).map(s=>{let i=s/255;return i<=.03928?i/12.92:Math.pow((i+.055)/1.055,2.4)});return .2126*t+.7152*n+.0722*r}function br(e,t){let[n,r]=[gr(e),gr(t)].sort((s,i)=>i-s);return(n+.05)/(r+.05)}function Xe(e){return e.startsWith("#")?br(e,bt)>=br(e,fr)?bt:fr:bt}var un=e=>e===bt;var Ri="better_thermostat";function Pe(e,t,n){return e.find(r=>r?.platform==="heizplan"&&r.translation_key===n&&r.entity_id.startsWith(`${t}.`))?.entity_id}function yr(e,t){if(Array.isArray(t.entities))return t.entities.filter(r=>e.states[r]);let n=t.exclude??[];return Object.keys(e.states).filter(r=>{if(!r.startsWith("climate."))return!1;let s=e.entities[r];return!t.all_climate&&s?.platform!==Ri?!1:!n.includes(r)&&!s?.hidden})}function Me(e,t){let n=e.entities[t],r=n?.area_id;return!r&&n?.device_id&&(r=e.devices[n.device_id]?.area_id),(r?e.areas[r]?.name:void 0)??e.states[t]?.attributes.friendly_name??t}function $t(e,t){return(e.states[t]?.attributes.preset_modes??[]).filter(n=>n&&n!=="none")}var Pi={eco:["eco"],away:["away","abwesend"],boost:["boost"],comfort:["comfort","komfort"],home:["home","zuhause"],sleep:["sleep","schlaf"],activity:["activity","aktiv"],baby:["baby"]},Mi=/^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/;function wr(e){let t;if(typeof e=="number")t=e;else if(typeof e=="string"&&Mi.test(e.trim()))t=Number(e.trim());else return null;return Number.isFinite(t)?t:null}function Li(e){let t=e;if(typeof t=="string")try{t=JSON.parse(t)}catch{return{}}if(typeof t!="object"||t===null||Array.isArray(t))return{};let n={};for(let[r,s]of Object.entries(t)){let i=wr(s);i!==null&&(n[r.toLowerCase()]=i)}return n}var zi=(e,t,n)=>`${e} ${t??""} ${n??""}`.toLowerCase();function Di(e){let t={};for(let[n,r]of e){if(!n.includes("preset")&&!n.includes("voreinstellung"))continue;let s=wr(r);if(s!==null)for(let[i,o]of Object.entries(Pi))t[i]===void 0&&o.some(l=>n.includes(l))&&(t[i]=s)}return t}var xr=new WeakMap;function Ni(e,t){let n=xr.get(e.entities);if(!n){n=new Map;for(let[r,s]of Object.entries(e.entities)){let i=s?.device_id;if(!r.startsWith("number.")||!i)continue;let o=n.get(i)??[];o.push(r),n.set(i,o)}xr.set(e.entities,n)}return n.get(t)??[]}function Vi(e,t){let n=Li(e.states[t]?.attributes.bt_preset_temperatures),r=e.entities[t]?.device_id;if(!r)return n;let s=[];for(let i of Ni(e,r)){let o=e.states[i];o&&s.push([zi(i,e.entities[i]?.translation_key,o.attributes.friendly_name),o.state])}return{...Di(s),...n}}function _t(e,t,n){let r=t?.heat[n];return r?r.preset_temperatures:e?Vi(e,n):{}}var St=(e,t)=>e.states[t]?.attributes.friendly_name??t,Oi=e=>e.includes("nearest")||e.includes("nachstgelegen");function $r(e){let t=e.entities,n=i=>{let o=t[i]?.translation_key;if(o)return o==="nearest_dist_to_zone"||o==="dist_to_zone";let l=e.states[i]?.attributes;return l?.device_class==="distance"||["km","m","mi","ft"].includes(l?.unit_of_measurement??"")},r=Object.keys(e.states).filter(i=>i.startsWith("sensor.")&&t[i]?.platform==="proximity"&&n(i));r.length||(r=Object.keys(e.states).filter(i=>i.startsWith("sensor.")&&i.endsWith("_distance")&&i.includes("nearest")));let s=i=>t[i]?.translation_key==="nearest_dist_to_zone"||Oi(i)?0:1;return r.sort((i,o)=>s(i)-s(o)||i.localeCompare(o))}function kt(e){return Object.keys(e.states).filter(t=>t.startsWith("person."))}function _r(e){return Object.keys(e.services.notify??{}).filter(t=>t.startsWith("mobile_app_")).map(t=>({value:`notify.${t}`,label:t.slice(11)}))}function Ui(e){return e.replace(/ß/g,"ss").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g,"_").replace(/^_+|_+$/g,"")}function Sr(e,t,n){let r="notify.mobile_app_";if(!t.startsWith(r))return[];let s=t.slice(r.length);return n.filter(i=>{let o=e.entities[i]?.device_id,l=o?e.devices[o]?.name:void 0;return!!l&&Ui(l)===s})}function kr(e){return Object.keys(e.states).filter(t=>t.startsWith("notify.")).map(t=>({value:t,label:St(e,t)}))}function Ar(e){return Object.keys(e.states).filter(t=>t.startsWith("weather.")||t.startsWith("sensor.")&&e.states[t]?.attributes.device_class==="temperature").map(t=>({value:t,label:St(e,t)})).sort((t,n)=>Number(n.value.startsWith("weather."))-Number(t.value.startsWith("weather."))||t.label.localeCompare(n.label,"de"))}function Cr(e){return Object.keys(e.states).filter(t=>t.startsWith("calendar.")).map(t=>({value:t,label:St(e,t),holiday:e.entities[t]?.platform==="holiday"})).sort((t,n)=>Number(n.holiday)-Number(t.holiday)).map(({value:t,label:n})=>({value:t,label:n}))}function Er(e){return Object.keys(e.states).filter(t=>t.startsWith("notify.")&&(e.entities[t]?.platform??"file")==="file").map(t=>({value:t,label:St(e,t)}))}var E=["Mo","Di","Mi","Do","Fr","Sa","So"],X=["Montag","Dienstag","Mittwoch","Donnerstag","Freitag","Samstag","Sonntag"],Tr=null,dn=null,Hr=null;function Le(e){Tr=e??null}function L(e,t=Tr){let n=e instanceof Date?e:new Date(e);if(!t||Number.isNaN(n.getTime()))return new Date(n.getTime());try{(Hr!==t||!dn)&&(dn=new Intl.DateTimeFormat("en-CA",{timeZone:t,year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"}),Hr=t);let r={};for(let s of dn.formatToParts(n))r[s.type]=Number(s.value);return new Date(r.year??1970,(r.month??1)-1,r.day??1,(r.hour??0)%24,r.minute??0,r.second??0)}catch{return new Date(n.getTime())}}var At=()=>L(new Date(Date.now())),C=e=>String(e).padStart(2,"0");function W(e){let[t,n]=e.split(":").map(Number);return(t??0)*60+(n??0)||0}function K(e){let t=Math.max(0,Math.min(1439,Math.round(e)));return`${C(Math.floor(t/60))}:${C(t%60)}`}var Rr=e=>e.getHours()*60+e.getMinutes(),w=e=>`${e.getFullYear()}-${C(e.getMonth()+1)}-${C(e.getDate())}`;function N(e){let[t,n,r]=e.split("-").map(Number);return new Date(t??1970,(n??1)-1,r??1)}var A=e=>(e.getDay()+6)%7;function j(e,t){let n=new Date(e.getTime());return n.setDate(n.getDate()+t),n}var q=(e,t)=>j(t,(e-A(t)+7)%7),F=e=>`${C(e.getDate())}.${C(e.getMonth()+1)}.`,mn=(e,t)=>Math.round((N(w(e)).getTime()-N(w(t)).getTime())/864e5);function Je(e,t){let n=mn(e,t);return`${n===0?"heute":n===1?"morgen":E[A(e)]}, ${F(e)}`}var J=e=>`${w(e)}T${C(e.getHours())}:${C(e.getMinutes())}`;function hn(e){let[t="1970-01-01",n="00:00"]=e.split("T"),r=N(t),[s,i]=n.split(":").map(Number);return r.setHours(s??0,i??0,0,0),r}function Qe(e){let t=hn(e);return`${E[A(t)]} ${F(t)} ${e.slice(11,16)}`}function ae(e){let t=L(new Date(e));return Number.isNaN(t.getTime())?"":`${C(t.getHours())}:${C(t.getMinutes())}`}function ze(e,t){let n=L(new Date(e));return Number.isNaN(n.getTime())?"":w(n)===w(t)?ae(e):`${E[A(n)]} ${F(n)} ${ae(e)}`}function et(e){let t=Math.round(e/6e4);return`${Math.floor(t/60)}:${C(t%60)} h`}function Ct(e){let t,n=setTimeout(()=>{e(),t=setInterval(e,6e4)},6e4-Date.now()%6e4);return()=>{clearTimeout(n),clearInterval(t)}}var Ht={dates:new Map,weekday:null},ye=e=>structuredClone(e);function Et(){return{enabled:!0,days:Array.from({length:7},(e,t)=>t<5?[{t:"06:00",temp:21},{t:"08:30",temp:18},{t:"16:30",temp:21},{t:"22:00",temp:17}]:[{t:"08:00",temp:21},{t:"23:00",temp:17}]),exceptions:{}}}var Tt=e=>e.sort((t,n)=>t.t.localeCompare(n.t));function Pr(e){if(!Array.isArray(e))return[];let t=[];for(let n of e){let r=typeof n.t=="string"?n.t.slice(0,5):"";/^\d\d:\d\d$/.test(r)&&(typeof n.preset=="string"&&n.preset?t.push({t:r,preset:n.preset}):n.temp!==null&&n.temp!==void 0&&!Number.isNaN(Number(n.temp))&&t.push({t:r,temp:Number(n.temp)}))}return Tt(t)}function De(e,t){let n=e??Et(),r=Array.isArray(n.days)&&n.days.length===7?n.days:Et().days,s=w(t),i={};for(let[o,l]of Object.entries(n.exceptions))o>=s&&(i[o]=Pr(l));return{enabled:n.enabled,days:r.map(Pr),exceptions:i}}function Rt(e,t){return t.weekday!==null&&t.dates.has(w(e))}function Ne(e,t){return Rt(e,t)?t.dates.get(w(e))??null:null}function we(e,t,n){let r=Rt(t,n)?n.weekday:A(t);return e.days[r]??[]}function Mr(e,t,n){return e.exceptions[w(t)]??we(e,t,n)}function Bi(e,t,n){for(let r=1;r<=7;r++){let s=Mr(e,j(t,-r),n),i=s[s.length-1];if(i)return i}return null}function $e(e,t,n){let r=[],s=0,i=Bi(e,t,n);for(let o of Mr(e,t,n)){let l=W(o.t);l>s&&r.push({from:s,to:l,slot:i}),s=Math.max(s,l),i=o}return r.push({from:s,to:1440,slot:i}),r.filter(o=>o.to>o.from)}function Ve(e,t){let n=J(t);return e.filter(r=>r.end>n).sort((r,s)=>r.start.localeCompare(s.start))}function tt(e,t){let n=J(t);return e.find(r=>r.start<=n&&n<r.end)??null}var le=(e,t)=>e.temps[t]??e.temp;function Lr(e,t){let n=`${w(t)}T00:00`,r=`${w(j(t,1))}T00:00`;if(!(e.start<r&&e.end>n))return null;let s=e.start>n?W(e.start.slice(11)):0,i=e.end<r?W(e.end.slice(11)):1440;return i>s?{from:s,to:i}:null}function Pt(e,t,n){let r=s=>{let i=t.indexOf(s);return i<0?Number.MAX_SAFE_INTEGER:i};return[...e].sort((s,i)=>r(s)-r(i)||n(s).localeCompare(n(i),"de"))}function zr(e,t,n){let r=[...e],s=r.indexOf(t),i=n==="top"?0:s+n;return s<0||i<0||i>=r.length||s===i||(r.splice(s,1),r.splice(i,0,t)),r}function Dr(e,t,n){let r=[...e],s=r.indexOf(t),i=Math.max(0,Math.min(r.length-1,n));return s<0||s===i||(r.splice(s,1),r.splice(i,0,t)),r}var ie={ATTRIBUTE:1,CHILD:2,PROPERTY:3,BOOLEAN_ATTRIBUTE:4,EVENT:5,ELEMENT:6},Mt=e=>(...t)=>({_$litDirective$:e,values:t}),Oe=class{constructor(t){}get _$AU(){return this._$AM._$AU}_$AT(t,n,r){this._$Ct=t,this._$AM=n,this._$Ci=r}_$AS(t,n){return this.update(t,n)}update(t,n){return this.render(...n)}};var{I:ja}=nr;var Nr=e=>e.strings===void 0;var Ki={},Vr=(e,t=Ki)=>e._$AH=t;var Or=Mt(class extends Oe{constructor(e){if(super(e),e.type!==ie.PROPERTY&&e.type!==ie.ATTRIBUTE&&e.type!==ie.BOOLEAN_ATTRIBUTE)throw Error("The `live` directive is not allowed on child or event bindings");if(!Nr(e))throw Error("`live` bindings can only contain a single expression")}render(e){return e}update(e,[t]){if(t===O||t===d)return t;let n=e.element,r=e.name;if(e.type===ie.PROPERTY){if(t===n[r])return O}else if(e.type===ie.BOOLEAN_ATTRIBUTE){if(!!t===n.hasAttribute(r))return O}else if(e.type===ie.ATTRIBUTE&&n.getAttribute(r)===t+"")return O;return Vr(e),t}});var Ur={alert:"M13 14H11V9H13M13 18H11V16H13M1 21H23L12 2L1 21Z","arrow-down":"M11 4H13V16L18.5 10.5L19.92 11.92L12 19.84L4.08 11.92L5.5 10.5L11 16V4Z","door-open":"M12 3C10.89 3 10 3.89 10 5H3V19H2V21H22V19H21V5C21 3.89 20.11 3 19 3H12M12 5H19V19H12V5M5 11H7V13H5V11Z",download:"M5 20H19V18H5M19 9H15V3H9V9H5L12 16L19 9Z",upload:"M9 16H15V10H19L12 3L5 10H9M5 18H19V20H5V18Z","content-copy":"M19 21H8V7H19M19 5H8A2 2 0 0 0 6 7V21A2 2 0 0 0 8 23H19A2 2 0 0 0 21 21V7A2 2 0 0 0 19 5M16 1H4A2 2 0 0 0 2 3V17H4V3H16V1Z","arrow-left":"M20 11V13H8L13.5 18.5L12.08 19.92L4.16 12L12.08 4.08L13.5 5.5L8 11H20Z","arrow-right":"M4 11V13H16L10.5 18.5L11.92 19.92L19.84 12L11.92 4.08L10.5 5.5L16 11H4Z","arrow-up":"M13 20H11V8L5.5 13.5L4.08 12.08L12 4.16L19.92 12.08L18.5 13.5L13 8V20Z","bag-suitcase":"M5 7H19A2 2 0 0 1 21 9V20A2 2 0 0 1 19 22H5A2 2 0 0 1 3 20V9A2 2 0 0 1 5 7M9 3H15V5H9V3M10 11V18H8V11H10M16 11V18H14V11H16Z","calendar-star":"M19 19H5V8H19M16 1V3H8V1H6V3H5C3.89 3 3 3.89 3 5V19A2 2 0 0 0 5 21H19A2 2 0 0 0 21 19V5C21 3.89 20.1 3 19 3H18V1M10.88 12.88L8.5 12.11L10.88 11.34L11.65 8.96L12.42 11.34L14.8 12.11L12.42 12.88L11.65 15.26L10.88 12.88Z","chart-line":"M16 11.78L20.24 4.45L21.97 5.45L16.74 14.5L10.23 10.75L5.46 19H22V21H2V3H4V17.54L9.5 8L16 11.78Z",check:"M21 7L9 19L3.5 13.5L4.91 12.09L9 16.17L19.59 5.59L21 7Z","chevron-down":"M7.41 8.58L12 13.17L16.59 8.58L18 10L12 16L6 10L7.41 8.58Z","chevron-up":"M7.41 15.41L12 10.83L16.59 15.41L18 14L12 8L6 14L7.41 15.41Z",close:"M19 6.41L17.59 5L12 10.59L6.41 5L5 6.41L10.59 12L5 17.59L6.41 19L12 13.41L17.59 19L19 17.59L13.41 12L19 6.41Z",cog:"M12 15.5A3.5 3.5 0 0 1 8.5 12A3.5 3.5 0 0 1 12 8.5A3.5 3.5 0 0 1 15.5 12A3.5 3.5 0 0 1 12 15.5M19.43 12.97C19.47 12.65 19.5 12.33 19.5 12C19.5 11.67 19.47 11.34 19.43 11L21.54 9.37C21.73 9.22 21.78 8.95 21.66 8.73L19.66 5.27C19.54 5.05 19.27 4.96 19.05 5.05L16.56 6.05C16.04 5.66 15.5 5.32 14.87 5.07L14.5 2.42C14.46 2.18 14.25 2 14 2H10C9.75 2 9.54 2.18 9.5 2.42L9.13 5.07C8.5 5.32 7.96 5.66 7.44 6.05L4.95 5.05C4.73 4.96 4.46 5.05 4.34 5.27L2.34 8.73C2.21 8.95 2.27 9.22 2.46 9.37L4.57 11C4.53 11.34 4.5 11.67 4.5 12C4.5 12.33 4.53 12.65 4.57 12.97L2.46 14.63C2.27 14.78 2.21 15.05 2.34 15.27L4.34 18.73C4.46 18.95 4.73 19.03 4.95 18.95L7.44 17.94C7.96 18.34 8.5 18.68 9.13 18.93L9.5 21.58C9.54 21.82 9.75 22 10 22H14C14.25 22 14.46 21.82 14.5 21.58L14.87 18.93C15.5 18.67 16.04 18.34 16.56 17.94L19.05 18.95C19.27 19.03 19.54 18.95 19.66 18.73L21.66 15.27C21.78 15.05 21.73 14.78 21.54 14.63L19.43 12.97Z","delete-outline":"M19 4H15.5L14.5 3H9.5L8.5 4H5V6H19M6 19A2 2 0 0 0 8 21H16A2 2 0 0 0 18 19V7H6V19M8 9H16V19H8V9Z",drag:"M7 19V17H9V19H7M11 19V17H13V19H11M15 19V17H17V19H15M7 15V13H9V15H7M11 15V13H13V15H11M15 15V13H17V15H15M7 11V9H9V11H7M11 11V9H13V11H11M15 11V9H17V11H15M7 7V5H9V7H7M11 7V5H13V7H11M15 7V5H17V7H15Z",fire:"M17.66 11.2C17.43 10.9 17.15 10.64 16.89 10.38C16.22 9.78 15.46 9.35 14.82 8.72C13.33 7.26 13 4.85 13.95 3C13 3.23 12.17 3.75 11.46 4.32C8.87 6.4 7.85 10.07 9.07 13.22C9.11 13.32 9.15 13.42 9.15 13.55C9.15 13.77 9 13.97 8.8 14.05C8.57 14.15 8.33 14.09 8.14 13.93C8.08 13.88 8.04 13.83 8 13.76C6.87 12.33 6.69 10.28 7.45 8.64C5.78 10 4.87 12.3 5 14.47C5.06 14.97 5.12 15.47 5.29 15.97C5.43 16.57 5.7 17.17 6 17.7C7.08 19.43 8.95 20.67 10.96 20.92C13.1 21.19 15.39 20.8 17.03 19.32C18.86 17.66 19.5 15 18.56 12.72L18.43 12.46C18.22 12 17.66 11.2 17.66 11.2Z","hand-back-right":"M6.5 6A1.5 1.5 0 0 1 8 7.5V13H9V4.5A1.5 1.5 0 0 1 12 4.5V12H13V5.5A1.5 1.5 0 0 1 16 5.5V12H17V8.5A1.5 1.5 0 0 1 20 8.5V16A6 6 0 0 1 14 22H12A6 6 0 0 1 7 19L3 13L4.5 12L6 13.5V7.5A1.5 1.5 0 0 1 6.5 6Z",home:"M10 20V14H14V20H19V12H22L12 3L2 12H5V20H10Z","weather-night":"M17.75,4.09L15.22,6.03L16.13,9.09L13.5,7.28L10.87,9.09L11.78,6.03L9.25,4.09L12.44,4L13.5,1L14.56,4L17.75,4.09M21.25,11L19.61,12.25L20.2,14.23L18.5,13.06L16.8,14.23L17.39,12.25L15.75,11L17.81,10.95L18.5,9L19.19,10.95L21.25,11M18.97,15.95C19.8,15.87 20.69,17.05 20.16,17.8C19.84,18.25 19.5,18.67 19.08,19.07C15.17,23 8.84,23 4.94,19.07C1.03,15.17 1.03,8.83 4.94,4.93C5.34,4.53 5.76,4.17 6.21,3.85C6.96,3.32 8.14,4.21 8.06,5.04C7.79,7.9 8.75,10.87 10.95,13.06C13.14,15.26 16.1,16.22 18.97,15.95M17.33,17.97C14.5,17.81 11.7,16.64 9.53,14.5C7.36,12.31 6.2,9.5 6.04,6.68C3.23,9.82 3.34,14.64 6.35,17.66C9.37,20.67 14.19,20.78 17.33,17.97Z","weather-sunny":"M12,7A5,5 0 0,1 17,12A5,5 0 0,1 12,17A5,5 0 0,1 7,12A5,5 0 0,1 12,7M12,9A3,3 0 0,0 9,12A3,3 0 0,0 12,15A3,3 0 0,0 15,12A3,3 0 0,0 12,9M12,2L14.39,5.42C13.65,5.15 12.84,5 12,5C11.16,5 10.35,5.15 9.61,5.42L12,2M3.34,7L7.5,6.65C6.9,7.16 6.36,7.78 5.94,8.5C5.5,9.24 5.25,10 5.11,10.79L3.34,7M3.36,17L5.12,13.23C5.26,14 5.53,14.78 5.95,15.5C6.37,16.24 6.91,16.86 7.5,17.37L3.36,17M20.65,7L18.88,10.79C18.74,10 18.47,9.23 18.05,8.5C17.63,7.78 17.1,7.15 16.5,6.64L20.65,7M20.64,17L16.5,17.36C17.09,16.85 17.62,16.22 18.04,15.5C18.46,14.77 18.73,14 18.87,13.21L20.64,17M12,22L9.59,18.56C10.33,18.83 11.14,19 12,19C12.82,19 13.63,18.83 14.37,18.56L12,22Z",leaf:"M17,8C8,10 5.9,16.17 3.82,21.34L5.71,22L6.66,19.7C7.14,19.87 7.64,20 8,20C19,20 22,3 22,3C21,5 14,5.25 9,6.25C4,7.25 2,11.5 2,13.5C2,15.5 3.75,17.25 3.75,17.25C7,8 17,8 17,8Z",sofa:"M12.5 7C12.5 5.89 13.39 5 14.5 5H18C19.1 5 20 5.9 20 7V9.16C18.84 9.57 18 10.67 18 11.97V14H12.5V7M6 11.96V14H11.5V7C11.5 5.89 10.61 5 9.5 5H6C4.9 5 4 5.9 4 7V9.15C5.16 9.56 6 10.67 6 11.96M20.66 10.03C19.68 10.19 19 11.12 19 12.12V15H5V12C5 10.9 4.11 10 3 10S1 10.9 1 12V17C1 18.1 1.9 19 3 19V21H5V19H19V21H21V19C22.1 19 23 18.1 23 17V12C23 10.79 21.91 9.82 20.66 10.03Z",run:"M13.5,5.5C14.59,5.5 15.5,4.58 15.5,3.5C15.5,2.38 14.59,1.5 13.5,1.5C12.39,1.5 11.5,2.38 11.5,3.5C11.5,4.58 12.39,5.5 13.5,5.5M9.89,19.38L10.89,15L13,17V23H15V15.5L12.89,13.5L13.5,10.5C14.79,12 16.79,13 19,13V11C17.09,11 15.5,10 14.69,8.58L13.69,7C13.29,6.38 12.69,6 12,6C11.69,6 11.5,6.08 11.19,6.08L6,8.28V13H8V9.58L9.79,8.88L8.19,17L3.29,16L2.89,18L9.89,19.38Z","baby-face-outline":"M14.5,9.25A1.25,1.25 0 0,1 15.75,10.5A1.25,1.25 0 0,1 14.5,11.75A1.25,1.25 0 0,1 13.25,10.5A1.25,1.25 0 0,1 14.5,9.25M9.5,9.25A1.25,1.25 0 0,1 10.75,10.5A1.25,1.25 0 0,1 9.5,11.75A1.25,1.25 0 0,1 8.25,10.5A1.25,1.25 0 0,1 9.5,9.25M7.5,14H16.5C15.74,15.77 14,17 12,17C10,17 8.26,15.77 7.5,14M1,12C1,10.19 2.2,8.66 3.86,8.17C5.29,5.11 8.4,3 12,3C15.6,3 18.71,5.11 20.15,8.17C21.8,8.66 23,10.19 23,12C23,13.81 21.8,15.34 20.15,15.83C18.71,18.89 15.6,21 12,21C8.4,21 5.29,18.89 3.86,15.83C2.2,15.34 1,13.81 1,12M12,5C8.82,5 6.14,7.12 5.28,10H5A2,2 0 0,0 3,12A2,2 0 0,0 5,14H5.28C6.14,16.88 8.82,19 12,19C15.18,19 17.86,16.88 18.72,14H19A2,2 0 0,0 21,12A2,2 0 0,0 19,10H18.72C17.86,7.12 15.18,5 12,5Z","home-outline":"M12 5.69L17 10.19V18H15V12H9V18H7V10.19L12 5.69M12 3L2 12H5V20H11V14H13V20H19V12H22","wifi-off":"M2.28,3L1,4.27L2.47,5.74C2.04,6 1.61,6.29 1.2,6.6L3,9C3.53,8.6 4.08,8.25 4.66,7.93L6.89,10.16C6.15,10.5 5.44,10.91 4.8,11.4L6.6,13.8C7.38,13.22 8.26,12.77 9.2,12.47L11.75,15C10.5,15.07 9.34,15.5 8.4,16.2L12,21L14.46,17.73L17.74,21L19,19.72M12,3C9.85,3 7.8,3.38 5.9,4.07L8.29,6.47C9.5,6.16 10.72,6 12,6C15.38,6 18.5,7.11 21,9L22.8,6.6C19.79,4.34 16.06,3 12,3M12,9C11.62,9 11.25,9 10.88,9.05L14.07,12.25C15.29,12.53 16.43,13.07 17.4,13.8L19.2,11.4C17.2,9.89 14.7,9 12,9Z","home-export-outline":"M24 13L20 17V14H11V12H20V9L24 13M4 20V12H1L11 3L18 9.3V10H15.79L11 5.69L6 10.19V18H16V16H18V20H4Z","dots-horizontal":"M16,12A2,2 0 0,1 18,10A2,2 0 0,1 20,12A2,2 0 0,1 18,14A2,2 0 0,1 16,12M10,12A2,2 0 0,1 12,10A2,2 0 0,1 14,12A2,2 0 0,1 12,14A2,2 0 0,1 10,12M4,12A2,2 0 0,1 6,10A2,2 0 0,1 8,12A2,2 0 0,1 6,14A2,2 0 0,1 4,12Z",reload:"M2 12C2 16.97 6.03 21 11 21C13.39 21 15.68 20.06 17.4 18.4L15.9 16.9C14.63 18.25 12.86 19 11 19C4.76 19 1.64 11.46 6.05 7.05C10.46 2.64 18 5.77 18 12H15L19 16H19.1L23 12H20C20 7.03 15.97 3 11 3C6.03 3 2 7.03 2 12Z","thermometer-lines":"M17 3H21V5H17V3M17 7H21V9H17V7M17 11H21V13H17.75L17 12.1V11M21 15V17H19C19 16.31 18.9 15.63 18.71 15H21M7 3V5H3V3H7M7 7V9H3V7H7M7 11V12.1L6.25 13H3V11H7M3 15H5.29C5.1 15.63 5 16.31 5 17H3V15M15 13V5C15 3.34 13.66 2 12 2S9 3.34 9 5V13C6.79 14.66 6.34 17.79 8 20S12.79 22.66 15 21 17.66 16.21 16 14C15.72 13.62 15.38 13.28 15 13M12 4C12.55 4 13 4.45 13 5V8H11V5C11 4.45 11.45 4 12 4Z",minus:"M19 13H5V11H19V13Z","note-edit":"M19 3H5C3.89 3 3 3.89 3 5V19A2 2 0 0 0 5 21H11V19.13L19.39 10.74C19.83 10.3 20.39 10.06 21 10V5C21 3.89 20.1 3 19 3M17 7H7V5H17V7M22.87 13.71L21.71 12.55C21.53 12.37 21.24 12.37 21.06 12.55L20.16 13.45L22 15.29L22.87 14.42C23.05 14.24 23.05 13.95 22.87 13.71M19.45 14.16L13 20.61V22.45H14.84L21.29 16L19.45 14.16Z",pencil:"M20.71 7.04C21.1 6.65 21.1 6 20.71 5.63L18.37 3.29C18 2.9 17.35 2.9 16.96 3.29L15.13 5.12L18.88 8.87M3 17.25V21H6.75L17.81 9.93L14.06 6.18L3 17.25Z",plus:"M19 13H13V19H11V13H5V11H11V5H13V11H19V13Z","rocket-launch":"M13.13 22.19L11.5 18.36C13.07 17.78 14.54 17 15.9 16.09L13.13 22.19M5.64 12.5L1.81 10.87L7.91 8.1C7 9.46 6.22 10.93 5.64 12.5M19.22 4C19.5 4 19.75 4 19.96 4.05C20.13 5.44 19.94 8.3 16.66 11.58C14.96 13.29 12.93 14.6 10.65 15.47L8.5 13.37C9.42 11.06 10.73 9.03 12.42 7.34C15.18 4.58 17.64 4 19.22 4M19.22 2C17.24 2 14.24 2.69 11 5.93C8.81 8.12 7.5 10.53 6.65 12.64C6.37 13.39 6.56 14.21 7.11 14.77L9.24 16.89C9.62 17.27 10.13 17.5 10.66 17.5C10.89 17.5 11.13 17.44 11.36 17.35C13.5 16.53 15.88 15.19 18.07 13C23.73 7.34 21.61 2.39 21.61 2.39S20.7 2 19.22 2Z",thermometer:"M15 13V5A3 3 0 0 0 9 5V13A5 5 0 1 0 15 13M12 4A1 1 0 0 1 13 5V8H11V5A1 1 0 0 1 12 4Z","window-open-variant":"M6 2H18A2 2 0 0 1 20 4V20A2 2 0 0 1 18 22H6A2 2 0 0 1 4 20V4A2 2 0 0 1 6 2M6 4V11H11V4H6M13 4V11H18V4H13M6 13V20H11V13H6M13 13V20H18V13H13Z"};var Br=e=>customElements.get(e)!==void 0;function b(e,t=""){if(Br("ha-icon"))return a`<ha-icon class="ic ${t}" icon="mdi:${e}" aria-hidden="true"></ha-icon>`;let n=Ur[e];return n?a`<svg class="ic ${t}" viewBox="0 0 24 24" aria-hidden="true">
         <path d=${n}></path>
-      </svg>`:a`<span class="ic ${t}"></span>`}function Re(e){return Rr("ha-switch")?a`<span
+      </svg>`:a`<span class="ic ${t}"></span>`}function Ue(e){return Br("ha-switch")?a`<span
       class="swwrap ${e.cls??""}"
       @click=${t=>{t.target===t.currentTarget&&!e.disabled&&e.onChange(!e.checked)}}
       ><ha-switch
-        .checked=${Hr(e.checked)}
+        .checked=${Or(e.checked)}
         ?disabled=${e.disabled}
         aria-label=${e.label}
-        title=${e.title??u}
+        title=${e.title??d}
         @change=${t=>{e.onChange(t.target.checked)}}
       ></ha-switch
     ></span>`:a`<span class="swwrap ${e.cls??""}"
@@ -19,84 +19,84 @@ var et=globalThis,tt=et.ShadowRoot&&(et.ShadyCSS===void 0||et.ShadyCSS.nativeSha
       role="switch"
       aria-checked=${e.checked?"true":"false"}
       aria-label=${e.label}
-      title=${e.title??u}
+      title=${e.title??d}
       ?disabled=${e.disabled}
       @click=${()=>{e.onChange(!e.checked)}}
     >
       <span></span></button
-  ></span>`}function an(e,t,n){let r=e.shadowRoot;return r?new Promise(s=>{let i=document.createElement("dialog");i.className="hpdialog",i.setAttribute("aria-label","Bitte bestätigen");let o=document.createElement("p");o.textContent=t;let l=document.createElement("div");l.className="actions";let p=(d,h,m)=>{let f=document.createElement("button");return f.className=`btn ${m}`,f.textContent=d,f.addEventListener("click",()=>{i.close(String(h))}),f},c=p("Abbrechen",!1,"");l.append(c,p(n,!0,"danger")),i.append(o,l),i.addEventListener("close",()=>{i.remove(),s(i.returnValue==="true")}),i.addEventListener("click",d=>{d.target===i&&i.close("false")}),r.append(i),i.showModal(),c.focus()}):Promise.resolve(confirm(t))}var Pr={away_delay_minutes:{min:0,max:240,step:5,unit:"min"},away_temperature:{min:5,max:22,step:.5,unit:"°C"},override_hours:{min:.5,max:48,step:.5,unit:"h"},preheat_km:{min:.5,max:50,step:.5,unit:"km"},window_minutes:{min:1,max:120,step:1,unit:"min"},window_snooze_minutes:{min:5,max:120,step:5,unit:"min"},window_outdoor_max:{min:-20,max:30,step:1,unit:"°C"},outage_minutes:{min:15,max:1440,step:15,unit:"min"},holiday_weekday:{min:0,max:6,step:1,unit:""},boost_minutes:{min:5,max:180,step:5,unit:"min"},boost_temperature:{min:15,max:30,step:.5,unit:"°C"}};var ln=Pr;function Mr(e,t,n){let{min:r,max:s,step:i}=ln[e],o=Math.round((t+n*i)*10)/10;return Math.max(r,Math.min(s,o))}function ve(e,t){e.run(()=>e.api.setSettings(t))}var Ge=e=>!e.isAdmin;function X(e,t,n){let r=e.data?.settings[t]??!1;return Re({checked:r,label:n,disabled:Ge(e),onChange:s=>{ve(e,{[t]:s})}})}function Ht(e,t,n){let r=e.data?.settings[t];return a`<div class="seg-ctl wrap">
+  ></span>`}function fn(e,t,n){let r=e.shadowRoot;return r?new Promise(s=>{let i=document.createElement("dialog");i.className="hpdialog",i.setAttribute("aria-label","Bitte bestätigen");let o=document.createElement("p");o.textContent=t;let l=document.createElement("div");l.className="actions";let p=(u,h,m)=>{let f=document.createElement("button");return f.className=`btn ${m}`,f.textContent=u,f.addEventListener("click",()=>{i.close(String(h))}),f},c=p("Abbrechen",!1,"");l.append(c,p(n,!0,"danger")),i.append(o,l),i.addEventListener("close",()=>{i.remove(),s(i.returnValue==="true")}),i.addEventListener("click",u=>{u.target===i&&i.close("false")}),r.append(i),i.showModal(),c.focus()}):Promise.resolve(confirm(t))}var Kr={away_delay_minutes:{min:0,max:240,step:5,unit:"min"},away_temperature:{min:5,max:22,step:.5,unit:"°C"},override_hours:{min:.5,max:48,step:.5,unit:"h"},preheat_km:{min:.5,max:50,step:.5,unit:"km"},window_minutes:{min:1,max:120,step:1,unit:"min"},window_snooze_minutes:{min:5,max:120,step:5,unit:"min"},window_outdoor_max:{min:-20,max:30,step:1,unit:"°C"},outage_minutes:{min:15,max:1440,step:15,unit:"min"},holiday_weekday:{min:0,max:6,step:1,unit:""},boost_minutes:{min:5,max:180,step:5,unit:"min"},boost_temperature:{min:15,max:30,step:.5,unit:"°C"}};var gn=Kr;function jr(e,t,n){let{min:r,max:s,step:i}=gn[e],o=Math.round((t+n*i)*10)/10;return Math.max(r,Math.min(s,o))}function _e(e,t){e.run(()=>e.api.setSettings(t))}var nt=e=>!e.isAdmin;function Q(e,t,n){let r=e.data?.settings[t]??!1;return Ue({checked:r,label:n,disabled:nt(e),onChange:s=>{_e(e,{[t]:s})}})}function Lt(e,t,n){let r=e.data?.settings[t];return a`<div class="seg-ctl wrap">
     ${n.map(([s,i])=>a`<button
           class=${s===r?"on":""}
           aria-pressed=${s===r?"true":"false"}
-          ?disabled=${Ge(e)}
-          @click=${()=>{ve(e,{[t]:s})}}
+          ?disabled=${nt(e)}
+          @click=${()=>{_e(e,{[t]:s})}}
         >
           ${i}
         </button>`)}
-  </div>`}function Y(e,t){let n=e.data?.settings[t]??0,{step:r,unit:s}=ln[t],i=o=>{ve(e,{[t]:Mr(t,n,o)})};return a`<div class="stepper">
+  </div>`}function G(e,t){let n=e.data?.settings[t]??0,{step:r,unit:s}=gn[t],i=o=>{_e(e,{[t]:jr(t,n,o)})};return a`<div class="stepper">
     <button
       aria-label="weniger"
-      ?disabled=${Ge(e)}
+      ?disabled=${nt(e)}
       @click=${()=>{i(-1)}}
     >
-      ${g("minus")}
+      ${b("minus")}
     </button>
-    <span class="tnow">${Number.isInteger(r)?n.toFixed(0):A(n)} ${s}</span>
+    <span class="tnow">${Number.isInteger(r)?n.toFixed(0):k(n)} ${s}</span>
     <button
       aria-label="mehr"
-      ?disabled=${Ge(e)}
+      ?disabled=${nt(e)}
       @click=${()=>{i(1)}}
     >
-      ${g("plus")}
+      ${b("plus")}
     </button>
-  </div>`}function xe(e,t,n,r){let s=e.data?.settings[t]??"",i=[...n];return s&&!i.some(o=>o.value===s)&&i.unshift({value:s,label:`${s} (nicht gefunden)`}),a`<select
+  </div>`}function Se(e,t,n,r){let s=e.data?.settings[t]??"",i=[...n];return s&&!i.some(o=>o.value===s)&&i.unshift({value:s,label:`${s} (nicht gefunden)`}),a`<select
     class="wide"
-    ?disabled=${Ge(e)}
-    @change=${o=>{let l=o.target;l.blur(),ve(e,{[t]:l.value})}}
+    ?disabled=${nt(e)}
+    @change=${o=>{let l=o.target;l.blur(),_e(e,{[t]:l.value})}}
   >
     <option value="" ?selected=${!s}>${r}</option>
     ${i.map(o=>a`<option value=${o.value} ?selected=${o.value===s}>${o.label}</option>`)}
-  </select>`}var Hi=5,Ti=25,Lr=.5,Ri=400,Dr=e=>Math.max(Hi,Math.min(Ti,Math.round(e*10)/10));function Pi(e){let t=j(e.now,1);e.absenceDraft={id:"",name:"",start:`${y(t)}T08:00`,end:`${y(j(t,3))}T18:00`,temp:16,temps:{},isNew:!0},e.absenceError=null,e.showAbsences=!0,e.requestUpdate()}async function Mi(e){let t=e.absenceDraft;t&&(t.start<t.end?t.end<=G(e.now)?e.absenceError="Das Ende liegt in der Vergangenheit.":await e.run(()=>e.api.setAbsence({...t,name:t.name.trim()},t.isNew))&&(e.absenceDraft=null):e.absenceError="Das Ende muss nach dem Beginn liegen.",e.requestUpdate())}function zr(e,t,n=!1){return a`<span class="stepper ${n?"inherit":""}">
+  </select>`}var Fi=5,Wi=25,Fr=.5,qi=400,Wr=e=>Math.max(Fi,Math.min(Wi,Math.round(e*10)/10));function Yi(e){let t=j(e.now,1);e.absenceDraft={id:"",name:"",start:`${w(t)}T08:00`,end:`${w(j(t,3))}T18:00`,temp:16,temps:{},isNew:!0},e.absenceError=null,e.showAbsences=!0,e.requestUpdate()}async function Zi(e){let t=e.absenceDraft;t&&(t.start<t.end?t.end<=J(e.now)?e.absenceError="Das Ende liegt in der Vergangenheit.":await e.run(()=>e.api.setAbsence({...t,name:t.name.trim()},t.isNew))&&(e.absenceDraft=null):e.absenceError="Das Ende muss nach dem Beginn liegen.",e.requestUpdate())}function qr(e,t,n=!1){return a`<span class="stepper ${n?"inherit":""}">
     <button
       aria-label="kälter"
-      @click=${()=>{t(-Lr)}}
+      @click=${()=>{t(-Fr)}}
     >
       −
     </button>
-    <span class="tnow">${A(e)} °C</span>
+    <span class="tnow">${k(e)} °C</span>
     <button
       aria-label="wärmer"
-      @click=${()=>{t(Lr)}}
+      @click=${()=>{t(Fr)}}
     >
       +
     </button>
-  </span>`}function Nr(e,t,n){let[r="",s="00:00"]=t[n].split("T"),[i="00",o="00"]=s.split(":"),l=(d,h,m)=>{t[n]=`${d}T${h}:${m}`,e.absenceError=null,e.requestUpdate()},p=new Set(Array.from({length:Ri},(d,h)=>y(j(e.now,h))));p.add(r);let c=new Set(Array.from({length:12},(d,h)=>C(h*5)));return c.add(o),a`<span class="dtsel">
+  </span>`}function Yr(e,t,n){let[r="",s="00:00"]=t[n].split("T"),[i="00",o="00"]=s.split(":"),l=(u,h,m)=>{t[n]=`${u}T${h}:${m}`,e.absenceError=null,e.requestUpdate()},p=new Set(Array.from({length:qi},(u,h)=>w(j(e.now,h))));p.add(r);let c=new Set(Array.from({length:12},(u,h)=>C(h*5)));return c.add(o),a`<span class="dtsel">
     <select
       class="udate"
       aria-label="Datum"
-      @change=${d=>{l(d.target.value,i,o)}}
+      @change=${u=>{l(u.target.value,i,o)}}
     >
-      ${[...p].sort().map(d=>{let h=z(d);return a`<option value=${d} ?selected=${d===r}>
-          ${E[k(h)]} ${K(h)}${h.getFullYear()}
+      ${[...p].sort().map(u=>{let h=N(u);return a`<option value=${u} ?selected=${u===r}>
+          ${E[A(h)]} ${F(h)}${h.getFullYear()}
         </option>`})}
     </select>
     <select
       aria-label="Stunde"
-      @change=${d=>{l(r,d.target.value,o)}}
+      @change=${u=>{l(r,u.target.value,o)}}
     >
-      ${Array.from({length:24},(d,h)=>a`<option ?selected=${C(h)===i}>${C(h)}</option>`)}
+      ${Array.from({length:24},(u,h)=>a`<option ?selected=${C(h)===i}>${C(h)}</option>`)}
     </select>
     <span class="colon">:</span>
     <select
       aria-label="Minute"
-      @change=${d=>{l(r,i,d.target.value)}}
+      @change=${u=>{l(r,i,u.target.value)}}
     >
-      ${[...c].sort().map(d=>a`<option ?selected=${d===o}>${d}</option>`)}
+      ${[...c].sort().map(u=>a`<option ?selected=${u===o}>${u}</option>`)}
     </select>
     <span class="uhr">Uhr</span>
-  </span>`}function Li(e,t){let n=e.entities.map(r=>{let s=t.temps[r]!==void 0,i=!!e.data?.rooms[r];return a`<div class="srow uroom">
+  </span>`}function Gi(e,t){let n=e.entities.map(r=>{let s=t.temps[r]!==void 0,i=!!e.data?.rooms[r];return a`<div class="srow uroom">
       <span
-        >${e.name(r)}${i?u:a` <span class="sub">(kein Plan – wird nicht gesteuert)</span>`}</span
+        >${e.name(r)}${i?d:a` <span class="sub">(kein Plan – wird nicht gesteuert)</span>`}</span
       >
       <span class="uval">
         ${s?a`<button
@@ -106,8 +106,8 @@ var et=globalThis,tt=et.ShadowRoot&&(et.ShadyCSS===void 0||et.ShadyCSS.nativeSha
                 @click=${()=>{t.temps=Object.fromEntries(Object.entries(t.temps).filter(([o])=>o!==r)),e.requestUpdate()}}
               >
                 ↺
-              </button>`:u}
-        ${zr(se(t,r),o=>{t.temps={...t.temps,[r]:Dr(se(t,r)+o)},e.requestUpdate()},!s)}
+              </button>`:d}
+        ${qr(le(t,r),o=>{t.temps={...t.temps,[r]:Wr(le(t,r)+o)},e.requestUpdate()},!s)}
       </span>
     </div>`});return a`<div class="ueditor">
     <div class="shead">
@@ -121,20 +121,20 @@ var et=globalThis,tt=et.ShadowRoot&&(et.ShadyCSS===void 0||et.ShadyCSS.nativeSha
         value=${t.name}
         @input=${r=>{t.name=r.target.value}}
     /></label>
-    <div class="srow col"><span>Von</span>${Nr(e,t,"start")}</div>
-    <div class="srow col"><span>Bis</span>${Nr(e,t,"end")}</div>
+    <div class="srow col"><span>Von</span>${Yr(e,t,"start")}</div>
+    <div class="srow col"><span>Bis</span>${Yr(e,t,"end")}</div>
     <div class="sub">
       Ab dem Ende gilt wieder der Wochenplan. Tipp: Ende 1–2 Stunden vor der Ankunft wählen, dann
       ist es warm.
     </div>
     <div class="srow">
       <span><b>Temperatur alle Räume</b></span>
-      ${zr(t.temp,r=>{t.temp=Dr(t.temp+r),e.requestUpdate()})}
+      ${qr(t.temp,r=>{t.temp=Wr(t.temp+r),e.requestUpdate()})}
     </div>
     <div class="sub">Pro Raum abweichend:</div>
-    ${n} ${e.absenceError?a`<div class="alert">${e.absenceError}</div>`:u}
+    ${n} ${e.absenceError?a`<div class="alert">${e.absenceError}</div>`:d}
     <div class="chips">
-      <button class="primary" @click=${()=>{Mi(e)}}>
+      <button class="primary" @click=${()=>{Zi(e)}}>
         ${t.isNew?"Abwesenheit planen":"Speichern"}
       </button>
       <button
@@ -144,14 +144,14 @@ var et=globalThis,tt=et.ShadowRoot&&(et.ShadyCSS===void 0||et.ShadyCSS.nativeSha
         Abbrechen
       </button>
     </div>
-  </div>`}function Vr(e,t){let n=G(e.now),r=He(t.absences,e.now),s=e.absenceDraft,i=r.map(o=>{let l=o.start<=n,p=Object.keys(o.temps).length;return a`<div class="urow ${l?"aktiv":""}">
+  </div>`}function Zr(e,t){let n=J(e.now),r=Ve(t.absences,e.now),s=e.absenceDraft,i=r.map(o=>{let l=o.start<=n,p=Object.keys(o.temps).length;return a`<div class="urow ${l?"aktiv":""}">
       <div class="uinfo">
         <div>
-          <b>${g("bag-suitcase")} ${o.name||"Geplante Abwesenheit"}</b>
+          <b>${b("bag-suitcase")} ${o.name||"Geplante Abwesenheit"}</b>
           <span class="badge ${l?"away":"muted"}">${l?"läuft":"geplant"}</span>
         </div>
         <div class="sub">
-          ${We(o.start)} – ${We(o.end)} · ${A(o.temp)}
+          ${Qe(o.start)} – ${Qe(o.end)} · ${k(o.temp)}
           °C${p?` · ${p} Raum${p>1?"e":""} abweichend`:""}
         </div>
       </div>
@@ -172,27 +172,27 @@ var et=globalThis,tt=et.ShadowRoot&&(et.ShadyCSS===void 0||et.ShadyCSS.nativeSha
     </div>`});return a`<div class="upanel">
     <div class="uhead">
       <span class="h2">Geplante Abwesenheit</span>
-      ${s?u:a`<button
+      ${s?d:a`<button
               class="primary small"
-              @click=${()=>{Pi(e)}}
+              @click=${()=>{Yi(e)}}
             >
               + Abwesenheit planen
             </button>`}
     </div>
-    ${i.length?i:s?u:a`<div class="sub">
+    ${i.length?i:s?d:a`<div class="sub">
               Noch nichts geplant. Während einer geplanten Abwesenheit heizt jeder Raum mit Plan auf
               seine Abwesenheitstemperatur – unabhängig von Wochenplan, Feiertagen und Anwesenheit.
             </div>`}
-    ${s?Li(e,s):u}
+    ${s?Gi(e,s):d}
     <div class="srow">
       <span>Bei früherer Heimkehr automatisch beenden</span
-      >${X(e,"absence_ends_on_return","Bei früherer Heimkehr automatisch beenden")}
+      >${Q(e,"absence_ends_on_return","Bei früherer Heimkehr automatisch beenden")}
     </div>
     <div class="sub">
       Endet, sobald eine der gezählten Personen nach Hause kommt – mit „Vorheizen bei Heimkehr“
       schon auf dem Heimweg. Benötigt „Abwesend automatisch erkennen“.
     </div>
-  </div>`}function Ur(e){let t=e.data,n=e.now,r=t?He(t.absences,n):[],s=t?Ze(t.absences,n):null,i=t?.entities.active,o=t?.entities.away,l=e.entities.length>0;return a`<div class="top">
+  </div>`}function Ir(e){let t=e.data,n=e.now,r=t?Ve(t.absences,n):[],s=t?tt(t.absences,n):null,i=t?.entities.active,o=t?.entities.away,l=e.entities.length>0;return a`<div class="top">
     <div class="h1">${e.config.title}</div>
     <div class="topctl">
       ${t?a`${l?a`<button
@@ -202,16 +202,16 @@ var et=globalThis,tt=et.ShadowRoot&&(et.ShadyCSS===void 0||et.ShadyCSS.nativeSha
                       aria-expanded=${e.showAbsences?"true":"false"}
                       @click=${()=>{e.showAbsences=!e.showAbsences,e.requestUpdate()}}
                     >
-                      ${g("bag-suitcase")}${s?a`<span class="dot" aria-hidden="true"></span>`:u}
-                    </button>`:u}
+                      ${b("bag-suitcase")}${s?a`<span class="dot" aria-hidden="true"></span>`:d}
+                    </button>`:d}
               <button
                 class="icon gear ${e.showSettings?"on":""}"
                 title="Einstellungen"
                 aria-label="Einstellungen"
                 @click=${()=>{e.showSettings=!e.showSettings,e.requestUpdate()}}
               >
-                ${g("cog")}
-              </button>`:u}
+                ${b("cog")}
+              </button>`:d}
       ${t&&o&&l?a`<button
               class="pill ${t.away?"on away":""}"
               title="Zuhause/Abwesend von Hand umschalten"
@@ -219,36 +219,36 @@ var et=globalThis,tt=et.ShadowRoot&&(et.ShadyCSS===void 0||et.ShadyCSS.nativeSha
               aria-pressed=${t.away?"true":"false"}
               @click=${()=>{e.run(()=>e.api.toggle(o))}}
             >
-              ${g(t.away?"home-export-outline":"home-outline")}${t.away?"Abwesend":"Zuhause"}
-            </button>`:u}
-      ${t&&i&&l?Re({checked:t.active,label:"Heizplan aktiv",title:`Heizplan global ${t.active?"aus":"ein"}schalten`,cls:"big-switch",onChange:()=>{e.run(()=>e.api.toggle(i))}}):u}
+              ${b(t.away?"home-export-outline":"home-outline")}${t.away?"Abwesend":"Zuhause"}
+            </button>`:d}
+      ${t&&i&&l?Ue({checked:t.active,label:"Heizplan aktiv",title:`Heizplan global ${t.active?"aus":"ein"}schalten`,cls:"big-switch",onChange:()=>{e.run(()=>e.api.toggle(i))}}):d}
     </div>
-  </div>`}function Or(e,t,n=""){return a`<div class="alert ${n}">
+  </div>`}function Gr(e,t,n=""){return a`<div class="alert ${n}">
     <span>${e}</span>
-    <button class="icon" aria-label="Schließen" @click=${t}>${g("close")}</button>
-  </div>`}var Di={manual:"von Hand gesetzt",presence:"automatisch erkannt",preheat:"Vorheizen beendet"};function zi(e,t){let n=[e.away_source?Di[e.away_source]??e.away_source:"",e.away_since?`seit ${Ae(e.away_since,t)}`:""].filter(Boolean);return`Niemand zu Hause${n.length?` (${n.join(", ")})`:""}`}function Br(e,t){let n=e.now,r=Object.keys(t.thermostats_offline),s=Ze(t.absences,n);return a`
-    ${e.connectionError?a`<div class="alert">${e.connectionError}</div>`:u}
-    ${e.info?Or(e.info,()=>{e.info=null,e.requestUpdate()},"ok"):u}
-    ${e.error?Or(e.error,()=>{e.error=null,e.requestUpdate()}):u}
+    <button class="icon" aria-label="Schließen" @click=${t}>${b("close")}</button>
+  </div>`}var Ii={manual:"von Hand gesetzt",presence:"automatisch erkannt",preheat:"Vorheizen beendet"};function Xi(e,t){let n=[e.away_source?Ii[e.away_source]??e.away_source:"",e.away_since?`seit ${ze(e.away_since,t)}`:""].filter(Boolean);return`Niemand zu Hause${n.length?` (${n.join(", ")})`:""}`}function Xr(e,t){let n=e.now,r=Object.keys(t.thermostats_offline),s=tt(t.absences,n);return a`
+    ${e.connectionError?a`<div class="alert">${e.connectionError}</div>`:d}
+    ${e.info?Gr(e.info,()=>{e.info=null,e.requestUpdate()},"ok"):d}
+    ${e.error?Gr(e.error,()=>{e.error=null,e.requestUpdate()}):d}
     ${r.length>1||r.some(i=>!e.entities.includes(i))?a`<div class="alert">
             <span
-              >${g("alert")} Thermostate offline:
+              >${b("alert")} Thermostate offline:
               ${r.map((i,o)=>a`${o?", ":""}<b>${e.name(i)}</b> (seit
-                    ${Ae(t.thermostats_offline[i]??"",n)})`)}
+                    ${ze(t.thermostats_offline[i]??"",n)})`)}
               – Batterie und Funk prüfen. Der Plan wird nachgeholt, sobald sie wieder da sind.</span
             >
-          </div>`:u}
+          </div>`:d}
     ${t.orphaned.length?a`<div class="alert">
-            ${g("alert")} Thermostat fehlt: ${t.orphaned.join(", ")} – siehe Reparaturen in
+            ${b("alert")} Thermostat fehlt: ${t.orphaned.join(", ")} – siehe Reparaturen in
             den Einstellungen.
-          </div>`:u}
-    ${t.active?u:a`<div class="alert info">
+          </div>`:d}
+    ${t.active?d:a`<div class="alert info">
             Heizplan ist global pausiert – Thermostate werden nicht automatisch gestellt.
           </div>`}
     ${s&&!e.showAbsences?a`<div class="alert info">
             <span
-              >${g("bag-suitcase")} Geplante
-              Abwesenheit${s.name?` „${s.name}“`:""} bis ${We(s.end)}
+              >${b("bag-suitcase")} Geplante
+              Abwesenheit${s.name?` „${s.name}“`:""} bis ${Qe(s.end)}
               – Räume mit aktivem Plan auf Abwesenheitstemperatur.</span
             >
             <button
@@ -257,80 +257,80 @@ var et=globalThis,tt=et.ShadowRoot&&(et.ShadyCSS===void 0||et.ShadyCSS.nativeSha
             >
               Abwesenheit beenden
             </button>
-          </div>`:u}
+          </div>`:d}
     ${t.away&&!s?a`<div class="alert info">
-            ${zi(t,n)} – alle Räume mit aktivem Plan sind abgesenkt. Sobald jemand
+            ${Xi(t,n)} – alle Räume mit aktivem Plan sind abgesenkt. Sobald jemand
             heimkommt${t.settings.preheat?" oder sich nähert":""}, gilt wieder der Plan.
-          </div>`:u}
+          </div>`:d}
     ${!t.away&&t.away_due?a`<div class="alert info">
-            Niemand zu Hause – ab ${Ae(t.away_due,n)} wird abgesenkt, wenn bis dahin
+            Niemand zu Hause – ab ${ze(t.away_due,n)} wird abgesenkt, wenn bis dahin
             niemand zurückkommt.
-          </div>`:u}
-  `}var Ni=600,Vi=1e4,Rt=(e,t)=>e.data?.decisions[t]?.can_boost??!1,Xe=e=>typeof e=="number"&&Number.isFinite(e)?e:void 0;function jr(e,t){return{min:Xe(e.min_temp)??t.min_temp,max:Xe(e.max_temp)??t.max_temp}}function Oi(e,t){let n=Xe(e.target_temp_step);return n!==void 0&&n>0?n:t.step}function Ui(e,t,n,r){let s=Math.round((e+t*n)/n)*n,i=Math.round(s*100)/100;return Math.max(r.min,Math.min(r.max,i))}var Tt=class{constructor(t){this.host=t;this.pending=new Map;this.debounce=new Map;this.hold=new Map}attributes(t){return this.host.hass?.states[t]?.attributes}shown(t){return this.pending.get(t)??Xe(this.attributes(t)?.temperature)}step(t,n){let r=this.attributes(t),s=this.shown(t);if(!r||s===void 0)return;let{config:i}=this.host,o=Ui(s,n,Oi(r,i),jr(r,i));this.pending.set(t,o),this.stopHold(t),clearTimeout(this.debounce.get(t)),this.debounce.set(t,setTimeout(()=>{this.send(t)},Ni)),this.host.requestUpdate()}send(t){this.debounce.delete(t);let n=this.pending.get(t);n!==void 0&&this.host.run(()=>this.host.api.setTemperature(t,n)).then(r=>{this.pending.get(t)!==n||this.debounce.has(t)||(r?this.reported(t,n)?this.pending.delete(t):this.hold.set(t,setTimeout(()=>{this.hold.delete(t),this.pending.get(t)===n&&this.pending.delete(t),this.host.requestUpdate()},Vi)):this.pending.delete(t),this.host.requestUpdate())})}reported(t,n){return Xe(this.attributes(t)?.temperature)===n}stopHold(t){clearTimeout(this.hold.get(t)),this.hold.delete(t)}sync(){for(let[t,n]of this.pending)this.hold.has(t)&&this.reported(t,n)&&(this.stopHold(t),this.pending.delete(t))}flush(){for(let t of[...this.debounce.keys()])clearTimeout(this.debounce.get(t)),this.send(t);for(let t of[...this.hold.keys()])this.stopHold(t);this.pending.clear()}};function Pt(e,t,n){let r=e.name(t),s=e.manual.shown(t),i=e.hass?.states[t]?.attributes??{},o=jr(i,e.config),l=(p,c,d)=>a`<button
+          </div>`:d}
+  `}var Ji=600,Qi=1e4,Dt=(e,t)=>e.data?.decisions[t]?.can_boost??!1,rt=e=>typeof e=="number"&&Number.isFinite(e)?e:void 0;function Jr(e,t){return{min:rt(e.min_temp)??t.min_temp,max:rt(e.max_temp)??t.max_temp}}function eo(e,t){let n=rt(e.target_temp_step);return n!==void 0&&n>0?n:t.step}function to(e,t,n,r){let s=Math.round((e+t*n)/n)*n,i=Math.round(s*100)/100;return Math.max(r.min,Math.min(r.max,i))}var zt=class{constructor(t){this.host=t;this.pending=new Map;this.debounce=new Map;this.hold=new Map}attributes(t){return this.host.hass?.states[t]?.attributes}shown(t){return this.pending.get(t)??rt(this.attributes(t)?.temperature)}step(t,n){let r=this.attributes(t),s=this.shown(t);if(!r||s===void 0)return;let{config:i}=this.host,o=to(s,n,eo(r,i),Jr(r,i));this.pending.set(t,o),this.stopHold(t),clearTimeout(this.debounce.get(t)),this.debounce.set(t,setTimeout(()=>{this.send(t)},Ji)),this.host.requestUpdate()}send(t){this.debounce.delete(t);let n=this.pending.get(t);n!==void 0&&this.host.run(()=>this.host.api.setTemperature(t,n)).then(r=>{this.pending.get(t)!==n||this.debounce.has(t)||(r?this.reported(t,n)?this.pending.delete(t):this.hold.set(t,setTimeout(()=>{this.hold.delete(t),this.pending.get(t)===n&&this.pending.delete(t),this.host.requestUpdate()},Qi)):this.pending.delete(t),this.host.requestUpdate())})}reported(t,n){return rt(this.attributes(t)?.temperature)===n}stopHold(t){clearTimeout(this.hold.get(t)),this.hold.delete(t)}sync(){for(let[t,n]of this.pending)this.hold.has(t)&&this.reported(t,n)&&(this.stopHold(t),this.pending.delete(t))}flush(){for(let t of[...this.debounce.keys()])clearTimeout(this.debounce.get(t)),this.send(t);for(let t of[...this.hold.keys()])this.stopHold(t);this.pending.clear()}};function Nt(e,t,n){let r=e.name(t),s=e.manual.shown(t),i=e.hass?.states[t]?.attributes??{},o=Jr(i,e.config),l=(p,c,u)=>a`<button
       class="qbtn"
       aria-label="${r} ${c}"
       title="Soll ${c}"
       ?disabled=${s===void 0||(p<0?s<=o.min:s>=o.max)}
       @click=${h=>{h.stopPropagation(),e.manual.step(t,p)}}
     >
-      ${g(d)}
+      ${b(u)}
     </button>`;return a`<div class="qstep ${n}" role="group" aria-label="Soll ${r} jetzt">
-    ${n==="top"?a`<span class="qlbl">Soll jetzt</span>`:u}
+    ${n==="top"?a`<span class="qlbl">Soll jetzt</span>`:d}
     ${l(-1,"kälter","minus")}
     ${n==="top"?a`<span class="tnow"
-            ><span class="live-tgt" aria-live="polite">${A(s)}</span> °C</span
-          >`:u}
+            ><span class="live-tgt" aria-live="polite">${k(s)}</span> °C</span
+          >`:d}
     ${l(1,"wärmer","plus")}
-  </div>`}function Kr(e,t){let n=e.hass?.states[t],r=gt(e.hass,t),s=e.presetTemps(t),i=n?.attributes.preset_mode??"none";return r.length?a`<div class="nowctl">
+  </div>`}function Qr(e,t){let n=e.hass?.states[t],r=$t(e.hass,t),s=e.presetTemps(t),i=n?.attributes.preset_mode??"none";return r.length?a`<div class="nowctl">
     <select
       aria-label="Preset"
       @change=${o=>{let l=o.target;l.blur(),e.run(()=>e.api.setPreset(t,l.value))}}
     >
       ${["none",...r].map(o=>a`<option value=${o} ?selected=${i===o}>
-            ${o==="none"?te(o):U({t:"",preset:o},s)}
+            ${o==="none"?se(o):B({t:"",preset:o},s)}
           </option>`)}
     </select>
-  </div>`:a`<div class="nowctl"><span class="sub">Keine Presets</span></div>`}var Bi=(e,t=15)=>Math.round(e/t)*t;function Mt(e,t,n){return n<=0?0:Math.max(0,Math.min(1,(e-t)/n))*1440}function Ie(e,t,n=15){let r=e[t-1],s=e[t+1],i=r===void 0?n:Math.ceil((r+n)/n)*n,o=s===void 0?1440-n:Math.floor((s-n)/n)*n;return{min:i,max:o}}function pn(e,t,n){let{min:r,max:s}=Ie(e,t);return r>s?e[t]??0:Math.max(r,Math.min(s,Bi(n)))}var Fr=(e,t,n)=>pn(e,t,(e[t]??0)+n);function qr(e,t){let n=0;for(let r of t)e>r&&(n+=1);return Math.min(n,Math.max(0,t.length-1))}var Wr="important",ji=" !"+Wr,cn=Et(class extends Te{constructor(e){if(super(e),e.type!==ne.ATTRIBUTE||e.name!=="style"||e.strings?.length>2)throw Error("The `styleMap` directive must be used in the `style` attribute and must be the only part in the attribute.")}render(e){return Object.keys(e).reduce((t,n)=>{let r=e[n];return r==null?t:t+`${n=n.includes("-")?n:n.replace(/(?:^(webkit|moz|ms|o)|)(?=[A-Z])/g,"-$&").toLowerCase()}:${r};`},"")}update(e,[t]){let{style:n}=e.element;if(this.ft===void 0)return this.ft=new Set(Object.keys(t)),this.render(t);for(let r of this.ft)t[r]==null&&(this.ft.delete(r),r.includes("-")?n.removeProperty(r):n[r]=null);for(let r in t){let s=t[r];if(s!=null){this.ft.add(r);let i=typeof s=="string"&&s.endsWith(ji);r.includes("-")||i?n.setProperty(r,i?s.slice(0,-11):s,i?Wr:""):n[r]=s}}return V}});var Ki="9999-12-31T23:59",dn=e=>`${e/1440*100}%`,Fi=e=>Math.max(200,e-(e<560?76:110));function qi(e,t,n){let r=[],s=e;for(let i of n)i.to<=s||i.from>=t||(i.from>s&&r.push({from:s,to:i.from}),s=Math.max(s,i.to));return s<t&&r.push({from:s,to:t}),r}function Wi(e){let t=[];for(let n of[...e].sort((r,s)=>r.from-s.from)){let r=t[t.length-1];r&&n.from<=r.to?r.to=Math.max(r.to,n.to):t.push({...n})}return t}function Lt(e,t,n){let r=e.override?.(t)??null,s=G(e.now),i=r?r.until?G(L(r.until)):Ki:"";return He(e.absences(t)??[],e.now).flatMap(o=>(r?[{...o,end:o.end<s?o.end:s},{...o,start:o.start>i?o.start:i}].filter(p=>p.start<p.end):[o]).flatMap(p=>{let c=Sr(p,n);return c?[{absence:p,part:c}]:[]}))}var un=e=>`${Number.isInteger(e)?e:A(e)} Grad`.replace(".",",");function Yr(e,t,n,r,s){let i=e.presetTemps(t),o=be(n,r,e.holidays),l=o.map((c,d)=>{let h=c.slot,m=h?D(h)?`${te(h.preset)}${i[h.preset]!==void 0?` ${un(i[h.preset])}`:""}`:un(h.temp):"ohne Vorgabe";return d===o.length-1&&o.length>1?`ab ${B(c.from)} ${m}`:`bis ${c.to===1440?"24:00":B(c.to)} ${m}`}),p=Lt(e,t,r).map(({absence:c,part:d})=>`geplante Abwesenheit${c.name?` ${c.name}`:""} von ${B(d.from)} bis ${d.to===1440?"24:00":B(d.to)}, ${un(se(c,t))}`);return`${s}: ${[...l,...p].join(", ")}.`}function Yi(e){return a`${e.icon?g(e.icon):u}${e.text?a`<b>${e.text}</b>`:u}`}function ie(e,t,n,r,{live:s,big:i,labels:o=!0}){let l=e.now,p=wr(l),c=e.scheme,d=e.presetTemps(t),h=Fi(e.width),m=Lt(e,t,r),f=Wi(m.map(x=>x.part)),b=G(l),w=s&&m.some(x=>x.absence.start<=b&&b<x.absence.end),S=be(n,r,e.holidays).map(x=>{let _=(x.to-x.from)/1440*100,H=U(x.slot,d),R=s&&!w&&p>=x.from&&p<x.to,v=o?qi(x.from,x.to,f).sort((Qe,En)=>En.to-En.from-(Qe.to-Qe.from))[0]:void 0,T=v?(v.to-v.from)/1440*h:0,P=v?er(x.slot,d).find(Qe=>tr(Qe,T)):void 0,M=v&&(v.from!==x.from||v.to!==x.to),Je=R&&x.slot?ke(x.slot,c):he(x.slot,c),Cn=Fe(Je),Xs=["seg",x.slot?"":"none",nn(Cn)?"":"dark",s?R?"cur":"rest":""].join(" "),Is=x.to===1440?"24:00":B(x.to),Js=v&&M?`left:${(v.from-x.from)/(x.to-x.from)*100}%;width:${(v.to-v.from)/(x.to-x.from)*100}%`:"";return a`<div
-      class=${Xs}
-      style=${cn({left:dn(x.from),width:`${_}%`,background:Je,color:Cn})}
-      title="${B(x.from)}–${Is} · ${H}${R?" (jetzt)":""}"
+  </div>`:a`<div class="nowctl"><span class="sub">Keine Presets</span></div>`}var no=(e,t=15)=>Math.round(e/t)*t;function Vt(e,t,n){return n<=0?0:Math.max(0,Math.min(1,(e-t)/n))*1440}function st(e,t,n=15){let r=e[t-1],s=e[t+1],i=r===void 0?n:Math.ceil((r+n)/n)*n,o=s===void 0?1440-n:Math.floor((s-n)/n)*n;return{min:i,max:o}}function bn(e,t,n){let{min:r,max:s}=st(e,t);return r>s?e[t]??0:Math.max(r,Math.min(s,no(n)))}var es=(e,t,n)=>bn(e,t,(e[t]??0)+n);function ts(e,t){let n=0;for(let r of t)e>r&&(n+=1);return Math.min(n,Math.max(0,t.length-1))}var ns="important",ro=" !"+ns,vn=Mt(class extends Oe{constructor(e){if(super(e),e.type!==ie.ATTRIBUTE||e.name!=="style"||e.strings?.length>2)throw Error("The `styleMap` directive must be used in the `style` attribute and must be the only part in the attribute.")}render(e){return Object.keys(e).reduce((t,n)=>{let r=e[n];return r==null?t:t+`${n=n.includes("-")?n:n.replace(/(?:^(webkit|moz|ms|o)|)(?=[A-Z])/g,"-$&").toLowerCase()}:${r};`},"")}update(e,[t]){let{style:n}=e.element;if(this.ft===void 0)return this.ft=new Set(Object.keys(t)),this.render(t);for(let r of this.ft)t[r]==null&&(this.ft.delete(r),r.includes("-")?n.removeProperty(r):n[r]=null);for(let r in t){let s=t[r];if(s!=null){this.ft.add(r);let i=typeof s=="string"&&s.endsWith(ro);r.includes("-")||i?n.setProperty(r,i?s.slice(0,-11):s,i?ns:""):n[r]=s}}return O}});var so="9999-12-31T23:59",xn=e=>`${e/1440*100}%`,io=e=>Math.max(200,e-(e<560?76:110));function oo(e,t,n){let r=[],s=e;for(let i of n)i.to<=s||i.from>=t||(i.from>s&&r.push({from:s,to:i.from}),s=Math.max(s,i.to));return s<t&&r.push({from:s,to:t}),r}function ao(e){let t=[];for(let n of[...e].sort((r,s)=>r.from-s.from)){let r=t[t.length-1];r&&n.from<=r.to?r.to=Math.max(r.to,n.to):t.push({...n})}return t}function Ot(e,t,n){let r=e.override?.(t)??null,s=J(e.now),i=r?r.until?J(L(r.until)):so:"";return Ve(e.absences(t)??[],e.now).flatMap(o=>(r?[{...o,end:o.end<s?o.end:s},{...o,start:o.start>i?o.start:i}].filter(p=>p.start<p.end):[o]).flatMap(p=>{let c=Lr(p,n);return c?[{absence:p,part:c}]:[]}))}var yn=e=>`${Number.isInteger(e)?e:k(e)} Grad`.replace(".",",");function rs(e,t,n,r,s){let i=e.presetTemps(t),o=$e(n,r,e.holidays),l=o.map((c,u)=>{let h=c.slot,m=h?z(h)?`${se(h.preset)}${i[h.preset]!==void 0?` ${yn(i[h.preset])}`:""}`:yn(h.temp):"ohne Vorgabe";return u===o.length-1&&o.length>1?`ab ${K(c.from)} ${m}`:`bis ${c.to===1440?"24:00":K(c.to)} ${m}`}),p=Ot(e,t,r).map(({absence:c,part:u})=>`geplante Abwesenheit${c.name?` ${c.name}`:""} von ${K(u.from)} bis ${u.to===1440?"24:00":K(u.to)}, ${yn(le(c,t))}`);return`${s}: ${[...l,...p].join(", ")}.`}function lo(e){return a`${e.icon?b(e.icon):d}${e.text?a`<b>${e.text}</b>`:d}`}function pe(e,t,n,r,{live:s,big:i,labels:o=!0}){let l=e.now,p=Rr(l),c=e.scheme,u=e.presetTemps(t),h=io(e.width),m=Ot(e,t,r),f=ao(m.map(x=>x.part)),g=J(l),y=s&&m.some(x=>x.absence.start<=g&&g<x.absence.end),_=$e(n,r,e.holidays).map(x=>{let S=(x.to-x.from)/1440*100,H=B(x.slot,u),R=s&&!y&&p>=x.from&&p<x.to,v=o?oo(x.from,x.to,f).sort((ot,Vn)=>Vn.to-Vn.from-(ot.to-ot.from))[0]:void 0,T=v?(v.to-v.from)/1440*h:0,P=v?cr(x.slot,u).find(ot=>ur(ot,T)):void 0,M=v&&(v.from!==x.from||v.to!==x.to),it=R&&x.slot?Re(x.slot,c):xe(x.slot,c),Nn=Xe(it),ui=["seg",x.slot?"":"none",un(Nn)?"":"dark",s?R?"cur":"rest":""].join(" "),di=x.to===1440?"24:00":K(x.to),mi=v&&M?`left:${(v.from-x.from)/(x.to-x.from)*100}%;width:${(v.to-v.from)/(x.to-x.from)*100}%`:"";return a`<div
+      class=${ui}
+      style=${vn({left:xn(x.from),width:`${S}%`,background:it,color:Nn})}
+      title="${K(x.from)}–${di} · ${H}${R?" (jetzt)":""}"
     >
-      ${P?a`<span class="sl ${M?"part":""}" style=${Js||u}>${Yi(P)}</span>`:u}
-    </div>`}),$=m.map(({absence:x,part:_})=>{let H=(_.to-_.from)/1440*100,R=se(x,t),v=s&&x.start<=b&&b<x.end,T=v?ke({t:"00:00",temp:R},c):he({t:"00:00",temp:R},c),P=Fe(T),M=Se(R),Je=o&&(_.to-_.from)/1440*h>=M.length*6.6+tn+12;return a`<div
-      class="seg uov ${nn(P)?"":"dark"} ${v?"cur":""}"
-      style=${cn({left:dn(_.from),width:`${H}%`,backgroundColor:T,color:P})}
-      title="${x.name||"Geplante Abwesenheit"} · ${A(R)} °C"
+      ${P?a`<span class="sl ${M?"part":""}" style=${mi||d}>${lo(P)}</span>`:d}
+    </div>`}),$=m.map(({absence:x,part:S})=>{let H=(S.to-S.from)/1440*100,R=le(x,t),v=s&&x.start<=g&&g<x.end,T=v?Re({t:"00:00",temp:R},c):xe({t:"00:00",temp:R},c),P=Xe(T),M=Te(R),it=o&&(S.to-S.from)/1440*h>=M.length*6.6+cn+12;return a`<div
+      class="seg uov ${un(P)?"":"dark"} ${v?"cur":""}"
+      style=${vn({left:xn(S.from),width:`${H}%`,backgroundColor:T,color:P})}
+      title="${x.name||"Geplante Abwesenheit"} · ${k(R)} °C"
     >
-      ${Je?a`<span class="sl">${g("bag-suitcase")}<b>${M}</b></span>`:u}
+      ${it?a`<span class="sl">${b("bag-suitcase")}<b>${M}</b></span>`:d}
     </div>`});return a`<div class="bar ${s?"live":""} ${i?"big":""}">
-    <div class="segs">${S}${$}</div>
-    ${s?a`<div class="now" style="left:${dn(p)}"></div>`:u}
-  </div>`}function Pe(){return a`<div class="ticks2" aria-hidden="true">
+    <div class="segs">${_}${$}</div>
+    ${s?a`<div class="now" style="left:${xn(p)}"></div>`:d}
+  </div>`}function Be(){return a`<div class="ticks2" aria-hidden="true">
     ${Array.from({length:9},(e,t)=>a`<span class="${t%2?"minor":""}" style="left:${t/8*100}%">${t*3}</span>`)}
-  </div>`}var Zi={ArrowLeft:-15,ArrowDown:-15,ArrowRight:15,ArrowUp:15,PageDown:-60,PageUp:60},Zr=e=>`${e/1440*100}%`;function Gi(e,t){return`${e.t} · ${U(e,t)}`}function Gr(e,t,n,r){let i=e.editSlots(t)[n];if(!i||F(i.t)===r)return;let o=e.dragHint[t]?.before??i.t;i.t=B(r),e.dragHint[t]={t:i.t,before:o},e.requestUpdate()}function Xr(e,t){return e.editSlots(t).map(n=>F(n.t))}function Ir(e,t,n,r,s,i){let o=e.presetTemps(t),l=e.dragging?.entityId===t?e.dragging.index:-1,p=(m,f)=>{let b=m.currentTarget,w=b.parentElement?.getBoundingClientRect();if(!w||m.pointerType==="mouse"&&m.button!==0)return;m.preventDefault(),b.setPointerCapture(m.pointerId),b.focus(),e.dragging={entityId:t,index:f},e.requestUpdate();let S=x=>{let _=Xr(e,t);Gr(e,t,f,pn(_,f,Mt(x.clientX,w.left,w.width)))},$=()=>{b.removeEventListener("pointermove",S),b.removeEventListener("pointerup",$),b.removeEventListener("pointercancel",$),b.removeEventListener("lostpointercapture",$),e.dragging&&(e.dragging=null,e.requestUpdate())};b.addEventListener("pointermove",S),b.addEventListener("pointerup",$),b.addEventListener("pointercancel",$),b.addEventListener("lostpointercapture",$)},c=(m,f)=>{let b=Xr(e,t),w,S=Zi[m.key];S!==void 0?w=Fr(b,f,S):m.key==="Home"?w=Ie(b,f).min:m.key==="End"&&(w=Ie(b,f).max),w!==void 0&&(m.preventDefault(),Gr(e,t,f,w))},d=i[l],h=d?F(d.t):null;return a`<div class="daybar">
+  </div>`}var po={ArrowLeft:-15,ArrowDown:-15,ArrowRight:15,ArrowUp:15,PageDown:-60,PageUp:60},ss=e=>`${e/1440*100}%`;function co(e,t){return`${e.t} · ${B(e,t)}`}function is(e,t,n,r){let i=e.editSlots(t)[n];if(!i||W(i.t)===r)return;let o=e.dragHint[t]?.before??i.t;i.t=K(r),e.dragHint[t]={t:i.t,before:o},e.requestUpdate()}function os(e,t){return e.editSlots(t).map(n=>W(n.t))}function as(e,t,n,r,s,i){let o=e.presetTemps(t),l=e.dragging?.entityId===t?e.dragging.index:-1,p=(m,f)=>{let g=m.currentTarget,y=g.parentElement?.getBoundingClientRect();if(!y||m.pointerType==="mouse"&&m.button!==0)return;m.preventDefault(),g.setPointerCapture(m.pointerId),g.focus(),e.dragging={entityId:t,index:f},e.requestUpdate();let _=x=>{let S=os(e,t);is(e,t,f,bn(S,f,Vt(x.clientX,y.left,y.width)))},$=()=>{g.removeEventListener("pointermove",_),g.removeEventListener("pointerup",$),g.removeEventListener("pointercancel",$),g.removeEventListener("lostpointercapture",$),e.dragging&&(e.dragging=null,e.requestUpdate())};g.addEventListener("pointermove",_),g.addEventListener("pointerup",$),g.addEventListener("pointercancel",$),g.addEventListener("lostpointercapture",$)},c=(m,f)=>{let g=os(e,t),y,_=po[m.key];_!==void 0?y=es(g,f,_):m.key==="Home"?y=st(g,f).min:m.key==="End"&&(y=st(g,f).max),y!==void 0&&(m.preventDefault(),is(e,t,f,y))},u=i[l],h=u?W(u.t):null;return a`<div class="daybar">
     <div class="track">
-      ${ie(r,t,n,s,{live:!1,big:!0})}
-      ${h!==null?Array.from({length:9},(m,f)=>h-60+f*15).filter(m=>m>0&&m<1440).map(m=>a`<i class="snap" style="left:${Zr(m)}"></i>`):u}
-      ${i.map((m,f)=>{let b=F(m.t);if(b<=0)return u;let{min:w,max:S}=Ie(i.map(x=>F(x.t)),f),$=Gi(m,o);return a`<div
+      ${pe(r,t,n,s,{live:!1,big:!0})}
+      ${h!==null?Array.from({length:9},(m,f)=>h-60+f*15).filter(m=>m>0&&m<1440).map(m=>a`<i class="snap" style="left:${ss(m)}"></i>`):d}
+      ${i.map((m,f)=>{let g=W(m.t);if(g<=0)return d;let{min:y,max:_}=st(i.map(x=>W(x.t)),f),$=co(m,o);return a`<div
           class="knob ${l===f?"drag":""}"
           role="slider"
           tabindex="0"
           aria-label="Beginn von Zeitfenster ${f+1}"
           aria-orientation="horizontal"
-          aria-valuemin=${w}
-          aria-valuemax=${S}
-          aria-valuenow=${b}
+          aria-valuemin=${y}
+          aria-valuemax=${_}
+          aria-valuenow=${g}
           aria-valuetext="${m.t} Uhr"
-          style="left:${Zr(b)}"
+          style="left:${ss(g)}"
           @pointerdown=${x=>{p(x,f)}}
           @keydown=${x=>{c(x,f)}}
         >
           <span class="tip live" role="tooltip">${$}</span>
         </div>`})}
     </div>
-    ${Pe()}
-  </div>`}var Xi={Werktage:[0,1,2,3,4],Wochenende:[5,6],Alle:[0,1,2,3,4,5,6]},Qr=20,Jr=(e,t)=>Math.max(e.config.min_temp,Math.min(e.config.max_temp,Math.round(t*10)/10));function Ii(e){let t=new Set(Array.from({length:12},(n,r)=>C(r*5)));return t.add(e),[...t].sort()}function Me(e,t,n,r){let s=e.editSlots(t);r?s[n]=r:s.splice(n,1),kt(s),e.requestUpdate()}function Ji(e,t,n,r){let s=gt(e.hass,t),i=e.presetTemps(t),[o="00",l="00"]=n.t.split(":"),p=(m,f)=>{Me(e,t,r,{...n,t:`${m}:${f}`})},c=m=>{D(n)||Me(e,t,r,{t:n.t,temp:Jr(e,n.temp+m)})},d=e.dragHint[t],h=()=>{d&&(Me(e,t,r,{...n,t:d.before}),delete e.dragHint[t],e.requestUpdate())};return a`<div class="slot ${D(n)?"preset":""}">
-    <span class="dot" style="background:${he(n,e.scheme)}"></span>
+    ${Be()}
+  </div>`}var uo={Werktage:[0,1,2,3,4],Wochenende:[5,6],Alle:[0,1,2,3,4,5,6]},ps=20,ls=(e,t)=>Math.max(e.config.min_temp,Math.min(e.config.max_temp,Math.round(t*10)/10));function mo(e){let t=new Set(Array.from({length:12},(n,r)=>C(r*5)));return t.add(e),[...t].sort()}function Ke(e,t,n,r){let s=e.editSlots(t);r?s[n]=r:s.splice(n,1),Tt(s),e.requestUpdate()}function ho(e,t,n,r){let s=$t(e.hass,t),i=e.presetTemps(t),[o="00",l="00"]=n.t.split(":"),p=(m,f)=>{Ke(e,t,r,{...n,t:`${m}:${f}`})},c=m=>{z(n)||Ke(e,t,r,{t:n.t,temp:ls(e,n.temp+m)})},u=e.dragHint[t],h=()=>{u&&(Ke(e,t,r,{...n,t:u.before}),delete e.dragHint[t],e.requestUpdate())};return a`<div class="slot ${z(n)?"preset":""}">
+    <span class="dot" style="background:${xe(n,e.scheme)}"></span>
     <span class="hhmm">
       <select
         aria-label="Stunde"
@@ -343,54 +343,54 @@ var et=globalThis,tt=et.ShadowRoot&&(et.ShadyCSS===void 0||et.ShadyCSS.nativeSha
         aria-label="Minute"
         @change=${m=>{p(o,m.target.value)}}
       >
-        ${Ii(l).map(m=>a`<option ?selected=${m===l}>${m}</option>`)}
+        ${mo(l).map(m=>a`<option ?selected=${m===l}>${m}</option>`)}
       </select>
     </span>
     ${s.length?a`<select
             class="kind"
             aria-label="Art"
-            @change=${m=>{let f=m.target.value;Me(e,t,r,f==="__temp"?{t:n.t,temp:D(n)?Qr:n.temp}:{t:n.t,preset:f})}}
+            @change=${m=>{let f=m.target.value;Ke(e,t,r,f==="__temp"?{t:n.t,temp:z(n)?ps:n.temp}:{t:n.t,preset:f})}}
           >
-            <option value="__temp" ?selected=${!D(n)}>Temperatur</option>
-            ${s.map(m=>a`<option value=${m} ?selected=${D(n)&&n.preset===m}>
-                  ${U({t:"",preset:m},i)}
+            <option value="__temp" ?selected=${!z(n)}>Temperatur</option>
+            ${s.map(m=>a`<option value=${m} ?selected=${z(n)&&n.preset===m}>
+                  ${B({t:"",preset:m},i)}
                 </option>`)}
-          </select>`:u}
+          </select>`:d}
     <button
       class="icon del"
       title="Zeitfenster löschen"
       aria-label="Zeitfenster ${o}:${l} löschen"
-      @click=${()=>{Me(e,t,r,null)}}
+      @click=${()=>{Ke(e,t,r,null)}}
     >
-      ${g("close")}
+      ${b("close")}
     </button>
-    ${D(n)?u:a`<span class="slbl">Temperatur</span>
+    ${z(n)?d:a`<span class="slbl">Temperatur</span>
             <div class="stepper">
               <button
                 aria-label="kälter"
                 @click=${()=>{c(-e.config.step)}}
               >
-                ${g("minus")}
+                ${b("minus")}
               </button>
               <input
                 class="tval"
                 inputmode="decimal"
                 aria-label="Temperatur"
-                value=${A(n.temp)}
-                @change=${m=>{let f=parseFloat(m.target.value.replace(",","."));Number.isNaN(f)?e.requestUpdate():Me(e,t,r,{t:n.t,temp:Jr(e,f)})}}
+                value=${k(n.temp)}
+                @change=${m=>{let f=parseFloat(m.target.value.replace(",","."));Number.isNaN(f)?e.requestUpdate():Ke(e,t,r,{t:n.t,temp:ls(e,f)})}}
               /><span class="unit">°C</span>
               <button
                 aria-label="wärmer"
                 @click=${()=>{c(e.config.step)}}
               >
-                ${g("plus")}
+                ${b("plus")}
               </button>
             </div>`}
-    ${d?.t===n.t?a`<div class="dhint">
-            ${g("pencil")}<span>gezogen, vorher ${d.before}</span>
+    ${u?.t===n.t?a`<div class="dhint">
+            ${b("pencil")}<span>gezogen, vorher ${u.before}</span>
             <button class="link small" @click=${h}>Rückgängig</button>
-          </div>`:u}
-  </div>`}function Qi(e,t){let n=e.editSlots(t),r=n[n.length-1],s=r?B(Math.min(F(r.t)+60,1439)):"12:00";n.push(r&&D(r)?{t:s,preset:r.preset}:{t:s,temp:r&&!D(r)?r.temp:Qr}),kt(n),e.requestUpdate()}function eo(e,t,n){let r=e.copyTargets[t]??=new Set;return a`<div class="copy">
+          </div>`:d}
+  </div>`}function fo(e,t){let n=e.editSlots(t),r=n[n.length-1],s=r?K(Math.min(W(r.t)+60,1439)):"12:00";n.push(r&&z(r)?{t:s,preset:r.preset}:{t:s,temp:r&&!z(r)?r.temp:ps}),Tt(n),e.requestUpdate()}function go(e,t,n){let r=e.copyTargets[t]??=new Set;return a`<div class="copy">
     <span class="lbl">${E[n]} kopieren nach</span>
     <div class="chips">
       ${E.map((s,i)=>a`<button
@@ -402,7 +402,7 @@ var et=globalThis,tt=et.ShadowRoot&&(et.ShadyCSS===void 0||et.ShadyCSS.nativeSha
           </button>`)}
     </div>
     <div class="chips">
-      ${Object.entries(Xi).map(([s,i])=>a`<button
+      ${Object.entries(uo).map(([s,i])=>a`<button
             class="chip"
             @click=${()=>{e.copyTargets[t]=new Set(i.filter(o=>o!==n)),e.requestUpdate()}}
           >
@@ -411,113 +411,113 @@ var et=globalThis,tt=et.ShadowRoot&&(et.ShadyCSS===void 0||et.ShadyCSS.nativeSha
       <button
         class="primary small"
         ?disabled=${!r.size}
-        @click=${()=>{let s=e.draft(t),i=s.days[n]??[];for(let o of r)s.days[o]=fe(i);e.copyTargets[t]=new Set,e.requestUpdate()}}
+        @click=${()=>{let s=e.draft(t),i=s.days[n]??[];for(let o of r)s.days[o]=ye(i);e.copyTargets[t]=new Set,e.requestUpdate()}}
       >
         Übernehmen
       </button>
     </div>
-  </div>`}function mn(e,t,n){let r=e.edit[t];if(!r)return a``;let s=e.now,{day:i}=r,o=r.date!==null,l=r.date?z(r.date):q(i,s),p=y(q(i,s))===y(l),c=Ee(l,e.holidays),d=o?n.exceptions[r.date??""]??ge(n,l,e.holidays):n.days[i]??[],h=p?a`<div class="seg-ctl">
+  </div>`}function wn(e,t,n){let r=e.edit[t];if(!r)return a``;let s=e.now,{day:i}=r,o=r.date!==null,l=r.date?N(r.date):q(i,s),p=w(q(i,s))===w(l),c=Ne(l,e.holidays),u=o?n.exceptions[r.date??""]??we(n,l,e.holidays):n.days[i]??[],h=p?a`<div class="seg-ctl">
         <button
           class=${o?"":"on"}
           aria-pressed=${o?"false":"true"}
           @click=${()=>{e.edit[t]={day:i,date:null},e.requestUpdate()}}
         >
-          Jeden ${Z[i]}
+          Jeden ${X[i]}
         </button>
         <button
           class=${o?"on":""}
           aria-pressed=${o?"true":"false"}
-          @click=${()=>{e.openEdit(t,i,y(q(i,s)))}}
+          @click=${()=>{e.openEdit(t,i,w(q(i,s)))}}
         >
-          Nur ${qe(l,s)}
+          Nur ${Je(l,s)}
         </button>
       </div>`:a`<div class="ed-title">
-        Ausnahme ${Z[k(l)]}, ${K(l)}${l.getFullYear()}
+        Ausnahme ${X[A(l)]}, ${F(l)}${l.getFullYear()}
         <button
           class="icon"
           aria-label="Schließen"
           @click=${()=>{e.edit[t]=null,e.requestUpdate()}}
         >
-          ${g("close")}
+          ${b("close")}
         </button>
       </div>`,m=o?a`<div class="copy">
         <span class="lbl"
-          >Gilt nur am ${Z[k(l)]},
-          ${K(l)}${c?` (Feiertag: ${c})`:""} – danach wieder der normale
+          >Gilt nur am ${X[A(l)]},
+          ${F(l)}${c?` (Feiertag: ${c})`:""} – danach wieder der normale
           Plan. Wird mit „Speichern“ übernommen.</span
         >
         <div class="chips">
           <button
             class="btn danger"
-            @click=${()=>{let f=r.date??"",b=e.draft(t).exceptions;delete b[f],e.edit[t]=y(q(i,s))===f?{day:i,date:null}:null,e.requestUpdate()}}
+            @click=${()=>{let f=r.date??"",g=e.draft(t).exceptions;delete g[f],e.edit[t]=w(q(i,s))===f?{day:i,date:null}:null,e.requestUpdate()}}
           >
             Ausnahme entfernen
           </button>
         </div>
-      </div>`:eo(e,t,i);return a`<div class="editor ${o?"ex":""}">
+      </div>`:go(e,t,i);return a`<div class="editor ${o?"ex":""}">
     ${h}
-    ${!o&&e.holidays.weekday===i?a`<div class="sub">Dieser Plan gilt auch an Feiertagen.</div>`:u}
-    ${d.length?d.map((f,b)=>Ji(e,t,f,b)):a`<div class="hint">Keine Zeitfenster – es gilt die letzte Vorgabe vom Vortag.</div>`}
+    ${!o&&e.holidays.weekday===i?a`<div class="sub">Dieser Plan gilt auch an Feiertagen.</div>`:d}
+    ${u.length?u.map((f,g)=>ho(e,t,f,g)):a`<div class="hint">Keine Zeitfenster – es gilt die letzte Vorgabe vom Vortag.</div>`}
     <button
       class="btn"
-      @click=${()=>{Qi(e,t)}}
+      @click=${()=>{fo(e,t)}}
     >
-      ${g("plus")}Zeitfenster
+      ${b("plus")}Zeitfenster
     </button>
     ${m}
-  </div>`}function es(e,t,n){let r=e.edit[t],s=Object.keys(n.exceptions).sort(),i=e.now,o=Array.from({length:60},(p,c)=>j(i,c)).filter(p=>!s.includes(y(p))),l=r?.date&&y(q(r.day,i))!==r.date;return a`<div class="exlist">
+  </div>`}function cs(e,t,n){let r=e.edit[t],s=Object.keys(n.exceptions).sort(),i=e.now,o=Array.from({length:60},(p,c)=>j(i,c)).filter(p=>!s.includes(w(p))),l=r?.date&&w(q(r.day,i))!==r.date;return a`<div class="exlist">
       <span class="lbl">Einmalige Ausnahmen:</span>
       ${s.length?s.map(p=>a`<button
                   class="chip exchip ${r?.date===p?"on":""}"
-                  @click=${()=>{e.openEdit(t,k(z(p)),p)}}
+                  @click=${()=>{e.openEdit(t,A(N(p)),p)}}
                 >
-                  ${g("pencil")}${qe(z(p),i)}
+                  ${b("pencil")}${Je(N(p),i)}
                 </button>`):a`<span class="sub">keine</span>`}
       <select
         class="newdate"
         aria-label="Ausnahme für ein Datum"
-        @change=${p=>{let c=p.target,d=c.value;c.value="",d&&e.openEdit(t,k(z(d)),d)}}
+        @change=${p=>{let c=p.target,u=c.value;c.value="",u&&e.openEdit(t,A(N(u)),u)}}
       >
         <option value="">+ Datum wählen …</option>
-        ${o.map(p=>a`<option value=${y(p)}>
-              ${E[k(p)]}, ${K(p)}${At(p,e.holidays)?" (Feiertag)":""}
+        ${o.map(p=>a`<option value=${w(p)}>
+              ${E[A(p)]}, ${F(p)}${Rt(p,e.holidays)?" (Feiertag)":""}
             </option>`)}
       </select>
     </div>
-    ${l?mn(e,t,n):u}`}function ts(e,t,n,r){let s=e.edit[t];if(!s)return a``;let i=e.now,o=e.data?.rooms[t],l=e.isDirty(t),p=e.busy[t]??!1,c=s.date?z(s.date):q(s.day,i),d=s.date?n.exceptions[s.date]??ge(n,c,e.holidays):n.days[s.day]??[],h=s.date?k(c):s.day,m=s.date?n:{...n,exceptions:{}},f=s.date?e.timeline:{...e.timeline,holidays:St},b=()=>{delete e.drafts[t],e.edit[t]=null,delete e.dragHint[t],e.requestUpdate()},w=()=>{if(!l){b();return}an(e,`Änderungen am Plan für ${e.name(t)} verwerfen?`,"Änderungen verwerfen").then(S=>{S&&b()})};return a`<div class="week editing">
+    ${l?wn(e,t,n):d}`}function us(e,t,n,r){let s=e.edit[t];if(!s)return a``;let i=e.now,o=e.data?.rooms[t],l=e.isDirty(t),p=e.busy[t]??!1,c=s.date?N(s.date):q(s.day,i),u=s.date?n.exceptions[s.date]??we(n,c,e.holidays):n.days[s.day]??[],h=s.date?A(c):s.day,m=s.date?n:{...n,exceptions:{}},f=s.date?e.timeline:{...e.timeline,holidays:Ht},g=()=>{delete e.drafts[t],e.edit[t]=null,delete e.dragHint[t],e.requestUpdate()},y=()=>{if(!l){g();return}fn(e,`Änderungen am Plan für ${e.name(t)} verwerfen?`,"Änderungen verwerfen").then(_=>{_&&g()})};return a`<div class="week editing">
     <div class="tabs" role="tablist" aria-label="Wochentag">
-      ${E.map((S,$)=>a`<button
+      ${E.map((_,$)=>a`<button
             role="tab"
             class="tab ${$===h?"on":""}"
             aria-selected=${$===h?"true":"false"}
-            aria-label=${Z[$]??S}
+            aria-label=${X[$]??_}
             @click=${()=>{delete e.dragHint[t],e.edit[t]={day:$,date:null},e.requestUpdate()}}
           >
-            ${S}
+            ${_}
           </button>`)}
     </div>
-    ${Ir(e,t,m,f,c,d)}
-    ${mn(e,t,n)} ${es(e,t,n)}
+    ${as(e,t,m,f,c,u)}
+    ${wn(e,t,n)} ${cs(e,t,n)}
     <details class="more">
-      <summary>${g("dots-horizontal")}Mehr</summary>
+      <summary>${b("dots-horizontal")}Mehr</summary>
       <div class="morebody">
         <select
           aria-label="Wochenplan übernehmen"
-          @change=${S=>{let $=S.target;$.value&&(e.draft(t).days=structuredClone(e.plan($.value).days)),$.value="",e.requestUpdate()}}
+          @change=${_=>{let $=_.target;$.value&&(e.draft(t).days=structuredClone(e.plan($.value).days)),$.value="",e.requestUpdate()}}
         >
           <option value="">Wochenplan übernehmen von …</option>
-          ${r.filter(S=>S!==t).map(S=>a`<option value=${S}>${e.name(S)}</option>`)}
+          ${r.filter(_=>_!==t).map(_=>a`<option value=${_}>${e.name(_)}</option>`)}
         </select>
         ${o&&e.isAdmin?a`<button
                 class="btn danger"
-                @click=${()=>{an(e,`Plan für ${e.name(t)} wirklich löschen? Das Thermostat wird dann nicht mehr automatisch gesteuert.`,"Plan löschen").then(S=>{S&&(delete e.drafts[t],e.save(t,null))})}}
+                @click=${()=>{fn(e,`Plan für ${e.name(t)} wirklich löschen? Das Thermostat wird dann nicht mehr automatisch gesteuert.`,"Plan löschen").then(_=>{_&&(delete e.drafts[t],e.save(t,null))})}}
               >
-                ${g("delete-outline")}Plan löschen
-              </button>`:u}
+                ${b("delete-outline")}Plan löschen
+              </button>`:d}
       </div>
     </details>
     <div class="footbar">
-      <button class="btn" @click=${w}>Abbrechen</button>
+      <button class="btn" @click=${y}>Abbrechen</button>
       <button
         class="btn primary savebtn"
         ?disabled=${!(l||!o)||p}
@@ -526,7 +526,7 @@ var et=globalThis,tt=et.ShadowRoot&&(et.ShadyCSS===void 0||et.ShadyCSS.nativeSha
         ${p?"Speichert …":o?"Speichern":"Plan anlegen"}
       </button>
     </div>
-  </div>`}var ns="Vorlage – nicht aktiv";function hn(e){return e==null?null:typeof e=="number"?{t:"00:00",temp:e}:{t:"00:00",preset:e}}function Dt(e,t,n,r,s){return{hasPlan:!!e.rooms[n],offlineSince:e.thermostats_offline[n],unavailableSince:_e.includes(t.state)?t.last_changed:void 0,absenceEnd:Ze(e.absences,r)?.end,now:r,presetTemps:s}}function rs(e,t){let n=L(e);return`bis ${y(n)===y(t)?"":`${E[k(n)]} `}${re(e)}`}function ss(e,t){return{badge:{kind:"offline",icon:"alert",text:`offline seit ${Ae(e,t)}`,hint:"Thermostat offline – Batterie und Funk prüfen. Der Plan wird nachgeholt, sobald es wieder da ist."}}}function to(e,t){let n=on(e);return`bis ${y(n)===y(t)?"":`${E[k(n)]} `}${e.slice(11,16)}`}function is(e,t){if(t.absenceEnd)return e===null?"Geplante Abwesenheit gilt erst nach „Manuell beenden“":`danach geplante Abwesenheit ${to(t.absenceEnd,t.now)}`}function zt(e,t){let{now:n,presetTemps:r}=t;if((!e||e.status==="no_plan")&&t.unavailableSince)return ss(t.unavailableSince,n);if(!e)return t.hasPlan?{}:{badge:{kind:"muted",text:ns}};switch(e.status){case"offline":return ss(t.offlineSince??e.timestamp,n);case"no_plan":return{badge:{kind:"muted",text:ns}};case"paused":return{badge:{kind:"muted",text:"pausiert"}};case"boost":return{note:is(e.until,t),badge:{kind:"boost",icon:"rocket-launch",text:`Boost bis ${re(e.until??"")}`},reset:"Boost beenden"};case"manual":return{note:is(e.until,t),badge:{kind:"hand",icon:"hand-back-right",text:e.until===null?"Manuell, ohne Ende":`Manuell ${rs(e.until,n)}`},reset:"Manuell beenden"};case"absence":{let s=hn(e.target);return{badge:{kind:"away",icon:"bag-suitcase",text:e.until?rs(e.until,n):"Geplante Abwesenheit"},current:{slot:s,label:U(s,r)}}}case"away":return{badge:{kind:"away",text:"Abwesend"}};case"plan":{let s=hn(e.target),i={current:{slot:s,label:U(s,r)}};if(e.next_at){let o=L(e.next_at),l=sn(o,n)>0?`${E[k(o)]} `:"ab ";i.next=`${l}${re(e.next_at)} ${U(hn(e.next_target),r)}`}return i}}}var no={plan:"Plan",manual:"Manuell",boost:"Boost",absence:"Geplante Abwesenheit",away:"Abwesend",offline:"Offline",paused:"Pausiert",no_plan:"Kein Plan"},fn=e=>no[e]??e;var Le=864e5,os=36e5,as=e=>((e.getHours()*60+e.getMinutes())*60+e.getSeconds())*1e3;function W(e){let t=e-as(L(e));for(let n=0;n<2;n++){let r=L(t),s=r.getHours()*60+r.getMinutes();if(s===0&&r.getSeconds()===0)break;s>720&&(s-=1440),t-=s*6e4}return t}function gn(e){return W(W(e)-6*Le+2*os)}var bn=e=>W(W(e)+Le+2*os);function ye(e,t){if(t>=1440)return bn(e);let n=e+t*6e4;for(let r=0;r<2;r++){let s=L(n),i=t-(s.getHours()*60+s.getMinutes());if(i===0)break;n+=i*6e4}return n}function ls(e,t,n){let r={},s=(p,c)=>{let d=Math.max(p,t);for(;d<c;){let h=L(d),m=Le-as(h),f=Math.min(c,d+Math.max(m,1e3)),b=y(h);r[b]=(r[b]??0)+(f-d),d=f}},i=null,o=!1,l=null;for(let p of e){let c=p.lu!==void 0?p.lu*1e3:Date.parse(p.last_updated??p.last_changed??""),d=p.a??p.attributes;d&&"hvac_action"in d&&(l=d.hvac_action);let h=p.s??p.state??"",m=l==="heating"&&!_e.includes(h)&&h!=="off";i!==null&&o&&s(i,c),i=c,o=m}return i!==null&&o&&s(i,n),{days:r,rows:e.length}}function ps(e,t){return Array.from({length:7},(n,r)=>{let s=j(t,r-6);return{date:s,ms:e.days[y(s)]??0}})}var ro=["temperature","current_temperature","hvac_action"];function so(e){return e.map(t=>{let n=t.a??t.attributes??{},r={};for(let i of ro)i in n&&(r[i]=n[i]);return{lu:t.lu??Date.parse(t.last_updated??t.last_changed??"")/1e3,s:t.s??t.state??"",a:r}})}async function cs(e,t,n,r){let s=r==="7d"?gn(n):W(n),i=await e.callWS({type:"history/history_during_period",start_time:new Date(s).toISOString(),end_time:new Date(n).toISOString(),entity_ids:[t],minimal_response:!1,no_attributes:!1,significant_changes_only:!1});return{rows:so(i[t]??[]),start:s}}function us(e,t){return{from:e==="today"?W(t):gn(t),to:bn(t)}}var io=e=>e.lu!==void 0?e.lu*1e3:Date.parse(e.last_updated??e.last_changed??""),ds=e=>{if(e==null||e==="")return null;let t=Number(e);return Number.isNaN(t)?null:t};function vn(e,t,n,r){let s=Math.max(e,n),i=Math.min(t,r);return i>s?[s,i]:null}function oo(e,t,n,r){let s=Math.min(n,r),i=[],o=[],l=[],p=null,c=0,d=null,h=[],m=null,f=null,b=null,w=x=>{if(p===null)return;let _=vn(c,x,t,s);_&&i.push({from:_[0],to:_[1],v:p})},S=x=>{if(d===null)return;let _=vn(d,x,t,s);_&&l.push(_),d=null},$=x=>{let _=h[h.length-1];_&&(_.t<x&&h.push({t:x,v:_.v}),o.push(h)),h=[]};for(let x of e){let _=io(x);if(Number.isNaN(_)||_>s)continue;let H=x.a??x.attributes??{};"temperature"in H&&(m=H.temperature),"current_temperature"in H&&(f=H.current_temperature),"hvac_action"in H&&(b=H.hvac_action);let R=x.s??x.state??"",v=_e.includes(R),T=v?null:ds(m);T!==p&&(w(_),p=T,c=_);let P=!v&&R!=="off"&&b==="heating";P&&d===null?d=_:P||S(_);let M=v?null:ds(f);M===null?$(_):_>=t?h[h.length-1]?.v!==M&&h.push({t:_,v:M}):h=[{t,v:M}]}return w(s),S(s),$(s),{from:t,to:n,now:r,soll:i,ist:o,heating:l}}function ms(e,t,n,r,s,i,o){if(!e)return[];let l=[];for(let p of be(e,t,r)){let c=p.slot;if(!c)continue;let d=D(c)?s[c.preset]:c.temp;if(d===void 0)continue;let h=vn(ye(n,p.from),ye(n,p.to),i,o);h&&l.push({from:h[0],to:h[1],v:d})}return l}function hs(e,t,n,r,s=[]){let i=oo(e,t,n,r),o=[...i.soll.map(l=>l.v),...s.map(l=>l.v),...i.ist.flatMap(l=>l.map(p=>p.v))];return{...i,planned:s,min:o.length?Math.min(...o):18,max:o.length?Math.max(...o):22}}function fs(e,t){let n=Math.floor(e-.5),r=Math.ceil(t+.5);if(r-n<4){let o=4-(r-n);n-=Math.floor(o/2),r+=Math.ceil(o/2)}let s=r-n>8?2:1;n=Math.floor(n/s)*s,r=Math.ceil(r/s)*s;let i=[];for(let o=n;o<=r;o+=s)i.push(o);return{lo:n,hi:r,ticks:i}}function gs(e,t){return e.find(n=>t>=n.from&&t<n.to)?.v??null}function bs(e,t){for(let n of e){let r=n[0],s=n[n.length-1];if(!r||!s||t<r.t||t>s.t)continue;let i=r.v;for(let o of n){if(o.t>t)break;i=o.v}return i}return null}var De=Ve`
+  </div>`}var ds="Vorlage – nicht aktiv";function $n(e){return e==null?null:typeof e=="number"?{t:"00:00",temp:e}:{t:"00:00",preset:e}}function Ut(e,t,n,r,s){return{hasPlan:!!e.rooms[n],offlineSince:e.thermostats_offline[n],unavailableSince:Ee.includes(t.state)?t.last_changed:void 0,absenceEnd:tt(e.absences,r)?.end,now:r,presetTemps:s}}function ms(e,t){let n=L(e);return`bis ${w(n)===w(t)?"":`${E[A(n)]} `}${ae(e)}`}function hs(e,t){return{badge:{kind:"offline",icon:"alert",text:`offline seit ${ze(e,t)}`,hint:"Thermostat offline – Batterie und Funk prüfen. Der Plan wird nachgeholt, sobald es wieder da ist."}}}function bo(e,t){let n=hn(e);return`bis ${w(n)===w(t)?"":`${E[A(n)]} `}${e.slice(11,16)}`}function fs(e,t){if(t.absenceEnd)return e===null?"Geplante Abwesenheit gilt erst nach „Manuell beenden“":`danach geplante Abwesenheit ${bo(t.absenceEnd,t.now)}`}function Bt(e,t){let{now:n,presetTemps:r}=t;if((!e||e.status==="no_plan")&&t.unavailableSince)return hs(t.unavailableSince,n);if(!e)return t.hasPlan?{}:{badge:{kind:"muted",text:ds}};switch(e.status){case"offline":return hs(t.offlineSince??e.timestamp,n);case"no_plan":return{badge:{kind:"muted",text:ds}};case"paused":return{badge:{kind:"muted",text:"pausiert"}};case"boost":return{note:fs(e.until,t),badge:{kind:"boost",icon:"rocket-launch",text:`Boost bis ${ae(e.until??"")}`},reset:"Boost beenden"};case"manual":return{note:fs(e.until,t),badge:{kind:"hand",icon:"hand-back-right",text:e.until===null?"Manuell, ohne Ende":`Manuell ${ms(e.until,n)}`},reset:"Manuell beenden"};case"absence":{let s=$n(e.target);return{badge:{kind:"away",icon:"bag-suitcase",text:e.until?ms(e.until,n):"Geplante Abwesenheit"},current:{slot:s,label:B(s,r)}}}case"away":return{badge:{kind:"away",text:"Abwesend"}};case"plan":{let s=$n(e.target),i={current:{slot:s,label:B(s,r)}};if(e.next_at){let o=L(e.next_at),l=mn(o,n)>0?`${E[A(o)]} `:"ab ";i.next=`${l}${ae(e.next_at)} ${B($n(e.next_target),r)}`}return i}}}var vo={plan:"Plan",manual:"Manuell",boost:"Boost",absence:"Geplante Abwesenheit",away:"Abwesend",offline:"Offline",paused:"Pausiert",no_plan:"Kein Plan"},_n=e=>vo[e]??e;var je=864e5,gs=36e5,bs=e=>((e.getHours()*60+e.getMinutes())*60+e.getSeconds())*1e3;function Y(e){let t=e-bs(L(e));for(let n=0;n<2;n++){let r=L(t),s=r.getHours()*60+r.getMinutes();if(s===0&&r.getSeconds()===0)break;s>720&&(s-=1440),t-=s*6e4}return t}function Sn(e){return Y(Y(e)-6*je+2*gs)}var kn=e=>Y(Y(e)+je+2*gs);function ke(e,t){if(t>=1440)return kn(e);let n=e+t*6e4;for(let r=0;r<2;r++){let s=L(n),i=t-(s.getHours()*60+s.getMinutes());if(i===0)break;n+=i*6e4}return n}function vs(e,t,n){let r={},s=(p,c)=>{let u=Math.max(p,t);for(;u<c;){let h=L(u),m=je-bs(h),f=Math.min(c,u+Math.max(m,1e3)),g=w(h);r[g]=(r[g]??0)+(f-u),u=f}},i=null,o=!1,l=null;for(let p of e){let c=p.lu!==void 0?p.lu*1e3:Date.parse(p.last_updated??p.last_changed??""),u=p.a??p.attributes;u&&"hvac_action"in u&&(l=u.hvac_action);let h=p.s??p.state??"",m=l==="heating"&&!Ee.includes(h)&&h!=="off";i!==null&&o&&s(i,c),i=c,o=m}return i!==null&&o&&s(i,n),{days:r,rows:e.length}}function xs(e,t){return Array.from({length:7},(n,r)=>{let s=j(t,r-6);return{date:s,ms:e.days[w(s)]??0}})}var xo=["temperature","current_temperature","hvac_action"];function yo(e){return e.map(t=>{let n=t.a??t.attributes??{},r={};for(let i of xo)i in n&&(r[i]=n[i]);return{lu:t.lu??Date.parse(t.last_updated??t.last_changed??"")/1e3,s:t.s??t.state??"",a:r}})}async function ys(e,t,n,r){let s=r==="7d"?Sn(n):Y(n),i=await e.callWS({type:"history/history_during_period",start_time:new Date(s).toISOString(),end_time:new Date(n).toISOString(),entity_ids:[t],minimal_response:!1,no_attributes:!1,significant_changes_only:!1});return{rows:yo(i[t]??[]),start:s}}function $s(e,t){return{from:e==="today"?Y(t):Sn(t),to:kn(t)}}var wo=e=>e.lu!==void 0?e.lu*1e3:Date.parse(e.last_updated??e.last_changed??""),ws=e=>{if(e==null||e==="")return null;let t=Number(e);return Number.isNaN(t)?null:t};function An(e,t,n,r){let s=Math.max(e,n),i=Math.min(t,r);return i>s?[s,i]:null}function $o(e,t,n,r){let s=Math.min(n,r),i=[],o=[],l=[],p=null,c=0,u=null,h=[],m=null,f=null,g=null,y=x=>{if(p===null)return;let S=An(c,x,t,s);S&&i.push({from:S[0],to:S[1],v:p})},_=x=>{if(u===null)return;let S=An(u,x,t,s);S&&l.push(S),u=null},$=x=>{let S=h[h.length-1];S&&(S.t<x&&h.push({t:x,v:S.v}),o.push(h)),h=[]};for(let x of e){let S=wo(x);if(Number.isNaN(S)||S>s)continue;let H=x.a??x.attributes??{};"temperature"in H&&(m=H.temperature),"current_temperature"in H&&(f=H.current_temperature),"hvac_action"in H&&(g=H.hvac_action);let R=x.s??x.state??"",v=Ee.includes(R),T=v?null:ws(m);T!==p&&(y(S),p=T,c=S);let P=!v&&R!=="off"&&g==="heating";P&&u===null?u=S:P||_(S);let M=v?null:ws(f);M===null?$(S):S>=t?h[h.length-1]?.v!==M&&h.push({t:S,v:M}):h=[{t,v:M}]}return y(s),_(s),$(s),{from:t,to:n,now:r,soll:i,ist:o,heating:l}}function _s(e,t,n,r,s,i,o){if(!e)return[];let l=[];for(let p of $e(e,t,r)){let c=p.slot;if(!c)continue;let u=z(c)?s[c.preset]:c.temp;if(u===void 0)continue;let h=An(ke(n,p.from),ke(n,p.to),i,o);h&&l.push({from:h[0],to:h[1],v:u})}return l}function Ss(e,t,n,r,s=[]){let i=$o(e,t,n,r),o=[...i.soll.map(l=>l.v),...s.map(l=>l.v),...i.ist.flatMap(l=>l.map(p=>p.v))];return{...i,planned:s,min:o.length?Math.min(...o):18,max:o.length?Math.max(...o):22}}function Kt(e,t){let n=Math.floor(e-.5),r=Math.ceil(t+.5);if(r-n<4){let o=4-(r-n);n-=Math.floor(o/2),r+=Math.ceil(o/2)}let s=r-n>8?2:1;n=Math.floor(n/s)*s,r=Math.ceil(r/s)*s;let i=[];for(let o=n;o<=r;o+=s)i.push(o);return{lo:n,hi:r,ticks:i}}function ks(e,t){return e.find(n=>t>=n.from&&t<n.to)?.v??null}function As(e,t){for(let n of e){let r=n[0],s=n[n.length-1];if(!r||!s||t<r.t||t>s.t)continue;let i=r.v;for(let o of n){if(o.t>t)break;i=o.v}return i}return null}var ue=me`
   /*
    * Token layer: every colour of the card comes from a --hp-* token that
    * defaults to the Home Assistant theme, so light and dark follow the theme.
@@ -2490,11 +2490,11 @@ var et=globalThis,tt=et.ShadowRoot&&(et.ShadyCSS===void 0||et.ShadyCSS.nativeSha
       transparent 4px 9px
     );
   }
-`;var xn=36e5,ao=6e4,N={left:34,right:12,top:12,bottom:46},lo=[{id:"today",label:"Heute"},{id:"7d",label:"7 Tage"}],po=e=>e.map((t,n)=>`${n?"L":"M"}${t.x.toFixed(1)},${t.y.toFixed(1)}`).join(" ");function vs(e,t,n){let r="",s=null;for(let i of e){let o=s!==null&&Math.abs(s-i.from)<1e3;r+=`${o?"L":r?" M":"M"}${t(i.from).toFixed(1)},${n(i.v).toFixed(1)} L${t(i.to).toFixed(1)},${n(i.v).toFixed(1)}`,s=i.to}return r}function co(e){let t=L(e);return`${E[k(t)]} ${C(t.getHours())}:${C(t.getMinutes())}`}var Nt=class extends O{constructor(){super(...arguments);this.history=[];this.range="today";this.planned=[];this.width=300;this.hover=null;this.memoKey="";this.data=null;this.memoNow=0;this.frame=0;this.pending=null;this.current={from:0,to:1}}static{this.styles=De}static get properties(){return{history:{attribute:!1},range:{attribute:!1},planned:{attribute:!1},width:{type:Number},hover:{state:!0}}}willUpdate(n){let s=`${Math.floor(Date.now()/ao)}|${this.range}|${JSON.stringify(this.planned)}`;if(n.has("history")||s!==this.memoKey||!this.data){let i=Date.now(),{from:o,to:l}=us(this.range,i);this.current={from:o,to:l},this.memoNow=i,this.memoKey=s,this.data=hs(this.history,o,l,i,this.planned)}}disconnectedCallback(){super.disconnectedCallback(),cancelAnimationFrame(this.frame)}moveHover(n){this.pending=n,!this.frame&&(this.frame=requestAnimationFrame(()=>{this.frame=0,this.hover=this.pending}))}render(){let n=this.data;if(!n)return a``;let{from:r,to:s}=this.current,i=this.memoNow,o=this.range,l=Math.max(260,this.width),p=l<420?190:210,c=l-N.left-N.right,d=p-N.top-N.bottom,h=fs(n.min,n.max),m=v=>N.left+(v-r)/(s-r)*c,f=v=>N.top+(1-(v-h.lo)/(h.hi-h.lo))*d,b=this.hover,w=[];if(o==="today")for(let v=0;v<=8;v++){let T=v*3,P=ye(r,T*60);w.push(Q`<line class="cg" x1=${m(P)} x2=${m(P)} y1=${N.top} y2=${N.top+d} />
-        <text class="cx" x=${m(P)} y=${p-26} text-anchor="middle">${T}</text>`)}else for(let v=0;v<=7;v++){let T=v===7?s:ye(W(r+v*Le+2*xn),0);if(w.push(Q`<line class="cg" x1=${m(T)} x2=${m(T)} y1=${N.top} y2=${N.top+d} />`),v<7){let P=v===6?s:ye(W(r+(v+1)*Le+2*xn),0),M=E[k(L(T+12*xn))];w.push(Q`<text class="cx" x=${m((T+P)/2)} y=${p-26} text-anchor="middle">${M}</text>`)}}let S=h.ticks.map(v=>Q`<text class="cy" x=${N.left-6} y=${f(v)+3.5} text-anchor="end">${v}°</text>`),$=n.ist.map(v=>Q`<path class="ist" d=${po(v.map(T=>({x:m(T.t),y:f(T.v)})))} />`),x=p-16,_=n.heating.map(([v,T])=>Q`<rect class="heat" x=${m(v)} y=${x} width=${Math.max(2,m(T)-m(v))} height="4" rx="2"><title>Thermostat heizt</title></rect>`),H=i>=r&&i<=s,R=`Soll und Ist ${o==="today"?"heute":"der letzten 7 Tage"}`;return a`<div class="chart">
+`;var Cn=36e5,_o=6e4,V={left:34,right:12,top:12,bottom:46},So=[{id:"today",label:"Heute"},{id:"7d",label:"7 Tage"}],En=e=>e.map((t,n)=>`${n?"L":"M"}${t.x.toFixed(1)},${t.y.toFixed(1)}`).join(" ");function Cs(e,t,n){let r="",s=null;for(let i of e){let o=s!==null&&Math.abs(s-i.from)<1e3;r+=`${o?"L":r?" M":"M"}${t(i.from).toFixed(1)},${n(i.v).toFixed(1)} L${t(i.to).toFixed(1)},${n(i.v).toFixed(1)}`,s=i.to}return r}function ko(e){let t=L(e);return`${E[A(t)]} ${C(t.getHours())}:${C(t.getMinutes())}`}var jt=class extends D{constructor(){super(...arguments);this.history=[];this.range="today";this.planned=[];this.width=300;this.hover=null;this.memoKey="";this.data=null;this.memoNow=0;this.frame=0;this.pending=null;this.current={from:0,to:1}}static{this.styles=ue}static get properties(){return{history:{attribute:!1},range:{attribute:!1},planned:{attribute:!1},width:{type:Number},hover:{state:!0}}}willUpdate(n){let s=`${Math.floor(Date.now()/_o)}|${this.range}|${JSON.stringify(this.planned)}`;if(n.has("history")||s!==this.memoKey||!this.data){let i=Date.now(),{from:o,to:l}=$s(this.range,i);this.current={from:o,to:l},this.memoNow=i,this.memoKey=s,this.data=Ss(this.history,o,l,i,this.planned)}}disconnectedCallback(){super.disconnectedCallback(),cancelAnimationFrame(this.frame)}moveHover(n){this.pending=n,!this.frame&&(this.frame=requestAnimationFrame(()=>{this.frame=0,this.hover=this.pending}))}render(){let n=this.data;if(!n)return a``;let{from:r,to:s}=this.current,i=this.memoNow,o=this.range,l=Math.max(260,this.width),p=l<420?190:210,c=l-V.left-V.right,u=p-V.top-V.bottom,h=Kt(n.min,n.max),m=v=>V.left+(v-r)/(s-r)*c,f=v=>V.top+(1-(v-h.lo)/(h.hi-h.lo))*u,g=this.hover,y=[];if(o==="today")for(let v=0;v<=8;v++){let T=v*3,P=ke(r,T*60);y.push(U`<line class="cg" x1=${m(P)} x2=${m(P)} y1=${V.top} y2=${V.top+u} />
+        <text class="cx" x=${m(P)} y=${p-26} text-anchor="middle">${T}</text>`)}else for(let v=0;v<=7;v++){let T=v===7?s:ke(Y(r+v*je+2*Cn),0);if(y.push(U`<line class="cg" x1=${m(T)} x2=${m(T)} y1=${V.top} y2=${V.top+u} />`),v<7){let P=v===6?s:ke(Y(r+(v+1)*je+2*Cn),0),M=E[A(L(T+12*Cn))];y.push(U`<text class="cx" x=${m((T+P)/2)} y=${p-26} text-anchor="middle">${M}</text>`)}}let _=h.ticks.map(v=>U`<text class="cy" x=${V.left-6} y=${f(v)+3.5} text-anchor="end">${v}°</text>`),$=n.ist.map(v=>U`<path class="ist" d=${En(v.map(T=>({x:m(T.t),y:f(T.v)})))} />`),x=p-16,S=n.heating.map(([v,T])=>U`<rect class="heat" x=${m(v)} y=${x} width=${Math.max(2,m(T)-m(v))} height="4" rx="2"><title>Thermostat heizt</title></rect>`),H=i>=r&&i<=s,R=`Soll und Ist ${o==="today"?"heute":"der letzten 7 Tage"}`;return a`<div class="chart">
       <div class="chead">
         <div class="seg-ctl" role="group" aria-label="Zeitraum">
-          ${lo.map(v=>a`<button
+          ${So.map(v=>a`<button
                 class=${o===v.id?"on":""}
                 aria-pressed=${o===v.id?"true":"false"}
                 @click=${()=>{this.dispatchEvent(new CustomEvent("range-change",{detail:v.id}))}}
@@ -2510,58 +2510,58 @@ var et=globalThis,tt=et.ShadowRoot&&(et.ShadyCSS===void 0||et.ShadyCSS.nativeSha
         height=${p}
         role="img"
         aria-label=${R}
-        @pointermove=${v=>{let T=v.currentTarget.getBoundingClientRect(),P=(v.clientX-T.left)/T.width*l,M=r+(P-N.left)/c*(s-r);this.moveHover(M>=r&&M<=Math.min(s,i)?M:null)}}
+        @pointermove=${v=>{let T=v.currentTarget.getBoundingClientRect(),P=(v.clientX-T.left)/T.width*l,M=r+(P-V.left)/c*(s-r);this.moveHover(M>=r&&M<=Math.min(s,i)?M:null)}}
         @pointerleave=${()=>{this.moveHover(null)}}
       >
-        ${w}${S}
-        <path class="soll plan" d=${vs(n.planned,m,f)} />
-        <path class="soll" d=${vs(n.soll,m,f)} />
-        ${$}${_}
-        ${H?Q`<line class="cnow" x1=${m(i)} x2=${m(i)} y1=${N.top} y2=${N.top+d} />`:u}
-        ${b!==null?uo(n,b,m,l,N.top,d):u}
+        ${y}${_}
+        <path class="soll plan" d=${Cs(n.planned,m,f)} />
+        <path class="soll" d=${Cs(n.soll,m,f)} />
+        ${$}${S}
+        ${H?U`<line class="cnow" x1=${m(i)} x2=${m(i)} y1=${V.top} y2=${V.top+u} />`:d}
+        ${g!==null?Ao(n,g,m,l,V.top,u):d}
       </svg>
       <div class="legend">
         <span><i class="lsoll"></i>Soll</span><span><i class="list"></i>Ist</span
         ><span><i class="lheat"></i>Thermostat heizt</span>
-        ${n.planned.length?a`<span><i class="lplan"></i>Plan (noch kommend)</span>`:u}
+        ${n.planned.length?a`<span><i class="lplan"></i>Plan (noch kommend)</span>`:d}
       </div>
-      ${this.history.length?u:a`<div class="sub">
+      ${this.history.length?d:a`<div class="sub">
               Keine Verlaufsdaten – ist der Thermostat im Recorder ausgeschlossen?
             </div>`}
-    </div>`}};function uo(e,t,n,r,s,i){let o=gs(e.soll,t),l=bs(e.ist,t),p=`${co(t)} · Soll ${A(o)}° · Ist ${A(l)}°`,c=p.length*7+14,d=Math.max(2,Math.min(r-c-2,n(t)-c/2));return Q`<line class="chover" x1=${n(t)} x2=${n(t)} y1=${s} y2=${s+i} />
-    <g class="ctip"><rect x=${d} y="0" width=${c} height="20" rx="6" />
-    <text x=${d+7} y="14">${p}</text></g>`}var mo=600*1e3;function xs(e,t){let n=e.stats[t],r=e.chartRange[t]??"today",s=n?.range==="7d"||n?.range===r;if(!e.hass||n&&(n.loading||s&&Date.now()-n.at<mo))return;e.stats[t]={...n,loading:!0,at:n?.at??0};let i=Date.now();cs(e.hass,t,i,r).then(({rows:o,start:l})=>{e.stats[t]={loading:!1,at:Date.now(),range:r,history:o,stats:ls(o,l,i)},e.requestUpdate()},o=>{e.stats[t]={loading:!1,at:Date.now(),error:ee(o)},e.requestUpdate()})}function ys(e,t){let n=e.stats[t];if(n?.error)return a`<div class="stats sub">
-      ${g("fire")} Heizdauer nicht verfügbar (${n.error})
-    </div>`;let r=n?.stats,s=e.chartRange[t]??"today";if(!r||s==="7d"&&n.range!=="7d")return a`<div class="stats sub">${g("fire")} Heizdauer wird geladen …</div>`;if(!r.rows)return a`<div class="stats sub">
-      ${g("fire")} Keine Verlaufsdaten – ist der Thermostat im Recorder ausgeschlossen?
-    </div>`;let i=ps(r,e.now);if(s==="today")return a`<div class="stats">
+    </div>`}};function Ao(e,t,n,r,s,i){let o=ks(e.soll,t),l=As(e.ist,t),p=`${ko(t)} · Soll ${k(o)}° · Ist ${k(l)}°`,c=p.length*7+14,u=Math.max(2,Math.min(r-c-2,n(t)-c/2));return U`<line class="chover" x1=${n(t)} x2=${n(t)} y1=${s} y2=${s+i} />
+    <g class="ctip"><rect x=${u} y="0" width=${c} height="20" rx="6" />
+    <text x=${u+7} y="14">${p}</text></g>`}var Co=600*1e3;function Es(e,t){let n=e.stats[t],r=e.chartRange[t]??"today",s=n?.range==="7d"||n?.range===r;if(!e.hass||n&&(n.loading||s&&Date.now()-n.at<Co))return;e.stats[t]={...n,loading:!0,at:n?.at??0};let i=Date.now();ys(e.hass,t,i,r).then(({rows:o,start:l})=>{e.stats[t]={loading:!1,at:Date.now(),range:r,history:o,stats:vs(o,l,i)},e.requestUpdate()},o=>{e.stats[t]={loading:!1,at:Date.now(),error:Z(o)},e.requestUpdate()})}function Hs(e,t){let n=e.stats[t];if(n?.error)return a`<div class="stats sub">
+      ${b("fire")} Heizdauer nicht verfügbar (${n.error})
+    </div>`;let r=n?.stats,s=e.chartRange[t]??"today";if(!r||s==="7d"&&n.range!=="7d")return a`<div class="stats sub">${b("fire")} Heizdauer wird geladen …</div>`;if(!r.rows)return a`<div class="stats sub">
+      ${b("fire")} Keine Verlaufsdaten – ist der Thermostat im Recorder ausgeschlossen?
+    </div>`;let i=xs(r,e.now);if(s==="today")return a`<div class="stats">
       <div class="stxt">
-        ${g("fire")} Heizdauer heute <b>${Ye(i[i.length-1]?.ms??0)}</b>
+        ${b("fire")} Heizdauer heute <b>${et(i[i.length-1]?.ms??0)}</b>
       </div>
     </div>`;let o=i.reduce((p,c)=>p+c.ms,0),l=i[i.length-1]?.ms??0;return a`<div class="stats">
     <div class="stxt">
-      ${g("fire")} Heizdauer heute <b>${Ye(l)}</b> · 7 Tage <b>${Ye(o)}</b>
-      <span class="sub">(Ø ${Ye(o/7)}/Tag)</span>
+      ${b("fire")} Heizdauer heute <b>${et(l)}</b> · 7 Tage <b>${et(o)}</b>
+      <span class="sub">(Ø ${et(o/7)}/Tag)</span>
     </div>
-  </div>`}function ws(e,t){let n=e.stats[t],r=Date.now(),s=a`<div class="stats sub">
+  </div>`}function Ts(e,t){let n=e.stats[t],r=Date.now(),s=a`<div class="stats sub">
     Verlauf wird geladen …
-  </div>`;if(n?.error)s=u;else if(n?.stats&&n.history){let i=ms(e.stored(t),e.now,W(r),e.holidays,e.presetTemps(t),r,Number.MAX_SAFE_INTEGER);s=a`<heizplan-chart
+  </div>`;if(n?.error)s=d;else if(n?.stats&&n.history){let i=_s(e.stored(t),e.now,Y(r),e.holidays,e.presetTemps(t),r,Number.MAX_SAFE_INTEGER);s=a`<heizplan-chart
       .history=${n.history}
       .range=${e.chartRange[t]??"today"}
       .planned=${i}
       .width=${e.width-52}
       @range-change=${o=>{e.chartRange[t]=o.detail,e.requestUpdate()}}
-    ></heizplan-chart>`}return a`${s}${ys(e,t)}`}function $s(e,t,n){let r=k(e);return E.map((s,i)=>{let o=q(i,e),l=y(o);return{day:i,date:o,key:l,isToday:i===r,holiday:Ee(o,n),exception:t.exceptions[l]!==void 0}})}function _s(e,t){let n=[`${E[e.day]} ${K(e.date)}`];return e.holiday&&(n.push(e.holiday),!e.exception&&t.weekday!==null&&n.push(`gilt Plan wie ${Z[t.weekday]}`)),e.exception&&n.push("einmalig angepasst"),n.join(" · ")}function Ss(e,t,n,r,s,i,o){for(let{absence:c,part:d}of s)if(o>=d.from&&o<d.to){let h=`${A(se(c,i))} °C`;return c.name?`${c.name} · ${h} (geplante Abwesenheit)`:`Geplante Abwesenheit · ${h}`}let l=be(t,e.date,n).find(c=>o>=c.from&&o<c.to);if(!l)return null;let p=l.to===1440?"24:00":B(l.to);return`${B(l.from)}–${p} · ${U(l.slot,r)}`}var ho=(e,t)=>`tip-${e.replace(/\W/g,"_")}-${t}`,fo=[3,6,9,12,15,18,21];function ks(e,t,n,r){let s=e.folds[t]??!1;return a`<details
+    ></heizplan-chart>`}return a`${s}${Hs(e,t)}`}function Rs(e,t,n){let r=A(e);return E.map((s,i)=>{let o=q(i,e),l=w(o);return{day:i,date:o,key:l,isToday:i===r,holiday:Ne(o,n),exception:t.exceptions[l]!==void 0}})}function Ps(e,t){let n=[`${E[e.day]} ${F(e.date)}`];return e.holiday&&(n.push(e.holiday),!e.exception&&t.weekday!==null&&n.push(`gilt Plan wie ${X[t.weekday]}`)),e.exception&&n.push("einmalig angepasst"),n.join(" · ")}function Ms(e,t,n,r,s,i,o){for(let{absence:c,part:u}of s)if(o>=u.from&&o<u.to){let h=`${k(le(c,i))} °C`;return c.name?`${c.name} · ${h} (geplante Abwesenheit)`:`Geplante Abwesenheit · ${h}`}let l=$e(t,e.date,n).find(c=>o>=c.from&&o<c.to);if(!l)return null;let p=l.to===1440?"24:00":K(l.to);return`${K(l.from)}–${p} · ${B(l.slot,r)}`}var Eo=(e,t)=>`tip-${e.replace(/\W/g,"_")}-${t}`,Ho=[3,6,9,12,15,18,21];function Ls(e,t,n,r){let s=e.folds[t]??!1;return a`<details
     class="fold"
     ?open=${s}
     @toggle=${i=>{let o=i.currentTarget.open;o!==(e.folds[t]??!1)&&(e.folds[t]=o,e.requestUpdate())}}
   >
-    <summary>${n}${g("chevron-down","fchev")}</summary>
-    ${s?r():u}
-  </details>`}function As(e,t,n,r){let s=e.now,i=e.data?.rooms[t],o=$s(s,n,e.holidays),l=j(s,1),p=e.data?.settings.boost_minutes??30;return a`<div class="week">
-    ${r?Pt(e,t,"top"):u}
+    <summary>${n}${b("chevron-down","fchev")}</summary>
+    ${s?r():d}
+  </details>`}function zs(e,t,n,r){let s=e.now,i=e.data?.rooms[t],o=Rs(s,n,e.holidays),l=j(s,1),p=e.data?.settings.boost_minutes??30;return a`<div class="week">
+    ${r?Nt(e,t,"top"):d}
     <div class="wk">
-      ${o.map((c,d)=>{let h=_s(c,e.holidays),m=Lt(e.timeline,t,c.date),f=m.length>0,b=e.weekPick?.entityId===t&&e.weekPick.day===c.day?e.weekPick:null,w=c.isToday?"Heute":Z[c.day]??"",S=b&&b.minute!==null?Ss(c,n,e.holidays,e.presetTemps(t),m,t,b.minute):null,$=b&&b.minute!==null?b.minute/1440:0,x=()=>e.weekPick?.entityId===t&&e.weekPick.day===c.day,_=v=>{e.weekPick={entityId:t,day:c.day,minute:v},e.requestUpdate()},H=()=>{e.weekPick=null,e.requestUpdate()},R=v=>{let P=v.currentTarget.querySelector(".b")?.getBoundingClientRect(),M=P&&v.clientX>=P.left&&v.clientX<=P.right?Math.floor(Mt(v.clientX,P.left,P.width)/15)*15:null;v.type==="pointerdown"&&v.pointerType!=="mouse"&&x()&&M===null?H():x()&&e.weekPick?.minute===M||_(M)};return a`<div
+      ${o.map((c,u)=>{let h=Ps(c,e.holidays),m=Ot(e.timeline,t,c.date),f=m.length>0,g=e.weekPick?.entityId===t&&e.weekPick.day===c.day?e.weekPick:null,y=c.isToday?"Heute":X[c.day]??"",_=g&&g.minute!==null?Ms(c,n,e.holidays,e.presetTemps(t),m,t,g.minute):null,$=g&&g.minute!==null?g.minute/1440:0,x=()=>e.weekPick?.entityId===t&&e.weekPick.day===c.day,S=v=>{e.weekPick={entityId:t,day:c.day,minute:v},e.requestUpdate()},H=()=>{e.weekPick=null,e.requestUpdate()},R=v=>{let P=v.currentTarget.querySelector(".b")?.getBoundingClientRect(),M=P&&v.clientX>=P.left&&v.clientX<=P.right?Math.floor(Vt(v.clientX,P.left,P.width)/15)*15:null;v.type==="pointerdown"&&v.pointerType!=="mouse"&&x()&&M===null?H():x()&&e.weekPick?.minute===M||S(M)};return a`<div
           class="wrow"
           @pointerdown=${R}
           @pointermove=${v=>{v.pointerType==="mouse"&&R(v)}}
@@ -2569,141 +2569,141 @@ var et=globalThis,tt=et.ShadowRoot&&(et.ShadyCSS===void 0||et.ShadyCSS.nativeSha
         >
           <span
             class="d ${c.isToday?"today":""}"
-            style="grid-row:${d+1}"
+            style="grid-row:${u+1}"
             tabindex="0"
             role="button"
-            aria-label="${w}, ${h}"
-            aria-expanded=${b?"true":"false"}
-            @focus=${()=>{x()||_(null)}}
+            aria-label="${y}, ${h}"
+            aria-expanded=${g?"true":"false"}
+            @focus=${()=>{x()||S(null)}}
             @blur=${()=>{x()&&H()}}
-            @keydown=${v=>{v.key==="Escape"&&e.weekPick?H():(v.key==="Enter"||v.key===" ")&&(v.preventDefault(),x()?H():_(null))}}
-            >${E[c.day]}${c.holiday?a`<span class="mk hol">${g("calendar-star")}</span>`:u}${c.exception?a`<span class="mk exc">${g("pencil")}</span>`:u}${f?a`<span class="mk away">${g("bag-suitcase")}</span>`:u}</span
+            @keydown=${v=>{v.key==="Escape"&&e.weekPick?H():(v.key==="Enter"||v.key===" ")&&(v.preventDefault(),x()?H():S(null))}}
+            >${E[c.day]}${c.holiday?a`<span class="mk hol">${b("calendar-star")}</span>`:d}${c.exception?a`<span class="mk exc">${b("pencil")}</span>`:d}${f?a`<span class="mk away">${b("bag-suitcase")}</span>`:d}</span
           >
           <div
             class="b ${c.isToday?"today":""}"
-            style="grid-row:${d+1}"
+            style="grid-row:${u+1}"
             role="img"
-            aria-label=${Yr(e.timeline,t,n,c.date,w)}
+            aria-label=${rs(e.timeline,t,n,c.date,y)}
           >
-            ${ie(e.timeline,t,n,c.date,{live:c.isToday,big:!0})}
-            ${b?a`<span
+            ${pe(e.timeline,t,n,c.date,{live:c.isToday,big:!0})}
+            ${g?a`<span
                     class="tip rowtip"
-                    id=${ho(t,c.day)}
+                    id=${Eo(t,c.day)}
                     role="tooltip"
                     style="left:${$*100}%;transform:translateX(-${$*100}%)"
-                    >${h}${S?a`<br /><b>${S}</b>`:u}</span
-                  >`:u}
+                    >${h}${_?a`<br /><b>${_}</b>`:d}</span
+                  >`:d}
           </div>
         </div>`})}
       <div class="gridlines" style="grid-row:1 / span 7" aria-hidden="true">
-        ${fo.map(c=>a`<i class="gl" style="left:${c/24*100}%"></i>`)}
+        ${Ho.map(c=>a`<i class="gl" style="left:${c/24*100}%"></i>`)}
       </div>
-      <div class="tickrow" style="grid-row:8">${Pe()}</div>
+      <div class="tickrow" style="grid-row:8">${Be()}</div>
     </div>
     <div class="actions">
       <button
         class="btn primary"
-        @click=${()=>{e.openEdit(t,k(s),null)}}
+        @click=${()=>{e.openEdit(t,A(s),null)}}
       >
-        ${g("pencil")}${i?"Wochenplan bearbeiten":"Plan anlegen"}
+        ${b("pencil")}${i?"Wochenplan bearbeiten":"Plan anlegen"}
       </button>
       <button
         class="btn"
-        @click=${()=>{e.openEdit(t,k(s),y(s))}}
+        @click=${()=>{e.openEdit(t,A(s),w(s))}}
       >
         Nur heute ändern
       </button>
       <button
         class="btn"
-        @click=${()=>{e.openEdit(t,k(l),y(l))}}
+        @click=${()=>{e.openEdit(t,A(l),w(l))}}
       >
         Morgen ändern
       </button>
-      ${Rt(e,t)?a`<button
+      ${Dt(e,t)?a`<button
               class="btn"
               title="Boost für ${p.toFixed(0)} min"
               @click=${()=>{e.run(()=>e.api.boost(t),t)}}
             >
-              ${g("rocket-launch")}Boost
-            </button>`:u}
+              ${b("rocket-launch")}Boost
+            </button>`:d}
     </div>
-    ${ks(e,`${t}|history`,a`${g("chart-line")}Verlauf Soll/Ist`,()=>ws(e,t))}
-    ${ks(e,`${t}|manual`,a`${g("thermometer")}Preset jetzt wählen`,()=>Kr(e,t))}
-  </div>`}var yn=17,Cs=2*Math.PI*yn,Hs=3;function go(e,t){let n=Number(e),r=Number(t);return e==null||t==null||Number.isNaN(n)||Number.isNaN(r)?0:Math.max(0,Math.min(1,(r-n)/Hs))}var Es="no_call_for_heat",bo=["heating","preheating"];function Ts(e,t,n=!1){if(e)return{demand:Math.max(0,Math.min(1,e.demand/Hs)),flame:e.heating,target:e.target_temperature??t.temperature??null,summer:e.blocked_by===Es};let r=t.temperature??null,s=t.heating_blocked_by,i=t.call_for_heat===!1||s===Es,o=!i&&!t.window_open&&!n&&!s;return{demand:o?go(t.current_temperature,r):0,flame:o&&bo.includes(t.hvac_action),target:r,summer:i}}function Rs(e,t,n,r=!1){return a`<span
+    ${Ls(e,`${t}|history`,a`${b("chart-line")}Verlauf Soll/Ist`,()=>Ts(e,t))}
+    ${Ls(e,`${t}|manual`,a`${b("thermometer")}Preset jetzt wählen`,()=>Qr(e,t))}
+  </div>`}var Hn=17,Ds=2*Math.PI*Hn,Vs=3;function To(e,t){let n=Number(e),r=Number(t);return e==null||t==null||Number.isNaN(n)||Number.isNaN(r)?0:Math.max(0,Math.min(1,(r-n)/Vs))}var Ns="no_call_for_heat",Ro=["heating","preheating"];function Os(e,t,n=!1){if(e)return{demand:Math.max(0,Math.min(1,e.demand/Vs)),flame:e.heating,target:e.target_temperature??t.temperature??null,summer:e.blocked_by===Ns};let r=t.temperature??null,s=t.heating_blocked_by,i=t.call_for_heat===!1||s===Ns,o=!i&&!t.window_open&&!n&&!s;return{demand:o?To(t.current_temperature,r):0,flame:o&&Ro.includes(t.hvac_action),target:r,summer:i}}function Us(e,t,n,r=!1){return a`<span
     class="ring ${n?"heating":""} ${r?"off":""}"
     aria-hidden="true"
   >
     <svg viewBox="0 0 40 40">
-      <circle class="track" cx="20" cy="20" r=${yn} />
+      <circle class="track" cx="20" cy="20" r=${Hn} />
       <circle
         class="arc"
         cx="20"
         cy="20"
-        r=${yn}
+        r=${Hn}
         stroke=${t}
         opacity=${e>0&&!r?1:0}
-        stroke-dasharray="${Cs*e} ${Cs}"
+        stroke-dasharray="${Ds*e} ${Ds}"
         transform="rotate(-90 20 20)"
       />
     </svg>
     <span class="flame" style=${n?`color:${t}`:""}
-      >${g(r?"wifi-off":"fire")}</span
+      >${b(r?"wifi-off":"fire")}</span
     >
-  </span>`}function vo(e,t){return a`<span class="curpill" style="background:${t};color:${Fe(t)}">${e}</span>`}function xo(e,t,n,r){let s=n.reset?a`<button
+  </span>`}function Po(e,t){return a`<span class="curpill" style="background:${t};color:${Xe(t)}">${e}</span>`}function Mo(e,t,n,r){let s=n.reset?a`<button
         class="endbtn"
         title=${n.reset}
         aria-label="${n.reset}: ${e.name(t)}"
         @click=${i=>{i.stopPropagation(),e.run(()=>e.api.resetOverride(t),t)}}
       >
-        <span class="endbody">${g("close")}Beenden</span>
-      </button>`:u;return a`${r}${n.badge?a`<span class="badge ${n.badge.kind}" title=${n.badge.hint??u}
-          >${n.badge.icon?g(n.badge.icon):u}${n.badge.text}</span
-        >`:u}${s}${n.note?a`<span class="sub">${n.note}</span>`:u}${n.current?vo(n.current.label,ke(n.current.slot,e.scheme)):u}${n.next?a`<span class="sub">→ ${n.next}</span>`:u}`}async function yo(e,t){let n=e.drafts[t],r=n?.enabled,s={...fe(e.plan(t)),enabled:!0};n&&(n.enabled=!0),await e.save(t,s,!e.edit[t]),e.error?(n&&r!==void 0&&(n.enabled=r),e.requestUpdate()):(e.info=n?`Plan für ${e.name(t)} übernommen und aktiviert.`:`Standardplan für ${e.name(t)} übernommen und aktiviert. Anpassen mit „Wochenplan bearbeiten“.`,e.requestUpdate())}function Ps(e,t,n){let r=e.hass?.states[t];if(!r||!e.data)return a``;let s=e.data.rooms[t],i=e.plan(t),o=e.isDirty(t),l=!!e.expanded[t],p=e.now,c=s?.enabled??!1,d=Ts(e.data.heat[t],r.attributes,r.state==="off"),h=r.attributes.preset_mode??"none",m=i.exceptions[y(p)]!==void 0,f=Ee(p,e.holidays),b=e.data.settings.boost_minutes,w=()=>{e.expanded[t]=!l,e.requestUpdate()},S=zt(e.data.decisions[t],Dt(e.data,r,t,e.now,e.presetTemps(t))),$=S.badge?.kind==="offline",x=!$&&e.manual.shown(t)!==void 0,_=a`${o?a`<span class="badge warn">ungespeichert</span>`:u}${m?a`<span class="badge ex">${g("pencil")}heute geändert</span>`:f&&s?a`<span class="badge ex">${g("calendar-star")}${f}</span>`:u}${r.attributes.window_open?a`<span class="badge win">${g("window-open-variant")}Fenster offen</span>`:u}${r.attributes.door_open?a`<span class="badge win">${g("door-open")}Tür offen</span>`:u}${d.summer?a`<span class="badge muted" title="Better Thermostat heizt nicht: draußen zu warm"
-          >${g("weather-sunny")}Sommerbetrieb</span
-        >`:u}`,H=e.name(t);return a`<div
+        <span class="endbody">${b("close")}Beenden</span>
+      </button>`:d;return a`${r}${n.badge?a`<span class="badge ${n.badge.kind}" title=${n.badge.hint??d}
+          >${n.badge.icon?b(n.badge.icon):d}${n.badge.text}</span
+        >`:d}${s}${n.note?a`<span class="sub">${n.note}</span>`:d}${n.current?Po(n.current.label,Re(n.current.slot,e.scheme)):d}${n.next?a`<span class="sub">→ ${n.next}</span>`:d}`}async function Lo(e,t){let n=e.drafts[t],r=n?.enabled,s={...ye(e.plan(t)),enabled:!0};n&&(n.enabled=!0),await e.save(t,s,!e.edit[t]),e.error?(n&&r!==void 0&&(n.enabled=r),e.requestUpdate()):(e.info=n?`Plan für ${e.name(t)} übernommen und aktiviert.`:`Standardplan für ${e.name(t)} übernommen und aktiviert. Anpassen mit „Wochenplan bearbeiten“.`,e.requestUpdate())}function Bs(e,t,n){let r=e.hass?.states[t];if(!r||!e.data)return a``;let s=e.data.rooms[t],i=e.plan(t),o=e.isDirty(t),l=!!e.expanded[t],p=e.now,c=s?.enabled??!1,u=Os(e.data.heat[t],r.attributes,r.state==="off"),h=r.attributes.preset_mode??"none",m=i.exceptions[w(p)]!==void 0,f=Ne(p,e.holidays),g=e.data.settings.boost_minutes,y=()=>{e.expanded[t]=!l,e.requestUpdate()},_=Bt(e.data.decisions[t],Ut(e.data,r,t,e.now,e.presetTemps(t))),$=_.badge?.kind==="offline",x=!$&&e.manual.shown(t)!==void 0,S=a`${o?a`<span class="badge warn">ungespeichert</span>`:d}${m?a`<span class="badge ex">${b("pencil")}heute geändert</span>`:f&&s?a`<span class="badge ex">${b("calendar-star")}${f}</span>`:d}${r.attributes.window_open?a`<span class="badge win">${b("window-open-variant")}Fenster offen</span>`:d}${r.attributes.door_open?a`<span class="badge win">${b("door-open")}Tür offen</span>`:d}${u.summer?a`<span class="badge muted" title="Better Thermostat heizt nicht: draußen zu warm"
+          >${b("weather-sunny")}Sommerbetrieb</span
+        >`:d}`,H=e.name(t);return a`<div
     class="room ${l?"open":""} ${s&&!c?"paused":""} ${$?"offline":""} ${s?"":"template"}"
     data-room=${t}
   >
     <div class="head">
-      <div class="ringcell" @click=${w}>
-        ${Rs(d.demand,ke({t:"00:00",temp:d.target??20},e.scheme),d.flame&&!$,$)}
+      <div class="ringcell" @click=${y}>
+        ${Us(u.demand,Re({t:"00:00",temp:u.target??20},e.scheme),u.flame&&!$,$)}
       </div>
-      <div class="tt" @click=${w}>
+      <div class="tt" @click=${y}>
         <div class="name" title=${H}>${H}</div>
       </div>
-      <div class="temps" @click=${w}>
-        <span class="big">${A(r.attributes.current_temperature)}°</span>
+      <div class="temps" @click=${y}>
+        <span class="big">${k(r.attributes.current_temperature)}°</span>
         <span class="sub"
-          >${$?"zuletzt ":"Soll "}${A($?r.attributes.temperature:e.manual.shown(t))}°${h!=="none"&&!$?` · ${te(h)}`:""}</span
+          >${$?"zuletzt ":"Soll "}${k($?r.attributes.temperature:e.manual.shown(t))}°${h!=="none"&&!$?` · ${se(h)}`:""}</span
         >
       </div>
-      <div class="status" @click=${w}>${xo(e,t,S,_)}</div>
-      ${x?Pt(e,t,"head"):u}
+      <div class="status" @click=${y}>${Mo(e,t,_,S)}</div>
+      ${x?Nt(e,t,"head"):d}
       <div class="ctl">
-        ${Rt(e,t)?a`<button
+        ${Dt(e,t)?a`<button
                 class="icon boostbtn head-only"
-                title="Boost für ${b.toFixed(0)} min"
+                title="Boost für ${g.toFixed(0)} min"
                 aria-label="Boost für ${H}"
                 @click=${()=>{e.run(()=>e.api.boost(t),t)}}
               >
-                ${g("rocket-launch")}
+                ${b("rocket-launch")}
               </button>`:a`<span class="icon head-only slot-ph" aria-hidden="true"></span>`}
-        ${Re({checked:c,label:`Plan aktiv: ${H}`,title:s?c?"Plan pausieren":"Plan aktivieren":"Vorlage als Plan übernehmen und aktivieren",disabled:!!e.busy[t],onChange:()=>{let R=e.stored(t);if(!R){yo(e,t);return}R.enabled=!R.enabled;let v=e.drafts[t];v&&(v.enabled=R.enabled),e.save(t,R,!1)}})}
+        ${Ue({checked:c,label:`Plan aktiv: ${H}`,title:s?c?"Plan pausieren":"Plan aktivieren":"Vorlage als Plan übernehmen und aktivieren",disabled:!!e.busy[t],onChange:()=>{let R=e.stored(t);if(!R){Lo(e,t);return}R.enabled=!R.enabled;let v=e.drafts[t];v&&(v.enabled=R.enabled),e.save(t,R,!1)}})}
         <button
           class="icon chev"
           aria-label="${H} ${l?"zuklappen":"aufklappen"}"
           aria-expanded=${l?"true":"false"}
-          @click=${w}
+          @click=${y}
         >
-          ${g(l?"chevron-up":"chevron-down")}
+          ${b(l?"chevron-up":"chevron-down")}
         </button>
       </div>
     </div>
-    ${l?e.edit[t]?ts(e,t,i,n):As(e,t,i,x):a`<div class="mini" @click=${w}>
-            ${ie(e.timeline,t,i,p,{live:!0,big:!1,labels:!1})}
-            ${Pe()}
+    ${l?e.edit[t]?us(e,t,i,n):zs(e,t,i,x):a`<div class="mini" @click=${y}>
+            ${pe(e.timeline,t,i,p,{live:!0,big:!1,labels:!1})}
+            ${Be()}
           </div>`}
-  </div>`}function wn(e){return e?.settings.holidays?{dates:new Map(Object.entries(e.holidays)),weekday:e.settings.holiday_weekday}:St}function Vt(e,t,n,r){return{now:wt(),scheme:n,width:r,holidays:wn(t),presetTemps:s=>bt(e,t,s),absences:s=>t?.rooms[s]?.enabled?t.absences:null,override:s=>{let i=t?.decisions[s];return i?.status==="boost"||i?.status==="manual"?{until:i.until}:null}}}var $n=e=>typeof e=="object"&&e!==null&&!Array.isArray(e);function wo(e){let t="version"in e&&$n(e.data)?e.data:e;return $n(t.rooms)?Object.keys(t.rooms):null}function Ms(e){try{let t=JSON.parse(e);return $n(t)?t:null}catch{return null}}function Ls(e){let t=e?wo(e):null;return e&&t?{rooms:t,data:e}:null}function $o(e){let t=Ls(Ms(e.trim()));if(t)return t;for(let n of e.split(/\r?\n/).reverse()){let r=n.indexOf("{");if(r<0)continue;let s=Ls(Ms(n.slice(r)));if(s)return s}return null}async function Ds(e,t){try{let n=await e.api.exportData(),r=JSON.stringify(n,null,t?void 0:2);if(t)try{await navigator.clipboard.writeText(r),e.info="Sicherung in die Zwischenablage kopiert."}catch{e.showPaste=!0,e.pasteText=r,e.info="Kopieren nicht erlaubt – Text unten markieren und kopieren."}else{let s=document.createElement("a");s.href=URL.createObjectURL(new Blob([r],{type:"application/json"})),s.download=`heizplan-sicherung-${y(e.now)}.json`,document.body.appendChild(s),s.click(),setTimeout(()=>{URL.revokeObjectURL(s.href),s.remove()},1e3),e.info="Sicherung exportiert."}}catch(n){e.error=`Export fehlgeschlagen: ${ee(n)}`}e.requestUpdate()}function zs(e,t){e.importPreview=$o(t),e.importSettings=!0,e.error=e.importPreview?null:"Keine gültige Heizplan-Sicherung gefunden.",e.requestUpdate()}async function _o(e){let t=e.importPreview;if(t){e.importing=!0,e.requestUpdate();try{let n=await e.api.importData(t.data,e.importSettings);e.info=`${n.rooms} Pläne wiederhergestellt.`,e.importPreview=null,e.drafts={}}catch(n){e.error=`Import fehlgeschlagen: ${ee(n)}`}e.importing=!1,e.requestUpdate()}}var Ns="/config/heizplan_backup",_n=`${Ns}/heizplan_sicherung.log`;async function So(e){try{let t=await e.api.backup();e.info=`${t} Pläne in die Sicherungsdatei geschrieben.`}catch(t){e.error=`Sichern fehlgeschlagen: ${ee(t)}`}e.requestUpdate()}async function ko(e){try{await navigator.clipboard.writeText(_n),e.info="Pfad kopiert."}catch{e.info=`Kopieren nicht erlaubt – Pfad: ${_n}`}e.requestUpdate()}function Ao(){history.pushState(null,"","/config/integrations/dashboard/add?domain=file"),window.dispatchEvent(new CustomEvent("location-changed",{detail:{replace:!1}}))}function Co(e){return a`<details class="setup">
+  </div>`}function Tn(e){return e?.settings.holidays?{dates:new Map(Object.entries(e.holidays)),weekday:e.settings.holiday_weekday}:Ht}function Ft(e,t,n,r){return{now:At(),scheme:n,width:r,holidays:Tn(t),presetTemps:s=>_t(e,t,s),absences:s=>t?.rooms[s]?.enabled?t.absences:null,override:s=>{let i=t?.decisions[s];return i?.status==="boost"||i?.status==="manual"?{until:i.until}:null}}}var Rn=e=>typeof e=="object"&&e!==null&&!Array.isArray(e);function zo(e){let t="version"in e&&Rn(e.data)?e.data:e;return Rn(t.rooms)?Object.keys(t.rooms):null}function Ks(e){try{let t=JSON.parse(e);return Rn(t)?t:null}catch{return null}}function js(e){let t=e?zo(e):null;return e&&t?{rooms:t,data:e}:null}function Do(e){let t=js(Ks(e.trim()));if(t)return t;for(let n of e.split(/\r?\n/).reverse()){let r=n.indexOf("{");if(r<0)continue;let s=js(Ks(n.slice(r)));if(s)return s}return null}async function Fs(e,t){try{let n=await e.api.exportData(),r=JSON.stringify(n,null,t?void 0:2);if(t)try{await navigator.clipboard.writeText(r),e.info="Sicherung in die Zwischenablage kopiert."}catch{e.showPaste=!0,e.pasteText=r,e.info="Kopieren nicht erlaubt – Text unten markieren und kopieren."}else{let s=document.createElement("a");s.href=URL.createObjectURL(new Blob([r],{type:"application/json"})),s.download=`heizplan-sicherung-${w(e.now)}.json`,document.body.appendChild(s),s.click(),setTimeout(()=>{URL.revokeObjectURL(s.href),s.remove()},1e3),e.info="Sicherung exportiert."}}catch(n){e.error=`Export fehlgeschlagen: ${Z(n)}`}e.requestUpdate()}function Ws(e,t){e.importPreview=Do(t),e.importSettings=!0,e.error=e.importPreview?null:"Keine gültige Heizplan-Sicherung gefunden.",e.requestUpdate()}async function No(e){let t=e.importPreview;if(t){e.importing=!0,e.requestUpdate();try{let n=await e.api.importData(t.data,e.importSettings);e.info=`${n.rooms} Pläne wiederhergestellt.`,e.importPreview=null,e.drafts={}}catch(n){e.error=`Import fehlgeschlagen: ${Z(n)}`}e.importing=!1,e.requestUpdate()}}var qs="/config/heizplan_backup",Pn=`${qs}/heizplan_sicherung.log`;async function Vo(e){try{let t=await e.api.backup();e.info=`${t} Pläne in die Sicherungsdatei geschrieben.`}catch(t){e.error=`Sichern fehlgeschlagen: ${Z(t)}`}e.requestUpdate()}async function Oo(e){try{await navigator.clipboard.writeText(Pn),e.info="Pfad kopiert."}catch{e.info=`Kopieren nicht erlaubt – Pfad: ${Pn}`}e.requestUpdate()}function Uo(){history.pushState(null,"","/config/integrations/dashboard/add?domain=file"),window.dispatchEvent(new CustomEvent("location-changed",{detail:{replace:!1}}))}function Bo(e){return a`<details class="setup">
     <summary>
       <b>Noch keine Sicherungsdatei eingerichtet.</b> Anleitung zum einmaligen Einrichten
     </summary>
@@ -2712,41 +2712,41 @@ var et=globalThis,tt=et.ShadowRoot&&(et.ShadyCSS===void 0||et.ShadyCSS.nativeSha
         In <code>configuration.yaml</code> unter <code>homeassistant:</code> eintragen (eigener
         Ordner, nie unter <code>/config/www</code>) und Home Assistant
         <b>neu starten</b>:<br /><code
-          >allowlist_external_dirs:<br />&nbsp;&nbsp;- ${Ns}</code
+          >allowlist_external_dirs:<br />&nbsp;&nbsp;- ${qs}</code
         >
       </li>
       <li>
         Integration <b>„File“</b> hinzufügen → <b>„Einrichten eines Benachrichtigungsdienstes“</b>
       </li>
       <li>
-        Dateipfad: <code>${_n}</code>
-        <button class="link" @click=${()=>{ko(e)}}>kopieren</button> ·
+        Dateipfad: <code>${Pn}</code>
+        <button class="link" @click=${()=>{Oo(e)}}>kopieren</button> ·
         Zeitstempel <b>aus</b>
       </li>
       <li>Hierher zurück – die Datei erscheint dann zur Auswahl.</li>
     </ol>
-    ${e.isAdmin?a`<button class="primary small" @click=${Ao}>
+    ${e.isAdmin?a`<button class="primary small" @click=${Uo}>
             File-Integration hinzufügen
-          </button>`:u}
+          </button>`:d}
     <div class="sub">
       Meldung „Zugriff auf den Dateipfad ist nicht zulässig“? Dann fehlt Schritt 1 oder der Neustart
       danach.
     </div>
-  </details>`}function Eo(e){if(!e)return"noch keine seit dem Start";let t=L(e);return Number.isNaN(t.getTime())?e:`${K(t)}${t.getFullYear()} ${re(e)}`}function Vs(e,t,n){let r=e.importPreview,s=new Set(e.entities),i=e.hass?vr(e.hass):[];return a`
+  </details>`}function Ko(e){if(!e)return"noch keine seit dem Start";let t=L(e);return Number.isNaN(t.getTime())?e:`${F(t)}${t.getFullYear()} ${ae(e)}`}function Ys(e,t,n){let r=e.importPreview,s=new Set(e.entities),i=e.hass?Er(e.hass):[];return a`
     <div class="chips">
-      <button class="chip" @click=${()=>{Ds(e,!1)}}>
-        ${g("download")}Exportieren
+      <button class="chip" @click=${()=>{Fs(e,!1)}}>
+        ${b("download")}Exportieren
       </button>
-      <button class="chip" @click=${()=>{Ds(e,!0)}}>
-        ${g("content-copy")}Kopieren
+      <button class="chip" @click=${()=>{Fs(e,!0)}}>
+        ${b("content-copy")}Kopieren
       </button>
       ${e.isAdmin?a`<label class="chip filebtn"
-              >${g("upload")}Importieren<input
+              >${b("upload")}Importieren<input
                 type="file"
                 accept=".json,.log,.txt,application/json,text/plain"
                 hidden
-                @change=${o=>{let l=o.target,p=l.files?.[0];l.value="",p&&p.text().then(c=>{zs(e,c)})}}
-            /></label>`:u}
+                @change=${o=>{let l=o.target,p=l.files?.[0];l.value="",p&&p.text().then(c=>{Ws(e,c)})}}
+            /></label>`:d}
     </div>
     ${e.isAdmin?a`<details ?open=${e.showPaste}>
             <summary class="sub">Text einfügen statt Datei</summary>
@@ -2759,11 +2759,11 @@ var et=globalThis,tt=et.ShadowRoot&&(et.ShadyCSS===void 0||et.ShadyCSS.nativeSha
             ></textarea>
             <button
               class="ghost"
-              @click=${()=>{zs(e,e.pasteText)}}
+              @click=${()=>{Ws(e,e.pasteText)}}
             >
               Prüfen
             </button>
-          </details>`:u}
+          </details>`:d}
     ${r?a`<div class="imp">
             <div><b>${r.rooms.length} Pläne</b></div>
             <div class="chips">
@@ -2794,7 +2794,7 @@ var et=globalThis,tt=et.ShadowRoot&&(et.ShadyCSS===void 0||et.ShadyCSS.nativeSha
               <button
                 class="primary small"
                 ?disabled=${e.importing}
-                @click=${()=>{_o(e)}}
+                @click=${()=>{No(e)}}
               >
                 ${e.importing?"Stelle wieder her …":"Wiederherstellen"}
               </button>
@@ -2805,21 +2805,21 @@ var et=globalThis,tt=et.ShadowRoot&&(et.ShadyCSS===void 0||et.ShadyCSS.nativeSha
                 Abbrechen
               </button>
             </div>
-          </div>`:u}
+          </div>`:d}
     <div class="srow">
       <span>Automatisch in Datei sichern</span
-      >${X(e,"backup","Automatisch in Datei sichern")}
+      >${Q(e,"backup","Automatisch in Datei sichern")}
     </div>
     ${i.length?a`<div class="srow col ${n.backup?"":"dim"}">
             <span>Sicherungsdatei (File-Benachrichtigung)</span>
-            ${xe(e,"backup_target",i,"– bitte wählen –")}
-          </div>`:Co(e)}
+            ${Se(e,"backup_target",i,"– bitte wählen –")}
+          </div>`:Bo(e)}
     <div class="srow ${n.backup_target?"":"dim"}">
-      <span class="sub">Letzte: ${Eo(t.backup_last)}</span>
+      <span class="sub">Letzte: ${Ko(t.backup_last)}</span>
       <button
         class="ghost"
         ?disabled=${!e.isAdmin||!n.backup_target}
-        @click=${()=>{So(e)}}
+        @click=${()=>{Vo(e)}}
       >
         Jetzt sichern
       </button>
@@ -2828,21 +2828,21 @@ var et=globalThis,tt=et.ShadowRoot&&(et.ShadyCSS===void 0||et.ShadyCSS.nativeSha
       ${n.backup?"Sichert 2 Minuten nach jeder Änderung und täglich um 03:17 Uhr (inkl. Einstellungen). ":""}Wiederherstellen:
       Datei importieren – bei einer Sicherungsdatei gilt die neueste Zeile.
     </div>
-  `}var ze="1.1.1";function Os(e){let t=/^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+.*)?$/.exec(e.trim());return t?{core:[Number(t[1]),Number(t[2]),Number(t[3])],pre:t[4]?t[4].split("."):[]}:null}function Ho(e,t){let n=Os(e),r=Os(t);if(!n||!r)return null;for(let s=0;s<3;s++){let i=n.core[s]??0,o=r.core[s]??0;if(i!==o)return i<o?-1:1}if(n.pre.length===0||r.pre.length===0)return n.pre.length===r.pre.length?0:n.pre.length===0?1:-1;for(let s=0;s<Math.max(n.pre.length,r.pre.length);s++){let i=n.pre[s],o=r.pre[s];if(i===void 0)return-1;if(o===void 0)return 1;if(i===o)continue;return(/^\d+$/.test(i)&&/^\d+$/.test(o)?Number(i)<Number(o):i<o)?-1:1}return 0}function Us(e,t=ze){if(t==="dev"||e==="")return null;let n=Ho(t,e);return n===null||n===0?null:n<0?"reload":"restart"}var To={next_slot:"bis nächstes Fenster",unlimited:"bis Reset"};function Ro(e,t,n){let r=s=>s?"an":"aus";switch(e){case"abw":return`${r(t.presence_auto)} · ${t.away_delay_minutes} min`;case"man":return To[t.override_mode]??`${A(t.override_hours)} h`;case"pre":return t.preheat?`an · ${A(t.preheat_km)} km`:"aus";case"win":{let s=[t.window_notice?"Fenster/Türen":"",t.outage_notice?"Ausfall":""].filter(Boolean);return s.length?s.join(" · "):"aus"}case"ft":return t.holidays?`an · wie ${E[t.holiday_weekday]??""}`:"aus";case"boost":return`${t.boost_minutes} min`;case"bak":return t.backup?"automatisch":"manuell";case"ord":return n.length?"eigene":"alphabetisch";default:return""}}function Po(e,t){return e.groups[t]??=e.width>=600,e.groups[t]}function ae(e,t,n,r,s){let i=Po(e,n);return a`<div class="sgroup ${i?"":"closed"}">
+  `}var Fe="1.1.1";function Zs(e){let t=/^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+.*)?$/.exec(e.trim());return t?{core:[Number(t[1]),Number(t[2]),Number(t[3])],pre:t[4]?t[4].split("."):[]}:null}function jo(e,t){let n=Zs(e),r=Zs(t);if(!n||!r)return null;for(let s=0;s<3;s++){let i=n.core[s]??0,o=r.core[s]??0;if(i!==o)return i<o?-1:1}if(n.pre.length===0||r.pre.length===0)return n.pre.length===r.pre.length?0:n.pre.length===0?1:-1;for(let s=0;s<Math.max(n.pre.length,r.pre.length);s++){let i=n.pre[s],o=r.pre[s];if(i===void 0)return-1;if(o===void 0)return 1;if(i===o)continue;return(/^\d+$/.test(i)&&/^\d+$/.test(o)?Number(i)<Number(o):i<o)?-1:1}return 0}function Gs(e,t=Fe){if(t==="dev"||e==="")return null;let n=jo(t,e);return n===null||n===0?null:n<0?"reload":"restart"}var Fo={next_slot:"bis nächstes Fenster",unlimited:"bis Reset"};function Wo(e,t,n){let r=s=>s?"an":"aus";switch(e){case"abw":return`${r(t.presence_auto)} · ${t.away_delay_minutes} min`;case"man":return Fo[t.override_mode]??`${k(t.override_hours)} h`;case"pre":return t.preheat?`an · ${k(t.preheat_km)} km`:"aus";case"win":{let s=[t.window_notice?"Fenster/Türen":"",t.outage_notice?"Ausfall":""].filter(Boolean);return s.length?s.join(" · "):"aus"}case"ft":return t.holidays?`an · wie ${E[t.holiday_weekday]??""}`:"aus";case"boost":return`${t.boost_minutes} min`;case"bak":return t.backup?"automatisch":"manuell";case"ord":return n.length?"eigene":"alphabetisch";default:return""}}function qo(e,t){return e.groups[t]??=e.width>=600,e.groups[t]}function de(e,t,n,r,s){let i=qo(e,n);return a`<div class="sgroup ${i?"":"closed"}">
     <button
       class="shead"
       aria-expanded=${i?"true":"false"}
       @click=${()=>{e.groups[n]=!i,e.requestUpdate()}}
     >
       <span>${r}</span
-      ><span class="sinfo">${Ro(n,t.settings,t.order)}</span
-      >${g("chevron-down","gchev")}
+      ><span class="sinfo">${Wo(n,t.settings,t.order)}</span
+      >${b("chevron-down","gchev")}
     </button>
     <div class="sbody">${s}</div>
-  </div>`}function Mo(e,t){let n=e.hass,r=n?xt(n):[],s=t.persons.filter(l=>r.includes(l)),i=s.length?s:r,o=l=>{let p=i.includes(l)?i.filter(c=>c!==l):[...i,l];p.length&&ve(e,{persons:p.length===r.length?[]:p})};return a`
+  </div>`}function Yo(e,t){let n=e.hass,r=n?kt(n):[],s=t.persons.filter(l=>r.includes(l)),i=s.length?s:r,o=l=>{let p=i.includes(l)?i.filter(c=>c!==l):[...i,l];p.length&&_e(e,{persons:p.length===r.length?[]:p})};return a`
     <div class="srow">
       <span>Automatisch erkennen</span
-      >${X(e,"presence_auto","Abwesend automatisch erkennen")}
+      >${Q(e,"presence_auto","Abwesend automatisch erkennen")}
     </div>
     <div class="srow col ${t.presence_auto?"":"dim"}">
       <span>Zählt, wenn diese Personen weg sind <span class="sub">(● = zu Hause)</span></span>
@@ -2856,61 +2856,61 @@ var et=globalThis,tt=et.ShadowRoot&&(et.ShadyCSS===void 0||et.ShadyCSS.nativeSha
                   <span class="pdot ${n?.states[l]?.state==="home"?"home":""}"></span>${n?.states[l]?.attributes.friendly_name??l}
                 </button>`}):a`<span class="hint">Keine person-Entitäten gefunden</span>`}
       </div>
-      ${s.length?u:a`<span class="sub">Alle Personen ausgewählt.</span>`}
+      ${s.length?d:a`<span class="sub">Alle Personen ausgewählt.</span>`}
     </div>
     <div class="srow ${t.presence_auto?"":"dim"}">
-      <span>Abwesend nach</span>${Y(e,"away_delay_minutes")}
+      <span>Abwesend nach</span>${G(e,"away_delay_minutes")}
     </div>
     <div class="srow col">
-      <span>Wenn abwesend</span>${Ht(e,"away_mode",[["away","Preset Abwesend"],["eco","Preset Eco"],["temperature","Absenktemperatur"]])}
+      <span>Wenn abwesend</span>${Lt(e,"away_mode",[["away","Preset Abwesend"],["eco","Preset Eco"],["temperature","Absenktemperatur"]])}
     </div>
     ${t.away_mode==="temperature"?a`<div class="srow">
-            <span>Absenktemperatur</span>${Y(e,"away_temperature")}
-          </div>`:u}
+            <span>Absenktemperatur</span>${G(e,"away_temperature")}
+          </div>`:d}
     <div class="sub">
       Fehlt ein Preset am Thermostat, wird automatisch die Absenktemperatur genutzt.
     </div>
-  `}function Lo(e,t){return a`
+  `}function Zo(e,t){return a`
     <div class="srow col">
-      <span>Gilt</span>${Ht(e,"override_mode",[["next_slot","Bis zum nächsten Zeitfenster"],["duration","Feste Dauer"],["unlimited","Bis zum Zurücksetzen"]])}
+      <span>Gilt</span>${Lt(e,"override_mode",[["next_slot","Bis zum nächsten Zeitfenster"],["duration","Feste Dauer"],["unlimited","Bis zum Zurücksetzen"]])}
     </div>
-    ${t.override_mode==="duration"?a`<div class="srow"><span>Dauer</span>${Y(e,"override_hours")}</div>`:u}
+    ${t.override_mode==="duration"?a`<div class="srow"><span>Dauer</span>${G(e,"override_hours")}</div>`:d}
     <div class="sub">
       Fenster-, Tür- und Außentemperatur-Abschaltung von Better Thermostat zählen nicht als manuelle
       Änderung.
     </div>
-  `}function Do(e,t){let n=e.hass,r=n?ur(n):[],s=r.map(p=>({value:p,label:n?.states[p]?.attributes.friendly_name??p})),i=n?.states[t.preheat_sensor],o=e.data?.preheat_direction_sensor??"",l=n?.states[o]?.state;return a`
+  `}function Go(e,t){let n=e.hass,r=n?$r(n):[],s=r.map(p=>({value:p,label:n?.states[p]?.attributes.friendly_name??p})),i=n?.states[t.preheat_sensor],o=e.data?.preheat_direction_sensor??"",l=n?.states[o]?.state;return a`
     <div class="srow">
-      <span>Aktiv</span>${X(e,"preheat","Vorheizen bei Heimkehr")}
+      <span>Aktiv</span>${Q(e,"preheat","Vorheizen bei Heimkehr")}
     </div>
-    ${t.presence_auto?u:a`<div class="sub warnt">Wirkt nur mit „Abwesend automatisch erkennen“.</div>`}
+    ${t.presence_auto?d:a`<div class="sub warnt">Wirkt nur mit „Abwesend automatisch erkennen“.</div>`}
     <div class="srow col ${t.preheat?"":"dim"}">
       <span>Entfernungssensor (Proximity)</span>
-      ${xe(e,"preheat_sensor",s,"– bitte wählen –")}
+      ${Se(e,"preheat_sensor",s,"– bitte wählen –")}
       ${i?a`<span class="sub"
               >Nächste Person: ${i.state} ${i.attributes.unit_of_measurement??""} ·
-              ${Qn[l??""]??l??"–"}</span
-            >`:r.length?u:a`<span class="sub"
+              ${pr[l??""]??l??"–"}</span
+            >`:r.length?d:a`<span class="sub"
                 >Kein Proximity-Sensor gefunden. Integration „Proximity“ mit Zone „Zuhause“
                 einrichten.</span
               >`}
-      ${o?a`<span class="sub">Richtung: <code>${o}</code></span>`:u}
+      ${o?a`<span class="sub">Richtung: <code>${o}</code></span>`:d}
     </div>
     <div class="srow ${t.preheat?"":"dim"}">
-      <span>Heizen ab</span>${Y(e,"preheat_km")}
+      <span>Heizen ab</span>${G(e,"preheat_km")}
     </div>
     <div class="sub">
       Startet, sobald jemand in diesen Radius hineinfährt (Ampelstopps egal) oder darin 2 min auf
       Zuhause zufährt. Erneutes Absenken erst ab doppelter Entfernung.
     </div>
-  `}function zo(e,t){let n=e.hass,r=n?fr(n):[],s=n?gr(n):[],i=n?.states[t.outdoor_sensor],o=i?t.outdoor_sensor.startsWith("weather.")?i.attributes.temperature:i.state:void 0,l=n?hr(n,t.notify_action,t.notify_entities):[];return a`
+  `}function Io(e,t){let n=e.hass,r=n?kr(n):[],s=n?Ar(n):[],i=n?.states[t.outdoor_sensor],o=i?t.outdoor_sensor.startsWith("weather.")?i.attributes.temperature:i.state:void 0,l=n?Sr(n,t.notify_action,t.notify_entities):[];return a`
     <div class="sub">
       Aktion: Nachricht mit Tasten, wird zurückgezogen. Entitäten: einfache Nachricht, z. B. für
       Telegram/E-Mail.
     </div>
     <div class="srow col">
       <span>Companion App (Aktion mit Tasten)</span>
-      ${xe(e,"notify_action",n?mr(n):[],"– keine –")}
+      ${Se(e,"notify_action",n?_r(n):[],"– keine –")}
     </div>
     <div class="srow col">
       <span>Benachrichtigungs-Entitäten</span>
@@ -2918,78 +2918,78 @@ var et=globalThis,tt=et.ShadowRoot&&(et.ShadyCSS===void 0||et.ShadyCSS.nativeSha
         ${r.length?r.map(p=>{let c=t.notify_entities.includes(p.value);return a`<button
                   class="chip ${c?"on":""}"
                   ?disabled=${!e.isAdmin}
-                  @click=${()=>{ve(e,{notify_entities:c?t.notify_entities.filter(d=>d!==p.value):[...t.notify_entities,p.value]})}}
+                  @click=${()=>{_e(e,{notify_entities:c?t.notify_entities.filter(u=>u!==p.value):[...t.notify_entities,p.value]})}}
                 >
                   ${p.label}
                 </button>`}):a`<span class="hint">Keine notify-Entitäten gefunden</span>`}
       </div>
       ${l.length?a`<span class="sub warnt" role="alert"
-              >${g("alert")}
+              >${b("alert")}
               ${r.filter(p=>l.includes(p.value)).map(p=>p.label).join(", ")}
               gehört zum selben Telefon wie die Aktion. Dorthin sendet Heizplan nur die Aktion,
               damit nichts doppelt ankommt.</span
-            >`:u}
+            >`:d}
     </div>
-    <div class="sub2">${g("window-open-variant")} Fenster und Türen offen</div>
+    <div class="sub2">${b("window-open-variant")} Fenster und Türen offen</div>
     <div class="srow">
       <span>Hinweis bei offenem Fenster oder offener Tür</span
-      >${X(e,"window_notice","Hinweis bei offenem Fenster oder offener Tür")}
+      >${Q(e,"window_notice","Hinweis bei offenem Fenster oder offener Tür")}
     </div>
     <div class="srow ${t.window_notice?"":"dim"}">
-      <span>Hinweis nach</span>${Y(e,"window_minutes")}
+      <span>Hinweis nach</span>${G(e,"window_minutes")}
     </div>
     <div class="srow ${t.window_notice?"":"dim"}">
-      <span>Taste „Erinnern“ nach</span>${Y(e,"window_snooze_minutes")}
+      <span>Taste „Erinnern“ nach</span>${G(e,"window_snooze_minutes")}
     </div>
     <div class="srow col ${t.window_notice?"":"dim"}">
       <span>Außentemperatur</span
-      >${xe(e,"outdoor_sensor",s,"keine – immer melden")}
-      ${o!==void 0?a`<span class="sub">aktuell ${A(Number(o))} °C</span>`:u}
+      >${Se(e,"outdoor_sensor",s,"keine – immer melden")}
+      ${o!==void 0?a`<span class="sub">aktuell ${k(Number(o))} °C</span>`:d}
     </div>
     ${t.outdoor_sensor?a`<div class="srow ${t.window_notice?"":"dim"}">
-            <span>Nur melden unter</span>${Y(e,"window_outdoor_max")}
-          </div>`:u}
+            <span>Nur melden unter</span>${G(e,"window_outdoor_max")}
+          </div>`:d}
     <div class="sub">
       In der Companion App mit Tasten „Erinnern“ und „Ignorieren“; die Meldung verschwindet, sobald
       das Fenster oder die Tür zu ist.
     </div>
-    <div class="sub2">${g("alert")} Thermostat offline</div>
+    <div class="sub2">${b("alert")} Thermostat offline</div>
     <div class="srow">
-      <span>Warnung bei Ausfall</span>${X(e,"outage_notice","Warnung bei Ausfall")}
+      <span>Warnung bei Ausfall</span>${Q(e,"outage_notice","Warnung bei Ausfall")}
     </div>
     <div class="srow ${t.outage_notice?"":"dim"}">
-      <span>Warnen nach</span>${Y(e,"outage_minutes")}
+      <span>Warnen nach</span>${G(e,"outage_minutes")}
     </div>
     <div class="sub">
       Gilt für Thermostate mit Plan (leere Batterie, Funkproblem). Ist es wieder da, verschwindet
       die Meldung und der Heizplan holt verpasste Schaltzeiten sofort nach.
     </div>
-  `}function No(e,t){let n=t.settings,r=e.hass?br(e.hass):[],s=y(e.now),i=Object.entries(t.holidays).filter(([o])=>o>=s).sort(([o],[l])=>o.localeCompare(l)).slice(0,4).map(([o,l])=>`${qe(z(o),e.now)} ${l}`).join(" · ");return a`
+  `}function Xo(e,t){let n=t.settings,r=e.hass?Cr(e.hass):[],s=w(e.now),i=Object.entries(t.holidays).filter(([o])=>o>=s).sort(([o],[l])=>o.localeCompare(l)).slice(0,4).map(([o,l])=>`${Je(N(o),e.now)} ${l}`).join(" · ");return a`
     <div class="srow">
       <span>Wie Wochenende heizen</span
-      >${X(e,"holidays","Feiertage wie Wochenende heizen")}
+      >${Q(e,"holidays","Feiertage wie Wochenende heizen")}
     </div>
     <div class="srow col ${n.holidays?"":"dim"}">
-      <span>Kalender</span>${xe(e,"holiday_calendar",r,"– bitte wählen –")}
-      ${r.length?u:a`<span class="sub"
+      <span>Kalender</span>${Se(e,"holiday_calendar",r,"– bitte wählen –")}
+      ${r.length?d:a`<span class="sub"
               >Integration „Holiday“ hinzufügen (Land, Bundesland), dann hier auswählen.</span
             >`}
     </div>
     <div class="srow col ${n.holidays?"":"dim"}">
-      <span>Feiertage nutzen den Plan von</span>${Ht(e,"holiday_weekday",[[5,"Samstag"],[6,"Sonntag"]])}
+      <span>Feiertage nutzen den Plan von</span>${Lt(e,"holiday_weekday",[[5,"Samstag"],[6,"Sonntag"]])}
     </div>
-    ${i?a`<div class="sub">Nächste: ${i}</div>`:u}
+    ${i?a`<div class="sub">Nächste: ${i}</div>`:d}
     <div class="sub">Eine eigene Ausnahme für das Datum hat immer Vorrang.</div>
-  `}function Vo(e){return a`
-    <div class="srow"><span>Dauer</span>${Y(e,"boost_minutes")}</div>
-    <div class="srow"><span>Temperatur</span>${Y(e,"boost_temperature")}</div>
+  `}function Jo(e){return a`
+    <div class="srow"><span>Dauer</span>${G(e,"boost_minutes")}</div>
+    <div class="srow"><span>Temperatur</span>${G(e,"boost_temperature")}</div>
     <div class="sub">
       Nutzt das Boost-Preset von Better Thermostat, falls vorhanden – sonst diese Temperatur. Danach
       gilt automatisch wieder der Plan.
     </div>
-  `}function Oo(e,t){if(Array.isArray(e.config.entities))return a`<div class="sub">
+  `}function Qo(e,t){if(Array.isArray(e.config.entities))return a`<div class="sub">
       Die Reihenfolge ist in der Kartenkonfiguration (<code>entities:</code>) festgelegt.
-    </div>`;let n=e.orderDrag,r=n?.list??e.entities,s=(o,l)=>{e.setOrder(kr(r,o,l))},i=(o,l)=>{let p=o.currentTarget,c=p.closest(".olist");if(!c||o.pointerType==="mouse"&&o.button!==0)return;o.preventDefault(),p.setPointerCapture(o.pointerId);let d=[...r];e.orderDrag={entityId:l,list:d},e.requestUpdate();let h=f=>{let w=[...c.querySelectorAll(".orow")].map($=>{let x=$.getBoundingClientRect();return x.top+x.height/2}),S=Ar(e.orderDrag?.list??d,l,qr(f.clientY,w));e.orderDrag&&S.some(($,x)=>$!==e.orderDrag?.list[x])&&(e.orderDrag={entityId:l,list:S},e.requestUpdate())},m=()=>{if(p.removeEventListener("pointermove",h),p.removeEventListener("pointerup",m),p.removeEventListener("pointercancel",m),p.removeEventListener("lostpointercapture",m),!e.orderDrag)return;let f=e.orderDrag.list;e.orderDrag=null,f.some((b,w)=>b!==d[w])?e.setOrder(f):e.requestUpdate()};p.addEventListener("pointermove",h),p.addEventListener("pointerup",m),p.addEventListener("pointercancel",m),p.addEventListener("lostpointercapture",m)};return a`<div class="olist" role="list">
+    </div>`;let n=e.orderDrag,r=n?.list??e.entities,s=(o,l)=>{e.setOrder(zr(r,o,l))},i=(o,l)=>{let p=o.currentTarget,c=p.closest(".olist");if(!c||o.pointerType==="mouse"&&o.button!==0)return;o.preventDefault(),p.setPointerCapture(o.pointerId);let u=[...r];e.orderDrag={entityId:l,list:u},e.requestUpdate();let h=f=>{let y=[...c.querySelectorAll(".orow")].map($=>{let x=$.getBoundingClientRect();return x.top+x.height/2}),_=Dr(e.orderDrag?.list??u,l,ts(f.clientY,y));e.orderDrag&&_.some(($,x)=>$!==e.orderDrag?.list[x])&&(e.orderDrag={entityId:l,list:_},e.requestUpdate())},m=()=>{if(p.removeEventListener("pointermove",h),p.removeEventListener("pointerup",m),p.removeEventListener("pointercancel",m),p.removeEventListener("lostpointercapture",m),!e.orderDrag)return;let f=e.orderDrag.list;e.orderDrag=null,f.some((g,y)=>g!==u[y])?e.setOrder(f):e.requestUpdate()};p.addEventListener("pointermove",h),p.addEventListener("pointerup",m),p.addEventListener("pointercancel",m),p.addEventListener("lostpointercapture",m)};return a`<div class="olist" role="list">
       ${r.map((o,l)=>a`<div
             class="orow ${n?.entityId===o?"lift":""}"
             role="listitem"
@@ -3002,10 +3002,10 @@ var et=globalThis,tt=et.ShadowRoot&&(et.ShadyCSS===void 0||et.ShadyCSS.nativeSha
               @pointerdown=${p=>{i(p,o)}}
               @keydown=${p=>{let c=p.key==="ArrowUp"?-1:p.key==="ArrowDown"?1:0;c&&(p.preventDefault(),s(o,c))}}
             >
-              ${g("drag")}
+              ${b("drag")}
             </button>
             <span class="oname">${e.name(o)}</span>
-            ${n?.entityId===o?a`<span class="sub">wird verschoben …</span>`:u}
+            ${n?.entityId===o?a`<span class="sub">wird verschoben …</span>`:d}
             <span class="oact">
               <button
                 class="icon"
@@ -3014,7 +3014,7 @@ var et=globalThis,tt=et.ShadowRoot&&(et.ShadyCSS===void 0||et.ShadyCSS.nativeSha
                 ?disabled=${l===0}
                 @click=${()=>{s(o,-1)}}
               >
-                ${g("arrow-up")}
+                ${b("arrow-up")}
               </button>
               <button
                 class="icon"
@@ -3023,7 +3023,7 @@ var et=globalThis,tt=et.ShadowRoot&&(et.ShadyCSS===void 0||et.ShadyCSS.nativeSha
                 ?disabled=${l===r.length-1}
                 @click=${()=>{s(o,1)}}
               >
-                ${g("arrow-down")}
+                ${b("arrow-down")}
               </button>
             </span>
           </div>`)}
@@ -3033,26 +3033,26 @@ var et=globalThis,tt=et.ShadowRoot&&(et.ShadyCSS===void 0||et.ShadyCSS.nativeSha
         Alphabetisch sortieren
       </button>
     </div>
-    <div class="sub">Gilt auf allen Geräten. Neue Thermostate erscheinen am Ende.</div>`}function Bs(e,t){let n=t.settings;return a`<div class="settings">
-    ${e.isAdmin?u:a`<div class="alert info wide">Einstellungen können nur Administratoren ändern.</div>`}
-    ${ae(e,t,"abw","Abwesend",Mo(e,n))}
-    ${ae(e,t,"man","Manuelle Änderungen",Lo(e,n))}
-    ${ae(e,t,"pre","Vorheizen bei Heimkehr",Do(e,n))}
-    ${ae(e,t,"win","Benachrichtigungen",zo(e,n))}
-    ${ae(e,t,"ft","Feiertage",No(e,t))}
-    ${ae(e,t,"boost","Boost",Vo(e))}
-    ${ae(e,t,"ord","Reihenfolge der Räume",Oo(e,t))}
-    ${ae(e,t,"bak","Sicherung",Vs(e,t,n))}
+    <div class="sub">Gilt auf allen Geräten. Neue Thermostate erscheinen am Ende.</div>`}function Is(e,t){let n=t.settings;return a`<div class="settings">
+    ${e.isAdmin?d:a`<div class="alert info wide">Einstellungen können nur Administratoren ändern.</div>`}
+    ${de(e,t,"abw","Abwesend",Yo(e,n))}
+    ${de(e,t,"man","Manuelle Änderungen",Zo(e,n))}
+    ${de(e,t,"pre","Vorheizen bei Heimkehr",Go(e,n))}
+    ${de(e,t,"win","Benachrichtigungen",Io(e,n))}
+    ${de(e,t,"ft","Feiertage",Xo(e,t))}
+    ${de(e,t,"boost","Boost",Jo(e))}
+    ${de(e,t,"ord","Reihenfolge der Räume",Qo(e,t))}
+    ${de(e,t,"bak","Sicherung",Ys(e,t,n))}
     <div class="wide sdone">
-      <span class="sub ver">heizplan-card ${ze} · Integration ${t.version}</span>
+      <span class="sub ver">heizplan-card ${Fe} · Integration ${t.version}</span>
       <button
         class="btn primary"
         @click=${()=>{e.showSettings=!1,e.requestUpdate()}}
       >
-        ${g("check")}Fertig
+        ${b("check")}Fertig
       </button>
     </div>
-  </div>`}function Uo(e,t){return"state"in t?t.state:e?{...e,...t.patch}:void 0}var Sn=class{constructor(t,n=In){this.subscribeToServer=n;this.snapshot={error:null};this.listeners=new Set;this.close=null;this.hass=t}get current(){return this.snapshot}get listenerCount(){return this.listeners.size}subscribe(t){return this.listeners.add(t),(this.snapshot.state||this.snapshot.error)&&t(this.snapshot),this.connect(),()=>{this.listeners.delete(t),this.listeners.size||this.disconnect()}}connect(){this.close||(this.close=this.subscribeToServer(this.hass,{update:t=>{let n=Uo(this.snapshot.state,t);n&&this.publish({state:n,error:null})},error:t=>{this.publish({state:this.snapshot.state,error:t})}}))}disconnect(){this.close?.(),this.close=null}publish(t){this.snapshot=t;for(let n of[...this.listeners])n(t)}},js=new WeakMap;function le(e){let t=js.get(e.connection);return t||(t=new Sn(e),js.set(e.connection,t)),t.hass=e,t}var Bo={reload:"Neue Version installiert – bitte Seite neu laden.",restart:"Neue Version installiert – bitte Home Assistant neu starten."},Ks={title:"Heizplan",min_temp:5,max_temp:30,step:.5},Ot=class extends O{constructor(){super(...arguments);this.config={type:"custom:heizplan-card",...Ks};this.width=800;this.drafts={};this.expanded={};this.edit={};this.copyTargets={};this.busy={};this.error=null;this.info=null;this.connectionError=null;this.showSettings=!1;this.showAbsences=!1;this.absenceDraft=null;this.absenceError=null;this.groups={};this.importPreview=null;this.importSettings=!0;this.importing=!1;this.pasteText="";this.showPaste=!1;this.localOrder=null;this.stats={};this.folds={};this.chartRange={};this.manual=new Tt(this);this.orderDrag=null;this.dragging=null;this.weekPick=null;this.dragHint={};this.api=new pt(()=>this.hass);this.unsubscribe=null;this.signature=[];this.closeWeekPick=n=>{!this.weekPick||n.composedPath().some(s=>s instanceof Element&&s.classList.contains("wrow"))||(this.weekPick=null,this.requestUpdate())}}static{this.styles=De}static get properties(){return{hass:{attribute:!1},config:{state:!0},data:{state:!0},width:{state:!0}}}setConfig(n){if(typeof n!="object")throw new Error("Ungültige Konfiguration");this.config={...Ks,...n}}static getStubConfig(){return{}}static getConfigElement(){return document.createElement("heizplan-card-editor")}getCardSize(){return 3+this.entities.length*2}getGridOptions(){return{columns:"full",min_columns:6,rows:"auto"}}connectedCallback(){super.connectedCallback(),this.stopClock=$t(()=>{this.requestUpdate()}),this.resizeObserver=new ResizeObserver(n=>{let r=n[0]?.contentRect.width;r&&Math.abs(r-this.width)>1&&(this.width=r)}),this.resizeObserver.observe(this),document.addEventListener("pointerdown",this.closeWeekPick,!0),this.subscribe()}disconnectedCallback(){super.disconnectedCallback(),document.removeEventListener("pointerdown",this.closeWeekPick,!0),this.manual.flush(),this.stopClock?.(),this.resizeObserver?.disconnect(),this.unsubscribe?.(),this.unsubscribe=null}subscribe(){this.unsubscribe||!this.hass||!this.isConnected||(this.unsubscribe=le(this.hass).subscribe(n=>{this.connectionError=n.error,n.state&&n.state!==this.data&&(this.data=n.state,this.localOrder&&jo(this.localOrder,n.state.order)&&(this.localOrder=null)),this.requestUpdate()}))}shouldUpdate(n){if(n.size!==1||!n.has("hass")||!this.hass)return!0;let r=this.currentSignature();return!(r.length===this.signature.length&&r.every((s,i)=>s===this.signature[i]))}willUpdate(n){n.has("hass")&&this.hass&&(yt(this.hass.config.time_zone),le(this.hass),this.subscribe(),this.manual.sync())}currentSignature(){return this.watchedEntities().map(n=>this.hass?.states[n])}updated(){this.signature=this.currentSignature();for(let n of this.entities)this.expanded[n]&&this.folds[`${n}|history`]&&xs(this,n)}watchedEntities(){let n=Object.values(this.data?.entities??{}).filter(i=>!!i),r=[...this.entities,...n],s=this.data?.settings;return this.showSettings&&this.hass&&s&&(r.push(...xt(this.hass),s.preheat_sensor,this.data?.preheat_direction_sensor??""),r.push(s.outdoor_sensor)),r.filter(Boolean)}get scheme(){return ht(this.config.farbschema)}get now(){return wt()}get isAdmin(){return this.hass?.user?.is_admin??!1}get holidays(){return wn(this.data)}get order(){return this.localOrder??this.data?.order??[]}get entities(){if(!this.hass)return[];let n=cr(this.hass,this.config);return Array.isArray(this.config.entities)?n:Ct(n,this.order,r=>this.name(r))}name(n){return this.hass?ft(this.hass,n):n}presetTemps(n){return bt(this.hass,this.data,n)}get timeline(){return Vt(this.hass,this.data,this.scheme,this.width)}stored(n){let r=this.data?.rooms[n];return r?Ce(r,this.now):null}plan(n){return this.drafts[n]??this.stored(n)??_t()}draft(n){return this.drafts[n]??=fe(this.plan(n)),this.drafts[n]}isDirty(n){let r=this.drafts[n];if(!r)return!1;let s=this.stored(n);return!s||JSON.stringify(Ce(r,this.now))!==JSON.stringify(s)}editSlots(n){let r=this.edit[n],s=this.draft(n);return r?r.date?(s.exceptions[r.date]??=fe(ge(s,z(r.date),this.holidays)),s.exceptions[r.date]??[]):s.days[r.day]??[]:[]}openEdit(n,r,s){this.expanded[n]=!0,this.edit[n]={day:r,date:s},this.copyTargets[n]=new Set,delete this.dragHint[n],s&&this.editSlots(n),this.requestUpdate()}weekdayKey(n){return y(q(n,this.now))}async run(n,r){r&&(this.busy[r]=!0),this.error=null,this.requestUpdate();try{return await n(),!0}catch(s){return this.error=`Fehlgeschlagen: ${ee(s)}`,!1}finally{r&&(this.busy[r]=!1),this.requestUpdate()}}async save(n,r,s=!0){await this.run(()=>r?this.api.setPlan(n,Ce(r,this.now)):this.api.deletePlan(n),n)&&s&&(delete this.drafts[n],delete this.dragHint[n],this.edit[n]=null,this.requestUpdate())}async setOrder(n){this.localOrder=n,this.requestUpdate(),await this.run(()=>this.api.setOrder(n))}render(){let n=this.data,r=n?Xn(n)?a`${this.renderMismatch(n.version)}${this.renderBody(n)}`:this.renderFailure(`Die Karte passt nicht zur Version der Integration (Schnittstelle ${n.api_version}, erwartet ${1}). Lade die Seite neu. In der App: Einstellungen → Companion App → Frontend-Cache zurücksetzen.`):this.connectionError?this.renderFailure(this.connectionError):this.renderLoading();return a`<ha-card> ${Ur(this)} ${r} </ha-card>`}renderMismatch(n){let r=Us(n);return r?this.renderFailure(Bo[r],r==="reload"):u}renderLoading(){return a`<div
+  </div>`}function ea(e,t){return"state"in t?t.state:e?{...e,...t.patch}:void 0}var Mn=class{constructor(t,n=ar){this.subscribeToServer=n;this.snapshot={error:null};this.listeners=new Map;this.close=null;this.hass=t}get current(){return this.snapshot}get listenerCount(){return this.listeners.size}subscribe(t,n=!1){return this.listeners.set(t,n),(this.snapshot.state||this.snapshot.error)&&t(this.snapshot),this.connect(),()=>{this.listeners.delete(t),this.listeners.size||this.disconnect()}}connect(){this.close||(this.close=this.subscribeToServer(this.hass,{update:t=>{let n=ea(this.snapshot.state,t);n&&this.publish({state:n,error:null},t.kinds.join()==="heat_source")},error:t=>{this.publish({state:this.snapshot.state,error:t})}}))}disconnect(){this.close?.(),this.close=null}publish(t,n=!1){this.snapshot=t;for(let[r,s]of[...this.listeners])(s||!n)&&r(t)}},Xs=new WeakMap;function ee(e){let t=Xs.get(e.connection);return t||(t=new Mn(e),Xs.set(e.connection,t)),t.hass=e,t}var ta={reload:"Neue Version installiert – bitte Seite neu laden.",restart:"Neue Version installiert – bitte Home Assistant neu starten."},Js={title:"Heizplan",min_temp:5,max_temp:30,step:.5},Wt=class extends D{constructor(){super(...arguments);this.config={type:"custom:heizplan-card",...Js};this.width=800;this.drafts={};this.expanded={};this.edit={};this.copyTargets={};this.busy={};this.error=null;this.info=null;this.connectionError=null;this.showSettings=!1;this.showAbsences=!1;this.absenceDraft=null;this.absenceError=null;this.groups={};this.importPreview=null;this.importSettings=!0;this.importing=!1;this.pasteText="";this.showPaste=!1;this.localOrder=null;this.stats={};this.folds={};this.chartRange={};this.manual=new zt(this);this.orderDrag=null;this.dragging=null;this.weekPick=null;this.dragHint={};this.api=new He(()=>this.hass);this.unsubscribe=null;this.signature=[];this.closeWeekPick=n=>{!this.weekPick||n.composedPath().some(s=>s instanceof Element&&s.classList.contains("wrow"))||(this.weekPick=null,this.requestUpdate())}}static{this.styles=ue}static get properties(){return{hass:{attribute:!1},config:{state:!0},data:{state:!0},width:{state:!0}}}setConfig(n){if(typeof n!="object")throw new Error("Ungültige Konfiguration");this.config={...Js,...n}}static getStubConfig(){return{}}static getConfigElement(){return document.createElement("heizplan-card-editor")}getCardSize(){return 3+this.entities.length*2}getGridOptions(){return{columns:"full",min_columns:6,rows:"auto"}}connectedCallback(){super.connectedCallback(),this.stopClock=Ct(()=>{this.requestUpdate()}),this.resizeObserver=new ResizeObserver(n=>{let r=n[0]?.contentRect.width;r&&Math.abs(r-this.width)>1&&(this.width=r)}),this.resizeObserver.observe(this),document.addEventListener("pointerdown",this.closeWeekPick,!0),this.subscribe()}disconnectedCallback(){super.disconnectedCallback(),document.removeEventListener("pointerdown",this.closeWeekPick,!0),this.manual.flush(),this.stopClock?.(),this.resizeObserver?.disconnect(),this.unsubscribe?.(),this.unsubscribe=null}subscribe(){this.unsubscribe||!this.hass||!this.isConnected||(this.unsubscribe=ee(this.hass).subscribe(n=>{this.connectionError=n.error,n.state&&n.state!==this.data&&(this.data=n.state,this.localOrder&&na(this.localOrder,n.state.order)&&(this.localOrder=null)),this.requestUpdate()}))}shouldUpdate(n){if(n.size!==1||!n.has("hass")||!this.hass)return!0;let r=this.currentSignature();return!(r.length===this.signature.length&&r.every((s,i)=>s===this.signature[i]))}willUpdate(n){n.has("hass")&&this.hass&&(Le(this.hass.config.time_zone),ee(this.hass),this.subscribe(),this.manual.sync())}currentSignature(){return this.watchedEntities().map(n=>this.hass?.states[n])}updated(){this.signature=this.currentSignature();for(let n of this.entities)this.expanded[n]&&this.folds[`${n}|history`]&&Es(this,n)}watchedEntities(){let n=Object.values(this.data?.entities??{}).filter(i=>!!i),r=[...this.entities,...n],s=this.data?.settings;return this.showSettings&&this.hass&&s&&(r.push(...kt(this.hass),s.preheat_sensor,this.data?.preheat_direction_sensor??""),r.push(s.outdoor_sensor)),r.filter(Boolean)}get scheme(){return wt(this.config.farbschema)}get now(){return At()}get isAdmin(){return this.hass?.user?.is_admin??!1}get holidays(){return Tn(this.data)}get order(){return this.localOrder??this.data?.order??[]}get entities(){if(!this.hass)return[];let n=yr(this.hass,this.config);return Array.isArray(this.config.entities)?n:Pt(n,this.order,r=>this.name(r))}name(n){return this.hass?Me(this.hass,n):n}presetTemps(n){return _t(this.hass,this.data,n)}get timeline(){return Ft(this.hass,this.data,this.scheme,this.width)}stored(n){let r=this.data?.rooms[n];return r?De(r,this.now):null}plan(n){return this.drafts[n]??this.stored(n)??Et()}draft(n){return this.drafts[n]??=ye(this.plan(n)),this.drafts[n]}isDirty(n){let r=this.drafts[n];if(!r)return!1;let s=this.stored(n);return!s||JSON.stringify(De(r,this.now))!==JSON.stringify(s)}editSlots(n){let r=this.edit[n],s=this.draft(n);return r?r.date?(s.exceptions[r.date]??=ye(we(s,N(r.date),this.holidays)),s.exceptions[r.date]??[]):s.days[r.day]??[]:[]}openEdit(n,r,s){this.expanded[n]=!0,this.edit[n]={day:r,date:s},this.copyTargets[n]=new Set,delete this.dragHint[n],s&&this.editSlots(n),this.requestUpdate()}weekdayKey(n){return w(q(n,this.now))}async run(n,r){r&&(this.busy[r]=!0),this.error=null,this.requestUpdate();try{return await n(),!0}catch(s){return this.error=`Fehlgeschlagen: ${Z(s)}`,!1}finally{r&&(this.busy[r]=!1),this.requestUpdate()}}async save(n,r,s=!0){await this.run(()=>r?this.api.setPlan(n,De(r,this.now)):this.api.deletePlan(n),n)&&s&&(delete this.drafts[n],delete this.dragHint[n],this.edit[n]=null,this.requestUpdate())}async setOrder(n){this.localOrder=n,this.requestUpdate(),await this.run(()=>this.api.setOrder(n))}render(){let n=this.data,r=n?gt(n)?a`${this.renderMismatch(n.version)}${this.renderBody(n)}`:this.renderFailure(`Die Karte passt nicht zur Version der Integration (Schnittstelle ${n.api_version}, erwartet ${1}). Lade die Seite neu. In der App: Einstellungen → Companion App → Frontend-Cache zurücksetzen.`):this.connectionError?this.renderFailure(this.connectionError):this.renderLoading();return a`<ha-card> ${Ir(this)} ${r} </ha-card>`}renderMismatch(n){let r=Gs(n);return r?this.renderFailure(ta[r],r==="reload"):d}renderLoading(){return a`<div
       class="loading"
       role="status"
       aria-busy="true"
@@ -3069,10 +3069,10 @@ var et=globalThis,tt=et.ShadowRoot&&(et.ShadyCSS===void 0||et.ShadyCSS.nativeSha
               class="btn"
               @click=${()=>{location.reload()}}
             >
-              ${g("reload")}Seite neu laden
-            </button>`:u}
+              ${b("reload")}Seite neu laden
+            </button>`:d}
     </div>`}renderEmpty(){return a`<div class="empty">
-      <span class="eicon">${g("fire")}</span>
+      <span class="eicon">${b("fire")}</span>
       <div class="etitle">Noch keine Thermostate</div>
       <p>
         Der Heizplan steuert Thermostate von Better Thermostat. Richte dort mindestens einen Raum
@@ -3083,24 +3083,167 @@ var et=globalThis,tt=et.ShadowRoot&&(et.ShadyCSS===void 0||et.ShadyCSS.nativeSha
               @click=${()=>{history.pushState(null,"","/config/integrations/dashboard/add?domain=better_thermostat"),window.dispatchEvent(new CustomEvent("location-changed",{detail:{replace:!1}}))}}
             >
               Better Thermostat einrichten
-            </button>`:u}
+            </button>`:d}
       <div class="sub">
         Andere Thermostate zeigen: in der Kartenkonfiguration „Alle Klima-Entitäten statt nur Better
         Thermostat“ einschalten.
       </div>
     </div>`}renderBody(n){let r=this.entities;return a`
-      ${this.showAbsences?Vr(this,n):u}
-      ${this.showSettings?Bs(this,n):u} ${Br(this,n)}
-      ${r.length?r.map(s=>Ps(this,s,r)):this.renderEmpty()}
-    `}};function jo(e,t){return e.length===t.length&&e.every((n,r)=>n===t[r])}var Ko=[{name:"title",selector:{text:{}}},{name:"entities",selector:{entity:{domain:"climate",multiple:!0}}},{name:"exclude",selector:{entity:{domain:"climate",multiple:!0}}},{name:"all_climate",selector:{boolean:{}}},{type:"grid",name:"",schema:[{name:"min_temp",selector:{number:{min:5,max:30,step:.5,unit_of_measurement:"°C"}}},{name:"max_temp",selector:{number:{min:5,max:30,step:.5,unit_of_measurement:"°C"}}},{name:"step",selector:{number:{min:.1,max:1,step:.1,unit_of_measurement:"°C"}}}]},{name:"farbschema",selector:{select:{mode:"dropdown",options:Object.entries(dt).map(([e,t])=>({value:e,label:t.name}))}}}],Fo={title:"Titel",entities:"Thermostate (feste Liste statt automatischer Erkennung)",exclude:"Ausblenden",all_climate:"Alle Klima-Entitäten statt nur Better Thermostat",min_temp:"Minimum",max_temp:"Maximum",step:"Schrittweite",farbschema:"Farbschema"},Ut=class extends O{static get properties(){return{hass:{attribute:!1},config:{state:!0}}}setConfig(t){this.config=t}render(){return!this.hass||!this.config?u:a`<ha-form
+      ${this.showAbsences?Zr(this,n):d}
+      ${this.showSettings?Is(this,n):d} ${Xr(this,n)}
+      ${r.length?r.map(s=>Bs(this,s,r)):this.renderEmpty()}
+    `}};function na(e,t){return e.length===t.length&&e.every((n,r)=>n===t[r])}var ra=[{name:"title",selector:{text:{}}},{name:"entities",selector:{entity:{domain:"climate",multiple:!0}}},{name:"exclude",selector:{entity:{domain:"climate",multiple:!0}}},{name:"all_climate",selector:{boolean:{}}},{type:"grid",name:"",schema:[{name:"min_temp",selector:{number:{min:5,max:30,step:.5,unit_of_measurement:"°C"}}},{name:"max_temp",selector:{number:{min:5,max:30,step:.5,unit_of_measurement:"°C"}}},{name:"step",selector:{number:{min:.1,max:1,step:.1,unit_of_measurement:"°C"}}}]},{name:"farbschema",selector:{select:{mode:"dropdown",options:Object.entries(vt).map(([e,t])=>({value:e,label:t.name}))}}}],sa={title:"Titel",entities:"Thermostate (feste Liste statt automatischer Erkennung)",exclude:"Ausblenden",all_climate:"Alle Klima-Entitäten statt nur Better Thermostat",min_temp:"Minimum",max_temp:"Maximum",step:"Schrittweite",farbschema:"Farbschema"},qt=class extends D{static get properties(){return{hass:{attribute:!1},config:{state:!0}}}setConfig(t){this.config=t}render(){return!this.hass||!this.config?d:a`<ha-form
       .hass=${this.hass}
       .data=${this.config}
-      .schema=${Ko}
-      .computeLabel=${t=>Fo[t.name]??t.name}
+      .schema=${ra}
+      .computeLabel=${t=>sa[t.name]??t.name}
       @value-changed=${t=>{let n={...t.detail.value};for(let[r,s]of Object.entries(n))(s===""||Array.isArray(s)&&!s.length)&&delete n[r];this.config=n,this.dispatchEvent(new CustomEvent("config-changed",{detail:{config:n},bubbles:!0,composed:!0}))}}
-    ></ha-form>`}};var we="heizplan-timeline";function Fs(e,t){let n=t?.entity_id??e?.entity_id;if(!n?.startsWith("climate."))return!1;if(!e?.connection)return!0;let s=le(e).current.state;return s?n in s.rooms:!0}function qs(e,t){let n=0;for(let[r,s]of t)try{if(e.get(r))continue;try{e.define(r,s)}catch{e.define(r,class extends s{})}n+=1}catch(i){console.warn(`Heizplan: could not register <${r}>`,i)}return n}function Ws(e,t,n=globalThis){qs(t(),e);let r=0,s=n.setInterval(()=>{r+=250,qs(t(),e),r>=6e4&&n.clearInterval(s)},250);return()=>{n.clearInterval(s)}}var Bt="heizplan",Zs=`ll-strategy-dashboard-${Bt}`,qo="heizplan";function kn(e,t){return e.find(n=>n.platform===qo&&n.translation_key===t&&n.entity_id.startsWith("sensor."))?.entity_id}var Ys=(e,t,n)=>({type:"entity",entity:e,name:t,show_state:!0,show_icon:!0,color:n,tap_action:{action:"toggle"}}),An=(e,t,n)=>({type:"entity",entity:e,name:t,show_state:!0,show_icon:!0,color:n,visibility:[{condition:"numeric_state",entity:e,above:0}]});function Wo(){return{title:"Heizplan",path:"heizplan",icon:"mdi:calendar-clock",type:"sections",max_columns:2,sections:[{type:"grid",cards:[{type:"markdown",content:`## Heizplan ist nicht eingerichtet oder nicht geladen
+    ></ha-form>`}};var Ae="heizplan-timeline";function Qs(e,t){let n=t?.entity_id??e?.entity_id;if(!n?.startsWith("climate."))return!1;if(!e?.connection)return!0;let s=ee(e).current.state;return s?n in s.rooms:!0}var ia=4*36e5,ei=2*6e4;function I(e,t){return e==null?"–":`${k(e)} ${t}`}function ti(e){if(!e)return"Noch kein Vorschlag";if(e.reason==="inactive")return"Heizplan ist aus";if(e.flow===null)return"Vorschlag: Therme sperren (kein Bedarf)";let t=e.reason==="rise"?" (vor geplantem Anstieg)":"";return`Vorschlag: Vorlauf ${I(e.flow,"°C")}${t}`}function ni(e){return e?`Raumregler: ${e.blocked?"gesperrt":I(e.flow,"°C")}`:"Kein Raumregler am Bus"}function ri(e,t){switch(e){case"short_cycling":{let n=t.device.partload_kw;return`Der Brenner taktet: viele kurze Läufe. Die Teillast (d.00${n===void 0?"":`, aktuell ${n.toLocaleString("de-DE")} kW`}) zu senken kann helfen – von Hand oder durch den Heizungsbauer.`}case"low_spread":return`Vor- und Rücklauf liegen nah beieinander (${k(t.spread)} K): ein niedrigerer Vorlauf reicht wahrscheinlich.`}}function si(e,t){let n=t-ia,r=e.map(p=>({...p,t:Date.parse(p.at),foreign:p.foreign===0?null:p.foreign})).filter(p=>p.t>=n&&p.t<=t),s=[],i=p=>{let c=[],u=null;for(let h of r){let m=h[p];if(m===null){u=null;continue}s.push(m),u||c.push(u=[]),u.push({t:h.t,v:m})}return c},o={flow:i("flow"),return:i("return"),proposal:i("proposal"),foreign:i("foreign")},l=[];for(let p of r){if(!p.flame)continue;let c=Math.min(t,p.t+ei),u=l[l.length-1];u&&p.t-u[1]<ei/2?u[1]=c:l.push([p.t,c])}return{from:n,to:t,lines:o,flame:l,min:s.length?Math.min(...s):30,max:s.length?Math.max(...s):50}}var Ln=36e5,te={left:34,right:8,top:8,bottom:22},Yt=190,oa={off:"Aus",observe:"Beobachten"},ii=[{id:"flow",label:"Vorlauf"},{id:"return",label:"Rücklauf"},{id:"proposal",label:"Vorschlag"},{id:"foreign",label:"Raumregler"}],aa=me`
+  ha-card {
+    padding: 12px 16px 16px;
+  }
+  .top {
+    flex-wrap: wrap;
+    padding: 0 0 8px;
+  }
+  .alert {
+    margin: 0 0 10px;
+  }
+  h3 {
+    font-size: var(--hp-fs-l);
+    margin: 16px 0 6px;
+  }
+  .proposal {
+    background: var(--hp-surface-2);
+    border-radius: var(--hp-r-s);
+    padding: 10px 12px;
+  }
+  .proposal .big {
+    font-size: var(--hp-fs-l);
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+    gap: 8px 12px;
+    margin: 0;
+  }
+  dt {
+    color: var(--hp-text-2);
+    font-size: var(--hp-fs-s);
+  }
+  dd {
+    margin: 0;
+    font-weight: 600;
+  }
+  ul {
+    margin: 0;
+    padding-left: 20px;
+  }
+  .csvg path {
+    fill: none;
+    stroke-width: 2;
+  }
+  .hflow {
+    stroke: var(--hp-heat);
+    background: var(--hp-heat);
+  }
+  .hreturn {
+    stroke: var(--hp-primary);
+    background: var(--hp-primary);
+  }
+  .hproposal {
+    stroke: #43a047;
+    background: #43a047;
+    stroke-dasharray: 6 3;
+  }
+  .hforeign {
+    stroke: #8e24aa;
+    background: #8e24aa;
+    stroke-dasharray: 2 3;
+  }
+  .hflame {
+    fill: var(--hp-soll);
+    background: color-mix(in srgb, var(--hp-soll) 35%, transparent);
+    fill-opacity: 0.2;
+  }
+  .legend i {
+    display: inline-block;
+    width: 14px;
+    height: 3px;
+    margin-right: 4px;
+    vertical-align: middle;
+  }
+  .legend i.hflame {
+    height: 10px;
+  }
+`,Zt=class extends D{constructor(){super(...arguments);this.heading="Therme";this.width=360;this.connectionError=null;this.error=null;this.api=new He(()=>this.hass);this.unsubscribe=null}static{this.styles=[ue,aa]}static get properties(){return{hass:{attribute:!1},heading:{state:!0},data:{state:!0},width:{state:!0},connectionError:{state:!0},error:{state:!0}}}setConfig(n){if(typeof n!="object")throw new Error("Ungültige Konfiguration");this.heading=n.title??"Therme"}static getStubConfig(){return{}}getCardSize(){return 10}getGridOptions(){return{columns:"full",min_columns:6,rows:"auto"}}connectedCallback(){super.connectedCallback(),this.resizeObserver=new ResizeObserver(n=>{let r=n[0]?.contentRect.width;r&&Math.abs(r-this.width)>1&&(this.width=r)}),this.resizeObserver.observe(this),this.subscribe()}disconnectedCallback(){super.disconnectedCallback(),this.resizeObserver?.disconnect(),this.unsubscribe?.(),this.unsubscribe=null}subscribe(){this.unsubscribe||!this.hass||!this.isConnected||(this.unsubscribe=ee(this.hass).subscribe(n=>{this.connectionError=n.error,this.data=n.state},!0))}shouldUpdate(n){return!(n.size===1&&n.has("hass")&&this.data)}willUpdate(n){n.has("hass")&&this.hass&&(Le(this.hass.config.time_zone),this.subscribe())}render(){let n=this.data,r=!n||gt(n),s=r?n?.heat_source:void 0,i=this.error??this.connectionError;return a`<ha-card>
+      <div class="top">
+        <div class="h1">${this.heading}</div>
+        ${s?this.renderControls(s):d}
+      </div>
+      ${i?a`<div class="alert" role="alert">${i}</div>`:d}
+      ${this.renderBody(r,s)}
+    </ha-card>`}renderBody(n,r){return n?this.data?r?r.mode==="off"?a`<div class="sub">Heizplan liest und steuert die Therme nicht.</div>`:a`${this.renderProposal(r)}${la(r)}
+    ${this.renderChart(r)}${pa(r)}${ca(r)}
+    ${r.recommendations.length?a`<h3>Empfehlungen</h3>
+            <ul>
+              ${r.recommendations.map(s=>a`<li>${ri(s,r)}</li>`)}
+            </ul>`:d}`:a`<div class="sub">
+        Keine Therme eingerichtet – unter Einstellungen → Geräte &amp; Dienste → Heizplan → „Therme
+        hinzufügen“.
+      </div>`:a`<div class="sub">Lädt …</div>`:a`<div class="alert">Karte und Integration passen nicht zusammen.</div>`}renderControls(n){let r=Pe(Object.values(this.hass?.entities??{}),"select","heat_source_mode");return a`<div class="topctl">
+      ${n.mode==="off"?d:a`<span class="badge ${n.connected?"muted":"offline"}"
+              >${n.connected?"Verbunden":"Keine Verbindung"}</span
+            >`}
+      <div class="seg-ctl" role="group" aria-label="Thermensteuerung">
+        ${sr.mode.map(s=>a`<button
+              class=${n.mode===s?"on":""}
+              aria-pressed=${n.mode===s?"true":"false"}
+              ?disabled=${!r}
+              @click=${()=>{r&&n.mode!==s&&this.setMode(r,s)}}
+            >
+              ${oa[s]}
+            </button>`)}
+      </div>
+    </div>`}async setMode(n,r){this.error=null;try{await this.api.setHeatSourceMode(n,r)}catch(s){this.error=`Fehlgeschlagen: ${Z(s)}`}}renderProposal(n){let r=this.hass,s=n.proposal,i=r&&s?s.rooms.map(o=>Me(r,o)):[];return a`<div class="proposal">
+      <div class="big">${ti(s)}</div>
+      ${i.length?a`<div class="sub">
+              Bedarf: ${i.join(", ")} · größter Bedarf ${k(s?.kelvin)} K
+            </div>`:d}
+      <div>${ni(n.foreign)}</div>
+    </div>`}renderChart(n){let r=si(n.history,Date.now()),{from:s,to:i}=r,o=Math.max(260,this.width-34),l=o-te.left-te.right,p=Yt-te.top-te.bottom,c=Kt(r.min,r.max),u=c.hi-c.lo>24?10:c.hi-c.lo>8?4:2,h=c.ticks.filter(y=>y%u===0),m=y=>te.left+(y-s)/(i-s)*l,f=y=>te.top+(1-(y-c.lo)/(c.hi-c.lo))*p,g=[];for(let y=Math.ceil(s/Ln)*Ln;y<=i;y+=Ln)g.push(y);return a`<h3>Verlauf (4 Stunden)</h3>
+      <div class="chart">
+        <svg
+          class="csvg"
+          viewBox="0 0 ${o} ${Yt}"
+          width=${o}
+          height=${Yt}
+          role="img"
+          aria-label="Vorlauf, Rücklauf, Vorschlag, Raumregler und Brenner der letzten 4 Stunden"
+        >
+          ${r.flame.map(([y,_])=>U`<rect class="hflame" x=${m(y)} y=${te.top} width=${m(_)-m(y)} height=${p} />`)}
+          ${g.map(y=>U`<line class="cg" x1=${m(y)} x2=${m(y)} y1=${te.top} y2=${te.top+p} />
+                <text class="cx" x=${m(y)} y=${Yt-6} text-anchor="middle">${C(L(y).getHours())}:00</text>`)}
+          ${h.map(y=>U`<text class="cy" x=${te.left-6} y=${f(y)+3.5} text-anchor="end">${y}°</text>`)}
+          ${ii.map(y=>r.lines[y.id].map(_=>U`<path class="h${y.id}" d=${En(_.map($=>({x:m($.t),y:f($.v)})))} />`))}
+        </svg>
+        <div class="legend">
+          ${ii.map(y=>a`<span><i class="h${y.id}"></i>${y.label}</span>`)}
+          <span><i class="hflame"></i>Brenner an</span>
+        </div>
+      </div>`}},zn=e=>a`<dl class="grid">
+    ${e.map(([t,n])=>a`<div>
+          <dt>${t}</dt>
+          <dd>${n}</dd>
+        </div>`)}
+  </dl>`,oe=(e,t="")=>e==null?"–":`${e.toLocaleString("de-DE",{maximumFractionDigits:1})} ${t}`.trim();function la({values:e,knob:t}){let n=e.flow!==null&&e.return!==null?e.flow-e.return:null;return a`<h3>Aktuelle Werte</h3>
+    ${zn([["Vorlauf",I(e.flow,"°C")],["Rücklauf",I(e.return,"°C")],["Spreizung",I(n,"K")],["Brenner",e.flame===null?"–":e.flame?"an":"aus"],["Modulation",oe(e.modulation,"%")],["Wasserdruck",I(e.pressure,"bar")],["Status",e.state_number===null?"–":`S.${e.state_number}`],["Vorlauf-Soll der Therme",I(e.flow_desired,"°C")],...t===null?[]:[["Drehknopf",I(t,"°C")]]])}`}function pa({stats:e}){return a`<h3>Statistik</h3>
+    ${zn([["Brennerstarts (24 h)",oe(e.starts)],["Mittlere Laufzeit",I(e.average_minutes,"min")],["Kurze Läufe (< 5 min)",oe(e.short)],["Beobachtungsdauer",I(e.hours_observed,"Std.")]])}
+    ${e.hours_observed<24?a`<div class="sub">Noch keine 24 Stunden beobachtet.</div>`:d}`}function ca({device:e}){return a`<h3>Einstellungen der Therme</h3>
+    <div class="sub">Nur gelesen – Heizplan ändert keine Einstellungen der Therme.</div>
+    ${zn([["Teillast d.00",oe(e.partload_kw,"kW")],["Sperrzeit d.02",oe(e.block_time,"min")],["Max. Vorlauf d.71",oe(e.flowset_max,"°C")],["Pumpe",e.pump_mode??"–"],["Pumpennachlauf",oe(e.postrun,"min")],["Brennerstunden",oe(e.burner_hours,"h")],["Brennerstarts gesamt",oe(e.starts_total)]])}`}function oi(e,t){let n=0;for(let[r,s]of t)try{if(e.get(r))continue;try{e.define(r,s)}catch{e.define(r,class extends s{})}n+=1}catch(i){console.warn(`Heizplan: could not register <${r}>`,i)}return n}function ai(e,t,n=globalThis){oi(t(),e);let r=0,s=n.setInterval(()=>{r+=250,oi(t(),e),r>=6e4&&n.clearInterval(s)},250);return()=>{n.clearInterval(s)}}var Gt="heizplan",pi=`ll-strategy-dashboard-${Gt}`,li=(e,t,n)=>({type:"entity",entity:e,name:t,show_state:!0,show_icon:!0,color:n,tap_action:{action:"toggle"}}),Dn=(e,t,n)=>({type:"entity",entity:e,name:t,show_state:!0,show_icon:!0,color:n,visibility:[{condition:"numeric_state",entity:e,above:0}]}),ua=()=>({title:"Therme",path:"therme",icon:"mdi:water-boiler",type:"sections",max_columns:2,sections:[{type:"grid",column_span:2,cards:[{type:"custom:heizplan-heat-source-card",grid_options:{columns:"full"}}]}]});function da(){return{title:"Heizplan",path:"heizplan",icon:"mdi:calendar-clock",type:"sections",max_columns:2,sections:[{type:"grid",cards:[{type:"markdown",content:`## Heizplan ist nicht eingerichtet oder nicht geladen
 
-Dieses Dashboard braucht die Integration **Heizplan**. Prüfe unter **Einstellungen → Geräte & Dienste → Heizplan**, ob sie eingerichtet und geladen ist ([Integration öffnen](/config/integrations/integration/heizplan)), und lade diese Seite danach neu.`}]}]}}function Gs(e,t,n,r={}){if(!e)return{title:"Heizung",views:[Wo()]};let s=[];e.entities.active&&s.push(Ys(e.entities.active,"Aktiv","green")),e.entities.away&&s.push(Ys(e.entities.away,"Abwesend","blue-grey"));let i=kn(t,"window_open");i&&s.push(An(i,"Fenster offen","light-blue"));let o=kn(t,"doors_open");o&&s.push(An(o,"Türen offen","cyan"));let l=kn(t,"thermostats_offline");l&&s.push(An(l,"Offline","red"));let p=[{type:"grid",column_span:2,cards:[{type:"heading",heading:"Heizung",heading_style:"title",icon:"mdi:radiator",grid_options:{columns:"full"},badges:s},{type:"custom:heizplan-card",title:"Wochenplan",grid_options:{columns:"full"}}]}],c=Object.keys(e.rooms).filter(d=>n.exists(d)&&!e.orphaned.includes(d));return(r.show_rooms??!0)&&c.length&&p.push({type:"grid",cards:[{type:"heading",heading:"Räume",heading_style:"subtitle"},...Ct(c,e.order,d=>n.name(d)).map(d=>({type:"tile",entity:d,grid_options:{columns:6},features:[{type:"target-temperature"},{type:"custom:heizplan-timeline"},...n.hasPresets(d)?[{type:"climate-preset-modes",style:"dropdown"}]:[]]}))]}),{title:"Heizung",views:[{title:"Heizplan",path:"heizplan",icon:"mdi:calendar-clock",type:"sections",max_columns:2,sections:p}]}}var jt=class extends HTMLElement{static{this.noEditor=!0}static getCreateSuggestions(){return{title:"Heizung",icon:"mdi:radiator"}}static async generate(t,n){let r=await Jn(n).catch(()=>null),s=Object.values(n.entities).filter(i=>i!==void 0);return Gs(r,s,{exists:i=>n.states[i]!==void 0,name:i=>ft(n,i),hasPresets:i=>(n.states[i]?.attributes.preset_modes??[]).length>0},t)}};var Kt=class extends O{constructor(){super(...arguments);this.config={type:`custom:${we}`};this.unsubscribe=null;this.shown=!1}static{this.styles=[De,Ve`
+Dieses Dashboard braucht die Integration **Heizplan**. Prüfe unter **Einstellungen → Geräte & Dienste → Heizplan**, ob sie eingerichtet und geladen ist ([Integration öffnen](/config/integrations/integration/heizplan)), und lade diese Seite danach neu.`}]}]}}function ci(e,t,n,r={}){if(!e)return{title:"Heizung",views:[da()]};let s=[];e.entities.active&&s.push(li(e.entities.active,"Aktiv","green")),e.entities.away&&s.push(li(e.entities.away,"Abwesend","blue-grey"));let i=Pe(t,"sensor","window_open");i&&s.push(Dn(i,"Fenster offen","light-blue"));let o=Pe(t,"sensor","doors_open");o&&s.push(Dn(o,"Türen offen","cyan"));let l=Pe(t,"sensor","thermostats_offline");l&&s.push(Dn(l,"Offline","red"));let p=[{type:"grid",column_span:2,cards:[{type:"heading",heading:"Heizung",heading_style:"title",icon:"mdi:radiator",grid_options:{columns:"full"},badges:s},{type:"custom:heizplan-card",title:"Wochenplan",grid_options:{columns:"full"}}]}],c=Object.keys(e.rooms).filter(u=>n.exists(u)&&!e.orphaned.includes(u));return(r.show_rooms??!0)&&c.length&&p.push({type:"grid",cards:[{type:"heading",heading:"Räume",heading_style:"subtitle"},...Pt(c,e.order,u=>n.name(u)).map(u=>({type:"tile",entity:u,grid_options:{columns:6},features:[{type:"target-temperature"},{type:"custom:heizplan-timeline"},...n.hasPresets(u)?[{type:"climate-preset-modes",style:"dropdown"}]:[]]}))]}),{title:"Heizung",views:[{title:"Heizplan",path:"heizplan",icon:"mdi:calendar-clock",type:"sections",max_columns:2,sections:p},...e.heat_source?[ua()]:[]]}}var It=class extends HTMLElement{static{this.noEditor=!0}static getCreateSuggestions(){return{title:"Heizung",icon:"mdi:radiator"}}static async generate(t,n){let r=await lr(n).catch(()=>null),s=Object.values(n.entities).filter(i=>i!==void 0);return ci(r,s,{exists:i=>n.states[i]!==void 0,name:i=>Me(n,i),hasPresets:i=>(n.states[i]?.attributes.preset_modes??[]).length>0},t)}};var Xt=class extends D{constructor(){super(...arguments);this.config={type:`custom:${Ae}`};this.unsubscribe=null;this.shown=!1}static{this.styles=[ue,me`
       /* a tile feature has the height --feature-height (42 px): a thin bar and one line of text */
       :host {
         display: flex;
@@ -3139,14 +3282,14 @@ Dieses Dashboard braucht die Integration **Heizplan**. Prüfe unter **Einstellun
         overflow: hidden;
         text-overflow: ellipsis;
       }
-    `]}static get properties(){return{hass:{attribute:!1},context:{attribute:!1},config:{state:!0},data:{state:!0}}}static getStubConfig(){return{type:`custom:${we}`}}setConfig(n){this.config=n}connectedCallback(){super.connectedCallback(),this.stopClock=$t(()=>{this.requestUpdate()}),this.subscribe()}disconnectedCallback(){super.disconnectedCallback(),this.stopClock?.(),this.unsubscribe?.(),this.unsubscribe=null}willUpdate(n){n.has("hass")&&this.hass&&(yt(this.hass.config.time_zone),le(this.hass),this.subscribe())}subscribe(){this.unsubscribe||!this.hass||!this.isConnected||(this.unsubscribe=le(this.hass).subscribe(n=>{this.data=n.state}))}shouldUpdate(n){if(n.size===1&&n.has("hass")){let r=this.context?.entity_id;if((r?this.hass?.states[r]:void 0)===this.seenState)return!1}return!0}updated(){this.toggleAttribute("empty",!this.shown)}render(){this.shown=!1;let n=this.context?.entity_id,r=this.data,s=this.hass,i=n?r?.rooms[n]:void 0,o=n?s?.states[n]:void 0;if(this.seenState=o,!n||!r||!s||!i||!o)return u;this.shown=!0;let l=Vt(s,r,ht(this.config.farbschema),400),p=Ce(i,l.now),c=r.decisions[n],d=zt(c,Dt(r,o,n,l.now,l.presetTemps(n))),h=c?.status??"plan",m=h==="absence",f=h==="plan"?d.next?`Plan · ${d.next}`:"Plan":m?`${fn("absence")}${c?.until?` ${d.badge?.text??""}`:""}`.trim():d.badge?.text??fn(h);return a`<div class="tf">
+    `]}static get properties(){return{hass:{attribute:!1},context:{attribute:!1},config:{state:!0},data:{state:!0}}}static getStubConfig(){return{type:`custom:${Ae}`}}setConfig(n){this.config=n}connectedCallback(){super.connectedCallback(),this.stopClock=Ct(()=>{this.requestUpdate()}),this.subscribe()}disconnectedCallback(){super.disconnectedCallback(),this.stopClock?.(),this.unsubscribe?.(),this.unsubscribe=null}willUpdate(n){n.has("hass")&&this.hass&&(Le(this.hass.config.time_zone),ee(this.hass),this.subscribe())}subscribe(){this.unsubscribe||!this.hass||!this.isConnected||(this.unsubscribe=ee(this.hass).subscribe(n=>{this.data=n.state}))}shouldUpdate(n){if(n.size===1&&n.has("hass")){let r=this.context?.entity_id;if((r?this.hass?.states[r]:void 0)===this.seenState)return!1}return!0}updated(){this.toggleAttribute("empty",!this.shown)}render(){this.shown=!1;let n=this.context?.entity_id,r=this.data,s=this.hass,i=n?r?.rooms[n]:void 0,o=n?s?.states[n]:void 0;if(this.seenState=o,!n||!r||!s||!i||!o)return d;this.shown=!0;let l=Ft(s,r,wt(this.config.farbschema),400),p=De(i,l.now),c=r.decisions[n],u=Bt(c,Ut(r,o,n,l.now,l.presetTemps(n))),h=c?.status??"plan",m=h==="absence",f=h==="plan"?u.next?`Plan · ${u.next}`:"Plan":m?`${_n("absence")}${c?.until?` ${u.badge?.text??""}`:""}`.trim():u.badge?.text??_n(h);return a`<div class="tf">
       <div
         class="mini"
         title="Plan von heute, 0 bis 24 Uhr, jetzt ${C(l.now.getHours())}:${C(l.now.getMinutes())}"
       >
-        ${ie(l,n,p,l.now,{live:!0,big:!1,labels:!1})}
+        ${pe(l,n,p,l.now,{live:!0,big:!1,labels:!1})}
       </div>
       <div class="meta">
-        <span>${m?g("bag-suitcase"):u}${f}</span>
+        <span>${m?b("bag-suitcase"):d}${f}</span>
       </div>
-    </div>`}};window.__heizplanRegistered||(window.__heizplanRegistered=!0,Ws([[Zs,jt],["heizplan-card",Ot],[we,Kt],["heizplan-card-editor",Ut],["heizplan-chart",Nt]],()=>window.customElements),window.customStrategies=window.customStrategies??[],window.customStrategies.some(e=>e.type===Bt)||window.customStrategies.push({type:Bt,strategyType:"dashboard",name:"Heizplan",description:"Heizung mit Wochenplan und allen Räumen",documentationURL:"https://github.com/jldillmann/ha-heizplan"}),window.customCards=window.customCards??[],window.customCards.some(e=>e.type==="heizplan-card")||window.customCards.push({type:"heizplan-card",name:"Heizplan",description:"Wochenplan-Editor für Better Thermostat",preview:!1,documentationURL:"https://github.com/jldillmann/ha-heizplan"}),window.customCardFeatures=window.customCardFeatures??[],window.customCardFeatures.some(e=>e.type===we)||window.customCardFeatures.push({type:we,name:"Heizplan-Zeitstrahl",supported:Fs,configurable:!1}),console.info(`%c HEIZPLAN-CARD %c ${ze} `,"background:#ff6f00;color:#fff;font-weight:700",""));
+    </div>`}};window.__heizplanRegistered||(window.__heizplanRegistered=!0,ai([[pi,It],["heizplan-card",Wt],["heizplan-heat-source-card",Zt],[Ae,Xt],["heizplan-card-editor",qt],["heizplan-chart",jt]],()=>window.customElements),window.customStrategies=window.customStrategies??[],window.customStrategies.some(e=>e.type===Gt)||window.customStrategies.push({type:Gt,strategyType:"dashboard",name:"Heizplan",description:"Heizung mit Wochenplan und allen Räumen",documentationURL:"https://github.com/jldillmann/ha-heizplan"}),window.customCards=window.customCards??[],window.customCards.some(e=>e.type==="heizplan-card")||window.customCards.push({type:"heizplan-card",name:"Heizplan",description:"Wochenplan-Editor für Better Thermostat",preview:!1,documentationURL:"https://github.com/jldillmann/ha-heizplan"}),window.customCards.some(e=>e.type==="heizplan-heat-source-card")||window.customCards.push({type:"heizplan-heat-source-card",name:"Heizplan Therme",description:"Vorlauf-Vorschlag und Werte der Therme",preview:!1,documentationURL:"https://github.com/jldillmann/ha-heizplan"}),window.customCardFeatures=window.customCardFeatures??[],window.customCardFeatures.some(e=>e.type===Ae)||window.customCardFeatures.push({type:Ae,name:"Heizplan-Zeitstrahl",supported:Qs,configurable:!1}),console.info(`%c HEIZPLAN-CARD %c ${Fe} `,"background:#ff6f00;color:#fff;font-weight:700",""));

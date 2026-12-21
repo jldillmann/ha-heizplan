@@ -176,52 +176,43 @@ Das Herzstück ist eine reine Rechenschicht ohne Home-Assistant-Abhängigkeit (`
 
 ## Wärmeerzeuger-Modul (Phase 4: Therme über eBUS)
 
-**Ausgangslage:** Vaillant-Gastherme, nur Heizen, kein Außenfühler; Raumregler calorMATIC 350 (VRT 350); als Anbindung ein ebusd mit C6-Stick und ein Mosquitto-Broker. Das Modul ist optional: ohne Einrichtung verhält sich der Heizplan wie bisher.
+**Ausgangslage:** Vaillant-Gastherme (BAI00), nur Heizen, kein Außenfühler; Raumregler calorMATIC 350 (VRT 350); als Anbindung ein ebusd mit C6-Stick und ein Mosquitto-Broker. Das Modul ist optional: ohne Einrichtung gibt es keine Thermen-Komponente, keine Thermen-Entitäten und keinen Kartenteil. Befunde zur Anlage: Projekt-Dokument „Phase 4 – Konzept“.
 
-**Regelroute (offen, Entscheidung nach der Beobachtung).** Ob der VRT 350 und der C6-Stick gleichzeitig am Bus laufen können, ist noch nicht getestet; beides zugleich kann Probleme machen. Entschieden wird nach der Beobachtungsstufe, je nach Ergebnis:
+**Steuerweg (entschieden 21.12.2026): Route B ohne VRT.** Der VRT 350 sendet alle ~10 s `SetMode` an die Therme (`auto;<Vorlauf>;60.0;-;<disablehc>;0;1;0;0;0`, Sperre `auto;0.0;…;1;…`) und überschreibt damit jede fremde Vorgabe; mit dem VRT am Bus geht Route B also nicht, Route A verstellt nur den Raum-Sollwert des VRT und wurde verworfen. In *aktiv* (1.3) ist der VRT vom Bus genommen, und der Heizplan sendet `SetMode` im selben Format. Wirksamer Vorlauf-Soll der Therme = min(Drehknopf, eBUS-Vorgabe) (gemessen). Ohne Regler hält die Therme dauerhaft den Drehknopf-Wert (~60 °C); die Thermostate regeln die Räume weiter über die Ventile. Damit *aus* wieder den VRT nutzt: VRT-Adern von Hand anklemmen oder später optional ein Relais in einer VRT-Ader.
 
-| Ergebnis der Beobachtung | Route |
-| --- | --- |
-| Paralleler Anschluss ist nicht möglich | **Route B ohne VRT.** „aus“ heißt dann: die Therme folgt ihrer eigenen Einstellung. Das braucht eine neue Entscheidung mit dir. |
-| Parallel geht, und das Überschreiben bei angeschlossenem VRT ist sauber | **Route B, VRT bleibt am Bus** (bevorzugt). „aus“ heißt: der Heizplan schweigt, und der VRT übernimmt wieder. |
-| Das Überschreiben kollidiert mit dem VRT, aber dessen Sollwert lässt sich schreiben | **Route A.** Der Heizplan verstellt den Raum-Sollwert des VRT 350; „aus“ stellt deinen eigenen Wert wieder her. |
-| Beides ist problematisch | **Route B, VRT getrennt:** in „aktiv“ ist der VRT nicht am Bus; „aus“ schließt ihn wieder an (bzw. Therme nach eigener Einstellung). |
+**Einrichtung und Modi.** Config-Subentry `heat_source` („Therme“, höchstens einer): Adapter (`ebusd`), MQTT-Präfix (`ebusd`), Kreis (`bai`) und die Vorlauf-Parameter (Untergrenze, Obergrenze, Grundwert ohne Außentemperatur, Steigung der Heizkurve mit Außentemperatur, Zuschlag je Kelvin Bedarf, Vorlaufzeit vor einem geplanten Anstieg); änderbar über „Neu konfigurieren“. Auch der Modus steht im Subentry; die Auswahl-Entität ändert ihn ohne Neuladen, alles andere (hinzufügen, Parameter ändern, entfernen) lädt den Eintrag neu. Nicht Teil von Export/Import.
 
-- **Route B:** Der Heizplan sendet den Vorlauf-Sollwert selbst über ebusd (SetMode bzw. B510-Überschreibung), regelmäßig wiederholt.
-- **Route A:** Der Heizplan schreibt den Raum-Sollwert des VRT 350 und lässt den VRT den Vorlauf bestimmen.
-- **Lesen** über die Entitäten der ebusd-MQTT-Discovery, **Schreiben** über `mqtt.publish` auf die `…/set`-Themen von ebusd. MQTT ist nur `after_dependencies` im Manifest, keine harte Abhängigkeit.
-- Die Architektur trägt beide Routen: Das Protokoll `HeatSourceAdapter` hat zwei ebusd-Umsetzungen, `ebusd_setmode` (B, Vorlauf-Sollwert) und `ebusd_vrt` (A, Raum-Sollwert des VRT). Logik, Modi, Übersicht und Subentry sind für beide gleich.
+- *aus:* Der Heizplan fasst die Therme nicht an, auch nicht lesend.
+- *beobachten* (1.2): lesen, Vorschlag berechnen, Übersicht, Brennerstatistik und Empfehlungen; schreibt nie.
+- *aktiv* (1.3): sendet `SetMode` nach dem Vorschlag.
+- Der Wechsel ist jederzeit möglich und steht im Verlauf.
 
-**Einrichtung und Modi.** Das Modul wird als eigener Konfigurations-Subentry „Therme“ eingerichtet. Modi: *nicht eingerichtet* / *aus* / *beobachten* / *aktiv*.
+**Was der Kern dem Modul liefert:** Wärmebedarf je Raum (`HeatWatch`, mit Hysterese), nächster geplanter Temperaturanstieg (`engine.next_rise`), Hauptschalter, optional die Außentemperatur der Einstellung `outdoor_sensor`.
 
-- *aus:* Der Heizplan fasst die Therme nicht an; die Regelung geht an den VRT 350 bzw. die Therme zurück (genaue Bedeutung je nach Route, siehe oben).
-- *beobachten:* nur lesen, Datensammlung und Übersicht, nichts wird geschrieben.
-- *aktiv:* Der Heizplan schreibt die Vorgabe der Route.
-- Der Wechsel zwischen den Modi ist jederzeit möglich.
+**Bausteine im Code** (`custom_components/heizplan/heat_source/`)
 
-**Was der Kern dem Modul liefert:** Wärmebedarf je Raum (Soll minus Ist, `hvac_action`, `blocked_by`), nächster geplanter Temperaturanstieg (Zeitpunkt, Raum, Höhe), Abwesend und geplante Abwesenheit, optional die Außentemperatur der Einstellung `outdoor_sensor`.
+- `logic.py` – rein (in `PURE_MODULES`): `proposal()` (Vorschlag), `burner_stats()` (Brennerläufe der letzten 24 h), `recommendations()` (Takten, kleine Spreizung), `knob_limit()` (Drehknopf aus `FlowTempDesired` < `ExtFlowTempDesiredMin`).
+- `ebusd.py` – Adapter, einziger Ort, der Topics kennt. Abonniert `<präfix>/<kreis>/<Name>` (JSON von `--mqttjson` oder `wert;…`) und fordert Werte direkt an (`…/<Name>/get`, leere Nachricht), weil ebusds eigene Abfrage jeden Wert nur etwa alle 7 min liest: alle 60 s `FlowTemp`, `ReturnTemp`, `Flame`, `Statenumber`; alle 5 min `ModulationDesired`, `WaterPressure`, `FlowTempDesired`, `ExtFlowTempDesiredMin`; stündlich Geräteparameter (`PartloadHcKW` d.00, `BlockTimeHcMax` d.02, `FlowsetHcMax` d.71, `HcPumpMode`, `WPPostrunTime`) und Zähler (`HcStarts`, `HcUnderHundredStarts`, `HcHours`). `SetMode` eines Reglers am Bus wird mitgelesen. MQTT ist nur `after_dependencies`; fehlt es, gibt es einen Reparaturhinweis.
+- `control.py` – Komponente `HeatSourceControl`, nur bei eingerichtetem Subentry in der Komponentenliste: liest außerhalb von *aus*, rechnet den Vorschlag bei `DECISIONS`, `HEAT`, `SETTINGS`, `STATE`, bei geändertem d.71 und zu Beginn der Vorlaufzeit eines geplanten Anstiegs neu, meldet neue Messwerte höchstens alle 30 s, führt Brennerläufe (aus `Flame`; gezählt nur von gesehenem Aus→An bis An→Aus, Lücken beenden einen Lauf) und einen Verlauf (4 h im 2-Minuten-Raster) im Speicher und meldet `ChangeKind.HEAT_SOURCE`. Ohne Nachricht seit 3 Minuten gilt die Verbindung als getrennt. Ab 1.3 einziger Schreiber zur Therme.
+- Entitäten (Gerät „Therme“ am Subentry): Auswahl *Modus*; Sensoren *Vorlauf-Vorschlag*, *Vorschlag* (Grund), *Brennerstarts 24 h*, *Brennerlaufzeit* (Mittel 24 h); Binärsensor *Verbindung* (Diagnose). Was ebusd schon als Entität anlegt (Vorlauf, Rücklauf …), wird nicht doppelt angelegt.
+- Snapshot/WebSocket: Block `heat_source` (`null` = nicht eingerichtet), Teil-Update bei `ChangeKind.HEAT_SOURCE`. `ChangeKind.ALL` enthält `HEAT_SOURCE` nicht, damit nicht jede Entität jede Minute neu geschrieben wird.
+- Karte: `heizplan-heat-source-card` und eine Strategie-Ansicht „Therme“ (nur wenn eingerichtet).
 
-**Oberfläche:** eine eigene Dashboard-Ansicht „Therme“ (Strategie) mit dem Element `heizplan-heat-source-card`.
+**Vorschlag (1.2)**
 
-**Bausteine im Code**
+1. Hauptschalter aus → kein Vorschlag (`inactive`).
+2. Treibende Räume: Räume mit Wärmebedarf (Hysterese von `HeatWatch`), erreichbar. Steht ein geplanter Anstieg innerhalb der Vorlaufzeit an, zählt sein Raum mit der Höhe des Anstiegs als Bedarf (`rise`).
+3. Keine treibenden Räume → Therme sperren (`no_demand`).
+4. Sonst Vorlauf = Grundwert (mit Außentemperatur: 20 + Steigung × (20 − außen)) + Zuschlag × größter Bedarf in K, begrenzt auf [Untergrenze, min(Obergrenze, d.71)], auf 0,5 °C gerundet (`demand`).
 
-- `heat_source/logic.py`: reine Logik ohne Home-Assistant-Importe (der Test zur Reinheit der Rechenschicht deckt sie ab).
-- `HeatSourceAdapter`: Protokoll zwischen Logik und Therme; Umsetzungen `ebusd_setmode` (Route B) und `ebusd_vrt` (Route A); gebaut wird die gewählte Route.
-- Komponente `heat_source_control`: wird nur bei eingerichtetem Subentry in die Komponentenliste aufgenommen; einziger Schreiber zur Wärmequelle.
-- Im Snapshot der Block `heat_source` (`null` = nicht eingerichtet); Änderungen kommen als `ChangeKind.HEAT_SOURCE` und gehen als Teil-Update (`PATCH_KEYS`) an die Karte.
+**Dauerhafte Parameter der Therme werden nur gelesen**, nie geschrieben (Gewährleistung, Speicher, Rückfall bei Ausfall). Empfehlungen (z. B. Teillast d.00 senken bei Takten) stellt man von Hand oder durch den Heizungsbauer um.
 
-**Stufen**
+**Sicherheitsregeln (ab 1.3, sobald geschrieben wird)**
 
-1. Einrichtung (du): ebusd, Stick und MQTT stehen, die Entitäten sind sichtbar.
-2. Beobachten (Version 1.2): Subentry, lesen, Übersicht; die Route wird entschieden.
-3. Steuern (Version 1.3): schreiben nach der gewählten Route.
-
-**Sicherheitsregeln, die von Anfang an gelten**
-
-- feste Ober- und Untergrenzen für jeden Wert, den der Heizplan schreibt
-- höchstens alle paar Minuten schreiben, um den eBUS zu schonen
-- fällt Home Assistant oder die Integration aus, regelt die Therme wieder nach ihrer eigenen Einstellung bzw. dem VRT 350; der Heizplan setzt nichts dauerhaft fest. Ausnahme Route A: Dort bleibt der zuletzt geschriebene VRT-Sollwert bestehen; deshalb stellen *aus* und das Entladen den eigenen Wert wieder her, und geschrieben wird nur innerhalb der festen Grenzen
-- eigene Modusauswahl (*aus* / *beobachten* / *aktiv*), unabhängig vom Raumplan
+- feste Grenzen für jeden geschriebenen Wert; nie `retain`
+- Heizen/Sperren höchstens alle 5 Minuten umschalten, Anstieg des Vorlaufs begrenzt
+- Wiederholung alle 2 Minuten; fällt Home Assistant aus, kehrt die Therme nach ~10–15 Minuten ohne `SetMode` zum Drehknopf zurück, nichts bleibt dauerhaft gesetzt
+- sendet ein anderer Regler `SetMode`, schreibt der Heizplan nicht
 
 ## Karte und Dashboard
 
@@ -284,7 +275,7 @@ ha-heizplan/
 │  ├─ heat.py              Wärmebedarf je Raum (HeatWatch)
 │  ├─ presence.py  preheat.py   Anwesenheit, Vorheizen
 │  ├─ backup.py  retry.py  absences.py   Sicherung, Wiederholung, geplante Abwesenheiten
-│  ├─ heat_source/         Phase 4 (noch nicht vorhanden): Logik, Adapter, Steuerung
+│  ├─ heat_source/         Phase 4: Logik, ebusd-Adapter, Komponente
 │  ├─ entity.py            Basisklassen der Entitäten
 │  ├─ switch.py  sensor.py  binary_sensor.py
 │  ├─ services.py  services.yaml

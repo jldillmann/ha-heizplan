@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { buildDashboard, heizplanSensor, type RoomInfo } from "../../src/strategy";
+import { heizplanEntity } from "../../src/entities";
+import { buildDashboard, type RoomInfo } from "../../src/strategy";
 import type { EntityRegistryDisplayEntry } from "../../src/hass";
 import type { CardState, RoomPlan } from "../../src/types";
 
@@ -35,10 +36,18 @@ const cards = (s: Json | undefined): Json[] => (s?.cards ?? []) as Json[];
 
 describe("dashboard strategy", () => {
   it("finds sensors by platform and translation key, never by id", () => {
-    expect(heizplanSensor(registry, "window_open")).toBe("sensor.irgendwas_fenster");
-    expect(heizplanSensor(registry, "doors_open")).toBe("sensor.tueren");
-    expect(heizplanSensor(registry, "thermostats_offline")).toBe("sensor.xyz");
-    expect(heizplanSensor(registry, "unknown")).toBeUndefined();
+    expect(heizplanEntity(registry, "sensor", "window_open")).toBe("sensor.irgendwas_fenster");
+    expect(heizplanEntity(registry, "sensor", "doors_open")).toBe("sensor.tueren");
+    expect(heizplanEntity(registry, "sensor", "thermostats_offline")).toBe("sensor.xyz");
+    expect(heizplanEntity(registry, "sensor", "unknown")).toBeUndefined();
+  });
+
+  it("adds the view Therme only when a heat source is set up", () => {
+    const paths = (extra: Partial<CardState>): unknown[] =>
+      (buildDashboard(state(extra), registry, rooms).views as Json[]).map((v) => v.path);
+    expect(paths({ heat_source: null })).toEqual(["heizplan"]);
+    expect(paths({})).toEqual(["heizplan"]);
+    expect(paths({ heat_source: {} as CardState["heat_source"] })).toEqual(["heizplan", "therme"]);
   });
 
   it("builds a sections view: heading with badges, the card, one tile per room in order", () => {
@@ -85,7 +94,7 @@ describe("dashboard strategy", () => {
       []) as Json[];
     expect(badges.map((b) => b.entity)).toContain("sensor.tueren");
     expect(badges.map((b) => b.entity)).toContain("sensor.xyz");
-    expect(heizplanSensor(categorized, "window_open")).toBe("sensor.irgendwas_fenster");
+    expect(heizplanEntity(categorized, "sensor", "window_open")).toBe("sensor.irgendwas_fenster");
   });
 
   it("leaves out what cannot be resolved and the rooms when asked to", () => {

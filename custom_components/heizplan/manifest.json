@@ -1,6 +1,9 @@
 {
   "domain": "heizplan",
   "name": "Heizplan",
+  "after_dependencies": [
+    "mqtt"
+  ],
   "categories": [
     "climate.thermostats_heating"
   ],

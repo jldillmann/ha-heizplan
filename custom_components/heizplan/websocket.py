@@ -58,7 +58,10 @@ SWITCH_KEYS: Final = ("active", "away")
 # with DECISIONS or SETTINGS). A partial update is sent when everything flushed is of
 # these kinds and carries the keys of all of them. A new kind needs an entry here and a
 # value in ``_patch_value``.
-PATCH_KEYS: Final[dict[ChangeKind, tuple[str, ...]]] = {ChangeKind.HEAT: ("heat",)}
+PATCH_KEYS: Final[dict[ChangeKind, tuple[str, ...]]] = {
+    ChangeKind.HEAT: ("heat",),
+    ChangeKind.HEAT_SOURCE: ("heat_source",),
+}
 HEAT_PATCH_KEYS: Final = PATCH_KEYS[ChangeKind.HEAT]  # in the contract fixture
 
 _KIND_NAMES: Final = {
@@ -67,6 +70,7 @@ _KIND_NAMES: Final = {
     ChangeKind.STATE: "state",
     ChangeKind.DECISIONS: "decisions",
     ChangeKind.HEAT: "heat",
+    ChangeKind.HEAT_SOURCE: "heat_source",
 }
 
 
@@ -74,6 +78,9 @@ def _patch_value(coordinator: HeizplanCoordinator, key: str) -> Any:
     """The value of one key of :data:`PATCH_KEYS` (without building a snapshot)."""
     if key == "heat":
         return heat_as_dict(coordinator.heat_watch.demands())
+    if key == "heat_source":
+        source = coordinator.heat_source
+        return source.snapshot().as_dict() if source else None
     raise KeyError(key)  # pragma: no cover - PATCH_KEYS and this function go together
 
 
@@ -98,6 +105,8 @@ class CardState(TypedDict):
     thermostats_offline: dict[str, str]  # entity_id -> unreachable since (ISO)
     heat: dict[str, Any]  # entity_id -> HeatDemand.as_dict() (demand, heating, ...)
     next_rise: dict[str, Any] | None  # engine.Rise.as_dict()
+    # HeatSourceSnapshot.as_dict(); None: no heat source set up. Added in 1.2.0
+    heat_source: dict[str, Any] | None
     away_source: str | None  # models.AwaySource: who set away last
     away_since: str | None  # ISO timestamp of the last away change
     away_due: str | None  # presence: away from then on unless someone returns
@@ -124,7 +133,7 @@ class CardStateUpdate(TypedDict):
 class CardPatchUpdate(TypedDict):
     """Event of a ``partial`` subscription for a pure heat change; added in 1.1."""
 
-    kinds: list[str]  # only kinds of PATCH_KEYS (so far ["heat"])
+    kinds: list[str]  # only kinds of PATCH_KEYS ("heat", "heat_source")
     entity_ids: list[str] | None
     patch: dict[str, Any]  # keys of PATCH_KEYS of CardState; each replaces the card's key
 
@@ -218,7 +227,7 @@ class _Subscription:
         self.scheduled = False
         self.unsubs = [
             coordinator.async_add_room_listener(
-                self._on_change, ChangeKind.ALL | ChangeKind.STOPPED
+                self._on_change, ChangeKind.ALL | ChangeKind.HEAT_SOURCE | ChangeKind.STOPPED
             ),
         ]
 

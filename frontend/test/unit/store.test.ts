@@ -6,7 +6,7 @@ import type { CardState, CardUpdate } from "../../src/types";
 
 const hass = { connection: {} } as unknown as HomeAssistant;
 const state = (version: string): CardUpdate =>
-  ({ state: { version } as unknown as CardState }) as CardUpdate;
+  ({ kinds: ["state"], state: { version } as unknown as CardState }) as CardUpdate;
 
 function fake() {
   const server: { handlers?: SubscriptionHandlers; subscribed: number; closed: number } = {
@@ -60,6 +60,27 @@ describe("HeizplanStore", () => {
     expect(seen).toHaveLength(2);
     expect(seen[1]?.state?.version).toBe("1");
     expect(seen[1]?.state?.heat).toBe(heat);
+  });
+
+  it("keeps heat_source-only patches from listeners that do not show it (card, tiles)", () => {
+    const { server, store } = fake();
+    const card = vi.fn();
+    const boiler = vi.fn();
+    store.subscribe(card);
+    store.subscribe(boiler, true);
+    server.handlers?.update(state("1"));
+    const heat_source = { mode: "observe" } as unknown as CardState["heat_source"];
+    server.handlers?.update({ kinds: ["heat_source"], entity_ids: null, patch: { heat_source } });
+    expect(card).toHaveBeenCalledTimes(1);
+    expect(boiler).toHaveBeenCalledTimes(2);
+    expect(store.current.state?.heat_source).toBe(heat_source);
+    // together with another kind it reaches everyone
+    server.handlers?.update({
+      kinds: ["heat", "heat_source"],
+      entity_ids: null,
+      patch: { heat: {}, heat_source },
+    });
+    expect(card).toHaveBeenCalledTimes(2);
   });
 
   it("publishes an update of the heat kind (heat demand changes only)", () => {

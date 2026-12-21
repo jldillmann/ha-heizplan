@@ -1,9 +1,23 @@
 /** Reading Home Assistant entities: thermostats, names, presets, sensors. */
 
-import type { HomeAssistant } from "./hass";
+import type { EntityRegistryDisplayEntry, HomeAssistant } from "./hass";
 import type { CardConfig, CardState } from "./types";
 
 const BT_PLATFORM = "better_thermostat";
+
+/** Entity id of a Heizplan entity by its translation key (never by its id or name). */
+export function heizplanEntity(
+  registry: readonly (EntityRegistryDisplayEntry | undefined)[],
+  domain: string,
+  translationKey: string,
+): string | undefined {
+  return registry.find(
+    (e) =>
+      e?.platform === "heizplan" &&
+      e.translation_key === translationKey &&
+      e.entity_id.startsWith(`${domain}.`),
+  )?.entity_id;
+}
 
 /** Thermostats shown by the card (unsorted). */
 export function thermostats(hass: HomeAssistant, config: CardConfig): string[] {

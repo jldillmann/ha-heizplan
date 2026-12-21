@@ -1,0 +1,309 @@
+"""Heat source logic: flow proposal, burner statistics, recommendations.
+
+Pure functions without Home Assistant (checked by ``tests/engine/test_purity.py``).
+The runtime (:mod:`.control`) passes in the heat demand of the rooms, the next planned
+rise, the outdoor temperature and the values read from the boiler.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from enum import StrEnum
+import math
+from statistics import fmean
+from typing import Any, Final
+
+ROOM_REFERENCE: Final = 20.0  # °C, room temperature of the heating curve
+SHORT_RUN: Final = timedelta(minutes=5)  # a burner run shorter than this is "short"
+STATS_WINDOW: Final = timedelta(hours=24)
+# recommendations need enough data
+CYCLING_MIN_HOURS: Final = 12.0
+CYCLING_MIN_RUNS: Final = 6
+SPREAD_MIN_SAMPLES: Final = 10
+LOW_SPREAD: Final = 8.0  # K between flow and return while the burner runs
+KNOB_MARGIN: Final = 1.0  # K: FlowTempDesired that far below the eBUS setpoint is the knob
+
+
+class HeatSourceMode(StrEnum):
+    """What Heizplan does with the boiler."""
+
+    OFF = "off"  # nothing, not even reading
+    OBSERVE = "observe"  # read, propose, never write
+
+
+class Reason(StrEnum):
+    """Why the proposal is what it is."""
+
+    INACTIVE = "inactive"  # master switch off: no proposal
+    NO_DEMAND = "no_demand"  # no room needs heat: block heating
+    DEMAND = "demand"  # rooms need heat
+    RISE = "rise"  # only a planned rise is coming up
+
+
+class Recommendation(StrEnum):
+    """Advice for settings of the boiler (changed by hand, never by Heizplan)."""
+
+    SHORT_CYCLING = "short_cycling"  # many short burner runs: lower the part load (d.00)
+    LOW_SPREAD = "low_spread"  # flow and return close together: a lower flow is enough
+
+
+# parameter -> (default, minimum, maximum); stored in the config subentry
+PARAMS: Final[dict[str, tuple[float, float, float]]] = {
+    "flow_min": (30.0, 20.0, 60.0),  # °C, lowest proposed flow
+    "flow_max": (60.0, 30.0, 80.0),  # °C, highest proposed flow (also capped by d.71)
+    "flow_base": (40.0, 20.0, 70.0),  # °C, flow without demand and without outdoor temperature
+    "curve_slope": (1.0, 0.2, 3.0),  # K flow per K outdoor below 20 °C
+    "gain": (10.0, 0.0, 30.0),  # K flow per K demand of the neediest room
+    "rise_lead": (30.0, 0.0, 180.0),  # min before a planned rise counts as demand
+}
+
+
+@dataclass(frozen=True, slots=True)
+class FlowParams:
+    """How the flow is proposed (see :data:`PARAMS`)."""
+
+    flow_min: float = PARAMS["flow_min"][0]
+    flow_max: float = PARAMS["flow_max"][0]
+    flow_base: float = PARAMS["flow_base"][0]
+    curve_slope: float = PARAMS["curve_slope"][0]
+    gain: float = PARAMS["gain"][0]
+    rise_lead: float = PARAMS["rise_lead"][0]
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any]) -> FlowParams:
+        """Read the parameters; missing or unusable ones get their default, all are clamped."""
+        values: dict[str, float] = {}
+        for key, (default, low, high) in PARAMS.items():
+            try:
+                value = float(str(data.get(key, default)))
+            except ValueError:
+                value = default
+            if not math.isfinite(value):
+                value = default
+            values[key] = min(high, max(low, value))
+        return cls(**values)
+
+    def as_dict(self) -> dict[str, float]:
+        return {key: getattr(self, key) for key in PARAMS}
+
+
+@dataclass(frozen=True, slots=True)
+class RoomNeed:
+    """Heat demand of one room as the proposal sees it."""
+
+    entity_id: str
+    kelvin: float  # target - current (0 if it does not heat)
+    needed: bool  # needs heat (with hysteresis)
+    online: bool = True
+
+
+@dataclass(frozen=True, slots=True)
+class UpcomingRise:
+    """The next planned rise of a target temperature."""
+
+    at: datetime
+    entity_id: str
+    delta: float  # K
+
+
+@dataclass(frozen=True, slots=True)
+class Proposal:
+    """What Heizplan would ask the boiler for."""
+
+    reason: Reason
+    flow: float | None = None  # °C; None: block heating (or no proposal)
+    rooms: tuple[str, ...] = ()  # driving rooms, neediest first
+    kelvin: float = 0.0  # demand of the neediest room
+
+    @property
+    def request(self) -> bool:
+        """Heating is requested."""
+        return self.flow is not None
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "reason": str(self.reason),
+            "request": self.request,
+            "flow": self.flow,
+            "rooms": list(self.rooms),
+            "kelvin": round(self.kelvin, 2),
+        }
+
+
+def flow_limit(params: FlowParams, flowset_max: float | None) -> float:
+    """Highest flow to propose: the parameter, capped by the boiler's d.71 if known."""
+    if flowset_max is None:
+        return params.flow_max
+    return min(params.flow_max, flowset_max)
+
+
+def base_flow(params: FlowParams, outdoor: float | None) -> float:
+    """Flow without demand: heating curve with an outdoor temperature, else the base value."""
+    if outdoor is None:
+        return params.flow_base
+    return ROOM_REFERENCE + params.curve_slope * (ROOM_REFERENCE - outdoor)
+
+
+def proposal(
+    needs: Iterable[RoomNeed],
+    rise: UpcomingRise | None,
+    now: datetime,
+    *,
+    active: bool,
+    outdoor: float | None,
+    params: FlowParams,
+    flowset_max: float | None = None,
+) -> Proposal:
+    """The flow Heizplan proposes (``docs/plan.md``, "Vorschlag")."""
+    if not active:
+        return Proposal(Reason.INACTIVE)
+    needs = list(needs)
+    driving = {n.entity_id: max(0.0, n.kelvin) for n in needs if n.needed and n.online}
+    offline = {n.entity_id for n in needs if not n.online}
+    reason = Reason.DEMAND
+    if (
+        rise is not None
+        and rise.entity_id not in offline
+        and timedelta(0) <= rise.at - now <= timedelta(minutes=params.rise_lead)
+    ):
+        if not driving:
+            reason = Reason.RISE
+        driving[rise.entity_id] = max(driving.get(rise.entity_id, 0.0), rise.delta)
+    if not driving:
+        return Proposal(Reason.NO_DEMAND)
+    rooms = tuple(sorted(driving, key=lambda room: (-driving[room], room)))
+    kelvin = driving[rooms[0]]
+    low = params.flow_min
+    high = max(low, flow_limit(params, flowset_max))
+    flow = min(high, max(low, base_flow(params, outdoor) + params.gain * kelvin))
+    return Proposal(reason, round(flow * 2) / 2, rooms, kelvin)
+
+
+def knob_limit(flow_desired: float | None, external_min: float | None) -> float | None:
+    """The boiler's knob setting, when it shows: the boiler uses min(knob, eBUS setpoint),
+    so a ``FlowTempDesired`` clearly below the effective external setpoint is the knob."""
+    if flow_desired is None or external_min is None:
+        return None
+    return flow_desired if external_min - flow_desired >= KNOB_MARGIN else None
+
+
+@dataclass(frozen=True, slots=True)
+class BurnerRun:
+    """One run of the burner (from the flame signal)."""
+
+    start: datetime
+    end: datetime | None = None  # None: still running
+
+
+@dataclass(frozen=True, slots=True)
+class BurnerStats:
+    """Burner runs of the last 24 hours (of the time observed)."""
+
+    starts: int = 0
+    average_minutes: float | None = None  # of the finished runs
+    short: int = 0  # finished runs shorter than SHORT_RUN
+    hours_observed: float = 0.0  # up to 24
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "starts": self.starts,
+            "average_minutes": (
+                round(self.average_minutes, 1) if self.average_minutes is not None else None
+            ),
+            "short": self.short,
+            "hours_observed": round(self.hours_observed, 1),
+        }
+
+
+def burner_stats(runs: Iterable[BurnerRun], now: datetime, observed_since: datetime) -> BurnerStats:
+    """Starts, mean run time and short runs within the last 24 hours."""
+    since = now - STATS_WINDOW
+    recent = [run for run in runs if run.start >= since]
+    minutes = [(run.end - run.start).total_seconds() / 60 for run in recent if run.end is not None]
+    observed = min(STATS_WINDOW, max(timedelta(0), now - observed_since))
+    return BurnerStats(
+        starts=len(recent),
+        average_minutes=fmean(minutes) if minutes else None,
+        short=sum(1 for m in minutes if m < SHORT_RUN.total_seconds() / 60),
+        hours_observed=observed.total_seconds() / 3600,
+    )
+
+
+def mean_spread(samples: Iterable[tuple[float | None, float | None, bool | None]]) -> float | None:
+    """Mean flow - return of the samples taken while the burner ran (None: too few)."""
+    spreads = [f - r for f, r, flame in samples if flame and f is not None and r is not None]
+    return fmean(spreads) if len(spreads) >= SPREAD_MIN_SAMPLES else None
+
+
+def recommendations(stats: BurnerStats, spread: float | None) -> tuple[Recommendation, ...]:
+    """Advice from what was observed (only with enough data)."""
+    found: list[Recommendation] = []
+    if (
+        stats.hours_observed >= CYCLING_MIN_HOURS
+        and stats.starts >= CYCLING_MIN_RUNS
+        and stats.average_minutes is not None
+        and stats.average_minutes < SHORT_RUN.total_seconds() / 60
+    ):
+        found.append(Recommendation.SHORT_CYCLING)
+    if spread is not None and spread < LOW_SPREAD:
+        found.append(Recommendation.LOW_SPREAD)
+    return tuple(found)
+
+
+@dataclass(frozen=True, slots=True)
+class SetModeSeen:
+    """``SetMode`` sent by a controller on the bus (e.g. the VRT 350)."""
+
+    at: datetime
+    flow: float | None  # flow setpoint; 0 while blocked
+    blocked: bool  # disablehc
+
+
+@dataclass(slots=True)
+class Sample:
+    """One point of the history shown in the overview."""
+
+    at: datetime
+    flow: float | None
+    return_: float | None
+    flame: bool | None
+    proposal: float | None  # proposed flow (None: block)
+    foreign: float | None = None  # flow of a foreign controller's SetMode
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "at": self.at.isoformat(),
+            "flow": self.flow,
+            "return": self.return_,
+            "flame": self.flame,
+            "proposal": self.proposal,
+            "foreign": self.foreign,
+        }
+
+
+@dataclass(slots=True)
+class BoilerValues:
+    """Values read from the boiler (None: unknown or too old)."""
+
+    flow: float | None = None
+    return_: float | None = None
+    flame: bool | None = None
+    state_number: int | None = None
+    modulation: float | None = None
+    pressure: float | None = None
+    flow_desired: float | None = None
+    external_min: float | None = None
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "flow": self.flow,
+            "return": self.return_,
+            "flame": self.flame,
+            "state_number": self.state_number,
+            "modulation": self.modulation,
+            "pressure": self.pressure,
+            "flow_desired": self.flow_desired,
+            "external_min": self.external_min,
+        }
