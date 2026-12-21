@@ -95,6 +95,18 @@
         "state": {
           "off": "mdi:lan-disconnect"
         }
+      },
+      "burner": {
+        "default": "mdi:fire-off",
+        "state": {
+          "on": "mdi:fire"
+        }
+      },
+      "heat_source_pump": {
+        "default": "mdi:pump-off",
+        "state": {
+          "on": "mdi:pump"
+        }
       }
     },
     "select": {
@@ -149,6 +161,9 @@
     },
     "backup": {
       "service": "mdi:backup-restore"
+    },
+    "set_heat_source_params": {
+      "service": "mdi:tune-variant"
     }
   }
 }

@@ -385,7 +385,8 @@ async def test_house_wide_heat_sensors(
     needed = hass.states.get("binary_sensor.heizplan_heizbedarf")
     assert needed is not None
     assert needed.state == STATE_ON
-    assert needed.attributes["rooms"] == [BAD, WOHNZIMMER]  # in the order of the rooms (sorted)
+    # only the room Better Thermostat heats, however cold the idle one is
+    assert needed.attributes["rooms"] == [BAD]
 
     # warm everywhere: no demand, nobody heating
     for entity_id in (WOHNZIMMER, BAD):
@@ -442,12 +443,9 @@ async def test_call_for_heat_alone_is_not_heating(
     thermostat(20.0, "heating")
     await hass.async_block_till_done()
     assert states() == ("1", STATE_ON)
-    # target nearly reached, the thermostat stops: still needed within the hysteresis ...
+    # target nearly reached, the thermostat stops: no need any more, although Better
+    # Thermostat still calls for heat
     thermostat(20.7, "idle")
-    await hass.async_block_till_done()
-    assert states() == ("0", STATE_ON)
-    # ... and off below it, although Better Thermostat still calls for heat
-    thermostat(20.9, "idle")
     await hass.async_block_till_done()
     assert states() == ("0", STATE_OFF)
     room = f.state("sensor", "room_heat_demand", f.bad)
@@ -483,45 +481,39 @@ async def test_summer_mode_is_no_demand(
     assert room.attributes["blocked_by"] == "no_call_for_heat"
 
 
-async def test_heat_needed_has_a_hysteresis(
+async def test_heat_needed_follows_better_thermostat(
     hass: HomeAssistant,
     setup_heizplan: SetupHeizplan,
     climate_calls: ClimateCalls,
     frozen: FrozenDateTimeFactory,
 ) -> None:
+    """No threshold of Heizplan: the room needs heat exactly while its thermostat heats."""
     climate_calls.update_state = True
     await fixture(hass, setup_heizplan, {BAD: DEFAULT_PLAN}, current_temperature=23.0)
     await advance(hass, frozen, "2026-12-10T06:00:01+01:00")
 
-    def thermostat(current: float) -> None:
+    def thermostat(current: float, action: str) -> None:
         set_climate(
             hass,
             BAD,
             preset_mode="none",
             temperature=21.0,
             current_temperature=current,
-            hvac_action="idle",
+            hvac_action=action,
         )
 
-    # hysteresis: on from 0.5 K, still on at 0.3 K, off below 0.2 K
     def needed() -> str:
         return hass.states.get("binary_sensor.heizplan_heizbedarf").state  # type: ignore[union-attr]
 
-    thermostat(21.0)
-    await hass.async_block_till_done()
-    assert needed() == STATE_OFF
-    thermostat(20.5)
-    await hass.async_block_till_done()
-    assert needed() == STATE_ON
-    thermostat(20.7)
-    await hass.async_block_till_done()
-    assert needed() == STATE_ON
-    thermostat(20.9)
-    await hass.async_block_till_done()
-    assert needed() == STATE_OFF
-    thermostat(20.7)  # not on again at 0.3 K
-    await hass.async_block_till_done()
-    assert needed() == STATE_OFF
+    for current, action, expected in [
+        (19.0, "idle", STATE_OFF),  # cold, but the thermostat does not heat (yet)
+        (20.8, "heating", STATE_ON),  # within Heizplan's old threshold: heats, so needed
+        (21.2, "heating", STATE_ON),
+        (20.0, "idle", STATE_OFF),
+    ]:
+        thermostat(current, action)
+        await hass.async_block_till_done()
+        assert needed() == expected, (current, action)
 
 
 async def test_sensors_without_rooms(

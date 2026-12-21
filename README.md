@@ -75,7 +75,7 @@ Heizplan kann die Therme über [ebusd](https://github.com/john30/ebusd) mitlesen
 | `sensor.heizplan_thermostate_offline` | Anzahl nicht erreichbarer (offline) Thermostate mit Plan |
 | `sensor.heizplan_warmebedarf` | größte Differenz Soll minus Ist in K (Attribut `rooms`) |
 | `sensor.heizplan_raume_heizen` | Anzahl Räume, deren Thermostat gerade heizt (`hvac_action`; Attribut `rooms`) |
-| `binary_sensor.heizplan_heizbedarf` | an, sobald ein Raum Wärme braucht: mindestens 0,5 K zu kalt oder das Thermostat heizt (aus erst unter 0,2 K) |
+| `binary_sensor.heizplan_heizbedarf` | an, solange mindestens ein Thermostat heizt (Better Thermostat entscheidet mit seiner eigenen Toleranz) |
 
 **Je Raum** (am Gerät des Better Thermostats; **mit dem Plan eines Raums verschwinden auch diese Entitäten**; bestehende Installationen behalten ihre Entitäts-IDs). Die Raum-Entitäten haben eine Entitätskategorie („Konfiguration“ bzw. „Diagnose“); dadurch erscheinen sie nicht in den automatisch erzeugten Bereichs-Dashboards, bleiben aber an der Geräteseite, im Logbuch und in der Heizplan-Karte erreichbar:
 

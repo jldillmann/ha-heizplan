@@ -291,6 +291,7 @@
     "return",
     "flame",
     "state_number",
+    "pump",
     "modulation",
     "pressure",
     "flow_desired",

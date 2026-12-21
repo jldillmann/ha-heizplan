@@ -26,7 +26,11 @@ async def async_setup_entry(
     async_setup_heat_source_entities(
         entry,
         async_add_entities,
-        lambda entry, control: [HeatSourceConnectedSensor(entry, control, "heat_source_connected")],
+        lambda entry, control: [
+            HeatSourceConnectedSensor(entry, control, "heat_source_connected"),
+            BoilerValueSensor(entry, control, "burner"),
+            BoilerValueSensor(entry, control, "heat_source_pump"),
+        ],
     )
 
 
@@ -51,3 +55,13 @@ class HeatSourceConnectedSensor(HeatSourceEntity, BinarySensorEntity):
     def _update_from_coordinator(self) -> None:
         self._attr_available = self.control.mode is not HeatSourceMode.OFF
         self._attr_is_on = self.control.connected()
+
+
+class BoilerValueSensor(HeatSourceEntity, BinarySensorEntity):
+    """Burner (flame) or heating pump as read from the boiler; unavailable while unknown."""
+
+    def _update_from_coordinator(self) -> None:
+        values = self.control.values()
+        value = values.flame if self._attr_translation_key == "burner" else values.pump
+        self._attr_available = value is not None
+        self._attr_is_on = bool(value)
