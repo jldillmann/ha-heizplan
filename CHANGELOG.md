@@ -7,7 +7,9 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 
 ## [Unreleased]
 
-### Neu
+## [1.2.0] – 2026-12-21
+
+### Hinzugefügt
 
 - Therme beobachten: Über **Therme hinzufügen** liest Heizplan die Therme per ebusd (MQTT), schlägt aus dem Wärmebedarf der Räume einen Vorlauf vor und zählt die Brennerläufe. Modi „Aus“ und „Beobachten“; an die Therme wird nichts geschrieben. Neue Entitäten am Gerät „Therme“: Thermensteuerung, Vorlauf-Vorschlag, Vorschlag, Brennerstarts 24 h, Brennerlaufzeit und Verbindung zur Therme.
 - Karte `custom:heizplan-heat-source-card` und Ansicht „Therme“ im Dashboard „Heizung“: Vorschlag neben der Vorgabe des Raumreglers, aktuelle Werte, Verlauf, Statistik, Einstellungen der Therme (nur gelesen) und Empfehlungen.
@@ -519,7 +521,8 @@ Erste Vorabversion zum Testen in einer echten Installation (Neueinrichtung, kein
 - Diagnose-Test fand seinen Snapshot je nach Ladereihenfolge der pytest-Plugins
   nicht.
 
-[Unreleased]: https://github.com/jldillmann/ha-heizplan/compare/v1.1.1...HEAD
+[Unreleased]: https://github.com/jldillmann/ha-heizplan/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/jldillmann/ha-heizplan/releases/tag/v1.2.0
 [1.1.1]: https://github.com/jldillmann/ha-heizplan/releases/tag/v1.1.1
 [1.1.0]: https://github.com/jldillmann/ha-heizplan/releases/tag/v1.1.0
 [1.0.2]: https://github.com/jldillmann/ha-heizplan/releases/tag/v1.0.2
