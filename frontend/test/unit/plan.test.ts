@@ -15,6 +15,7 @@ import {
   sortByOrder,
   upcomingAbsences,
   type HolidayRule,
+  mergePlan,
 } from "../../src/plan";
 import type { Absence, RoomPlan } from "../../src/types";
 
@@ -150,5 +151,56 @@ describe("moveToIndex", () => {
     expect(moveToIndex(list, "b", 99)).toEqual(["a", "c", "d", "b"]);
     expect(moveToIndex(list, "x", 1)).toEqual(list);
     expect(moveToIndex(list, "c", 2)).toEqual(list);
+  });
+});
+
+describe("mergePlan", () => {
+  const today = new Date(2026, 11, 10);
+  const base = { plan: defaultPlan(), stored: true };
+  const edit = (change: (plan: ReturnType<typeof defaultPlan>) => void) => {
+    const plan = defaultPlan();
+    change(plan);
+    return plan;
+  };
+  const night = [{ t: "22:00", temp: 15 }];
+
+  it("takes changes made elsewhere for the parts the draft did not touch", () => {
+    const mine = edit((p) => (p.days[0] = night));
+    const theirs = edit((p) => {
+      p.enabled = false;
+      p.days[1] = [];
+      p.exceptions["2026-12-24"] = night;
+    });
+    const merged = mergePlan(base, mine, theirs, today);
+    expect(merged.conflict).toBe(false);
+    expect(merged.plan.enabled).toBe(false);
+    expect(merged.plan.days[0]).toEqual(night);
+    expect(merged.plan.days[1]).toEqual([]);
+    expect(merged.plan.exceptions).toEqual({ "2026-12-24": night });
+  });
+
+  it("removes what the draft removed", () => {
+    const stored = edit((p) => (p.exceptions["2026-12-24"] = night));
+    const merged = mergePlan({ plan: stored, stored: true }, defaultPlan(), stored, today);
+    expect(merged).toEqual({ plan: defaultPlan(), conflict: false });
+  });
+
+  it("reports a part changed on both sides, unless both did the same", () => {
+    const mine = edit((p) => (p.days[0] = night));
+    expect(
+      mergePlan(
+        base,
+        mine,
+        edit((p) => (p.days[0] = [])),
+        today,
+      ).conflict,
+    ).toBe(true);
+    expect(mergePlan(base, mine, mine, today).conflict).toBe(false);
+  });
+
+  it("asks when the plan was deleted meanwhile, not for a room without a plan", () => {
+    expect(mergePlan(base, defaultPlan(), null, today).conflict).toBe(true);
+    const fresh = { plan: defaultPlan(), stored: false };
+    expect(mergePlan(fresh, defaultPlan(), null, today).conflict).toBe(false);
   });
 });

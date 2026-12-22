@@ -18,12 +18,22 @@ import {
   thermostats,
 } from "./entities";
 import type { HomeAssistant, LovelaceCardEditor } from "./hass";
-import { baseSlots, clone, defaultPlan, normPlan, sortByOrder, type HolidayRule } from "./plan";
+import {
+  baseSlots,
+  clone,
+  defaultPlan,
+  mergePlan,
+  normPlan,
+  sortByOrder,
+  type HolidayRule,
+  type PlanBase,
+} from "./plan";
 import { MIN_MAX_ERROR, minAboveMax } from "./settings-bounds";
 import { renderAbsencePanel } from "./absences";
-import { icon } from "./components";
+import { confirmAction, icon } from "./components";
 import { renderAlerts, renderTop } from "./header";
 import { ManualControl } from "./manual";
+import { PendingSettings } from "./pending-settings";
 import { renderRoom } from "./room";
 import { holidayRule, timelineContext } from "./room-context";
 import { renderSettings } from "./settings";
@@ -37,7 +47,15 @@ import { CARD_VERSION } from "./version";
 
 export { CARD_VERSION };
 
-import type { Absence, CardConfig, CardState, ResolvedConfig, RoomPlan, Slot } from "./types";
+import type {
+  Absence,
+  CardConfig,
+  CardState,
+  ResolvedConfig,
+  RoomPlan,
+  Settings,
+  Slot,
+} from "./types";
 import type { HistoryRow, Stats } from "./stats-calc";
 
 interface EditTarget {
@@ -58,6 +76,9 @@ interface StatsEntry {
   range?: "today" | "7d";
   error?: string;
 }
+
+const CHANGED_TEXT =
+  "Der Plan wurde inzwischen geändert, zum Beispiel auf einem anderen Gerät. Soll deine Änderung gelten?";
 
 const DEFAULTS = { title: "Heizplan", min_temp: 5, max_temp: 30, step: 0.5 };
 
@@ -80,6 +101,8 @@ export class HeizplanCard extends LitElement {
 
   /* UI state (mutated in place, followed by requestUpdate) */
   drafts: Record<string, RoomPlan> = {};
+  /** what each draft started from */
+  bases: Record<string, PlanBase> = {};
   expanded: Record<string, boolean> = {};
   edit: Record<string, EditTarget | null> = {};
   copyTargets: Record<string, Set<number>> = {};
@@ -105,6 +128,8 @@ export class HeizplanCard extends LitElement {
   chartRange: Record<string, "today" | "7d"> = {};
   /** −/+ of the room targets (pending values and their timers, per card) */
   readonly manual = new ManualControl(this);
+  /** settings pressed but not reported back yet */
+  readonly pending = new PendingSettings(this);
   /** room order while a row is dragged in the settings */
   orderDrag: { entityId: string; list: string[] } | null = null;
   /** the slot boundary being dragged in the editor */
@@ -127,6 +152,7 @@ export class HeizplanCard extends LitElement {
         this.data = snapshot.state;
         if (this.localOrder && sameList(this.localOrder, snapshot.state.order))
           this.localOrder = null;
+        this.pending.sync();
       }
       this.requestUpdate();
     },
@@ -185,6 +211,7 @@ export class HeizplanCard extends LitElement {
     super.disconnectedCallback();
     document.removeEventListener("pointerdown", this.closeWeekPick, true);
     this.manual.flush();
+    this.pending.flush();
   }
 
   protected override shouldUpdate(changed: PropertyValues): boolean {
@@ -256,6 +283,11 @@ export class HeizplanCard extends LitElement {
     return this.hass?.user?.is_admin ?? false;
   }
 
+  /** The settings shown: the stored ones with what is still on its way. */
+  get settings(): Settings | undefined {
+    return this.data && this.pending.apply(this.data.settings);
+  }
+
   get holidays(): HolidayRule {
     return holidayRule(this.data);
   }
@@ -315,16 +347,28 @@ export class HeizplanCard extends LitElement {
   }
 
   draft(entityId: string): RoomPlan {
-    this.drafts[entityId] ??= clone(this.plan(entityId));
+    if (!this.drafts[entityId]) {
+      const plan = this.plan(entityId);
+      this.bases[entityId] = { plan: clone(plan), stored: !!this.stored(entityId) };
+      this.drafts[entityId] = clone(plan);
+    }
     return this.drafts[entityId];
   }
 
-  /** The draft of a room differs from its stored plan (a room without one: any draft). */
+  /** `plan` as it would be saved now: changes made elsewhere are kept (see mergePlan). */
+  private merge(entityId: string, plan: RoomPlan): { plan: RoomPlan; conflict: boolean } {
+    const base = this.bases[entityId];
+    return base
+      ? mergePlan(base, plan, this.stored(entityId), this.now)
+      : { plan: normPlan(plan, this.now), conflict: false };
+  }
+
+  /** Saving the draft of a room would change its stored plan (a room without one: any draft). */
   isDirty(entityId: string): boolean {
     const draft = this.drafts[entityId];
     if (!draft) return false;
     const stored = this.stored(entityId);
-    return !stored || JSON.stringify(normPlan(draft, this.now)) !== JSON.stringify(stored);
+    return !stored || JSON.stringify(this.merge(entityId, draft).plan) !== JSON.stringify(stored);
   }
 
   /** Slots the day editor currently edits (creates the exception if needed). */
@@ -372,25 +416,48 @@ export class HeizplanCard extends LitElement {
     }
   }
 
-  /** Save a plan; `finish` leaves edit mode and drops the draft. */
-  async save(entityId: string, plan: RoomPlan | null, finish = true): Promise<void> {
+  /**
+   * Save a plan (null: delete it); `finish` leaves edit mode and drops the draft. A draft is
+   * merged with what changed elsewhere; asks first if both changed the same part. True if saved.
+   */
+  async save(entityId: string, plan: RoomPlan | null, finish = true): Promise<boolean> {
+    let send = plan;
+    if (plan && this.drafts[entityId]) {
+      if (
+        this.merge(entityId, plan).conflict &&
+        !(await confirmAction(this, CHANGED_TEXT, "Meine Änderung speichern"))
+      )
+        return false;
+      // the newest state, also after the question
+      send = this.merge(entityId, plan).plan;
+    }
     const ok = await this.run(
       () =>
-        plan ? this.api.setPlan(entityId, normPlan(plan, this.now)) : this.api.deletePlan(entityId),
+        send ? this.api.setPlan(entityId, normPlan(send, this.now)) : this.api.deletePlan(entityId),
       entityId,
     );
-    if (ok && finish) {
+    if (!ok) return false;
+    if (finish) {
       delete this.drafts[entityId];
       delete this.dragHint[entityId];
       this.edit[entityId] = null;
-      this.requestUpdate();
+    } else if (send && this.drafts[entityId]) {
+      this.drafts[entityId] = clone(send);
+      this.bases[entityId] = { plan: clone(send), stored: true };
     }
+    this.requestUpdate();
+    return true;
   }
 
   async setOrder(list: string[]): Promise<void> {
     this.localOrder = list;
     this.requestUpdate();
-    await this.run(() => this.api.setOrder(list));
+    const ok = await this.run(() => this.api.setOrder(list));
+    // failed: show the stored order again (unless it was changed again meanwhile)
+    if (!ok && this.localOrder === list) {
+      this.localOrder = null;
+      this.requestUpdate();
+    }
   }
 
   /* ---------- rendering ---------- */

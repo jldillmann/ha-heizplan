@@ -108,18 +108,23 @@ const BLOCKED: Record<string, string> = {
   startup: "Startet",
 };
 
-const minutesSince = (iso: string, now: number): number =>
-  Math.max(0, Math.floor((now - Date.parse(iso)) / 60000));
+/** "seit 6 min", "seit 8 h 6 min", from 48 h on "seit 2 Tagen". */
+function sinceDuration(iso: string, now: number): string {
+  const min = Math.max(0, Math.floor((now - Date.parse(iso)) / 60000));
+  if (min < 60) return `seit ${min} min`;
+  if (min >= 48 * 60) return `seit ${Math.floor(min / 1440)} Tagen`;
+  const rest = min % 60;
+  return `seit ${Math.floor(min / 60)} h${rest ? ` ${rest} min` : ""}`;
+}
 
 /** The one status line of a room. */
 export function roomLine(data: CardState, entityId: string, now: number): RoomLine {
   const offline = data.thermostats_offline[entityId];
   if (offline) return { tone: "offline", text: `offline seit ${sinceLabel(offline, toHA(now))}` };
   const window = data.windows_open[entityId];
-  if (window)
-    return { tone: "open", text: `Fenster offen · seit ${minutesSince(window, now)} min` };
+  if (window) return { tone: "open", text: `Fenster offen · ${sinceDuration(window, now)}` };
   const door = data.doors_open[entityId];
-  if (door) return { tone: "open", text: `Tür offen · seit ${minutesSince(door, now)} min` };
+  if (door) return { tone: "open", text: `Tür offen · ${sinceDuration(door, now)}` };
   const heat: RoomHeat | undefined = data.heat[entityId];
   if (!heat) return { tone: "idle", text: "–" };
   if (heat.heating)

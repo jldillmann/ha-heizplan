@@ -53,13 +53,13 @@ export function renderEditView(
     });
   };
   return html`<div class="week editing">
-    <div class="tabs" role="tablist" aria-label="Wochentag">
+    <div class="tabs" role="group" aria-label="Wochentag">
       ${DAYS.map(
         (name, d) =>
           html`<button
-            role="tab"
+            type="button"
             class="tab ${d === selectedDay ? "on" : ""}"
-            aria-selected=${d === selectedDay ? "true" : "false"}
+            aria-pressed=${d === selectedDay ? "true" : "false"}
             aria-label=${DAYS_LONG[d] ?? name}
             @click=${() => {
               delete card.dragHint[entityId];

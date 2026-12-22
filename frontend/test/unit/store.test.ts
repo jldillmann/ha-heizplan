@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { setTimeZone } from "../../src/time";
 import type { SubscriptionHandlers } from "../../src/api";
 import type { HomeAssistant } from "../../src/hass";
 import { applyUpdate, HeizplanStore, storeFor, type StoreSnapshot } from "../../src/store";
@@ -127,15 +128,23 @@ describe("HeizplanStore", () => {
   });
 
   it("keeps the last state while reporting an error, and clears it on the next update", () => {
+    vi.useFakeTimers({ now: new Date("2026-12-10T14:05:00Z") });
+    setTimeZone("UTC");
     const { server, store } = fake();
     const seen: StoreSnapshot[] = [];
     store.subscribe((s) => seen.push(s));
     server.handlers?.update(state("1"));
     server.handlers?.error("Heizplan wird neu geladen …");
-    expect(seen[1]).toMatchObject({ error: "Heizplan wird neu geladen …" });
+    // with old data on screen: since when it is old, whatever the reason
+    expect(seen[1]).toMatchObject({ error: "Keine Verbindung – Stand von 14:05" });
+    vi.setSystemTime(new Date("2026-12-10T14:20:00Z"));
+    server.handlers?.error("Heizplan ist nicht geladen");
+    expect(seen.at(-1)?.error).toBe("Keine Verbindung – Stand von 14:05");
     expect(seen[1]?.state?.version).toBe("1");
     server.handlers?.update(state("2"));
-    expect(seen[2]?.error).toBeNull();
+    expect(seen.at(-1)?.error).toBeNull();
+    vi.useRealTimers();
+    setTimeZone(null);
   });
 
   it("subscribes again after the last listener left", () => {

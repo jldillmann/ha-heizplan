@@ -4,7 +4,12 @@ import type { HomeAssistant } from "../../src/hass";
 import { storeFor } from "../../src/store";
 import { HeizplanStoreController, type StoreHost } from "../../src/store-controller";
 
-const connection = { subscribeMessage: vi.fn(() => new Promise<never>(() => undefined)) };
+const connection = {
+  subscribeMessage: vi.fn(() => new Promise<never>(() => undefined)),
+  connected: true,
+  addEventListener: vi.fn(),
+  removeEventListener: vi.fn(),
+};
 const hass = (): HomeAssistant =>
   ({ connection, config: { time_zone: "Europe/Berlin" } }) as unknown as HomeAssistant;
 

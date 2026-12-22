@@ -54,7 +54,7 @@ test.describe("narrow cards", () => {
     await room.getByRole("button", { name: "Wochenplan bearbeiten" }).click();
     expect(await noHorizontalScroll(page)).toBe(true);
     // the tab "So" is reachable inside the card
-    const tab = room.getByRole("tab", { name: "Sonntag" });
+    const tab = room.getByRole("button", { name: "Sonntag" });
     await expect(tab).toBeVisible();
     const card = await boxOf(page.locator("heizplan-card ha-card"));
     const sunday = await boxOf(tab);

@@ -1,6 +1,7 @@
 /** Controls of the settings dialog; each change calls `heizplan.set_settings`. */
 
 import { html, type TemplateResult } from "lit";
+import { live } from "lit/directives/live.js";
 import type { HeizplanCard } from "./card";
 import { icon, renderSwitch as renderHaSwitch } from "./components";
 import type { Option } from "./entities";
@@ -10,8 +11,9 @@ import type { Settings } from "./types";
 
 type KeysOf<V> = { [K in keyof Settings]: Settings[K] extends V ? K : never }[keyof Settings];
 
-export function setSetting(card: HeizplanCard, values: Partial<Settings>): void {
-  void card.run(() => card.api.setSettings(values));
+/** `later`: for controls pressed several times in a row, sent when the presses stop. */
+export function setSetting(card: HeizplanCard, values: Partial<Settings>, later = false): void {
+  card.pending.set(values, later);
 }
 
 const readOnly = (card: HeizplanCard): boolean => !card.isAdmin;
@@ -21,7 +23,7 @@ export function renderSwitch(
   key: KeysOf<boolean>,
   label: string,
 ): TemplateResult {
-  const on = card.data?.settings[key] ?? false;
+  const on = card.settings?.[key] ?? false;
   return renderHaSwitch({
     checked: on,
     label,
@@ -37,7 +39,7 @@ export function renderChoice<K extends keyof Settings>(
   key: K,
   options: [Settings[K], string][],
 ): TemplateResult {
-  const current = card.data?.settings[key];
+  const current = card.settings?.[key];
   return html`<div class="seg-ctl wrap">
     ${options.map(
       ([value, label]) =>
@@ -56,10 +58,11 @@ export function renderChoice<K extends keyof Settings>(
 }
 
 export function renderNumber(card: HeizplanCard, key: NumericSetting): TemplateResult {
-  const value = card.data?.settings[key] ?? 0;
+  const value = card.settings?.[key] ?? 0;
   const { step, unit } = SETTING_BOUNDS[key];
   const change = (steps: number): void => {
-    setSetting(card, { [key]: stepSetting(key, value, steps) });
+    const value = card.settings?.[key] ?? 0;
+    setSetting(card, { [key]: stepSetting(key, value, steps) }, true);
   };
   return html`<div class="stepper">
     <button
@@ -90,7 +93,7 @@ export function renderSelect(
   options: Option[],
   emptyLabel: string,
 ): TemplateResult {
-  const current = card.data?.settings[key] ?? "";
+  const current = card.settings?.[key] ?? "";
   const all = [...options];
   if (current && !all.some((o) => o.value === current)) {
     all.unshift({ value: current, label: `${current} (nicht gefunden)` });
@@ -104,7 +107,7 @@ export function renderSelect(
       setSetting(card, { [key]: el.value });
     }}
   >
-    <option value="" ?selected=${!current}>${emptyLabel}</option>
-    ${all.map((o) => html`<option value=${o.value} ?selected=${o.value === current}>${o.label}</option>`)}
+    <option value="" .selected=${live(!current)}>${emptyLabel}</option>
+    ${all.map((o) => html`<option value=${o.value} .selected=${live(o.value === current)}>${o.label}</option>`)}
   </select>`;
 }

@@ -19,6 +19,7 @@ import { API_VERSION } from "./types";
 export const DOMAIN = "heizplan";
 const RETRY_MIN_MS = 2000;
 const RETRY_MAX_MS = 30000;
+export const DISCONNECTED = "Keine Verbindung zu Home Assistant";
 
 /** Readable message of an error from `callService`/`callWS`. */
 export function errorText(err: unknown): string {
@@ -43,58 +44,101 @@ export interface SubscriptionHandlers {
 }
 
 /**
- * Subscribe to `heizplan/subscribe`; retries with back-off when Heizplan is
- * not loaded or was reloaded. Returns a function that ends the subscription.
+ * Subscribe to `heizplan/subscribe`; retries with back-off while Heizplan is not
+ * loaded or was reloaded, and starts again when the connection is back. The
+ * library must not resubscribe by itself: a rejection of that (Heizplan still
+ * starting) would be lost. At most one subscription is live at a time. Returns a
+ * function that ends it.
  */
 export function subscribeState(hass: HomeAssistant, handlers: SubscriptionHandlers): () => void {
-  let closed = false;
+  const connection = hass.connection;
+  let ended = false;
+  // a function: it changes while we wait
+  const closed = (): boolean => ended;
+  let starting = false;
   let unsubscribe: (() => Promise<void>) | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let delay = RETRY_MIN_MS;
+  /** number of the subscription whose events count */
+  let current = 0;
+  // a function: it changes while we wait
+  const online = (): boolean => connection.connected;
+
+  /** Forget the current subscription: nothing it sends counts any more. */
+  const drop = (): void => {
+    current += 1;
+    const unsub = unsubscribe;
+    unsubscribe = null;
+    // fails when the server has ended it already
+    if (unsub) void unsub().catch(() => undefined);
+  };
 
   const retry = (): void => {
-    if (closed) return;
     clearTimeout(timer);
+    if (closed()) return;
     timer = setTimeout(() => void start(), delay);
     delay = Math.min(delay * 2, RETRY_MAX_MS);
   };
 
-  const onEvent = (event: CardUpdate | CardStopped): void => {
-    if ("stopped" in event) {
-      // unloaded (e.g. options changed): the subscription has ended on the server
-      unsubscribe = null;
-      handlers.error("Heizplan wird neu geladen …");
-      retry();
+  const start = async (): Promise<void> => {
+    // "ready" and a pending retry may coincide
+    if (closed() || starting || unsubscribe) return;
+    // "ready" starts it
+    if (!online()) {
+      handlers.error(DISCONNECTED);
       return;
     }
-    delay = RETRY_MIN_MS;
-    handlers.update(event);
-  };
-
-  const start = async (): Promise<void> => {
+    starting = true;
+    const id = ++current;
     try {
-      const unsub = await hass.connection.subscribeMessage(onEvent, {
-        type: "heizplan/subscribe",
-        partial: true,
-      });
-      if (closed) {
-        await unsub().catch(() => undefined);
-        return;
-      }
-      unsubscribe = unsub;
+      const unsub = await connection.subscribeMessage<CardUpdate | CardStopped>(
+        (event) => {
+          if (id !== current) return;
+          if ("stopped" in event) {
+            // unloaded (e.g. options changed): ended on the server
+            drop();
+            handlers.error("Heizplan wird neu geladen …");
+            retry();
+            return;
+          }
+          delay = RETRY_MIN_MS;
+          handlers.update(event);
+        },
+        { type: "heizplan/subscribe", partial: true },
+        { resubscribe: false },
+      );
+      if (closed() || id !== current) await unsub().catch(() => undefined);
+      else unsubscribe = unsub;
     } catch (err) {
-      handlers.error(errorText(err));
-      retry();
+      if (!closed()) {
+        handlers.error(online() ? errorText(err) : DISCONNECTED);
+        retry();
+      }
+    } finally {
+      starting = false;
     }
   };
+
+  const onDisconnected = (): void => {
+    clearTimeout(timer);
+    drop();
+    handlers.error(DISCONNECTED);
+  };
+  const onReady = (): void => {
+    clearTimeout(timer);
+    delay = RETRY_MIN_MS;
+    void start();
+  };
+  connection.addEventListener("disconnected", onDisconnected);
+  connection.addEventListener("ready", onReady);
 
   void start();
   return () => {
-    closed = true;
+    ended = true;
     clearTimeout(timer);
-    const unsub = unsubscribe;
-    unsubscribe = null;
-    if (unsub) void unsub().catch(() => undefined);
+    connection.removeEventListener("disconnected", onDisconnected);
+    connection.removeEventListener("ready", onReady);
+    drop();
   };
 }
 
@@ -196,6 +240,10 @@ export class HeizplanApi {
 
   setHeatSourceParams(values: Partial<HeatSourceParams>): Promise<unknown> {
     return this.call("set_heat_source_params", values);
+  }
+
+  setSwitch(entityId: string, on: boolean): Promise<unknown> {
+    return this.action("switch", on ? "turn_on" : "turn_off", { entity_id: entityId });
   }
 
   toggle(entityId: string): Promise<unknown> {

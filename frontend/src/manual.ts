@@ -9,6 +9,7 @@
  */
 
 import { html, nothing, type TemplateResult } from "lit";
+import { live } from "lit/directives/live.js";
 import type { HeizplanCard } from "./card";
 import { presetModes } from "./entities";
 import { fmt, presetName, slotLabel } from "./format";
@@ -62,7 +63,10 @@ export function nextTarget(
 export interface ManualHost {
   hass?: { states: Record<string, { attributes: HassEntityAttributes } | undefined> } | undefined;
   config: ResolvedConfig;
-  api: { setTemperature(entityId: string, temperature: number): Promise<unknown> };
+  api: {
+    setTemperature(entityId: string, temperature: number): Promise<unknown>;
+    setPreset(entityId: string, preset: string): Promise<unknown>;
+  };
   run(action: () => Promise<unknown>, entityId?: string): Promise<boolean>;
   requestUpdate(): void;
 }
@@ -79,7 +83,32 @@ export class ManualControl {
   private readonly debounce = new Map<string, ReturnType<typeof setTimeout>>();
   private readonly hold = new Map<string, ReturnType<typeof setTimeout>>();
 
+  /** presets chosen but not reported by the thermostat yet */
+  private readonly presets = new Map<string, string>();
+
   constructor(private readonly host: ManualHost) {}
+
+  /** The preset shown for a room: the chosen one or the thermostat's. */
+  shownPreset(entityId: string): string | null | undefined {
+    return this.presets.get(entityId) ?? this.attributes(entityId)?.preset_mode;
+  }
+
+  /** Choose a preset: shown at once, taken back if the write fails. */
+  setPreset(entityId: string, preset: string): void {
+    this.presets.set(entityId, preset);
+    void this.host
+      .run(() => this.host.api.setPreset(entityId, preset))
+      .then((ok) => {
+        if (this.presets.get(entityId) !== preset) return;
+        const forget = (): void => {
+          if (this.presets.get(entityId) !== preset) return;
+          this.presets.delete(entityId);
+          this.host.requestUpdate();
+        };
+        if (!ok || this.attributes(entityId)?.preset_mode === preset) forget();
+        else setTimeout(forget, HOLD_MS);
+      });
+  }
 
   private attributes(entityId: string): HassEntityAttributes | undefined {
     return this.host.hass?.states[entityId]?.attributes;
@@ -151,6 +180,9 @@ export class ManualControl {
 
   /** New states of Home Assistant: drop the held targets the thermostats now report. */
   sync(): void {
+    for (const [entityId, preset] of this.presets) {
+      if (this.attributes(entityId)?.preset_mode === preset) this.presets.delete(entityId);
+    }
     for (const [entityId, v] of this.pending) {
       if (this.hold.has(entityId) && this.reported(entityId, v)) {
         this.stopHold(entityId);
@@ -167,6 +199,7 @@ export class ManualControl {
     }
     for (const entityId of [...this.hold.keys()]) this.stopHold(entityId);
     this.pending.clear();
+    this.presets.clear();
   }
 }
 
@@ -213,10 +246,9 @@ export function renderQuickStep(
 
 /** Preset of the thermostat right now. */
 export function renderPreset(card: HeizplanCard, entityId: string): TemplateResult {
-  const state = card.hass?.states[entityId];
   const presets = presetModes(card.hass as NonNullable<HeizplanCard["hass"]>, entityId);
   const temps = card.presetTemps(entityId);
-  const current = state?.attributes.preset_mode ?? "none";
+  const current = card.manual.shownPreset(entityId) ?? "none";
   if (!presets.length)
     return html`<div class="nowctl"><span class="sub">Keine Presets</span></div>`;
   return html`<div class="nowctl">
@@ -225,12 +257,12 @@ export function renderPreset(card: HeizplanCard, entityId: string): TemplateResu
       @change=${(e: Event) => {
         const el = e.target as HTMLSelectElement;
         el.blur();
-        void card.run(() => card.api.setPreset(entityId, el.value));
+        card.manual.setPreset(entityId, el.value);
       }}
     >
       ${["none", ...presets].map(
         (p) =>
-          html`<option value=${p} ?selected=${current === p}>
+          html`<option value=${p} .selected=${live(current === p)}>
             ${p === "none" ? presetName(p) : slotLabel({ t: "", preset: p }, temps)}
           </option>`,
       )}

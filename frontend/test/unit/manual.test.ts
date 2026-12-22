@@ -60,6 +60,7 @@ function fakeHost(): Fake {
     hass: { states: { "climate.a": { attributes: attrs } } },
     config,
     api: {
+      setPreset: () => Promise.resolve(),
       setTemperature: (_e, t) => {
         sent.push(t);
         return Promise.resolve();
@@ -165,5 +166,27 @@ describe("ManualControl", () => {
     expect(a.shown("climate.a")).toBe(20);
     await vi.advanceTimersByTimeAsync(DEBOUNCE_MS);
     expect(f.sent).toEqual([20.5, 19.5]);
+  });
+});
+
+describe("ManualControl presets", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it("shows the chosen preset at once and takes it back when the write fails", async () => {
+    const f = fakeHost();
+    f.attrs.preset_mode = "none";
+    const m = new ManualControl(f.host);
+    m.setPreset("climate.a", "eco");
+    expect(m.shownPreset("climate.a")).toBe("eco");
+    await vi.advanceTimersByTimeAsync(0);
+    await f.settle(false);
+    expect(m.shownPreset("climate.a")).toBe("none");
+    m.setPreset("climate.a", "eco");
+    await vi.advanceTimersByTimeAsync(0);
+    await f.settle(true);
+    expect(m.shownPreset("climate.a")).toBe("eco");
+    await vi.advanceTimersByTimeAsync(HOLD_MS);
+    expect(m.shownPreset("climate.a")).toBe("none");
   });
 });

@@ -109,6 +109,13 @@ describe("mapHistory", () => {
   });
 });
 
+describe("mapHistory and preheating", () => {
+  it("draws preheating as heating", () => {
+    const rows: HistoryRow[] = [{ lu: at(5) / 1000, s: "heat", a: { hvac_action: "preheating" } }];
+    expect(mapHistory(rows, T0, T0 + 24 * H, at(6)).heating).toHaveLength(1);
+  });
+});
+
 describe("plannedSpans", () => {
   const slots = [
     { t: "06:00", temp: 21 },

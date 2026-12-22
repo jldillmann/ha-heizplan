@@ -5,6 +5,7 @@
  */
 
 import { html, nothing, type TemplateResult } from "lit";
+import { live } from "lit/directives/live.js";
 import type { HeizplanCard } from "./card";
 import { slotColor } from "./colors";
 import { icon } from "./components";
@@ -80,7 +81,7 @@ function renderSlot(card: HeizplanCard, entityId: string, slot: Slot, i: number)
           setTime((e.target as HTMLSelectElement).value, mm);
         }}
       >
-        ${Array.from({ length: 24 }, (_, h) => html`<option ?selected=${pad(h) === hh}>${pad(h)}</option>`)}
+        ${Array.from({ length: 24 }, (_, h) => html`<option .selected=${live(pad(h) === hh)}>${pad(h)}</option>`)}
       </select>
       <span class="colon">:</span>
       <select
@@ -89,7 +90,7 @@ function renderSlot(card: HeizplanCard, entityId: string, slot: Slot, i: number)
           setTime(hh, (e.target as HTMLSelectElement).value);
         }}
       >
-        ${minuteOptions(mm).map((m) => html`<option ?selected=${m === mm}>${m}</option>`)}
+        ${minuteOptions(mm).map((m) => html`<option .selected=${live(m === mm)}>${m}</option>`)}
       </select>
     </span>
     ${
@@ -109,10 +110,10 @@ function renderSlot(card: HeizplanCard, entityId: string, slot: Slot, i: number)
               );
             }}
           >
-            <option value="__temp" ?selected=${!isPreset(slot)}>Temperatur</option>
+            <option value="__temp" .selected=${live(!isPreset(slot))}>Temperatur</option>
             ${presets.map(
               (p) =>
-                html`<option value=${p} ?selected=${isPreset(slot) && slot.preset === p}>
+                html`<option value=${p} .selected=${live(isPreset(slot) && slot.preset === p)}>
                   ${slotLabel({ t: "", preset: p }, temps)}
                 </option>`,
             )}
@@ -146,7 +147,7 @@ function renderSlot(card: HeizplanCard, entityId: string, slot: Slot, i: number)
                 class="tval"
                 inputmode="decimal"
                 aria-label="Temperatur"
-                value=${fmt(slot.temp)}
+                .value=${live(fmt(slot.temp))}
                 @change=${(e: Event) => {
                   const v = parseFloat((e.target as HTMLInputElement).value.replace(",", "."));
                   if (!Number.isNaN(v))

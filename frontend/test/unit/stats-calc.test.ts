@@ -92,3 +92,40 @@ describe("heating statistics", () => {
     ]);
   });
 });
+
+describe("heating statistics, what counts and how long a day is", () => {
+  beforeEach(() => {
+    setTimeZone("Europe/Berlin");
+  });
+  afterEach(() => {
+    setTimeZone(null);
+  });
+  const row = (iso: string, hvac_action: string) => ({
+    lu: Date.parse(iso) / 1000,
+    s: "heat",
+    a: { hvac_action },
+  });
+  const HOUR = 3600000;
+
+  it("counts preheating as heating, like the integration", () => {
+    const stats = heatingPerDay(
+      [row("2026-12-10T05:00:00+01:00", "preheating"), row("2026-12-10T06:00:00+01:00", "idle")],
+      Date.parse("2026-12-10T00:00:00+01:00"),
+      Date.parse("2026-12-11T00:00:00+01:00"),
+    );
+    expect(stats.days["2026-12-10"]).toBe(HOUR);
+  });
+
+  it.each([
+    ["2026-03-29", "+01:00", "2026-03-30", "+02:00", 23],
+    ["2026-10-25", "+02:00", "2026-10-26", "+01:00", 25],
+  ])("gives %s its real length", (day, offset, next, nextOffset, hours) => {
+    const stats = heatingPerDay(
+      [row(`${day}T00:00:00${offset}`, "heating")],
+      Date.parse(`${day}T00:00:00${offset}`),
+      Date.parse(`${next}T02:00:00${nextOffset}`),
+    );
+    expect(stats.days[day]).toBe(hours * HOUR);
+    expect(stats.days[next]).toBe(2 * HOUR);
+  });
+});

@@ -11,7 +11,7 @@ import { fmt, slotLabel } from "./format";
 import type { HomeAssistant } from "./hass";
 import { MODE_LABELS, withUnit } from "./heat-source-data";
 import { HistoryLoader } from "./history-loader";
-import { renderMismatch } from "./notices";
+import { renderMismatch, renderOffline } from "./notices";
 import {
   BURNER_WINDOW_MS,
   burnerSegments,
@@ -163,8 +163,9 @@ const styles = css`
   .pipes path.return {
     stroke: var(--hp-return);
   }
+  /* steps: the dashes cannot be composited, so repaint them only 14 or 10 times a second */
   .pipes .flows {
-    animation: flow 1s linear infinite;
+    animation: flow 1s steps(14) infinite;
   }
   .pipes .return.flows {
     animation-duration: 1.4s;
@@ -180,7 +181,7 @@ const styles = css`
     stroke: none;
   }
   .pipes .rotor.spin {
-    animation: spin 2s linear infinite;
+    animation: spin 2s steps(24) infinite;
   }
   .ptemp {
     position: absolute;
@@ -390,6 +391,9 @@ const styles = css`
       display: none;
     }
   }
+  :host([offscreen]) * {
+    animation-play-state: paused !important;
+  }
   @keyframes flow {
     to {
       stroke-dashoffset: -28;
@@ -473,6 +477,16 @@ export class HeizplanOverviewCard extends LitElement {
     rooms: string[];
   };
   private readonly history = new HistoryLoader(this);
+  /** pauses the animations while the card is scrolled away or in a hidden view */
+  private visibility?: IntersectionObserver;
+
+  override connectedCallback(): void {
+    super.connectedCallback();
+    this.visibility = new IntersectionObserver((entries) => {
+      this.toggleAttribute("offscreen", !entries[entries.length - 1]?.isIntersecting);
+    });
+    this.visibility.observe(this);
+  }
 
   setConfig(config: CardConfig): void {
     if (typeof config !== "object") throw new Error("Ungültige Konfiguration");
@@ -492,6 +506,7 @@ export class HeizplanOverviewCard extends LitElement {
 
   override disconnectedCallback(): void {
     super.disconnectedCallback();
+    this.visibility?.disconnect();
     // a new observer after reconnecting has to learn the elements again
     this.layout = "";
   }
@@ -594,9 +609,7 @@ export class HeizplanOverviewCard extends LitElement {
 
   private renderContent(): TemplateResult {
     const data = this.data;
-    const error = this.connectionError
-      ? html`<div class="alert" role="alert">${this.connectionError}</div>`
-      : nothing;
+    const error = renderOffline(this.connectionError);
     if (!data)
       return html`${error}
         <div class="dim-text">Lädt …</div>`;

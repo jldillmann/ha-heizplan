@@ -6,6 +6,7 @@
 
 import { subscribeState } from "./api";
 import type { HomeAssistant } from "./hass";
+import { hhmmOf } from "./time";
 import type { CardState, CardUpdate } from "./types";
 
 export interface StoreSnapshot {
@@ -36,6 +37,8 @@ export class HeizplanStore {
   /** listener -> whether it shows the heat source */
   private readonly listeners = new Map<StoreListener, boolean>();
   private close: (() => void) | null = null;
+  /** since when there is no live state */
+  private lostAt: string | null = null;
 
   /** The latest `hass` of any consumer (it is replaced on every state change). */
   hass: HomeAssistant;
@@ -75,10 +78,15 @@ export class HeizplanStore {
     this.close = this.subscribeToServer(this.hass, {
       update: (update) => {
         const state = applyUpdate(this.snapshot.state, update);
+        this.lostAt = null;
         if (state) this.publish({ state, error: null }, update.kinds.join() === "heat_source");
       },
       error: (message) => {
-        this.publish({ state: this.snapshot.state, error: message });
+        const state = this.snapshot.state;
+        this.lostAt ??= new Date().toISOString();
+        // with old data on screen, say how old it is instead of what failed
+        const error = state ? `Keine Verbindung – Stand von ${hhmmOf(this.lostAt)}` : message;
+        this.publish({ state, error });
       },
     });
   }
