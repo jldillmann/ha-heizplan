@@ -134,12 +134,13 @@ export function roomLine(data: CardState, entityId: string, now: number): RoomLi
 /* ---------- pipes ---------- */
 
 /**
- * Whether water moves in the pipes of a heating room (`heating`; main pipes: of
- * any room). With a heat source its pump must run; while the pump is unknown,
- * the burner tells.
+ * Whether water moves in a pipe. With a heat source: whenever its pump runs (also in
+ * the pump's run-on and during the burner's block time, when the colour is gone);
+ * while the pump is unknown, the burner tells. Without one: while the room heats
+ * (`heating`; main pipes: any room).
  */
 export function waterFlows(heating: boolean, source: HeatSource | null): boolean {
-  if (!heating || !source) return heating;
+  if (!source) return heating;
   return source.values.pump ?? source.values.flame === true;
 }
 

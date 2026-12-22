@@ -29,6 +29,7 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 
 ### Geändert
 
+- Übersicht: Die Leitungen bewegen sich, solange die Heizungspumpe läuft (auch im Nachlauf und in der Sperrzeit des Brenners); die Farbe zeigt weiter, welche Räume heizen.
 - Ist in den Systemeinstellungen „Bewegung reduzieren“ aktiv, verzichten alle Karten auf Animationen und Übergänge.
 - Thermen-Karte: Die Statistikwerte sind mit „24 h“ beschriftet.
 - „Thermensteuerung“ ist eine Konfigurations-Entität und erscheint nicht mehr auf automatisch erzeugten Dashboards.
