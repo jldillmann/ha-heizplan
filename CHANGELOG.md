@@ -7,6 +7,11 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 
 ## [Unreleased]
 
+### Behoben
+
+- Weicht ein Thermostat von selbst vom Plan ab, setzt Heizplan die Vorgabe erneut, statt bis zur nächsten Schaltzeit zu warten. Das passierte zum Beispiel nach einem Neustart von Home Assistant, wenn Better Thermostat seinen alten Wert wiederherstellte. Änderungen von Hand bleiben.
+- Die Karte zeigt mit „Thermostat weicht ab“, wenn ein Thermostat nicht auf der Vorgabe steht.
+
 ## [1.3.1] – 2026-12-22
 
 ### Hinzugefügt

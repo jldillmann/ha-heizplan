@@ -582,6 +582,84 @@ async def test_climate_call_timeout(
 # ---------------------------------------------------------------------------
 
 
+async def drift(hass: HomeAssistant, how: str, temperature: float) -> None:
+    """Better Thermostat sets another temperature by itself."""
+    if how == "window":
+        set_climate(hass, WOHNZIMMER, temperature=21.0, window_open=True)
+        await hass.async_block_till_done()
+    elif how == "hvac":
+        set_climate(hass, WOHNZIMMER, state="off", temperature=21.0)
+        await hass.async_block_till_done()
+    set_climate(hass, WOHNZIMMER, temperature=temperature)
+    await hass.async_block_till_done()
+
+
+@pytest.mark.parametrize(
+    "how",
+    # "restart": within the settle delay a change is not manual
+    [pytest.param("restart", marks=pytest.mark.settle_delay), "window", "hvac"],
+)
+async def test_a_thermostat_that_leaves_its_target_is_set_again(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    climate_calls: ClimateCalls,
+    frozen: FrozenDateTimeFactory,
+    how: str,
+) -> None:
+    climate_calls.update_state = True
+    await advance(hass, frozen, "2026-12-10T07:00:00+01:00")
+    set_climate(hass, WOHNZIMMER, temperature=21.0)
+    coordinator = coordinator_of(await setup_heizplan())
+    await drift(hass, how, 17.5)
+    climate_calls.clear()
+    await advance(hass, frozen, "2026-12-10T07:03:01+01:00")
+    assert list(coordinator.deviation_tracker.deviations) == [WOHNZIMMER]
+    assert climate_calls.all() == []
+    await advance(hass, frozen, "2026-12-10T07:04:02+01:00")
+    assert climate_calls.all() == [(WOHNZIMMER, "temp", 21.0)]
+    assert coordinator.deviation_tracker.deviations == {}
+    assert coordinator.data.overrides == {}
+
+
+async def test_a_stubborn_thermostat_is_set_less_and_less_often(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    climate_calls: ClimateCalls,
+    frozen: FrozenDateTimeFactory,
+) -> None:
+    await advance(hass, frozen, "2026-12-10T07:00:00+01:00")
+    set_climate(hass, WOHNZIMMER, temperature=17.5)
+    await setup_heizplan()  # set once at the start, the thermostat does not follow
+    climate_calls.clear()
+    calls = []
+    for minute in range(4, 90):
+        await advance(hass, frozen, f"2026-12-10T{7 + minute // 60:02}:{minute % 60:02}:30+01:00")
+        if climate_calls.all():
+            calls.append(minute)
+            climate_calls.clear()
+    # 3 minutes of grace and 1 minute, then after 5, 15 and every 30 minutes
+    assert calls == [5, 10, 25, 55, 85]
+
+
+async def test_an_open_window_postpones_setting_again(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    climate_calls: ClimateCalls,
+    frozen: FrozenDateTimeFactory,
+) -> None:
+    await advance(hass, frozen, "2026-12-10T07:00:00+01:00")
+    set_climate(hass, WOHNZIMMER, temperature=21.0)
+    await setup_heizplan()
+    set_climate(hass, WOHNZIMMER, temperature=5.0, window_open=True)
+    climate_calls.clear()
+    for minute in range(3, 30):
+        await advance(hass, frozen, f"2026-12-10T07:{minute:02}:30+01:00")
+    assert climate_calls.all() == []
+    set_climate(hass, WOHNZIMMER, temperature=5.0)
+    await advance(hass, frozen, "2026-12-10T07:31:00+01:00")
+    assert climate_calls.all() == [(WOHNZIMMER, "temp", 21.0)]
+
+
 async def test_deviations(
     hass: HomeAssistant,
     setup_heizplan: SetupHeizplan,

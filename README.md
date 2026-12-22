@@ -105,7 +105,7 @@ Heizplan kann die Therme über [ebusd](https://github.com/john30/ebusd) mitlesen
 | `switch.heizplan_abwesend` | Abwesend (automatisch erkannt oder von Hand gesetzt) |
 | `sensor.heizplan_nachster_wechsel` | Zeitpunkt des nächsten Schaltwechsels (Attribute `thermostat`, `target`) |
 | `sensor.heizplan_nachster_anstieg` | nächster geplanter Temperaturanstieg (Attribute `thermostat`, `temperature`, `delta`; für Wärmeerzeuger) |
-| `sensor.heizplan_abweichungen` | Anzahl Räume, deren Thermostat nicht auf der Vorgabe steht (Attribut `rooms`) |
+| `sensor.heizplan_abweichungen` | Anzahl Räume, deren Thermostat nicht auf der Vorgabe steht (Attribut `rooms`); Heizplan setzt die Vorgabe nach 1, 5, 15 und dann alle 30 Minuten erneut |
 | `sensor.heizplan_fenster_offen` | Anzahl offener Fenster (Attribut `window_open` von Better Thermostat; Attribute `rooms`, `since`) |
 | `sensor.heizplan_turen_offen` | Anzahl offener Türen (Attribut `door_open` von Better Thermostat; Attribute `rooms`, `since`) |
 | `sensor.heizplan_thermostate_offline` | Anzahl nicht erreichbarer (offline) Thermostate mit Plan |

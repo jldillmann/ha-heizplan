@@ -43,7 +43,7 @@ from .override_watch import OverrideWatch
 from .preheat import PreheatWatch
 from .presence import PresenceWatch
 from .registry_watch import RegistryWatch
-from .retry import ClimateRetry
+from .retry import ClimateRetry, Realign
 from .room_watch import RoomWatch
 from .runtime import (
     ChangeKind,
@@ -101,6 +101,7 @@ class HeizplanCoordinator(ChangeNotifier):
         self.preheat = PreheatWatch(self)
         self.backup = BackupWriter(self)
         self.retry = ClimateRetry(self)
+        self.realign = Realign(self)
         self._components: list[Component] = [
             self.registry,
             self.overrides,
@@ -114,6 +115,7 @@ class HeizplanCoordinator(ChangeNotifier):
             self.preheat,
             self.backup,
             self.retry,
+            self.realign,
         ]
         # Optional components, set up through a config subentry.
         self.heat_source: HeatSourceControl | None = next(
