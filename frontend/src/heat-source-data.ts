@@ -7,7 +7,9 @@ import type { HistoryRow } from "./stats-calc";
 import {
   HEAT_SOURCE_PARAMS_KEYS,
   HEAT_SOURCE_PARAMS_META,
+  type ControlWhy,
   type HeatSource,
+  type HeatSourceControl,
   type HeatSourceForeign,
   type HeatSourceMode,
   type HeatSourceParams,
@@ -25,6 +27,49 @@ export const BUCKET_MINUTES: Record<Range, number> = { 4: 2, 12: 5, 24: 10 };
 export const MODE_LABELS: Record<HeatSourceMode, string> = {
   off: "Aus",
   observe: "Beobachten",
+  active: "Aktiv",
+};
+
+/** Asked before switching to the mode active. */
+export const ACTIVE_CONFIRM = [
+  "Heizplan sendet dann Vorgaben an die Therme.",
+  "",
+  "Voraussetzungen:",
+  "• Der Raumregler (VRT) ist vom Bus abgeklemmt.",
+  "• ebusd läuft mit „--accesslevel=*“.",
+  "",
+  "Fällt Heizplan aus, folgt die Therme nach 9–16 Minuten ihrem Drehknopf.",
+].join("\n");
+
+/** What the active control does, in one line. */
+export function controlText({ status, why, flow }: HeatSourceControl): string {
+  const degrees = withUnit(flow, "°C");
+  switch (status) {
+    case "heating":
+      if (why === "min_burn") return `Heizt – Mindest-Brenndauer (${degrees})`;
+      if (why === "lowered") return `Abgesenkt – wenig Bedarf (${degrees})`;
+      if (why === "dwell") return `Heizt mit ${degrees} – gerade erst umgeschaltet`;
+      return `Heizt mit ${degrees}`;
+    case "blocked":
+      return "Gesperrt – kein Bedarf";
+    case "waiting":
+      if (why === "collect") return "Wartet – Bedarf wird gesammelt";
+      if (why === "block_min") return "Wartet – Mindest-Sperrzeit";
+      return "Wartet – gerade erst umgeschaltet";
+    case "silent":
+      // the boiler's own frost protection: nothing to say about the knob
+      if (why === "frost") return "Sendet nichts – Frostschutz der Therme läuft";
+      return `Sendet nichts – Therme folgt dem Drehknopf (${SILENT_REASONS[why] ?? why})`;
+    case "fault":
+      return "Störung der Therme – keine Freigabe";
+  }
+}
+
+const SILENT_REASONS: Partial<Record<ControlWhy, string>> = {
+  disconnected: "keine Verbindung zur Therme",
+  stale: "Werte veraltet",
+  no_rooms: "keine Raumdaten",
+  room_offline: "Raum nicht erreichbar",
 };
 
 /** Labels of the flow parameters; bounds, step and unit are in HEAT_SOURCE_PARAMS_META. */
@@ -35,6 +80,24 @@ export const PARAM_LABELS: Record<keyof HeatSourceParams, string> = {
   curve_slope: "Steigung der Heizkurve (mit Außentemperatur)",
   gain: "Zuschlag je Kelvin Raumbedarf",
   rise_lead: "Vorlaufzeit vor geplantem Anstieg",
+  demand_min: "Mindestbedarf",
+  collect_time: "Sammelzeit",
+  block_min: "Mindest-Sperrzeit nach dem Heizen",
+  min_burn: "Mindest-Brenndauer",
+  lower_below: "Absenken unter Gesamtbedarf",
+  lower_max: "Absenken höchstens",
+};
+
+/** The parameters of the active control, with a short help text each. */
+export const CONTROL_HELP: Partial<Record<keyof HeatSourceParams, string>> = {
+  demand_min:
+    "Summe der Kelvin aller heizenden Räume, ab der die Therme freigegeben wird. 0: Better Thermostat entscheidet allein.",
+  collect_time: "Fordert ein Raum so lange Wärme an, wird auch unter dem Mindestbedarf geheizt.",
+  block_min: "So lange bleibt die Therme nach dem Heizen mindestens gesperrt (gegen Takten).",
+  min_burn: "So lange darf ein Brennerlauf mindestens dauern, bevor gesperrt wird. 0 = aus.",
+  lower_below:
+    "Ist der Bedarf aller Räume zusammen höchstens so groß, wird nur der Mindest-Vorlauf geschickt. 0 = aus.",
+  lower_max: "Danach gilt wieder der normale Vorlauf, damit die Räume ihr Ziel erreichen.",
 };
 
 export type ParamDraft = Record<keyof HeatSourceParams, string>;
@@ -79,7 +142,7 @@ export function paramChanges(
 export const INFO = {
   proposal: [
     "Vorschlag",
-    "Der Vorlauf, den Heizplan aus dem Wärmebedarf der Räume berechnet. Er wird nur angezeigt, nicht an die Therme geschickt.",
+    "Der Vorlauf, den Heizplan aus dem Wärmebedarf der Räume berechnet. Nur im Modus „Aktiv“ wird er an die Therme geschickt, dort mit sanftem Anheben und Absenken.",
   ],
   foreign: [
     "Raumregler",
@@ -129,7 +192,6 @@ export function withUnit(value: number | null | undefined, unit: string): string
 
 export function proposalText(proposal: HeatSourceProposal | null): string {
   if (!proposal) return "Noch kein Vorschlag";
-  if (proposal.reason === "inactive") return "Heizplan ist aus";
   if (proposal.flow === null) return "Vorschlag: Therme sperren (kein Bedarf)";
   const why = proposal.reason === "rise" ? " (vor geplantem Anstieg)" : "";
   return `Vorschlag: Vorlauf ${withUnit(proposal.flow, "°C")}${why}`;
@@ -153,6 +215,8 @@ export function recommendationText(
     }
     case "low_spread":
       return `Vor- und Rücklauf liegen nah beieinander (${fmt(source.spread)} K): ein niedrigerer Vorlauf reicht wahrscheinlich.`;
+    case "pump_postrun":
+      return "Die Pumpe läuft nur mit dem Brenner (d.18 = Nachlauf). Auf „durchlaufend“ (d.18 = 1) gestellt, läuft sie, solange Heizplan freigibt – das hält Läufe länger und verteilt die Wärme. Umstellen von Hand oder durch den Heizungsbauer.";
   }
 }
 

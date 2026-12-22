@@ -160,9 +160,26 @@ export interface RoomHeat {
 
 /* ---------- heat_source (heat_source/control.py, logic.py) ---------- */
 
-export type HeatSourceMode = "off" | "observe";
-export type ProposalReason = "inactive" | "no_demand" | "demand" | "rise";
-export type Recommendation = "short_cycling" | "low_spread";
+export type HeatSourceMode = "off" | "observe" | "active";
+export type ProposalReason = "no_demand" | "demand" | "rise";
+export type Recommendation = "short_cycling" | "low_spread" | "pump_postrun";
+/** `command.Status` */
+export type ControlStatus = "heating" | "blocked" | "waiting" | "silent" | "fault";
+/** `command.Why`, or the reason why nothing is sent (hold) */
+export type ControlWhy =
+  | "demand"
+  | "min_burn"
+  | "lowered"
+  | "dwell"
+  | "no_demand"
+  | "collect"
+  | "block_min"
+  | "frost"
+  | "boiler_fault"
+  | "disconnected"
+  | "stale"
+  | "no_rooms"
+  | "room_offline";
 
 /** `BoilerValues` (null: unknown or too old) */
 export interface HeatSourceValues {
@@ -198,6 +215,16 @@ export interface HeatSourceProposal {
   rooms: string[];
   /** demand of the neediest room in K */
   kelvin: number;
+  /** summed demand of all heated rooms in K */
+  total: number;
+}
+
+/** What the active control does now; `flow` null: nothing released */
+export interface HeatSourceControl {
+  status: ControlStatus;
+  why: ControlWhy;
+  flow: number | null;
+  blocked: boolean;
 }
 
 /** `SetMode` of another controller on the bus */
@@ -223,6 +250,12 @@ export interface HeatSourceParams {
   curve_slope: number;
   gain: number;
   rise_lead: number;
+  demand_min: number;
+  collect_time: number;
+  block_min: number;
+  min_burn: number;
+  lower_below: number;
+  lower_max: number;
 }
 
 export interface HeatSourceParamMeta {
@@ -230,7 +263,7 @@ export interface HeatSourceParamMeta {
   minimum: number;
   maximum: number;
   step: number;
-  unit: "°C" | "K/K" | "min";
+  unit: "°C" | "K/K" | "K" | "min";
 }
 
 /** `logic.PARAMS`: what the integration accepts per flow parameter */
@@ -241,6 +274,12 @@ export const HEAT_SOURCE_PARAMS_META = {
   curve_slope: { default: 1, minimum: 0.2, maximum: 3, step: 0.1, unit: "K/K" },
   gain: { default: 10, minimum: 0, maximum: 30, step: 0.5, unit: "K/K" },
   rise_lead: { default: 30, minimum: 0, maximum: 180, step: 5, unit: "min" },
+  demand_min: { default: 0, minimum: 0, maximum: 3, step: 0.1, unit: "K" },
+  collect_time: { default: 20, minimum: 0, maximum: 120, step: 5, unit: "min" },
+  block_min: { default: 20, minimum: 0, maximum: 60, step: 5, unit: "min" },
+  min_burn: { default: 10, minimum: 0, maximum: 30, step: 1, unit: "min" },
+  lower_below: { default: 0.3, minimum: 0, maximum: 2, step: 0.1, unit: "K" },
+  lower_max: { default: 15, minimum: 0, maximum: 60, step: 5, unit: "min" },
 } as const satisfies Record<keyof HeatSourceParams, HeatSourceParamMeta>;
 
 export interface HeatSource {
@@ -256,6 +295,8 @@ export interface HeatSource {
   recommendations: Recommendation[];
   spread: number | null;
   params: HeatSourceParams;
+  /** null outside the mode active */
+  control: HeatSourceControl | null;
   /** @deprecated always empty, sent for cached 1.2.x cards until 1.4; unused */
   history: never[];
 }
@@ -482,6 +523,7 @@ export const HEAT_SOURCE_KEYS = [
   "recommendations",
   "spread",
   "params",
+  "control",
   "history",
 ] as const satisfies readonly (keyof HeatSource)[];
 export const HEAT_SOURCE_VALUES_KEYS = [
@@ -501,6 +543,7 @@ export const HEAT_SOURCE_PROPOSAL_KEYS = [
   "flow",
   "rooms",
   "kelvin",
+  "total",
 ] as const satisfies readonly (keyof HeatSourceProposal)[];
 export const HEAT_SOURCE_FOREIGN_KEYS = [
   "at",
@@ -521,11 +564,17 @@ export const HEAT_SOURCE_PARAMS_KEYS = [
   "curve_slope",
   "gain",
   "rise_lead",
+  "demand_min",
+  "collect_time",
+  "block_min",
+  "min_burn",
+  "lower_below",
+  "lower_max",
 ] as const satisfies readonly (keyof HeatSourceParams)[];
 export const HEAT_SOURCE_ENUMS = {
-  mode: ["off", "observe"],
-  reason: ["inactive", "no_demand", "demand", "rise"],
-  recommendation: ["short_cycling", "low_spread"],
+  mode: ["off", "observe", "active"],
+  reason: ["no_demand", "demand", "rise"],
+  recommendation: ["short_cycling", "low_spread", "pump_postrun"],
 } as const satisfies {
   mode: readonly HeatSourceMode[];
   reason: readonly ProposalReason[];

@@ -29,6 +29,7 @@ from .entity import (
     async_setup_heat_source_entities,
     async_setup_room_entities,
 )
+from .heat_source.command import Status
 from .heat_source.control import HeatSourceControl
 from .heat_source.logic import HeatSourceMode, Reason
 from .heat_source.reader import BoilerReader
@@ -66,6 +67,7 @@ def _heat_source_sensors(
     return [
         FlowProposalSensor(entry, control, "flow_proposal"),
         ProposalReasonSensor(entry, control, "proposal_reason"),
+        ControlSensor(entry, control, "heat_source_control"),
         BurnerStartsSensor(entry, control, "burner_starts"),
         BurnerRunTimeSensor(entry, control, "burner_run_time"),
         *(BoilerSensor(entry, control, spec) for spec in BOILER_SENSORS),
@@ -301,6 +303,21 @@ class ProposalReasonSensor(HeatSourceEntity, SensorEntity):
         proposal = self.control.proposal
         self._attr_native_value = str(proposal.reason) if proposal else None
         self._attr_extra_state_attributes = {"rooms": list(proposal.rooms) if proposal else []}
+
+
+class ControlSensor(HeatSourceEntity, SensorEntity):
+    """What the active control does now; unknown outside mode active."""
+
+    _attr_device_class = SensorDeviceClass.ENUM
+
+    def __init__(self, entry: HeizplanConfigEntry, control: HeatSourceControl, key: str) -> None:
+        super().__init__(entry, control, key)
+        self._attr_options = [str(status) for status in Status]
+
+    def _update_from_coordinator(self) -> None:
+        cmd = self.control.writer.command
+        self._attr_native_value = str(cmd.status) if cmd else None
+        self._attr_extra_state_attributes = {"why": str(cmd.why), "flow": cmd.flow} if cmd else {}
 
 
 class BurnerStartsSensor(HeatSourceEntity, SensorEntity):

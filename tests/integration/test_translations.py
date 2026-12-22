@@ -122,8 +122,8 @@ def _constant(node: ast.expr | None) -> str | None:
 def _exception_keys() -> set[str]:
     """Keys of raised translated errors: ``service_error("key")`` and ``translation_key="key"``."""
     keys: set[str] = set()
-    for path in COMPONENT.glob("*.py"):
-        for call in _calls(path.name):
+    for path in COMPONENT.rglob("*.py"):
+        for call in _calls(str(path.relative_to(COMPONENT))):
             if _callee(call) == "service_error" and call.args:
                 key = _constant(call.args[0])
                 if key:
