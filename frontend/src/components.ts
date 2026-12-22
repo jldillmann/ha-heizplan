@@ -8,6 +8,13 @@ import { html, nothing, type TemplateResult } from "lit";
 import { live } from "lit/directives/live.js";
 import { ICON_PATHS } from "./icon-paths";
 
+/** Open the Home Assistant dialog of an entity. */
+export function moreInfo(element: Element, entityId: string): void {
+  element.dispatchEvent(
+    new CustomEvent("hass-more-info", { detail: { entityId }, bubbles: true, composed: true }),
+  );
+}
+
 const defined = (tag: string): boolean => customElements.get(tag) !== undefined;
 
 /** An mdi icon by name without prefix ("fire", "chevron-down"). */

@@ -280,26 +280,17 @@ class SetModeSeen:
     blocked: bool  # disablehc
 
 
-@dataclass(slots=True)
+@dataclass(frozen=True, slots=True)
 class Sample:
-    """One point of the history shown in the overview."""
+    """A point of the short history the spread is computed from (every 2 minutes).
+
+    The card's curves come from the Home Assistant history of the boiler sensors.
+    """
 
     at: datetime
     flow: float | None
     return_: float | None
     flame: bool | None
-    proposal: float | None  # proposed flow (None: block)
-    foreign: float | None = None  # flow of a foreign controller's SetMode
-
-    def as_dict(self) -> dict[str, Any]:
-        return {
-            "at": self.at.isoformat(),
-            "flow": self.flow,
-            "return": self.return_,
-            "flame": self.flame,
-            "proposal": self.proposal,
-            "foreign": self.foreign,
-        }
 
 
 @dataclass(slots=True)

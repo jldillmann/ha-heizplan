@@ -26,7 +26,6 @@ import {
   HEAT_SOURCE_FOREIGN_KEYS,
   HEAT_SOURCE_STATS_KEYS,
   HEAT_SOURCE_PARAMS_KEYS,
-  HEAT_SOURCE_SAMPLE_KEYS,
   KEY_CHECKS,
   NEXT_CHANGE_KEYS,
   OVERRIDE_KEYS,
@@ -61,7 +60,6 @@ describe("types.ts mirrors models.py, settings.py and websocket.py", () => {
     ["heat_source_foreign", HEAT_SOURCE_FOREIGN_KEYS],
     ["heat_source_stats", HEAT_SOURCE_STATS_KEYS],
     ["heat_source_params", HEAT_SOURCE_PARAMS_KEYS],
-    ["heat_source_sample", HEAT_SOURCE_SAMPLE_KEYS],
   ] as const)("%s", (name, keys) => {
     expect([...keys].sort()).toEqual([...contract[name]].sort());
     if (name !== "entities" && name !== "heat_patch_keys") expect(KEY_CHECKS[name]).toBe(true);

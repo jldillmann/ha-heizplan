@@ -20,6 +20,24 @@ export function heizplanEntity(
   )?.entity_id;
 }
 
+// built once per entity registry (hass.entities is replaced when the registry changes)
+const heizplanIds = new WeakMap<HomeAssistant["entities"], Map<string, string>>();
+
+/** `heizplanEntity` for those who look up many: by `domain.translation_key`. */
+export function heizplanEntities(registry: HomeAssistant["entities"]): Map<string, string> {
+  let index = heizplanIds.get(registry);
+  if (!index) {
+    index = new Map();
+    for (const e of Object.values(registry)) {
+      if (e?.platform !== "heizplan" || !e.translation_key) continue;
+      const key = `${e.entity_id.split(".")[0]}.${e.translation_key}`;
+      if (!index.has(key)) index.set(key, e.entity_id);
+    }
+    heizplanIds.set(registry, index);
+  }
+  return index;
+}
+
 /**
  * What can be a thermostat of the card according to config and registry, whether it has a
  * state or not; `all_climate` also searches the states (entities without a registry entry).

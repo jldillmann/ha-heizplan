@@ -249,11 +249,11 @@ async def test_observe_reads_and_proposes(
     assert control.reader.stats().starts == 1
     assert control.reader.stats().average_minutes == pytest.approx(3.0)
 
-    # history: one sample per two minutes; the card gets it in the snapshot
+    # history: one sample per two minutes (for the spread)
     freezer.tick(timedelta(minutes=2))
     async_fire_time_changed(hass, fire_all=True)
     await hass.async_block_till_done()
-    assert control.snapshot().history
+    assert control.reader.history
 
     # no message for more than 3 minutes: disconnected, values unknown
     freezer.tick(timedelta(minutes=16))
