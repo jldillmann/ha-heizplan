@@ -1,5 +1,5 @@
 // The card of the boiler and the dashboard view "Therme" (desktop and mobile).
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 const NOW = new Date("2026-12-10T10:30:00+01:00");
 
@@ -62,6 +62,78 @@ test("the mode is switched through the select entity", async ({ page }) => {
     service: "select_option",
     data: { entity_id: "select.therme_thermensteuerung", option: "off" },
   });
+});
+
+test("active mode shows what the control does, above the proposal", async ({ page }) => {
+  await open(page, "heat-source-active");
+  const card = page.locator("heizplan-heat-source-card");
+  const status = card.getByRole("button", { name: "Steuerung: Heizt mit 45,0 °C" });
+  await expect(status).toBeVisible();
+  await expect(card.getByRole("button", { name: "Aktiv", exact: true })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(card.getByText("(d.18 = 1)")).toBeVisible();
+  const top = async (l: Locator): Promise<number> => (await l.boundingBox())?.y ?? NaN;
+  expect(await top(status)).toBeLessThan(await top(card.locator(".proposal")));
+  await status.click();
+  expect((await calls(page)).filter((c) => c.type === "more-info").map((c) => c.entityId)).toEqual([
+    "sensor.therme_steuerung",
+  ]);
+  await card.getByRole("button", { name: "Vorlauf-Parameter ändern" }).click();
+  const form = card.getByRole("form", { name: "Vorlauf-Parameter" });
+  await expect(form.getByText("Steuerung (nur im Modus Aktiv)")).toBeVisible();
+  await expect(form.getByLabel("Mindest-Brenndauer")).toHaveValue("10");
+  await form.getByLabel("Absenken unter Gesamtbedarf").fill("5");
+  await form.getByRole("button", { name: "Speichern" }).click();
+  await expect(form.getByRole("alert")).toContainText("zwischen 0 und 2");
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+    ),
+  ).toBe(true);
+});
+
+test("switching to active asks first", async ({ page }) => {
+  await open(page, "heat-source");
+  const card = page.locator("heizplan-heat-source-card");
+  const active = card.getByRole("button", { name: "Aktiv", exact: true });
+  const dialog = card.getByRole("dialog");
+  const selects = async (): Promise<object[]> =>
+    (await calls(page)).filter((c) => (c as { domain?: string }).domain === "select");
+
+  await active.click();
+  await expect(dialog).toContainText("Der Raumregler (VRT) ist vom Bus abgeklemmt.");
+  await expect(dialog).toContainText("--accesslevel=*");
+  await expect(dialog).toContainText("9–16 Minuten");
+  await dialog.getByRole("button", { name: "Abbrechen" }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(await selects()).toEqual([]);
+
+  await active.click();
+  await dialog.getByRole("button", { name: "Aktiv schalten" }).click();
+  await expect(active).toHaveAttribute("aria-pressed", "true");
+  expect(await selects()).toEqual([
+    {
+      domain: "select",
+      service: "select_option",
+      data: { entity_id: "select.therme_thermensteuerung", option: "active" },
+    },
+  ]);
+});
+
+test("a refused switch to active is explained in German", async ({ page }) => {
+  await open(page, "heat-source");
+  const card = page.locator("heizplan-heat-source-card");
+  await expect(card.getByText("Verbunden")).toBeVisible();
+  await page.evaluate(() => {
+    (window as unknown as { hass: { callWS: () => Promise<never> } }).hass.callWS = () =>
+      // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- as HA sends it
+      Promise.reject({ translation_key: "heat_source_foreign", message: "Validation error" });
+  });
+  await card.getByRole("button", { name: "Aktiv", exact: true }).click();
+  await card.getByRole("button", { name: "Aktiv schalten" }).click();
+  await expect(card.getByRole("alert")).toContainText("Ein anderer Regler");
 });
 
 test("without a heat source: a hint, and the dashboard keeps its views", async ({ page }) => {

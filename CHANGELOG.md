@@ -7,6 +7,19 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 
 ## [Unreleased]
 
+### Hinzugefügt
+
+- Therme: Modus „Aktiv“ – Heizplan gibt der Therme Vorlauf und Sperre vor (`SetMode` über ebusd, statt des Raumreglers). Voraussetzungen: Raumregler vom Bus, ebusd mit `--accesslevel=*` (siehe README).
+- Regeln gegen Takten, alle einstellbar: Mindest-Sperrzeit nach dem Heizen, Mindest-Brenndauer, Absenken bei kleinem Gesamtbedarf (mit Höchstdauer), Mindestbedarf mit Sammelzeit.
+- Sicherheit: Bei veralteten Werten, fehlender Verbindung, länger nicht erreichbarem Raum oder Frostschutz der Therme sendet Heizplan nichts (die Therme folgt ihrem Drehknopf). Fehlt das Echo von ebusd oder sendet ein anderer Regler, geht Heizplan auf „Beobachten“ zurück, mit Reparaturhinweis und Benachrichtigung.
+- Sensor „Steuerung“: was Heizplan im Modus „Aktiv“ gerade tut, mit Grund und gesendetem Vorlauf.
+- Empfehlung: Pumpe auf „durchlaufend“ (d.18), wenn sie nur mit dem Brenner läuft.
+- Thermen-Karte: Modus „Aktiv“ mit Rückfrage, Steuerzustand, Einstellungen der Steuerung.
+
+### Geändert
+
+- Ist der Hauptschalter von Heizplan aus, zählt der Bedarf der Thermostate für die Therme weiter (nur ohne geplante Anstiege); der Vorschlag „Heizplan aus“ entfällt.
+
 ## [1.2.4] – 2026-12-22
 
 ### Hinzugefügt

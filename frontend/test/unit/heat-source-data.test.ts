@@ -4,6 +4,8 @@ import {
   bucketValue,
   burnerAt,
   missedText,
+  controlText,
+  MODE_ERRORS,
   pumpModeLabel,
   smoothPath,
   paramChanges,
@@ -17,12 +19,20 @@ import {
 } from "../../src/heat-source-data";
 import type { HassEntity } from "../../src/hass";
 import type { HistoryRow } from "../../src/stats-calc";
-import type { HeatSourceProposal } from "../../src/types";
+import type { ControlStatus, ControlWhy, HeatSourceProposal } from "../../src/types";
+import de from "../../../custom_components/heizplan/translations/de.json";
 
 const proposal = (
   reason: HeatSourceProposal["reason"],
   flow: number | null,
-): HeatSourceProposal => ({ reason, flow, request: flow !== null, rooms: [], kelvin: 0 });
+): HeatSourceProposal => ({
+  reason,
+  flow,
+  request: flow !== null,
+  rooms: [],
+  kelvin: 0,
+  total: 0,
+});
 
 describe("texts of the heat source card", () => {
   it("formats values with a German comma, unknown ones as a dash", () => {
@@ -33,7 +43,6 @@ describe("texts of the heat source card", () => {
 
   it("describes the proposal", () => {
     expect(proposalText(null)).toBe("Noch kein Vorschlag");
-    expect(proposalText(proposal("inactive", null))).toBe("Heizplan ist aus");
     expect(proposalText(proposal("no_demand", null))).toBe(
       "Vorschlag: Therme sperren (kein Bedarf)",
     );
@@ -41,6 +50,31 @@ describe("texts of the heat source card", () => {
     expect(proposalText(proposal("rise", 42.5))).toBe(
       "Vorschlag: Vorlauf 42,5 °C (vor geplantem Anstieg)",
     );
+  });
+
+  it("says what the active control does", () => {
+    const text = (status: ControlStatus, why: ControlWhy, flow: number | null = null): string =>
+      controlText({ status, why, flow, blocked: flow === null });
+    expect(text("heating", "demand", 45)).toBe("Heizt mit 45,0 °C");
+    expect(text("heating", "min_burn", 45)).toBe("Heizt – Mindest-Brenndauer (45,0 °C)");
+    expect(text("heating", "lowered", 30)).toBe("Abgesenkt – wenig Bedarf (30,0 °C)");
+    expect(text("heating", "dwell", 45)).toBe("Heizt mit 45,0 °C – gerade erst umgeschaltet");
+    expect(text("blocked", "no_demand")).toBe("Gesperrt – kein Bedarf");
+    expect(text("waiting", "block_min")).toBe("Wartet – Mindest-Sperrzeit");
+    expect(text("waiting", "collect")).toBe("Wartet – Bedarf wird gesammelt");
+    expect(text("waiting", "dwell")).toBe("Wartet – gerade erst umgeschaltet");
+    expect(text("silent", "stale")).toBe(
+      "Sendet nichts – Therme folgt dem Drehknopf (Werte veraltet)",
+    );
+    expect(text("silent", "frost")).toBe("Sendet nichts – Frostschutz der Therme läuft");
+    expect(text("fault", "boiler_fault")).toBe("Störung der Therme – keine Freigabe");
+    for (const why of ["disconnected", "no_rooms", "room_offline"] as const)
+      expect(text("silent", why)).not.toContain(why);
+  });
+
+  it("words the errors of the mode like the translations of the integration", () => {
+    for (const [key, message] of Object.entries(MODE_ERRORS))
+      expect(message).toBe(de.exceptions[key as keyof typeof de.exceptions].message);
   });
 
   it("describes what the room controller asks", () => {
@@ -54,6 +88,7 @@ describe("texts of the heat source card", () => {
     expect(recommendationText("short_cycling", source)).toContain("(d.00, aktuell 15 kW)");
     expect(recommendationText("short_cycling", { device: {}, spread: null })).toContain("(d.00)");
     expect(recommendationText("low_spread", source)).toContain("(6,0 K)");
+    expect(recommendationText("pump_postrun", source)).toContain("(d.18 = 1)");
   });
 });
 
@@ -215,6 +250,12 @@ describe("flow parameter form", () => {
     curve_slope: 1,
     gain: 10,
     rise_lead: 30,
+    demand_min: 0,
+    collect_time: 20,
+    block_min: 20,
+    min_burn: 10,
+    lower_below: 0.3,
+    lower_max: 15,
   };
   const change = (draft: Partial<ParamDraft>, current = params): unknown =>
     paramChanges(params, current, { ...paramDraft(params), ...draft });
