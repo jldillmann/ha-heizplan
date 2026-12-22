@@ -14,6 +14,7 @@ from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.exceptions import ServiceValidationError
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
 import pytest
@@ -692,3 +693,58 @@ async def test_stopping_does_not_cancel_the_shared_mqtt_wait(
         assert not shared.cancelled()
         shared.set_result(False)
         await hass.async_block_till_done()
+
+
+@pytest.mark.usefixtures("frozen", "climate_calls")
+async def test_boiler_values_as_sensors_and_link_to_ebusd(
+    hass: HomeAssistant, hass_storage: dict[str, Any], mqtt_mock: MqttMockHAClient
+) -> None:
+    # ebusd's own device and one of its discovered entities
+    ebusd_entry = MockConfigEntry(domain="mqtt")
+    ebusd_entry.add_to_hass(hass)
+    ebusd_device = dr.async_get(hass).async_get_or_create(
+        config_entry_id=ebusd_entry.entry_id, identifiers={("mqtt", "ebusd_bai")}, name="bai"
+    )
+    er.async_get(hass).async_get_or_create(
+        "sensor",
+        "mqtt",
+        "ebusd_bai_FlowTemp_temp",
+        suggested_object_id="heating_ebusd_bai_flowtemp_temp",
+        device_id=ebusd_device.id,
+        config_entry=ebusd_entry,
+    )
+    entry = await setup_with_heat_source(hass, hass_storage)
+    async_fire_mqtt_message(hass, "ebusd/bai/Flame", "on")
+    async_fire_mqtt_message(hass, "ebusd/bai/FlowTemp", "52.5")
+    async_fire_mqtt_message(hass, "ebusd/bai/ReturnTemp", "45.0")
+    async_fire_mqtt_message(hass, "ebusd/bai/ModulationDesired", '{"0": {"value": 62.0}}')
+    async_fire_mqtt_message(hass, "ebusd/bai/HcHours", "2928")
+    await hass.async_block_till_done()
+    control = entry.runtime_data.heat_source
+    assert control is not None
+    control._notify()
+    await hass.async_block_till_done()
+
+    def state(key: str) -> str:
+        found = hass.states.get(sensor_id(hass, "sensor", key))
+        assert found is not None
+        return found.state
+
+    assert state("boiler_flow") == "52.5"
+    assert state("boiler_return") == "45.0"
+    assert state("boiler_spread") == "7.5"
+    assert state("boiler_modulation") == "62.0"
+    assert state("boiler_burner_hours") == "2928.0"
+    assert state("boiler_pressure") == "unknown"
+    # the modulation means nothing with the flame off
+    async_fire_mqtt_message(hass, "ebusd/bai/Flame", "off")
+    await hass.async_block_till_done()
+    control._notify()
+    await hass.async_block_till_done()
+    assert state("boiler_modulation") == "unknown"
+
+    (ours,) = dr.async_get(hass).async_get_devices(
+        identifiers={(DOMAIN, f"{entry.entry_id}_{control.subentry_id}")},
+        config_entry_id=entry.entry_id,
+    )
+    assert ours.via_device_id == ebusd_device.id

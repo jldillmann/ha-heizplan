@@ -2,11 +2,20 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
 from datetime import datetime
+from typing import Any
 
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, SensorStateClass
-from homeassistant.const import EntityCategory, UnitOfTemperature, UnitOfTime
+from homeassistant.const import (
+    PERCENTAGE,
+    EntityCategory,
+    UnitOfPower,
+    UnitOfPressure,
+    UnitOfTemperature,
+    UnitOfTime,
+)
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
@@ -21,7 +30,8 @@ from .entity import (
     async_setup_room_entities,
 )
 from .heat_source.control import HeatSourceControl
-from .heat_source.logic import Reason
+from .heat_source.logic import HeatSourceMode, Reason
+from .heat_source.reader import BoilerReader
 from .room_watch import as_attributes
 from .runtime import ChangeKind, target_value
 
@@ -58,6 +68,7 @@ def _heat_source_sensors(
         ProposalReasonSensor(entry, control, "proposal_reason"),
         BurnerStartsSensor(entry, control, "burner_starts"),
         BurnerRunTimeSensor(entry, control, "burner_run_time"),
+        *(BoilerSensor(entry, control, spec) for spec in BOILER_SENSORS),
     ]
 
 
@@ -315,3 +326,138 @@ class BurnerRunTimeSensor(HeatSourceEntity, SensorEntity):
     def _update_from_coordinator(self) -> None:
         self._attr_available = self.control.reader.connected()
         self._attr_native_value = self.control.reader.stats().average_minutes
+
+
+@dataclass(frozen=True, slots=True)
+class BoilerSensorSpec:
+    """A value of the boiler shown as its own sensor (on the device "Therme")."""
+
+    key: str  # translation key
+    value: Callable[[BoilerReader], Any]
+    device_class: SensorDeviceClass | None = None
+    unit: str | None = None
+    state_class: SensorStateClass | None = SensorStateClass.MEASUREMENT
+    precision: int | None = None
+    diagnostic: bool = False
+
+
+def _modulation(reader: BoilerReader) -> Any:
+    """Only while the burner burns: with the flame off the boiler reports a meaningless 100 %."""
+    values = reader.values()
+    return values.modulation if values.flame else None
+
+
+def _spread(reader: BoilerReader) -> float | None:
+    values = reader.values()
+    if values.flow is None or values.return_ is None:
+        return None
+    return round(values.flow - values.return_, 2)
+
+
+def _foreign_flow(reader: BoilerReader) -> float | None:
+    seen = reader.foreign()
+    return seen.flow if seen is not None else None
+
+
+def _temperature(
+    key: str,
+    value: Callable[[BoilerReader], Any],
+    *,
+    diagnostic: bool = False,
+    measured: bool = True,
+    precision: int = 1,
+) -> BoilerSensorSpec:
+    return BoilerSensorSpec(
+        key,
+        value,
+        SensorDeviceClass.TEMPERATURE,
+        UnitOfTemperature.CELSIUS,
+        SensorStateClass.MEASUREMENT if measured else None,
+        precision,
+        diagnostic,
+    )
+
+
+BOILER_SENSORS: tuple[BoilerSensorSpec, ...] = (
+    _temperature("boiler_flow", lambda r: r.values().flow),
+    _temperature("boiler_return", lambda r: r.values().return_),
+    BoilerSensorSpec(
+        "boiler_spread",
+        _spread,
+        SensorDeviceClass.TEMPERATURE_DELTA,
+        UnitOfTemperature.KELVIN,
+        precision=1,
+    ),
+    BoilerSensorSpec("boiler_modulation", _modulation, None, PERCENTAGE, precision=0),
+    BoilerSensorSpec(
+        "boiler_pressure",
+        lambda r: r.values().pressure,
+        SensorDeviceClass.PRESSURE,
+        UnitOfPressure.BAR,
+        precision=2,
+    ),
+    _temperature("boiler_flow_desired", lambda r: r.values().flow_desired, diagnostic=True),
+    _temperature("controller_flow", _foreign_flow, diagnostic=True),
+    BoilerSensorSpec(
+        "boiler_state", lambda r: r.values().state_number, state_class=None, diagnostic=True
+    ),
+    BoilerSensorSpec(
+        "boiler_partload",
+        lambda r: r.device().get("partload_kw"),
+        SensorDeviceClass.POWER,
+        UnitOfPower.KILO_WATT,
+        state_class=None,
+        precision=1,
+        diagnostic=True,
+    ),
+    BoilerSensorSpec(
+        "boiler_block_time",
+        lambda r: r.device().get("block_time"),
+        SensorDeviceClass.DURATION,
+        UnitOfTime.MINUTES,
+        state_class=None,
+        diagnostic=True,
+    ),
+    _temperature(
+        "boiler_flow_max",
+        lambda r: r.device().get("flowset_max"),
+        diagnostic=True,
+        measured=False,
+        precision=0,
+    ),
+    BoilerSensorSpec(
+        "boiler_burner_hours",
+        lambda r: r.device().get("burner_hours"),
+        SensorDeviceClass.DURATION,
+        UnitOfTime.HOURS,
+        SensorStateClass.TOTAL_INCREASING,
+        precision=0,
+        diagnostic=True,
+    ),
+    BoilerSensorSpec(
+        "boiler_starts_total",
+        lambda r: r.device().get("starts_total"),
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        diagnostic=True,
+    ),
+)
+
+
+class BoilerSensor(HeatSourceEntity, SensorEntity):
+    """One value read from the boiler; unknown while not read, unavailable in mode off."""
+
+    def __init__(
+        self, entry: HeizplanConfigEntry, control: HeatSourceControl, spec: BoilerSensorSpec
+    ) -> None:
+        super().__init__(entry, control, spec.key)
+        self._spec = spec
+        self._attr_device_class = spec.device_class
+        self._attr_native_unit_of_measurement = spec.unit
+        self._attr_state_class = spec.state_class
+        self._attr_suggested_display_precision = spec.precision
+        if spec.diagnostic:
+            self._attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def _update_from_coordinator(self) -> None:
+        self._attr_available = self.control.mode is not HeatSourceMode.OFF
+        self._attr_native_value = self._spec.value(self.control.reader)

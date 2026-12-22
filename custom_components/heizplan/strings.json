@@ -275,6 +275,45 @@
       },
       "burner_run_time": {
         "name": "Brennerlaufzeit (Mittel 24 h)"
+      },
+      "boiler_flow": {
+        "name": "Vorlauf"
+      },
+      "boiler_return": {
+        "name": "Rücklauf"
+      },
+      "boiler_spread": {
+        "name": "Spreizung"
+      },
+      "boiler_modulation": {
+        "name": "Modulation"
+      },
+      "boiler_pressure": {
+        "name": "Wasserdruck"
+      },
+      "boiler_flow_desired": {
+        "name": "Vorlauf-Soll der Therme"
+      },
+      "controller_flow": {
+        "name": "Vorlauf-Vorgabe Raumregler"
+      },
+      "boiler_state": {
+        "name": "Statusnummer"
+      },
+      "boiler_partload": {
+        "name": "Teillast (d.00)"
+      },
+      "boiler_block_time": {
+        "name": "Sperrzeit (d.02)"
+      },
+      "boiler_flow_max": {
+        "name": "Max. Vorlauf (d.71)"
+      },
+      "boiler_burner_hours": {
+        "name": "Brennerstunden"
+      },
+      "boiler_starts_total": {
+        "name": "Brennerstarts gesamt"
       }
     },
     "binary_sensor": {

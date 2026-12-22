@@ -18,10 +18,12 @@ from typing import TYPE_CHECKING, Any, Final
 
 from homeassistant.config_entries import ConfigSubentry
 from homeassistant.core import CALLBACK_TYPE, Event, EventStateChangedData, callback
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.util import dt as dt_util
 
-from ..const import ISSUE_HEAT_SOURCE_MQTT
+from ..const import DOMAIN, ISSUE_HEAT_SOURCE_MQTT
 from ..issues import set_issue
 from ..runtime import ChangeKind, ComponentBase, outdoor_temperature
 from . import logic
@@ -118,6 +120,7 @@ class HeatSourceControl(ComponentBase):
         self._outdoor_sensor = ""
         self.proposal: Proposal | None = None
         self.mqtt_missing = False
+        self._linked = False
 
     # ------------------------------------------------------------------
     # lifecycle
@@ -220,6 +223,8 @@ class HeatSourceControl(ComponentBase):
 
     @callback
     def _on_values(self, at_once: bool, limit_changed: bool) -> None:
+        if at_once and not self._linked:
+            self._linked = self._link_device()
         if limit_changed:
             self._recompute()
         if at_once:
@@ -278,6 +283,37 @@ class HeatSourceControl(ComponentBase):
             proposal=proposal.flow if proposal else None,
             foreign=foreign.flow if foreign else None,
         )
+
+    def _link_device(self) -> bool:
+        """Show the device of the adapter (e.g. ebusd's MQTT device) as "connected via".
+
+        Best effort: the adapter names its device's entities; done once it is found.
+        """
+        hint = self.reader.device_hint()
+        if hint is None:
+            return True
+        devices = dr.async_get(self.hass)
+        entry_id = self.coordinator.entry.entry_id
+        ours = next(
+            iter(
+                devices.async_get_devices(
+                    identifiers={(DOMAIN, f"{entry_id}_{self.subentry_id}")},
+                    config_entry_id=entry_id,
+                )
+            ),
+            None,
+        )
+        found = {
+            e.device_id
+            for e in er.async_get(self.hass).entities.values()
+            if e.device_id and e.platform == hint[0] and hint[1] in e.entity_id
+        }
+        if ours is None or len(found) != 1:
+            return False
+        (via,) = found
+        if ours.via_device_id != via:
+            devices.async_update_device(ours.id, via_device_id=via)
+        return True
 
     def _notify(self) -> None:
         self._notify_timer.cancel()

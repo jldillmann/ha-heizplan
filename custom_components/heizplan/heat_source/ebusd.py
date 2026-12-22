@@ -148,6 +148,8 @@ class EbusdAdapter:
         prefix = str(data.get("mqtt_prefix", "ebusd")).strip("/ ")
         circuit = str(data.get("circuit", "bai")).strip("/ ")
         self.base = f"{prefix}/{circuit}"
+        # ebusd's MQTT discovery names its entities like sensor.<name>_ebusd_bai_flowtemp_temp
+        self.device_hint: tuple[str, str] | None = ("mqtt", f"ebusd_{circuit.lower()}_")
         self._on_value = on_value
         self._publish_failed = False
 

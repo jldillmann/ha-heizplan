@@ -81,6 +81,45 @@
       },
       "burner_run_time": {
         "default": "mdi:timer-outline"
+      },
+      "boiler_flow": {
+        "default": "mdi:thermometer-chevron-up"
+      },
+      "boiler_return": {
+        "default": "mdi:thermometer-chevron-down"
+      },
+      "boiler_spread": {
+        "default": "mdi:arrow-expand-vertical"
+      },
+      "boiler_modulation": {
+        "default": "mdi:fire-circle"
+      },
+      "boiler_pressure": {
+        "default": "mdi:gauge"
+      },
+      "boiler_flow_desired": {
+        "default": "mdi:thermometer-water"
+      },
+      "controller_flow": {
+        "default": "mdi:thermostat"
+      },
+      "boiler_state": {
+        "default": "mdi:information-outline"
+      },
+      "boiler_partload": {
+        "default": "mdi:speedometer-medium"
+      },
+      "boiler_block_time": {
+        "default": "mdi:timer-lock-outline"
+      },
+      "boiler_flow_max": {
+        "default": "mdi:thermometer-high"
+      },
+      "boiler_burner_hours": {
+        "default": "mdi:clock-outline"
+      },
+      "boiler_starts_total": {
+        "default": "mdi:counter"
       }
     },
     "binary_sensor": {
