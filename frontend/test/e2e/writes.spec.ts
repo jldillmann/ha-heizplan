@@ -287,3 +287,69 @@ test("the pipes move in steps and stop while the card is out of sight", async ({
   });
   await expect.poll(async () => (await animations()).map((a) => a.state)).not.toContain("running");
 });
+
+test("a render while typing does not wipe the temperature", async ({ page }) => {
+  await open(page);
+  const r = await openEditor(page);
+  const input = r.locator(".tval").first();
+  await input.fill("25");
+  await page.evaluate((id) => {
+    const { hass, card } = window as Win;
+    hass.states[id] = { ...hass.states[id], state: "auto" };
+    card.hass = { ...hass };
+    card.requestUpdate();
+  }, ROOM);
+  await page.clock.runFor(61_000);
+  await expect(input).toHaveValue("25");
+  await input.press("Tab");
+  await expect(input).toHaveValue("25,0");
+  await r.getByRole("button", { name: "Speichern" }).click();
+  await expect.poll(() => writes(page, "set_plan")).toHaveLength(1);
+  expect((await writes(page, "set_plan"))[0].plan.days[3][0].temp).toBe(25);
+});
+
+for (const event of ["pagehide", "visibilitychange"]) {
+  test(`a debounced press is written on ${event}`, async ({ page }) => {
+    await open(page);
+    const r = room(page);
+    await r.locator(".name").click();
+    await r
+      .getByRole("button", { name: /wärmer/ })
+      .first()
+      .click();
+    await page.getByRole("button", { name: "Einstellungen" }).click();
+    const closed = page.locator(".sgroup.closed .shead");
+    while (await closed.count()) await closed.first().click();
+    const boost = page.locator(".srow", { hasText: "Dauer" }).last();
+    await boost.getByRole("button", { name: "mehr" }).click();
+    // the clicks above took less than the debounce of the page clock
+    await page.evaluate((type) => {
+      Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true });
+      (type === "pagehide" ? window : document).dispatchEvent(new Event(type));
+    }, event);
+    expect(await writes(page, "set_settings")).toHaveLength(1);
+    expect(await writes(page, "set_temperature")).toHaveLength(1);
+  });
+}
+
+for (const finish of [true, false]) {
+  test(`edits made while the plan is saved stay (finish=${finish})`, async ({ page }) => {
+    await open(page);
+    const r = await openEditor(page);
+    const warmer = r.locator(".slot").first().getByRole("button", { name: "wärmer" });
+    await warmer.click();
+    await page.evaluate(
+      ([id, done]) => {
+        const { hass, card } = window as Win;
+        hass.writeDelay = 2000;
+        void card.save(id, card.drafts[id], done);
+      },
+      [ROOM, finish] as const,
+    );
+    await warmer.click();
+    await page.clock.runFor(3000);
+    await expect(r.locator(".tval").first()).toHaveValue("22,0");
+    await expect(r.getByRole("button", { name: "Speichern" })).toBeEnabled();
+    expect((await writes(page, "set_plan"))[0].plan.days[3][0].temp).toBe(21.5);
+  });
+}

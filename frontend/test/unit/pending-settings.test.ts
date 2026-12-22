@@ -68,4 +68,27 @@ describe("PendingSettings", () => {
     pending.flush();
     expect(sent).toEqual([{ boost_minutes: 35 }]);
   });
+
+  it("keeps the newest value while an older write still runs", async () => {
+    const { host, pending, shown } = setup();
+    const done: (() => void)[] = [];
+    host.run = () =>
+      new Promise<boolean>((resolve) =>
+        done.push(() => {
+          resolve(true);
+        }),
+      );
+    pending.set({ boost_minutes: 60 });
+    pending.set({ boost_minutes: 30 });
+    pending.sync(); // still 30: the 60 has not arrived yet
+    host.data = { settings: { ...settings, boost_minutes: 60 } };
+    expect(shown().boost_minutes).toBe(30);
+    done.shift()?.();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(shown().boost_minutes).toBe(30);
+    host.data = { settings };
+    done.shift()?.();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(shown().boost_minutes).toBe(30);
+  });
 });

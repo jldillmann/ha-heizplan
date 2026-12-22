@@ -22,12 +22,14 @@ export function heizplanEntity(
 
 /**
  * The plan switch of a room: Heizplan puts it on the thermostat's device. Undefined while it is
- * missing, disabled or unavailable, or when the device carries several rooms.
+ * missing, disabled or unavailable, or when the device has several thermostats.
  */
 export function heizplanPlanSwitch(hass: HomeAssistant, climate: string): string | undefined {
   const device = hass.entities[climate]?.device_id;
   if (!device) return undefined;
   const onDevice = Object.values(hass.entities).filter((e) => e?.device_id === device);
+  // the switch could belong to the other thermostat
+  if (onDevice.filter((e) => e?.entity_id.startsWith("climate.")).length > 1) return undefined;
   const found = onDevice.filter(
     (e) =>
       e?.platform === "heizplan" &&

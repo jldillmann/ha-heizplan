@@ -56,6 +56,8 @@ function update(card: HeizplanCard, entityId: string, i: number, slot: Slot | nu
 function renderSlot(card: HeizplanCard, entityId: string, slot: Slot, i: number): TemplateResult {
   const presets = presetModes(card.hass as NonNullable<HeizplanCard["hass"]>, entityId);
   const temps = card.presetTemps(entityId);
+  const target = card.edit[entityId];
+  const field = `${entityId}|${target?.day}|${target?.date}|${i}|${slot.t}`;
   const [hh = "00", mm = "00"] = slot.t.split(":");
   const setTime = (h: string, m: string): void => {
     update(card, entityId, i, { ...slot, t: `${h}:${m}` });
@@ -147,8 +149,16 @@ function renderSlot(card: HeizplanCard, entityId: string, slot: Slot, i: number)
                 class="tval"
                 inputmode="decimal"
                 aria-label="Temperatur"
-                .value=${live(fmt(slot.temp))}
+                .value=${live(card.typing?.key === field ? card.typing.text : fmt(slot.temp))}
+                @input=${(e: Event) => {
+                  card.typing = { key: field, text: (e.target as HTMLInputElement).value };
+                }}
+                @blur=${() => {
+                  card.typing = null;
+                  card.requestUpdate();
+                }}
                 @change=${(e: Event) => {
+                  card.typing = null;
                   const v = parseFloat((e.target as HTMLInputElement).value.replace(",", "."));
                   if (!Number.isNaN(v))
                     update(card, entityId, i, { t: slot.t, temp: clamp(card, v) });

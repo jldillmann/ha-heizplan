@@ -136,5 +136,9 @@ describe("heizplanPlanSwitch", () => {
     expect(heizplanPlanSwitch(hass([]), "climate.a")).toBeUndefined();
     expect(heizplanPlanSwitch(hass(["switch.x", "switch.y"]), "climate.a")).toBeUndefined();
     expect(heizplanPlanSwitch(hass(["switch.x"], "unavailable"), "climate.a")).toBeUndefined();
+    // two thermostats, only the other one has an (enabled) switch
+    const two = hass(["switch.x"]);
+    two.entities["climate.b"] = { entity_id: "climate.b", device_id: "d1" };
+    expect(heizplanPlanSwitch(two, "climate.a")).toBeUndefined();
   });
 });

@@ -101,6 +101,8 @@ export class HeizplanCard extends LitElement {
 
   /* UI state (mutated in place, followed by requestUpdate) */
   drafts: Record<string, RoomPlan> = {};
+  /** text of the temperature field being typed in, so that a render does not wipe it */
+  typing: { key: string; text: string } | null = null;
   /** what each draft started from */
   bases: Record<string, PlanBase> = {};
   expanded: Record<string, boolean> = {};
@@ -194,7 +196,16 @@ export class HeizplanCard extends LitElement {
   override connectedCallback(): void {
     super.connectedCallback();
     document.addEventListener("pointerdown", this.closeWeekPick, true);
+    document.addEventListener("visibilitychange", this.writeWaiting);
+    window.addEventListener("pagehide", this.writeWaiting);
   }
+
+  /** The page is hidden or closed: a debounced press must not wait for its timer. */
+  private readonly writeWaiting = (e: Event): void => {
+    if (e.type === "visibilitychange" && document.visibilityState !== "hidden") return;
+    this.manual.sendWaiting();
+    this.pending.flush();
+  };
 
   /** A press outside the week rows closes their details (tap on a phone, where nothing "leaves"). */
   private readonly closeWeekPick = (e: PointerEvent): void => {
@@ -210,6 +221,8 @@ export class HeizplanCard extends LitElement {
   override disconnectedCallback(): void {
     super.disconnectedCallback();
     document.removeEventListener("pointerdown", this.closeWeekPick, true);
+    document.removeEventListener("visibilitychange", this.writeWaiting);
+    window.removeEventListener("pagehide", this.writeWaiting);
     this.manual.flush();
     this.pending.flush();
   }
@@ -431,19 +444,24 @@ export class HeizplanCard extends LitElement {
       // the newest state, also after the question
       send = this.merge(entityId, plan).plan;
     }
+    const sent = send && normPlan(send, this.now);
+    const before = clone(this.drafts[entityId] ?? this.plan(entityId));
     const ok = await this.run(
-      () =>
-        send ? this.api.setPlan(entityId, normPlan(send, this.now)) : this.api.deletePlan(entityId),
+      () => (sent ? this.api.setPlan(entityId, sent) : this.api.deletePlan(entityId)),
       entityId,
     );
     if (!ok) return false;
-    if (finish) {
+    const draft = this.drafts[entityId];
+    const edited = !!draft && JSON.stringify(draft) !== JSON.stringify(before);
+    if (sent && draft && (edited || !finish)) {
+      // what was edited while the save ran stays, the editor too
+      const base = { plan: before, stored: true };
+      this.drafts[entityId] = mergePlan(base, draft, sent, this.now).plan;
+      this.bases[entityId] = { plan: clone(sent), stored: true };
+    } else if (finish) {
       delete this.drafts[entityId];
       delete this.dragHint[entityId];
       this.edit[entityId] = null;
-    } else if (send && this.drafts[entityId]) {
-      this.drafts[entityId] = clone(send);
-      this.bases[entityId] = { plan: clone(send), stored: true };
     }
     this.requestUpdate();
     return true;

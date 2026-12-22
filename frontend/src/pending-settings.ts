@@ -22,6 +22,8 @@ export class PendingSettings {
   /** keys whose value is not sent yet */
   private readonly unsent = new Set<Key>();
   private timer: ReturnType<typeof setTimeout> | undefined;
+  /** writes of a key that have not returned yet */
+  private readonly writing = new Map<Key, number>();
 
   constructor(private readonly host: PendingHost) {}
 
@@ -45,10 +47,15 @@ export class PendingSettings {
     const sent = [...this.unsent].map((key) => [key, this.values.get(key)] as const);
     this.unsent.clear();
     if (!sent.length) return;
+    const count = (by: number): void => {
+      for (const [key] of sent) this.writing.set(key, (this.writing.get(key) ?? 0) + by);
+    };
+    count(1);
     const ok = await this.host.run(() => this.host.api.setSettings(Object.fromEntries(sent)));
+    count(-1);
     // a value pressed again meanwhile is left to its own write
     const current = ([key, value]: readonly [Key, unknown]): boolean =>
-      !this.unsent.has(key) && this.values.get(key) === value;
+      !this.unsent.has(key) && !this.writing.get(key) && this.values.get(key) === value;
     const forget = (entries: typeof sent): void => {
       for (const [key] of entries.filter(current)) this.values.delete(key);
       this.host.requestUpdate();
@@ -67,7 +74,9 @@ export class PendingSettings {
   sync(): void {
     const settings = this.host.data?.settings;
     for (const [key, value] of this.values) {
-      if (!this.unsent.has(key) && same(settings?.[key], value)) this.values.delete(key);
+      // while a write runs, the reported value may be the one before it
+      if (this.unsent.has(key) || this.writing.get(key)) continue;
+      if (same(settings?.[key], value)) this.values.delete(key);
     }
   }
 
