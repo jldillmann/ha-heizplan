@@ -183,10 +183,17 @@ export interface HeatChartData {
   max: number;
 }
 
+/** The temperature units of Home Assistant the curve understands. */
+const TO_CELSIUS: Record<string, (value: number) => number> = {
+  "°C": (value) => value,
+  "°F": (value) => ((value - 32) * 5) / 9,
+};
+
 /**
  * The curve between `from` and `to` from the history rows of the entities, completed
  * by their live states. A value holds until the next change. "unknown" (a blocking
- * proposal) and the flow 0 of a blocking room controller are gaps.
+ * proposal) and the flow 0 of a blocking room controller are gaps. The recorder has the
+ * states in the unit of the entity: converted to °C, a line in another unit is left out.
  */
 export function heatChartData(
   entities: CurveEntities,
@@ -200,14 +207,17 @@ export function heatChartData(
   const values: number[] = [];
   const linesOf = (key: Series): Point[][] => {
     const entity = entities[key];
+    const unit = entity ? states[entity]?.attributes.unit_of_measurement : undefined;
+    // an unavailable entity has no unit: as the integration sends it
+    const toCelsius = TO_CELSIUS[unit ?? "°C"];
     const lines: Point[][] = [];
     let open: Point[] | null = null;
     let held = 0;
-    for (const row of entity ? rowsOf(entity) : []) {
+    for (const row of entity && toCelsius ? rowsOf(entity) : []) {
       const t = Math.min(to, Math.max(from, (row.lu ?? 0) * 1000));
       open?.push({ t, v: held });
       // parseFloat: "unknown", "unavailable" and "" are all no number
-      const v = Number.parseFloat(row.s ?? "");
+      const v = toCelsius?.(Number.parseFloat(row.s ?? "")) ?? NaN;
       if (!Number.isFinite(v) || (key === "foreign" && v === 0)) {
         open = null;
         continue;

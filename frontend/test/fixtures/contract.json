@@ -283,7 +283,8 @@
     "stats",
     "recommendations",
     "spread",
-    "params"
+    "params",
+    "history"
   ],
   "heat_source_values": [
     "flow",

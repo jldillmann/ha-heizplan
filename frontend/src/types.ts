@@ -254,6 +254,8 @@ export interface HeatSource {
   recommendations: Recommendation[];
   spread: number | null;
   params: HeatSourceParams;
+  /** @deprecated always empty, sent for cached 1.2.x cards until 1.4; unused */
+  history: never[];
 }
 
 export interface CardState {
@@ -478,6 +480,7 @@ export const HEAT_SOURCE_KEYS = [
   "recommendations",
   "spread",
   "params",
+  "history",
 ] as const satisfies readonly (keyof HeatSource)[];
 export const HEAT_SOURCE_VALUES_KEYS = [
   "flow",

@@ -170,6 +170,32 @@ describe("chart data of the heat source", () => {
     ]);
   });
 
+  it("converts °F to °C, also the 0 of a blocking controller, and skips other units", () => {
+    const inUnit = (state: string, unit: string): HassEntity => ({
+      ...live(1, state),
+      attributes: { unit_of_measurement: unit },
+    });
+    const data = heatChartData(
+      { flow: "sensor.flow", foreign: "sensor.foreign", return: "sensor.return" },
+      {
+        "sensor.flow": [row(10, "122")],
+        "sensor.foreign": [row(10, "32")],
+        "sensor.return": [row(10, "300")],
+      },
+      {
+        "sensor.flow": inUnit("122", "°F"),
+        "sensor.foreign": inUnit("32", "°F"),
+        "sensor.return": inUnit("300", "K"),
+      },
+      from,
+      now,
+    );
+    expect(data.lines.flow[0]?.map((p) => p.v)).toContain(50);
+    expect(data.lines.foreign).toEqual([]);
+    expect(data.lines.return).toEqual([]);
+    expect([data.min, data.max]).toEqual([50, 50]);
+  });
+
   it("has a default range without data", () => {
     expect(heatChartData({}, {}, {}, from, now)).toMatchObject({ min: 30, max: 50, flame: [] });
   });

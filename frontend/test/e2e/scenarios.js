@@ -97,6 +97,7 @@ function heatSourceFixture(hass, STATE) {
     recommendations: ["short_cycling", "low_spread"],
     spread: 6,
     params: { flow_min: 30, flow_max: 60, flow_base: 40, curve_slope: 1, gain: 10, rise_lead: 30 },
+    history: [],
   };
 }
 /** A running absence (Skiurlaub until Mon 18:00): Badezimmer 18 °C, Wohnzimmer 16 °C, both lowered. */

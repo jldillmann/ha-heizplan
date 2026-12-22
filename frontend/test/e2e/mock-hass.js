@@ -351,7 +351,14 @@ export function createHass(onChange) {
         // the curve of the boiler card asks for several sensors at once
         if (message.entity_ids.length > 1)
           return boilerHistory(message.entity_ids, start, Date.parse(message.end_time));
-        if (id.startsWith("binary_sensor.")) return { [id]: burnerHistory(start) };
+        if (id.startsWith("binary_sensor.")) {
+          // like the recorder: the state at `start`, then the changes until `end`
+          const end = Date.parse(message.end_time);
+          const all = burnerHistory(end - 12 * 3600000);
+          const held = all.filter((r) => r.lu * 1000 <= start).at(-1) ?? all[0];
+          const later = all.filter((r) => r.lu * 1000 > start && r.lu * 1000 <= end);
+          return { [id]: [{ s: held.s, lu: start / 1000 }, ...later] };
+        }
         // a plausible week: Soll steps of the plan, Ist follows it slowly, heating after each rise
         const rows = [];
         const sollAt = (h) => (h < 6 ? 17 : h < 8.5 ? 21 : h < 16.5 ? 18 : h < 22 ? 21.5 : 17);

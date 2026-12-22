@@ -164,6 +164,10 @@ test("tapping a value opens its entity, also with the keyboard", async ({ page }
   await card.getByRole("button", { name: "Raumregler: 55,0 °C" }).click();
   await card.getByRole("button", { name: "Brennerstarts (24 h): 14" }).click();
   await card.getByRole("button", { name: "Mittlere Laufzeit (24 h): 3,8 min" }).click();
+  const value = card.getByRole("button", { name: "Vorlauf: 48,5 °C" });
+  await expect(value).toHaveAttribute("aria-haspopup", "dialog");
+  if (await page.evaluate(() => matchMedia("(pointer: coarse)").matches))
+    expect((await value.boundingBox())?.height).toBeGreaterThanOrEqual(44);
   // no entity for the pump mode
   await expect(card.getByRole("button", { name: /^Pumpe:/ })).toHaveCount(0);
   const opened = (await calls(page)).filter((c) => c.type === "more-info").map((c) => c.entityId);

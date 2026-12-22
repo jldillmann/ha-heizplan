@@ -9,7 +9,7 @@ import { errorText, HeizplanApi, isCompatible } from "./api";
 import { yAxis } from "./chart-data";
 import { pathOf } from "./chart-element";
 import { icon, moreInfo } from "./components";
-import { heizplanEntity, roomName } from "./entities";
+import { heizplanEntities, roomName } from "./entities";
 import { fmt } from "./format";
 import type { HomeAssistant } from "./hass";
 import { HistoryLoader } from "./history-loader";
@@ -105,8 +105,18 @@ const styles = css`
     text-align: left;
     font-weight: inherit;
   }
+  .value {
+    text-decoration: underline dotted var(--hp-text-2);
+    text-underline-offset: 3px;
+  }
   .value:hover {
-    text-decoration: underline;
+    text-decoration-style: solid;
+  }
+  @media (pointer: coarse) {
+    .value {
+      min-height: 44px;
+      margin: 0;
+    }
   }
   .value:focus-visible {
     outline: 2px solid var(--hp-primary);
@@ -265,10 +275,6 @@ export class HeizplanHeatSourceCard extends LitElement {
   range: Range = 4;
   private readonly history = new HistoryLoader(this);
   private signature: unknown[] = [];
-  private lookup?: {
-    registry: HomeAssistant["entities"];
-    entries: Parameters<typeof heizplanEntity>[0];
-  };
   /** the open form of the flow parameters: the values it was opened with and the inputs */
   form: {
     initial: HeatSourceParams;
@@ -345,14 +351,8 @@ export class HeizplanHeatSourceCard extends LitElement {
       );
   }
 
-  private readonly entityOf: EntityOf = (domain, translationKey) => {
-    const registry = this.hass?.entities;
-    if (!registry) return undefined;
-    // searched once per registry, not for every value of every render
-    if (this.lookup?.registry !== registry)
-      this.lookup = { registry, entries: Object.values(registry) };
-    return heizplanEntity(this.lookup.entries, domain, translationKey);
-  };
+  private readonly entityOf: EntityOf = (domain, translationKey) =>
+    this.hass && heizplanEntities(this.hass.entities).get(`${domain}.${translationKey}`);
 
   private curveEntities(): CurveEntities {
     const curve: CurveEntities = {};
@@ -483,11 +483,7 @@ export class HeizplanHeatSourceCard extends LitElement {
   }
 
   private renderControls(source: HeatSource): TemplateResult {
-    const entity = heizplanEntity(
-      Object.values(this.hass?.entities ?? {}),
-      "select",
-      "heat_source_mode",
-    );
+    const entity = this.entityOf("select", "heat_source_mode");
     return html`<div class="topctl">
       ${
         source.mode === "off"
@@ -591,7 +587,8 @@ export class HeizplanHeatSourceCard extends LitElement {
     const history = this.history.data;
     const hint = !Object.keys(curve).length
       ? "Kein Verlauf verfügbar"
-      : !history
+      : // never the rows of another range on this axis
+        history?.windowMs !== this.range * HOUR
         ? "Lädt …"
         : history.rows
           ? null
@@ -680,6 +677,7 @@ function valueButton(value: string, entity: string | undefined, label?: string) 
   return html`<button
     type="button"
     class="value"
+    aria-haspopup="dialog"
     aria-label=${label ? `${label}: ${value}` : value}
     @click=${(e: Event) => {
       moreInfo(e.currentTarget as Element, entity);

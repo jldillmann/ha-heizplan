@@ -97,6 +97,9 @@ class HeatSourceSnapshot:
             "recommendations": [str(r) for r in self.recommendations],
             "spread": round(self.spread, 1) if self.spread is not None else None,
             "params": self.params.as_dict(),
+            # Kept empty for one release so a cached 1.2.x card still renders
+            # (it maps over this list); remove in 1.4.
+            "history": [],
         }
 
 
