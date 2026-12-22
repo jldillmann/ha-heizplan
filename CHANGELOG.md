@@ -15,9 +15,13 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 - Sensor „Steuerung“: was Heizplan im Modus „Aktiv“ gerade tut, mit Grund und gesendetem Vorlauf.
 - Empfehlung: Pumpe auf „durchlaufend“ (d.18), wenn sie nur mit dem Brenner läuft.
 - Thermen-Karte: Modus „Aktiv“ mit Rückfrage, Steuerzustand, Einstellungen der Steuerung.
+- Thermen-Karte: „So entsteht der Vorlauf“ Schritt für Schritt.
+- Thermen-Karte: Live-Vorschau der Vorlauf-Parameter (Kurven je Raumbedarf über der Außentemperatur).
+- Einstellbare Anstiegsbegrenzung (Anstieg höchstens, Anstieg höchstens alle).
 
 ### Geändert
 
+- Empfehlung bei Takten: statt die Teillast (d.00) zu senken – sie begrenzt nur die Höchstleistung – Pumpe auf „durchlaufend“ (d.18) und die Regeln der Steuerung.
 - Ist der Hauptschalter von Heizplan aus, zählt der Bedarf der Thermostate für die Therme weiter (nur ohne geplante Anstiege); der Vorschlag „Heizplan aus“ entfällt.
 
 ## [1.2.4] – 2026-12-22

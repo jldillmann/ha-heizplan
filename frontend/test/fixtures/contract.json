@@ -284,6 +284,7 @@
     "recommendations",
     "spread",
     "params",
+    "outdoor",
     "control",
     "history"
   ],
@@ -304,7 +305,206 @@
     "flow",
     "rooms",
     "kelvin",
-    "total"
+    "total",
+    "parts"
+  ],
+  "heat_source_parts": [
+    "base",
+    "outdoor",
+    "bonus",
+    "low",
+    "high",
+    "flow"
+  ],
+  "heat_source_control": [
+    "status",
+    "why",
+    "flow",
+    "blocked",
+    "adjusted",
+    "basis"
+  ],
+  "flow_vectors": [
+    {
+      "params": {},
+      "outdoor": null,
+      "kelvin": 0.0,
+      "flowset_max": null,
+      "expected": {
+        "base": 40.0,
+        "outdoor": null,
+        "bonus": 0.0,
+        "low": 30.0,
+        "high": 60.0,
+        "flow": 40.0
+      }
+    },
+    {
+      "params": {},
+      "outdoor": null,
+      "kelvin": 1.2,
+      "flowset_max": null,
+      "expected": {
+        "base": 40.0,
+        "outdoor": null,
+        "bonus": 12.0,
+        "low": 30.0,
+        "high": 60.0,
+        "flow": 52.0
+      }
+    },
+    {
+      "params": {},
+      "outdoor": 3.0,
+      "kelvin": 1.2,
+      "flowset_max": null,
+      "expected": {
+        "base": 37.0,
+        "outdoor": 3.0,
+        "bonus": 12.0,
+        "low": 30.0,
+        "high": 60.0,
+        "flow": 49.0
+      }
+    },
+    {
+      "params": {
+        "curve_slope": 1.3
+      },
+      "outdoor": 3.0,
+      "kelvin": 1.2,
+      "flowset_max": null,
+      "expected": {
+        "base": 42.1,
+        "outdoor": 3.0,
+        "bonus": 12.0,
+        "low": 30.0,
+        "high": 60.0,
+        "flow": 54.0
+      }
+    },
+    {
+      "params": {
+        "curve_slope": 1.3
+      },
+      "outdoor": -12.0,
+      "kelvin": 2.0,
+      "flowset_max": null,
+      "expected": {
+        "base": 61.6,
+        "outdoor": -12.0,
+        "bonus": 20.0,
+        "low": 30.0,
+        "high": 60.0,
+        "flow": 60.0
+      }
+    },
+    {
+      "params": {},
+      "outdoor": 25.0,
+      "kelvin": 0.0,
+      "flowset_max": null,
+      "expected": {
+        "base": 15.0,
+        "outdoor": 25.0,
+        "bonus": 0.0,
+        "low": 30.0,
+        "high": 60.0,
+        "flow": 30.0
+      }
+    },
+    {
+      "params": {
+        "gain": 7.5
+      },
+      "outdoor": 0.0,
+      "kelvin": 0.73,
+      "flowset_max": 49.8,
+      "expected": {
+        "base": 40.0,
+        "outdoor": 0.0,
+        "bonus": 5.47,
+        "low": 30.0,
+        "high": 49.8,
+        "flow": 45.5
+      }
+    },
+    {
+      "params": {
+        "flow_min": 50.0
+      },
+      "outdoor": 10.0,
+      "kelvin": 0.0,
+      "flowset_max": 45.0,
+      "expected": {
+        "base": 30.0,
+        "outdoor": 10.0,
+        "bonus": 0.0,
+        "low": 45.0,
+        "high": 45.0,
+        "flow": 45.0
+      }
+    },
+    {
+      "params": {
+        "flow_base": 45.25
+      },
+      "outdoor": null,
+      "kelvin": 0.0,
+      "flowset_max": null,
+      "expected": {
+        "base": 45.25,
+        "outdoor": null,
+        "bonus": 0.0,
+        "low": 30.0,
+        "high": 60.0,
+        "flow": 45.0
+      }
+    },
+    {
+      "params": {
+        "flow_base": 45.75
+      },
+      "outdoor": null,
+      "kelvin": 0.0,
+      "flowset_max": null,
+      "expected": {
+        "base": 45.75,
+        "outdoor": null,
+        "bonus": 0.0,
+        "low": 30.0,
+        "high": 60.0,
+        "flow": 46.0
+      }
+    },
+    {
+      "params": {},
+      "outdoor": null,
+      "kelvin": -1.0,
+      "flowset_max": null,
+      "expected": {
+        "base": 40.0,
+        "outdoor": null,
+        "bonus": 0.0,
+        "low": 30.0,
+        "high": 60.0,
+        "flow": 40.0
+      }
+    },
+    {
+      "params": {},
+      "outdoor": null,
+      "kelvin": 5.0,
+      "flowset_max": 62.3,
+      "expected": {
+        "base": 40.0,
+        "outdoor": null,
+        "bonus": 50.0,
+        "low": 30.0,
+        "high": 60.0,
+        "flow": 60.0
+      }
+    }
   ],
   "heat_source_foreign": [
     "at",
@@ -330,7 +530,9 @@
     "block_min",
     "min_burn",
     "lower_below",
-    "lower_max"
+    "lower_max",
+    "ramp_step",
+    "ramp_every"
   ],
   "heat_source_params_meta": {
     "flow_min": {
@@ -415,6 +617,20 @@
       "minimum": 0.0,
       "maximum": 60.0,
       "step": 5.0,
+      "unit": "min"
+    },
+    "ramp_step": {
+      "default": 5.0,
+      "minimum": 0.0,
+      "maximum": 20.0,
+      "step": 0.5,
+      "unit": "K"
+    },
+    "ramp_every": {
+      "default": 10.0,
+      "minimum": 1.0,
+      "maximum": 60.0,
+      "step": 1.0,
       "unit": "min"
     }
   },

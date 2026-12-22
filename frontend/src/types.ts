@@ -217,7 +217,24 @@ export interface HeatSourceProposal {
   kelvin: number;
   /** summed demand of all heated rooms in K */
   total: number;
+  /** null without demand */
+  parts: HeatSourceFlowParts | null;
 }
+
+/** `logic.FlowParts`: how the flow comes about */
+export interface HeatSourceFlowParts {
+  /** heating curve with an outdoor temperature, else the base value */
+  base: number;
+  outdoor: number | null;
+  /** gain x demand of the neediest room */
+  bonus: number;
+  low: number;
+  high: number;
+  flow: number;
+}
+
+/** what changed the proposed flow (`command.Command.adjusted`) */
+export type ControlAdjusted = "start" | "ramp" | "lockout" | "limit";
 
 /** What the active control does now; `flow` null: nothing released */
 export interface HeatSourceControl {
@@ -225,6 +242,9 @@ export interface HeatSourceControl {
   why: ControlWhy;
   flow: number | null;
   blocked: boolean;
+  adjusted: ControlAdjusted | null;
+  /** the start floor, or the flow sent before */
+  basis: number | null;
 }
 
 /** `SetMode` of another controller on the bus */
@@ -256,6 +276,8 @@ export interface HeatSourceParams {
   min_burn: number;
   lower_below: number;
   lower_max: number;
+  ramp_step: number;
+  ramp_every: number;
 }
 
 export interface HeatSourceParamMeta {
@@ -280,6 +302,8 @@ export const HEAT_SOURCE_PARAMS_META = {
   min_burn: { default: 10, minimum: 0, maximum: 30, step: 1, unit: "min" },
   lower_below: { default: 0.3, minimum: 0, maximum: 2, step: 0.1, unit: "K" },
   lower_max: { default: 15, minimum: 0, maximum: 60, step: 5, unit: "min" },
+  ramp_step: { default: 5, minimum: 0, maximum: 20, step: 0.5, unit: "K" },
+  ramp_every: { default: 10, minimum: 1, maximum: 60, step: 1, unit: "min" },
 } as const satisfies Record<keyof HeatSourceParams, HeatSourceParamMeta>;
 
 export interface HeatSource {
@@ -295,6 +319,8 @@ export interface HeatSource {
   recommendations: Recommendation[];
   spread: number | null;
   params: HeatSourceParams;
+  /** outdoor temperature of the settings' sensor; null: none chosen or unknown */
+  outdoor: number | null;
   /** null outside the mode active */
   control: HeatSourceControl | null;
   /** @deprecated always empty, sent for cached 1.2.x cards until 1.4; unused */
@@ -523,6 +549,7 @@ export const HEAT_SOURCE_KEYS = [
   "recommendations",
   "spread",
   "params",
+  "outdoor",
   "control",
   "history",
 ] as const satisfies readonly (keyof HeatSource)[];
@@ -544,7 +571,24 @@ export const HEAT_SOURCE_PROPOSAL_KEYS = [
   "rooms",
   "kelvin",
   "total",
+  "parts",
 ] as const satisfies readonly (keyof HeatSourceProposal)[];
+export const HEAT_SOURCE_PARTS_KEYS = [
+  "base",
+  "outdoor",
+  "bonus",
+  "low",
+  "high",
+  "flow",
+] as const satisfies readonly (keyof HeatSourceFlowParts)[];
+export const HEAT_SOURCE_CONTROL_KEYS = [
+  "status",
+  "why",
+  "flow",
+  "blocked",
+  "adjusted",
+  "basis",
+] as const satisfies readonly (keyof HeatSourceControl)[];
 export const HEAT_SOURCE_FOREIGN_KEYS = [
   "at",
   "flow",
@@ -570,6 +614,8 @@ export const HEAT_SOURCE_PARAMS_KEYS = [
   "min_burn",
   "lower_below",
   "lower_max",
+  "ramp_step",
+  "ramp_every",
 ] as const satisfies readonly (keyof HeatSourceParams)[];
 export const HEAT_SOURCE_ENUMS = {
   mode: ["off", "observe", "active"],
@@ -628,6 +674,8 @@ export const KEY_CHECKS: Record<string, true> = {
   heat_source: true satisfies Exact<HeatSource, typeof HEAT_SOURCE_KEYS>,
   heat_source_values: true satisfies Exact<HeatSourceValues, typeof HEAT_SOURCE_VALUES_KEYS>,
   heat_source_proposal: true satisfies Exact<HeatSourceProposal, typeof HEAT_SOURCE_PROPOSAL_KEYS>,
+  heat_source_parts: true satisfies Exact<HeatSourceFlowParts, typeof HEAT_SOURCE_PARTS_KEYS>,
+  heat_source_control: true satisfies Exact<HeatSourceControl, typeof HEAT_SOURCE_CONTROL_KEYS>,
   heat_source_foreign: true satisfies Exact<HeatSourceForeign, typeof HEAT_SOURCE_FOREIGN_KEYS>,
   heat_source_stats: true satisfies Exact<HeatSourceStats, typeof HEAT_SOURCE_STATS_KEYS>,
   heat_source_params: true satisfies Exact<HeatSourceParams, typeof HEAT_SOURCE_PARAMS_KEYS>,
