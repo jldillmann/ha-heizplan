@@ -171,7 +171,9 @@ describe("pipes", () => {
     expect(waterFlows(true, source(null, true))).toBe(true);
     expect(waterFlows(true, source(null, false))).toBe(false);
     expect(waterFlows(true, source(null, null))).toBe(false);
-    expect(waterFlows(false, source(true, true))).toBe(false);
+    // the pump runs on (run-on, block time): water moves though no room heats
+    expect(waterFlows(false, source(true, false))).toBe(true);
+    expect(waterFlows(false, source(false, true))).toBe(false);
   });
 
   const tile = (
