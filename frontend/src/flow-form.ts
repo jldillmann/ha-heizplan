@@ -146,7 +146,7 @@ export class HeizplanFlowForm extends LitElement {
       <div class="pgrid">
         <div>
           ${HEAT_SOURCE_PARAMS_KEYS.filter((key) => !CONTROL_HELP[key]).map(field)}
-          <h4>Steuerung (nur im Modus Aktiv)</h4>
+          <h4>Steuerung (beim Beobachten im Probelauf)</h4>
           ${HEAT_SOURCE_PARAMS_KEYS.filter((key) => CONTROL_HELP[key]).map(field)}
         </div>
         ${renderPreview(source, params)}

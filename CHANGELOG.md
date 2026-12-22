@@ -12,12 +12,17 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 - Therme: Probelauf – in „Beobachten“ rechnet die Steuerung mit und zeigt, was sie senden würde, ohne zu senden (Sensor „Steuerung“, neuer Sensor „Vorlauf der Steuerung“).
 - Therme: Einstellung „Vorlauf halten nach Brennerstart“ (standardmäßig aus): Heizplan senkt den Vorlauf in den ersten Minuten eines Brennerlaufs nicht, damit die Therme nicht abschaltet statt herunterzuregeln.
 - Diagnose: die letzten Ereignisse der Steuerung und die letzten Brennerläufe.
+- Karten: Störungen und Fühlertests der Therme (S.53, S.54, S.96, S.98) und niedriger Wasserdruck (unter 0,8 bar) stehen als Hinweis oben.
+- Thermen-Karte: Der Probelauf steht im Klartext da, auch in „So entsteht der Vorlauf“; der Verlauf zeigt den Vorlauf der Steuerung.
+- Übersicht: Ein Tipp auf einen Raum öffnet die Better-Thermostat-Karte im Dialog, wenn sie installiert ist (Option `room_dialog`).
 
 ### Geändert
 
 - „Vorheizen vor geplantem Anstieg“ und „Absenken unter Gesamtbedarf“ sind standardmäßig aus (0). Bestehende Einrichtungen werden umgestellt, wenn dort noch die alten Vorgaben (30 min, 0,3 K) stehen.
 - Startvorlauf höchstens 5 K über dem Vorschlag und nur, wenn das Wasser kälter ist als der Vorschlag.
 - Beim Vorheizen zählt als Bedarf, was dem Raum bis zum neuen Ziel fehlt, nicht die Höhe des Sprungs.
+- Sendet Heizplan nichts, nennt die Karte den Grund samt Raum und dass die Therme erst nach 9–16 Minuten ihrem Drehknopf folgt.
+- Beim Aktivschalten wird an den Drehknopf erinnert (Rückfall und Obergrenze); „Vorheizen vor geplantem Anstieg“ hat einen Hilfetext.
 
 ### Behoben
 
@@ -37,6 +42,7 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 - Vorheizen zählt im Diagramm und in der Statistik als Heizen.
 - Lange offene Fenster und Türen werden in Stunden oder Tagen angezeigt.
 - Die Heizstatistik zählt am Tag der Zeitumstellung im Frühjahr höchstens 23 Stunden.
+- Übersicht: Auf schmalen Karten sprangen die Striche der Leitungen einmal je Durchlauf.
 
 ## [1.3.0] – 2026-12-22
 

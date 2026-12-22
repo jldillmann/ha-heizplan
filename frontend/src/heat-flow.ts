@@ -74,10 +74,10 @@ const short = (value: number): string =>
 /** "3,0", "(−5,0)" */
 const operand = (value: number): string => (value < 0 ? `(−${fmt(-value)})` : fmt(value));
 
-/** What the active control made of the proposed flow; null: nothing. */
+/** What the control (in observe: its dry run) made of the proposed flow; null: nothing. */
 function adjustStep(source: HeatSource, proposed: number): Step | null {
   const { control, params } = source;
-  if (source.mode !== "active" || control?.flow == null) return null;
+  if (control?.flow == null) return null;
   const { flow, why, adjusted, basis } = control;
   const step = (name: string, formula: string): Step => ({
     id: "adjust",
@@ -117,7 +117,8 @@ export function flowSteps(source: HeatSource, room: string | undefined): Steps |
   const { base, outdoor, bonus, low, high, flow } = parts;
   const sum = base + bonus;
   const active = source.mode === "active";
-  const result = active ? (control?.flow ?? null) : flow;
+  // the control also runs (dry) while observing
+  const result = control ? control.flow : active ? null : flow;
   const adjust = adjustStep(source, flow);
   const flowset = device.flowset_max;
   const limit =
@@ -164,7 +165,7 @@ export function flowSteps(source: HeatSource, room: string | undefined): Steps |
     ...(adjust ? [adjust] : []),
     {
       id: "result",
-      name: active ? "Gesendet" : "Vorschlag",
+      name: active ? "Gesendet" : control ? "Würde senden" : "Vorschlag",
       formula: "",
       value: result === null ? "nichts" : degrees(result),
       from: lo,

@@ -82,7 +82,7 @@ test("active mode shows what the control does, above the proposal", async ({ pag
   ]);
   await card.getByRole("button", { name: "Vorlauf-Parameter ändern" }).click();
   const form = card.getByRole("form", { name: "Vorlauf-Parameter" });
-  await expect(form.getByText("Steuerung (nur im Modus Aktiv)")).toBeVisible();
+  await expect(form.getByText("Steuerung (beim Beobachten im Probelauf)")).toBeVisible();
   await expect(form.getByLabel("Mindest-Brenndauer")).toHaveValue("10");
   await form.getByLabel("Absenken unter Gesamtbedarf").fill("5");
   await form.getByRole("button", { name: "Speichern" }).click();
@@ -423,3 +423,58 @@ for (const { scenario, title, now, then, box } of [
     await expect(form.getByRole("status")).toContainText(box);
   });
 }
+
+test("observe mode says what the dry run would do", async ({ page }) => {
+  await open(page, "heat-source-dry");
+  const card = page.locator("heizplan-heat-source-card");
+  await expect(card.getByText("Probelauf: würde mit 45,0 °C heizen")).toBeVisible();
+  await expect(card.locator('.sname[data-step="adjust"]')).toContainText("Anstieg begrenzt");
+  await expect(card.locator('.sname[data-step="result"]')).toContainText("Würde senden");
+  await expect(card.locator(".legend").getByText("Vorlauf der Steuerung")).toBeVisible();
+  // steps with a gap while nothing would be sent
+  await expect(card.locator("path.hcontrol")).toHaveCount(2);
+  const chart = card.locator("svg.csvg");
+  const box = await chart.boundingBox();
+  if (!box) throw new Error("no chart");
+  await chart.dispatchEvent("pointermove", {
+    clientX: box.x + box.width - 12,
+    clientY: box.y + 40,
+    pointerType: "mouse",
+  });
+  await expect(card.getByRole("tooltip")).toContainText("Vorlauf der Steuerung 45,0 °C");
+});
+
+test("faults and silence are named", async ({ page }) => {
+  await open(page, "heat-source-fault");
+  const card = page.locator("heizplan-heat-source-card");
+  const alerts = card.getByRole("alert");
+  await expect(alerts).toHaveCount(2);
+  await expect(alerts.first()).toContainText(
+    "S.54 Wartezeit wegen Wassermangel (Temperatur steigt zu schnell). Heizplan gibt frühestens 30 Minuten nach Ende wieder frei.",
+  );
+  await expect(alerts.last()).toContainText("Wasserdruck niedrig (0,6 bar) – Wasser nachfüllen");
+
+  await open(page, "heat-source-silent");
+  await expect(
+    card.getByText("Steuerung: Sendet nichts – Raum nicht erreichbar (Badezimmer)"),
+  ).toBeVisible();
+  await expect(
+    card.getByText("Therme folgt erst nach 9–16 Minuten wieder ihrem Drehknopf"),
+  ).toBeVisible();
+  await expect(card.getByRole("alert")).toHaveCount(0);
+});
+
+test("works against a running 1.3.0 backend", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await open(page, "heat-source-old");
+  const card = page.locator("heizplan-heat-source-card");
+  await expect(card.getByText("Steuerung: Sendet nichts – Raum nicht erreichbar")).toBeVisible();
+  await expect(card.getByText("Probelauf")).toHaveCount(0);
+  await card.getByRole("button", { name: "Vorlauf-Parameter ändern" }).click();
+  const form = card.getByRole("form", { name: "Vorlauf-Parameter" });
+  await form.getByLabel("Mindest-Brenndauer").fill("12");
+  await form.getByRole("button", { name: "Speichern" }).click();
+  await expect(form).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
