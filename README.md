@@ -57,12 +57,12 @@ Heizplan kann die Therme über [ebusd](https://github.com/john30/ebusd) mitlesen
 **Modi** (Entität „Thermensteuerung“ oder Schalter in der Karte):
 
 - **Aus:** Heizplan liest und steuert die Therme nicht.
-- **Beobachten:** Heizplan liest die Werte, berechnet den Vorschlag aus dem Wärmebedarf der Räume und zählt die Brennerläufe. Er sendet nichts an die Therme.
+- **Beobachten:** Heizplan liest die Werte, berechnet den Vorschlag aus dem Wärmebedarf der Räume und zählt die Brennerläufe. Er sendet nichts an die Therme. Die Steuerung läuft dabei als **Probelauf** mit: Die Sensoren „Steuerung“ und „Vorlauf der Steuerung“ zeigen, was Heizplan im Modus „Aktiv“ senden würde.
 - **Aktiv:** Heizplan gibt der Therme Vorlauf und Sperre vor, so wie es sonst der Raumregler tut (Nachricht `SetMode`, alle 2 Minuten wiederholt). Nur aus „Beobachten“ heraus und nur, wenn kein anderer Regler sendet.
 
 ### Modus „Aktiv“ einrichten
 
-1. **Raumregler vom Bus nehmen.** Ein Raumregler wie der VRT 350 sendet alle paar Sekunden seine eigenen Vorgaben und würde Heizplan überschreiben. Klemme ihn an der Therme ab. Sendet er trotzdem (wieder), geht Heizplan sofort auf „Beobachten“ zurück, meldet einen Reparaturhinweis und schickt eine Benachrichtigung.
+1. **Raumregler vom Bus nehmen.** Ein Raumregler wie der VRT 350 sendet alle paar Sekunden seine eigenen Vorgaben und würde Heizplan überschreiben. Klemme ihn an der Therme ab. Sendet er trotzdem (wieder), geht Heizplan nach der zweiten fremden Vorgabe auf „Beobachten“ zurück, meldet einen Reparaturhinweis und schickt eine Benachrichtigung.
 2. **ebusd schreiben lassen:** In der Konfiguration des ebusd-Add-ons unter `commandline_options` die Zeile `- --accesslevel=*` ergänzen und ebusd neu starten. Ohne diese Option verwirft ebusd die Vorgaben ohne Meldung; Heizplan merkt das am fehlenden Echo, geht auf „Beobachten“ zurück und meldet es. Achtung: Damit darf jeder, der auf deinen MQTT-Broker schreiben kann, auch Einstellungen der Therme ändern – der Broker gehört ins Heimnetz und braucht ein Passwort.
 3. **Drehknopf der Therme** auf den höchsten Vorlauf stellen, den du zulassen willst: Er ist Obergrenze und Rückfall. Nie an den linken Anschlag (Sommerbetrieb, keine Heizung).
 4. **Empfohlen: Pumpe auf „durchlaufend“** (Vaillant d.18 = 1, von Hand oder durch den Heizungsbauer). Dann läuft die Pumpe, solange Heizplan freigibt, statt nur mit dem Brenner – das verlängert die Läufe und verteilt die Wärme.
@@ -70,15 +70,17 @@ Heizplan kann die Therme über [ebusd](https://github.com/john30/ebusd) mitlesen
 
 **Wann Heizplan freigibt:** Ob ein Raum Wärme braucht, entscheidet Better Thermostat. Heizplan gibt die Therme frei, sobald ein Raum heizt, und sperrt sie, wenn keiner mehr heizt. Gegen Takten (viele kurze Brennerläufe) gibt es einstellbare Regeln:
 
-- **Mindest-Sperrzeit nach dem Heizen** (Standard 20 min): erst danach wieder freigeben. Ein geplanter Anstieg darf sie verkürzen.
+- **Mindest-Sperrzeit nach dem Heizen** (Standard 20 min): erst danach wieder freigeben. Ein geplanter Anstieg darf sie verkürzen, ein Boost nicht. Endet der Bedarf nur für einen Moment (bis 1 Minute, nach einem geplanten Anstieg bis 5 Minuten), heizt Heizplan durch.
 - **Mindest-Brenndauer** (10 min, 0 = aus): ein Brennerlauf wird erst gesperrt, wenn er so lange gebrannt hat.
-- **Absenken unter Gesamtbedarf** (0,3 K, 0 = aus) und **Absenken höchstens** (15 min): Ist der Bedarf aller Räume zusammen klein, schickt Heizplan nur noch den Mindest-Vorlauf, damit die Therme herunterregelt, bevor die Räume ihr Ziel erreichen. Ist das Ziel nach der eingestellten Zeit noch nicht erreicht, kommt wieder der normale Vorlauf.
+- **Vorlauf halten nach Brennerstart** (Standard 0 = aus): so viele Minuten senkt Heizplan den Vorlauf nicht. Die Therme schaltet ab, sobald das Wasser 5 K wärmer ist als die Vorgabe – ein Sprung nach unten kann einen Lauf deshalb beenden.
+- **Absenken unter Gesamtbedarf** (Standard 0 = aus) und **Absenken höchstens** (15 min): zusätzlich zum Vorlauf, der ohnehin mit dem Bedarf sinkt. Ist der Bedarf aller Räume zusammen klein, schickt Heizplan nur noch den Mindest-Vorlauf, damit die Therme herunterregelt, bevor die Räume ihr Ziel erreichen. Ist das Ziel nach der eingestellten Zeit noch nicht erreicht, kommt wieder der normale Vorlauf.
 - **Mindestbedarf** (0 = Better Thermostat entscheidet allein) und **Sammelzeit** (20 min): Freigabe erst ab dieser Summe an Kelvin – oder wenn ein Raum schon so lange anfordert.
 - **Anstieg höchstens** (5 K, 0 = unbegrenzt) und **Anstieg höchstens alle** (10 min): so schnell hebt Heizplan den gesendeten Vorlauf an; sinken darf er sofort.
+- **Vorheizen vor geplantem Anstieg** (Standard 0 = aus): so viele Minuten vor einem geplanten Temperaturanstieg gibt Heizplan die Therme schon frei.
 - Zwischen Heizen und Sperren liegen immer mindestens 5 Minuten; in der Sperr- und Nachlaufzeit der Therme hebt Heizplan den Vorlauf nicht an; nach einer Störung der Therme (z. B. Wassermangel) gibt Heizplan 30 Minuten lang nicht frei.
 
 **Sicherheit:** Sind die Werte der Therme veraltet, die Verbindung weg, ein Raum länger als 10 Minuten nicht erreichbar oder hat die Therme ihren Frostschutz aktiv, sendet Heizplan nichts. Die Therme folgt dann nach 9–16 Minuten wieder ihrem Drehknopf und heizt; die Thermostate regeln die Räume über ihre Ventile weiter. Dasselbe passiert, wenn Home Assistant ausfällt oder du auf „Beobachten“ bzw. „Aus“ schaltest – eine zuletzt gesendete Sperre gilt bis dahin noch. Ist der Hauptschalter von Heizplan aus, gibt Heizplan die Therme weiter nach dem Bedarf der Thermostate frei, nur ohne geplante Anstiege.
-**Entitäten** (am Gerät „Therme“): Thermensteuerung, Steuerung (was Heizplan im Modus „Aktiv“ gerade tut, mit Grund und gesendetem Vorlauf), Vorlauf-Vorschlag, Vorschlag (Begründung), Brennerstarts 24 h, Brennerlaufzeit (Mittel 24 h), Verbindung zur Therme, Brenner und Heizungspumpe.
+**Entitäten** (am Gerät „Therme“): Thermensteuerung, Steuerung (was Heizplan im Modus „Aktiv“ gerade tut bzw. beim Beobachten tun würde, mit Grund), Vorlauf der Steuerung (dessen Vorlauf), Vorlauf-Vorschlag, Vorschlag (Begründung), Brennerstarts 24 h, Brennerlaufzeit (Mittel 24 h), Verbindung zur Therme, Brenner und Heizungspumpe.
 
 **Vorlauf-Parameter ändern:** Administratoren öffnen mit dem Zahnrad in der Thermen-Karte ein Formular für „Vorlauf mindestens“, „Vorlauf höchstens“, Grundwert, Steigung der Heizkurve, Zuschlag je Kelvin Raumbedarf, Vorlaufzeit vor geplantem Anstieg sowie die Regeln der Steuerung (siehe oben). Gespeichert wird nur, was geändert wurde; die Werte gelten sofort, ohne Neuladen. In Automationen geht dasselbe mit der Aktion `heizplan.set_heat_source_params` (nur Administratoren, alle Felder optional). Die ⓘ-Knöpfe der Karte erklären die Begriffe.
 

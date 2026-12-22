@@ -7,6 +7,28 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 
 ## [Unreleased]
 
+### Hinzugefügt
+
+- Therme: Probelauf – in „Beobachten“ rechnet die Steuerung mit und zeigt, was sie senden würde, ohne zu senden (Sensor „Steuerung“, neuer Sensor „Vorlauf der Steuerung“).
+- Therme: Einstellung „Vorlauf halten nach Brennerstart“ (standardmäßig aus): Heizplan senkt den Vorlauf in den ersten Minuten eines Brennerlaufs nicht, damit die Therme nicht abschaltet statt herunterzuregeln.
+- Diagnose: die letzten Ereignisse der Steuerung und die letzten Brennerläufe.
+
+### Geändert
+
+- „Vorheizen vor geplantem Anstieg“ und „Absenken unter Gesamtbedarf“ sind standardmäßig aus (0). Bestehende Einrichtungen werden umgestellt, wenn dort noch die alten Vorgaben (30 min, 0,3 K) stehen.
+- Startvorlauf höchstens 5 K über dem Vorschlag und nur, wenn das Wasser kälter ist als der Vorschlag.
+- Beim Vorheizen zählt als Bedarf, was dem Raum bis zum neuen Ziel fehlt, nicht die Höhe des Sprungs.
+
+### Behoben
+
+- Therme: Ein mehrfach oder über Kreuz ankommendes eigenes Echo galt als fremder Regler und beendete „Aktiv“. Jetzt zählt erst die zweite unerklärte Vorgabe innerhalb einer Minute.
+- Therme: Fehlende Echos zählen nur noch, wenn sonst Werte ankommen; ein Neustart von ebusd beendet „Aktiv“ nicht mehr.
+- Therme: Eine kurze Lücke im Bedarf sperrte die Therme sofort für die Mindest-Sperrzeit.
+- Therme: Ein kurz nicht erreichbarer Raum beendete die Heizphase; ein entfernter Raum hielt die Steuerung an.
+- Therme: Absenken griff schon in den ersten Minuten eines Brennerlaufs und bei Räumen, die nie viel Bedarf hatten.
+- Eine Schaltzeit konnte verloren gehen, wenn im selben Moment ein anderer Raum neu berechnet wurde.
+- Beim Entfernen der Therme verschwinden ihre Reparaturhinweise.
+
 ## [1.3.0] – 2026-12-22
 
 ### Hinzugefügt

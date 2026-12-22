@@ -87,6 +87,12 @@ async def async_get_config_entry_diagnostics(
     runtime["climate_failing"] = coordinator.writer.failing
     runtime["issues"] = _issues(hass)
     runtime["holiday_calendar"] = _holidays(hass, coordinator)
+    if (source := coordinator.heat_source) is not None:
+        runtime["heat_source_control"] = source.writer.diagnostics()
+        runtime["heat_source_runs"] = [
+            {"start": r.start.isoformat(), "end": r.end.isoformat() if r.end else None}
+            for r in source.reader.runs()[-100:]
+        ]
     integration = await async_get_integration(hass, DOMAIN)
     runtime["versions"] = {
         "integration": str(integration.version or ""),
