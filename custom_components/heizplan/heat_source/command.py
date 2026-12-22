@@ -17,6 +17,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 from enum import StrEnum
+import math
 from typing import Final
 
 from .logic import FlowParams, Proposal, Reason
@@ -31,6 +32,9 @@ START_FLOOR_FOR: Final = 600.0  # ... for this long, so the first run has room t
 LOCKOUT_HOLD_MAX: Final = 1800.0  # s at most without raising during post-run/anti-cycle
 FAULT_HOLD: Final = 1800.0  # s without a new release after a boiler fault
 ECHO_WINDOW: Final = 10.0  # s in which ebusd republishes what we sent
+LATE_ECHO: Final = 60.0  # s in which a late echo of our last send is still ours, once
+LOWER_NOT_BEFORE: Final = 600.0  # s of a heating phase before the flow may be lowered
+STEP: Final = 0.5  # K: what the boiler takes (flowtempdesired in half degrees)
 ECHO_MISSES: Final = 3  # sends without an echo in a row: writing does not work
 BLOCK_FLOW: Final = 0.0  # what a controller sends with heating blocked
 
@@ -149,9 +153,12 @@ def command(
             state = replace(
                 state, phase="heat", phase_since=now, flow=None, raised_at=None, start_floor=floor
             )
+        lowered, state = (
+            _lowered(proposal, inp, params, state, now) if why is Why.DEMAND else (None, state)
+        )
+        if lowered is not None:
+            return _due(Command(status, Why.LOWERED, flow=lowered), state, now)
         flow, state = _flow(proposal, inp, params, state, now)
-        if why is Why.DEMAND:
-            flow, why, state = _lowered(proposal, params, state, now, flow)
         return _due(Command(status, why, flow=flow), state, now)
     if state.phase == "heat":  # minimum block time and dwell only after heating
         state = replace(state, phase="block", phase_since=now, flow=None, lowered_since=None)
@@ -211,23 +218,25 @@ def _ending(
 
 
 def _lowered(
-    proposal: Proposal, params: FlowParams, state: WriterState, now: float, flow: float
-) -> tuple[float, Why, WriterState]:
+    proposal: Proposal, inp: Inputs, params: FlowParams, state: WriterState, now: float
+) -> tuple[float | None, WriterState]:
     """Little demand left in the whole house: send the minimum flow, so the boiler throttles
     down before the rooms reach their targets instead of overshooting. Not in the first
-    ``min_burn`` minutes of a phase; for at most ``lower_max`` minutes, then the normal flow
-    again (the rooms must still reach their targets: Better Thermostat decides)."""
+    :data:`LOWER_NOT_BEFORE` of a phase; for at most ``lower_max`` minutes, then the normal
+    flow again, rising as any rise (the rooms must still reach their targets). ``None``:
+    not lowered."""
     if params.lower_below <= 0 or proposal.total > params.lower_below:
-        return flow, Why.DEMAND, replace(state, lowered_since=None)
+        return None, replace(state, lowered_since=None)
     since = state.phase_since if state.phase_since is not None else now
-    if now - since < params.min_burn * 60:
-        return flow, Why.DEMAND, state
+    if now - since < LOWER_NOT_BEFORE:
+        return None, state
     lowered = state.lowered_since if state.lowered_since is not None else now
     state = replace(state, lowered_since=lowered)
     if now - lowered >= params.lower_max * 60:
-        return flow, Why.DEMAND, state
-    low = min(params.flow_min, flow)
-    return low, Why.LOWERED, replace(state, flow=low)
+        return None, state
+    cap = inp.flow_cap if inp.flow_cap is not None else params.flow_max
+    low = _step(min(params.flow_min, cap), down=True)
+    return low, replace(state, flow=low)
 
 
 def _flow(
@@ -244,7 +253,7 @@ def _flow(
         and now - state.phase_since < START_FLOOR_FOR
     ):
         target = max(target, state.start_floor)
-    target = min(cap, max(low, target))
+    target = _step(min(cap, max(low, target)), down=target >= cap)
     last = state.flow
     if last is None:
         return target, replace(state, flow=target, raised_at=now)
@@ -259,6 +268,11 @@ def _flow(
         return last, state
     flow = min(target, last + RAMP_STEP)
     return flow, replace(state, flow=flow, raised_at=now)
+
+
+def _step(flow: float, *, down: bool = False) -> float:
+    """A flow the boiler takes as it is (half degrees), never above a cap (``down``)."""
+    return (math.floor(flow / STEP) if down else round(flow / STEP)) * STEP
 
 
 def _due(cmd: Command, state: WriterState, now: float) -> tuple[Command, WriterState]:
@@ -281,11 +295,14 @@ def payload(cmd: Command) -> tuple[float, bool]:
 
 @dataclass(frozen=True, slots=True)
 class Echo:
-    """Our sends and their echoes: each send may be answered by exactly one ``SetMode``
-    with the same content within :data:`ECHO_WINDOW`."""
+    """Our sends and their echoes. Each send may be answered by one ``SetMode`` with the
+    same content: within :data:`ECHO_WINDOW` it confirms the send, later (up to
+    :data:`LATE_ECHO`, once) it is still ours but late. Anything else is foreign: a room
+    controller repeats its telegram every ~10 s, so it shows even with the same content."""
 
     pending: tuple[float, bool, float] | None = None  # flow, blocked, sent at
-    misses: int = 0  # sends in a row whose echo did not come
+    misses: int = 0  # sends in a row whose echo did not come in time
+    last: tuple[float, bool, float] | None = None  # last send whose echo may still come late
 
     @property
     def broken(self) -> bool:
@@ -294,23 +311,35 @@ class Echo:
 
     def sending(self, flow: float, blocked: bool, now: float) -> Echo:
         """A new send; an older one still waiting for its echo counts as missed."""
-        return Echo((flow, blocked, now), self.misses + (1 if self.pending else 0))
+        send = (flow, blocked, now)
+        return Echo(send, self.misses + (1 if self.pending else 0), send)
+
+    def unsent(self, at: float) -> Echo:
+        """The send at ``at`` was not handed over: expect no echo for it."""
+        if self.pending is not None and self.pending[2] == at:
+            return Echo(None, self.misses, None)
+        return self
 
     def seen(self, flow: float | None, blocked: bool, now: float) -> tuple[bool, Echo]:
-        """A ``SetMode`` on the bus: (ours?, next state). Anything else is foreign."""
-        pending = self.pending
+        """A ``SetMode`` on the bus: (ours?, next state)."""
+        pending, last = self.pending, self.last
         if (
             pending is not None
             and now - pending[2] <= ECHO_WINDOW
-            and blocked == pending[1]
-            and flow is not None
-            and abs(flow - pending[0]) < 0.05
+            and _same(pending, flow, blocked)
         ):
-            return True, Echo(None, 0)
+            return True, Echo(None, 0, None)
+        if last is not None and now - last[2] <= LATE_ECHO and _same(last, flow, blocked):
+            # late, but it reached the boiler: writing works
+            return True, Echo(None if pending is last else pending, 0, None)
         return False, self
 
     def expire(self, now: float) -> Echo:
         """A pending send without its echo after :data:`ECHO_WINDOW` is missed."""
         if self.pending is not None and now - self.pending[2] > ECHO_WINDOW:
-            return Echo(None, self.misses + 1)
+            return Echo(None, self.misses + 1, self.last)
         return self
+
+
+def _same(send: tuple[float, bool, float], flow: float | None, blocked: bool) -> bool:
+    return flow is not None and blocked == send[1] and abs(_step(flow) - _step(send[0])) < 0.01

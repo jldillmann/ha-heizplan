@@ -5,7 +5,6 @@ import {
   burnerAt,
   missedText,
   controlText,
-  MODE_ERRORS,
   pumpModeLabel,
   smoothPath,
   paramChanges,
@@ -20,7 +19,6 @@ import {
 import type { HassEntity } from "../../src/hass";
 import type { HistoryRow } from "../../src/stats-calc";
 import type { ControlStatus, ControlWhy, HeatSourceProposal } from "../../src/types";
-import de from "../../../custom_components/heizplan/translations/de.json";
 
 const proposal = (
   reason: HeatSourceProposal["reason"],
@@ -70,11 +68,6 @@ describe("texts of the heat source card", () => {
     expect(text("fault", "boiler_fault")).toBe("Störung der Therme – keine Freigabe");
     for (const why of ["disconnected", "no_rooms", "room_offline"] as const)
       expect(text("silent", why)).not.toContain(why);
-  });
-
-  it("words the errors of the mode like the translations of the integration", () => {
-    for (const [key, message] of Object.entries(MODE_ERRORS))
-      expect(message).toBe(de.exceptions[key as keyof typeof de.exceptions].message);
   });
 
   it("describes what the room controller asks", () => {

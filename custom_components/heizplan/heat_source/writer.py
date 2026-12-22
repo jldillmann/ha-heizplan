@@ -58,6 +58,7 @@ class BoilerWriter:
         self._proposal: Proposal | None = None
         self._params: FlowParams | None = None
         self._offline_since: dict[str, float] = {}
+        reader.own_setmode = self._own_setmode
 
     def _now(self) -> float:
         return self._owner.hass.loop.time()
@@ -66,15 +67,14 @@ class BoilerWriter:
         """Begin sending (mode *active*); decisions start afresh."""
         self.active = True
         self.state, self.echo, self._offline_since = WriterState(), Echo(), {}
-        self._reader.own_setmode = self._own_setmode
         self.update(proposal, params)
 
     def stop(self) -> None:
-        """Stop sending at once (the boiler returns to its knob after 9-16 minutes)."""
+        """Stop sending at once (the boiler returns to its knob after 9-16 minutes). Echoes
+        of our last sends still on their way stay ours (see :meth:`_own_setmode`)."""
         self.active = False
         self.command = None
         self._timer.cancel()
-        self._reader.own_setmode = None
 
     def update(self, proposal: Proposal | None = None, params: FlowParams | None = None) -> None:
         """Decide (and send if due); with the latest proposal and parameters if given."""
@@ -96,14 +96,18 @@ class BoilerWriter:
             # optimistic, so a decision during the publish does not send twice
             self.state = sent(self.state, cmd, now)
             self.echo = self.echo.sending(flow, blocked, now)
-            self._owner.spawn(self._async_send(cmd, flow, blocked), "heizplan setmode")
+            self._owner.spawn(self._async_send(flow, blocked, now), "heizplan setmode")
         self._timer.after(TICK)
 
-    async def _async_send(self, cmd: Command, flow: float, blocked: bool) -> None:
+    async def _async_send(self, flow: float, blocked: bool, at: float) -> None:
+        if not self.active:  # stopped meanwhile: send nothing more
+            return
         if not await self._reader.async_write(flow, blocked):
-            # not handed over: no echo to expect, send again at the next decision
-            self.state = replace(self.state, sent=None, sent_at=None)
-            self.echo = Echo(None, self.echo.misses)
+            # not handed over: no echo to expect, send again at the next decision (unless
+            # a newer send went out meanwhile)
+            if self.state.sent_at == at:
+                self.state = replace(self.state, sent=None, sent_at=None)
+            self.echo = self.echo.unsent(at)
 
     def _inputs(self, now: float) -> Inputs:
         reader, params = self._reader, self._params
@@ -113,7 +117,7 @@ class BoilerWriter:
             flow_limit(params, float(flowset) if flowset is not None else None) if params else None
         )
         return Inputs(
-            hold=self._hold(now, values.flow, values.flame),
+            hold=self._hold(now, values.flow, values.flame, values.state_number),
             flame=values.flame,
             state_number=values.state_number,
             flow=values.flow,
@@ -121,11 +125,13 @@ class BoilerWriter:
             flow_cap=cap,
         )
 
-    def _hold(self, now: float, flow: float | None, flame: bool | None) -> str | None:
+    def _hold(
+        self, now: float, flow: float | None, flame: bool | None, state_number: int | None
+    ) -> str | None:
         """A reason to send nothing at all (the boiler then follows its knob)."""
         if not self._reader.connected():
             return "disconnected"
-        if flow is None or flame is None:
+        if flow is None or flame is None or state_number is None:
             return "stale"
         demands = self._coordinator.heat_watch.demands()
         if not demands:
@@ -140,11 +146,10 @@ class BoilerWriter:
         return None
 
     def _own_setmode(self, flow: float | None, blocked: bool) -> bool:
-        """A SetMode on the bus: our echo, or another controller."""
-        if not self.active:
-            return False
+        """A SetMode on the bus: our echo, or another controller (then, while active,
+        stop). After a stop late echoes are still recognised and kept from the reader."""
         ours, self.echo = self.echo.seen(flow, blocked, self._now())
-        if not ours:
+        if not ours and self.active:
             self._fail(WriteFailure.FOREIGN)
         return ours
 

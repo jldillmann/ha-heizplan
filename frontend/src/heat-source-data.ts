@@ -41,17 +41,6 @@ export const ACTIVE_CONFIRM = [
   "Fällt Heizplan aus, folgt die Therme nach 9–16 Minuten ihrem Drehknopf.",
 ].join("\n");
 
-/**
- * The errors of switching the mode in German: over the websocket Home Assistant sends
- * them in English. Same texts as `exceptions` in translations/de.json.
- */
-export const MODE_ERRORS: Record<string, string> = {
-  heat_source_not_read:
-    "„Aktiv“ geht nur aus „Beobachten“ und wenn Heizplan die Therme gerade liest. Stelle zuerst auf „Beobachten“ und warte, bis die Therme verbunden ist.",
-  heat_source_foreign:
-    "Ein anderer Regler (z. B. der VRT 350) sendet noch Vorgaben an die Therme. Klemme ihn ab und versuche es in zwei Minuten erneut.",
-};
-
 /** What the active control does, in one line. */
 export function controlText({ status, why, flow }: HeatSourceControl): string {
   const degrees = withUnit(flow, "°C");

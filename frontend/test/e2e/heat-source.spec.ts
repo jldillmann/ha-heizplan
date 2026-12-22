@@ -129,7 +129,11 @@ test("a refused switch to active is explained in German", async ({ page }) => {
   await page.evaluate(() => {
     (window as unknown as { hass: { callWS: () => Promise<never> } }).hass.callWS = () =>
       // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- as HA sends it
-      Promise.reject({ translation_key: "heat_source_foreign", message: "Validation error" });
+      Promise.reject({
+        translation_key: "heat_source_foreign",
+        // HA words it from the "en" translations, which are German like all of Heizplan
+        message: "Ein anderer Regler (z. B. der VRT 350) sendet noch Vorgaben an die Therme.",
+      });
   });
   await card.getByRole("button", { name: "Aktiv", exact: true }).click();
   await card.getByRole("button", { name: "Aktiv schalten" }).click();

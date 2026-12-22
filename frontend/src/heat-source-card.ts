@@ -21,7 +21,6 @@ import {
   heatChartData,
   INFO,
   missedText,
-  MODE_ERRORS,
   MODE_LABELS,
   PARAM_LABELS,
   paramChanges,
@@ -484,19 +483,21 @@ export class HeizplanHeatSourceCard extends LitElement {
           : nothing
       }
       <div class="seg-ctl" role="group" aria-label="Thermensteuerung">
-        ${HEAT_SOURCE_ENUMS.mode.map(
-          (mode) =>
-            html`<button
-              class=${source.mode === mode ? "on" : ""}
-              aria-pressed=${source.mode === mode ? "true" : "false"}
-              ?disabled=${!entity}
-              @click=${() => {
-                if (entity && source.mode !== mode) void this.setMode(entity, mode);
-              }}
-            >
-              ${MODE_LABELS[mode]}
-            </button>`,
-        )}
+        ${HEAT_SOURCE_ENUMS.mode
+          .filter((mode) => mode !== "active" || this.isAdmin || source.mode === "active")
+          .map(
+            (mode) =>
+              html`<button
+                class=${source.mode === mode ? "on" : ""}
+                aria-pressed=${source.mode === mode ? "true" : "false"}
+                ?disabled=${!entity}
+                @click=${() => {
+                  if (entity && source.mode !== mode) void this.setMode(entity, mode);
+                }}
+              >
+                ${MODE_LABELS[mode]}
+              </button>`,
+          )}
       </div>
     </div>`;
   }
@@ -507,8 +508,8 @@ export class HeizplanHeatSourceCard extends LitElement {
     try {
       await this.api.setHeatSourceMode(entity, mode);
     } catch (err) {
-      const key = (err as { translation_key?: string }).translation_key ?? "";
-      this.error = `Fehlgeschlagen: ${MODE_ERRORS[key] ?? errorText(err)}`;
+      // the integration's texts are German in every language, so is the message
+      this.error = `Fehlgeschlagen: ${errorText(err)}`;
     }
   }
 

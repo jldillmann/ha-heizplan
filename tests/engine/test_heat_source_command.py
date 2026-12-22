@@ -11,6 +11,7 @@ from custom_components.heizplan.heat_source.command import (
     ECHO_MISSES,
     ECHO_WINDOW,
     FAULT_HOLD,
+    LATE_ECHO,
     REPEAT,
     Command,
     Echo,
@@ -146,6 +147,13 @@ def test_rises_are_limited_and_held_during_the_boilers_anti_cycle_time() -> None
     assert run(replace(DEMAND, flow=35.0), cold, after=1).flow == 35.0  # lower at once
 
 
+def test_sent_flows_are_half_degrees_and_below_a_fractional_cap() -> None:
+    run = Run()
+    assert run(DEMAND, replace(IDLE, flow=41.3)).flow == 51.5  # 41.3 + 10, rounded
+    capped = Run()
+    assert capped(replace(DEMAND, flow=60.0), replace(IDLE, flow_cap=49.8)).flow == 49.5
+
+
 def test_flow_stays_within_the_cap_and_the_minimum() -> None:
     run = Run()
     capped = replace(IDLE, flow=70.0, flow_cap=55.0)
@@ -182,7 +190,18 @@ def test_echo_is_matched_once_and_misses_count() -> None:
     assert not ours
     echo = echo.sending(0.0, True, 200.0)
     assert not echo.seen(45.0, False, 201.0)[0]  # other content: foreign
-    assert not echo.seen(0.0, True, 200.0 + ECHO_WINDOW + 1)[0]  # too late
+    late = echo.expire(200.0 + ECHO_WINDOW + 1)
+    assert late.misses == 1
+    ours, late = late.seen(0.0, True, 200.0 + ECHO_WINDOW + 1)  # late, still ours ...
+    assert ours
+    assert late.misses == 0  # ... and writing works
+    assert not late.seen(0.0, True, 230.0)[0]  # a room controller repeating it: foreign
+    assert not Echo().sending(0.0, True, 300.0).seen(0.0, True, 300.0 + LATE_ECHO + 1)[0]
+    # a half degree step: the boiler takes 51.5 for 51.3
+    assert Echo().sending(51.5, False, 0.0).seen(51.5, False, 1.0)[0]
+    unsent = Echo().sending(45.0, False, 400.0).unsent(400.0)
+    assert unsent.pending is None
+    assert not unsent.seen(45.0, False, 401.0)[0]
     for at in range(ECHO_MISSES):
         echo = echo.sending(0.0, True, 300.0 + at * REPEAT).expire(301.0 + at * REPEAT + 20)
     assert echo.broken

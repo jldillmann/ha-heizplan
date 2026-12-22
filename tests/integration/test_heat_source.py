@@ -11,15 +11,16 @@ from unittest.mock import patch
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.config_entries import ConfigSubentryData
 from homeassistant.const import EntityCategory
-from homeassistant.core import HomeAssistant
+from homeassistant.core import Context, HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
-from homeassistant.exceptions import ServiceValidationError
+from homeassistant.exceptions import ServiceValidationError, Unauthorized
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
 import pytest
 from pytest_homeassistant_custom_component.common import (
     MockConfigEntry,
+    MockUser,
     async_fire_mqtt_message,
     async_fire_time_changed,
 )
@@ -857,7 +858,8 @@ async def go_active(hass: HomeAssistant, entry: MockConfigEntry) -> list[float]:
     """Read some values, give the writer a clock of its own and switch to active."""
     control = entry.runtime_data.heat_source
     assert control is not None
-    for topic, value in (("FlowTemp", "40.0"), ("ReturnTemp", "38.0"), ("Flame", "off")):
+    values = (("FlowTemp", "40.0"), ("ReturnTemp", "38.0"), ("Flame", "off"), ("Statenumber", "0"))
+    for topic, value in values:
         async_fire_mqtt_message(hass, f"ebusd/bai/{topic}", value)
     await hass.async_block_till_done()
     clock = [1000.0]
@@ -928,3 +930,41 @@ async def test_active_without_echo_falls_back_to_observe(
     clock = await go_active(hass, entry)
     assert control.mode is HeatSourceMode.ACTIVE
     assert ir.async_get(hass).async_get_issue(DOMAIN, "heat_source_no_echo") is None
+
+
+@pytest.mark.usefixtures("frozen", "climate_calls")
+async def test_only_admins_switch_to_active_and_late_echoes_stay_ours(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    mqtt_mock: MqttMockHAClient,
+    hass_read_only_user: MockUser,
+) -> None:
+    set_climate(hass, WOHNZIMMER, current_temperature=18.0, hvac_action="heating")
+    entry = await setup_with_heat_source(hass, hass_storage)
+    control = entry.runtime_data.heat_source
+    assert control is not None
+    select = sensor_id(hass, "select", "heat_source_mode")
+    with pytest.raises(Unauthorized):
+        await hass.services.async_call(
+            "select",
+            "select_option",
+            {"entity_id": select, "option": "active"},
+            blocking=True,
+            context=Context(user_id=hass_read_only_user.id),
+        )
+    assert control.mode is HeatSourceMode.OBSERVE
+
+    await go_active(hass, entry)
+    assert (
+        hass.states.get(sensor_id(hass, "sensor", "heat_source_control")).attributes["why"]
+        == "demand"
+    )
+    await hass.services.async_call(
+        "select", "select_option", {"entity_id": select, "option": "observe"}, blocking=True
+    )
+    await hass.async_block_till_done()
+    # the echo of the last send arrives after the switch: still ours, not a controller
+    async_fire_mqtt_message(hass, "ebusd/bai/SetMode", "auto;60.0;60.0;-;0;0;1;0;0;0")
+    await hass.async_block_till_done()
+    assert control.reader.foreign() is None
+    assert ir.async_get(hass).async_get_issue(DOMAIN, "heat_source_foreign") is None
