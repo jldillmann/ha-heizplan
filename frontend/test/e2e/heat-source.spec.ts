@@ -478,3 +478,69 @@ test("works against a running 1.3.0 backend", async ({ page }) => {
   await expect(form).toHaveCount(0);
   expect(errors).toEqual([]);
 });
+
+test("the preview shows its values where one points", async ({ page }, info) => {
+  await open(page, "heat-source");
+  const card = page.locator("heizplan-heat-source-card");
+  await card.getByRole("button", { name: "Vorlauf-Parameter ändern" }).click();
+  const preview = card.locator("heizplan-flow-preview");
+  const chart = preview.locator("svg");
+  const tip = preview.getByRole("tooltip");
+  await chart.scrollIntoViewIfNeeded();
+  const box = await chart.boundingBox();
+  if (!box) throw new Error("no chart");
+  // x of an outdoor temperature: viewBox 360, plot from 30 to 334, -10 to 20 °C
+  const xOf = (t: number): number => box.x + ((30 + ((t + 10) / 30) * 304) / 360) * box.width;
+  const y = box.y + box.height / 2;
+  if (info.project.name === "mobile") await page.touchscreen.tap(xOf(5.3), y);
+  else await page.mouse.move(xOf(5.3), y);
+  await expect(tip.locator("strong")).toHaveText("Außen 5 °C");
+  await expect(tip.locator("div")).toHaveText([
+    "0 K Bedarf: 35,0 °C",
+    "1 K Bedarf: 45,0 °C",
+    "2 K Bedarf: 55,0 °C",
+  ]);
+  await expect(preview.locator("circle.pdot")).toHaveCount(3);
+  await expect(chart).toHaveCSS("touch-action", "pan-y");
+
+  // the tooltip stays inside the plot, also in the middle and at the ends
+  for (const t of [-10, 4, 5, 6, 20]) {
+    await chart.dispatchEvent("pointerdown", { clientX: xOf(t), clientY: y });
+    await expect(tip.locator("strong")).toHaveText(`Außen ${t} °C`);
+    const inside = await tip.boundingBox();
+    expect(inside?.x).toBeGreaterThanOrEqual(box.x - 1);
+    expect((inside?.x ?? 0) + (inside?.width ?? 0)).toBeLessThanOrEqual(box.x + box.width + 1);
+  }
+  // held at the minimum, and following what is typed
+  await expect(tip).toContainText("0 K Bedarf: 30,0 °C · begrenzt");
+  await card.getByRole("form").getByLabel("Vorlauf mindestens").fill("33");
+  await expect(tip).toContainText("0 K Bedarf: 33,0 °C · begrenzt");
+  // a tap elsewhere closes
+  await card.getByText("Vorlauf-Parameter", { exact: true }).click();
+  await expect(tip).toHaveCount(0);
+  await expect(preview.locator(".pguide, circle.pdot")).toHaveCount(0);
+
+  await chart.focus();
+  await expect(tip.locator("strong")).toHaveText("Außen 9 °C");
+  await page.keyboard.press("ArrowRight");
+  await expect(tip.locator("strong")).toHaveText("Außen 10 °C");
+  await expect(preview.locator("[aria-live]")).toContainText("Außen 10 °C. 0 K Bedarf");
+  await page.keyboard.press("Home");
+  await expect(tip.locator("strong")).toHaveText("Außen -10 °C");
+  await page.keyboard.press("Escape");
+  await expect(tip).toHaveCount(0);
+});
+
+test("without an outdoor sensor the preview shows the flow per demand", async ({ page }) => {
+  await open(page, "heat-source-idle-indoor");
+  const card = page.locator("heizplan-heat-source-card");
+  await card.getByRole("button", { name: "Vorlauf-Parameter ändern" }).click();
+  const preview = card.locator("heizplan-flow-preview");
+  await preview.locator("svg").focus();
+  await page.keyboard.press("End");
+  await expect(preview.getByRole("tooltip")).toContainText("Bedarf 3,0 K");
+  await expect(preview.getByRole("tooltip")).toContainText("Vorlauf: 60,0 °C · begrenzt");
+  await page.keyboard.press("ArrowLeft");
+  await expect(preview.getByRole("tooltip")).toContainText("Bedarf 2,9 K");
+  await expect(preview.locator("circle.pdot")).toHaveCount(1);
+});

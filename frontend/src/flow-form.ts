@@ -7,7 +7,7 @@
 import { css, html, LitElement, nothing, type TemplateResult } from "lit";
 import { live } from "lit/directives/live.js";
 import { draftParams, FORMULA_KEYS } from "./heat-flow";
-import { flowStyles, renderNow, renderPreview } from "./heat-flow-view";
+import { flowStyles, renderNow } from "./heat-flow-view";
 import { CONTROL_HELP, PARAM_LABELS, type ParamDraft } from "./heat-source-data";
 import { cardStyles } from "./styles";
 import {
@@ -77,7 +77,7 @@ const styles = css`
     .pgrid {
       grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     }
-    .pgrid .preview {
+    .pgrid heizplan-flow-preview {
       position: sticky;
       top: 8px;
     }
@@ -149,7 +149,7 @@ export class HeizplanFlowForm extends LitElement {
           <h4>Steuerung (beim Beobachten im Probelauf)</h4>
           ${HEAT_SOURCE_PARAMS_KEYS.filter((key) => CONTROL_HELP[key]).map(field)}
         </div>
-        ${renderPreview(source, params)}
+        <heizplan-flow-preview .source=${source} .edited=${params}></heizplan-flow-preview>
       </div>
       ${renderNow(
         source,

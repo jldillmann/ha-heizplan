@@ -15,6 +15,7 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 - Karten: Störungen und Fühlertests der Therme (S.53, S.54, S.96, S.98) und niedriger Wasserdruck (unter 0,8 bar) stehen als Hinweis oben.
 - Thermen-Karte: Der Probelauf steht im Klartext da, auch in „So entsteht der Vorlauf“; der Verlauf zeigt den Vorlauf der Steuerung.
 - Übersicht: Ein Tipp auf einen Raum öffnet die Better-Thermostat-Karte im Dialog, wenn sie installiert ist (Option `room_dialog`).
+- Vorlauf-Parameter: Die Vorschau zeigt beim Zeigen, Antippen oder mit den Pfeiltasten den Vorlauf je Raumbedarf an der gewählten Außentemperatur, mit „begrenzt“ an den Grenzen.
 
 ### Geändert
 

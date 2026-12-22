@@ -31,6 +31,25 @@ function rawFlow(params: HeatSourceParams, outdoor: number | null, kelvin: numbe
   return base + params.gain * Math.max(0, kelvin);
 }
 
+/**
+ * The formula at one point, the only one the previews draw and compute with: `y` within
+ * the limits (not yet rounded), `capped` when a limit holds it.
+ */
+export function flowAt(
+  params: HeatSourceParams,
+  outdoor: number | null,
+  kelvin: number,
+  flowsetMax?: number | null,
+): { y: number; capped: boolean } {
+  const [low, high] = limits(params, flowsetMax);
+  const raw = rawFlow(params, outdoor, kelvin);
+  // a rounding error of the formula is no cap
+  return {
+    y: Math.min(high, Math.max(low, raw)),
+    capped: raw > high + 1e-9 || raw < low - 1e-9,
+  };
+}
+
 export function flowParts(
   params: HeatSourceParams,
   outdoor: number | null,
@@ -39,8 +58,8 @@ export function flowParts(
 ): HeatSourceFlowParts {
   const [low, high] = limits(params, flowsetMax);
   const bonus = params.gain * Math.max(0, kelvin);
-  const raw = rawFlow(params, outdoor, kelvin);
-  const flow = roundEven(Math.min(high, Math.max(low, raw)) * 2) / 2;
+  const { y } = flowAt(params, outdoor, kelvin, flowsetMax);
+  const flow = roundEven(y * 2) / 2;
   return { base: rawFlow(params, outdoor, 0), outdoor, bonus, low, high, flow };
 }
 
@@ -211,10 +230,15 @@ export interface CurvePoint {
   y: number;
 }
 
+/** The room demands in K of the curves over the outdoor temperature. */
+export const PREVIEW_DEMANDS = [0, 1, 2];
+
+/** Points per curve: close enough for a curved formula and for the bends at the limits. */
+const SAMPLES = 120;
+
 /**
  * The flow over `from`..`to` of the outdoor temperature (at the demand `fixed`) or of
- * the demand (without outdoor temperature): straight lines between the ends and the
- * points where a limit starts to hold.
+ * the demand (without outdoor temperature).
  */
 export function flowCurve(
   params: HeatSourceParams,
@@ -223,14 +247,36 @@ export function flowCurve(
   [from, to]: readonly [number, number],
   flowsetMax?: number | null,
 ): CurvePoint[] {
-  const [low, high] = limits(params, flowsetMax);
-  const raw = (x: number): number =>
-    axis === "outdoor" ? rawFlow(params, x, fixed) : rawFlow(params, null, x);
-  // the raw flow is linear in x; "+ 0": never -0
-  const slope = raw(1) - raw(0);
-  const breaks = slope === 0 ? [] : [low, high].map((v) => (v - raw(0)) / slope + 0);
-  return [from, ...breaks.filter((x) => x > from && x < to).sort((a, b) => a - b), to].map((x) => ({
-    x,
-    y: Math.min(high, Math.max(low, raw(x))),
+  return Array.from({ length: SAMPLES + 1 }, (_, i) => {
+    const x = from + ((to - from) * i) / SAMPLES;
+    const { y } =
+      axis === "outdoor"
+        ? flowAt(params, x, fixed, flowsetMax)
+        : flowAt(params, null, x, flowsetMax);
+    return { x, y };
+  });
+}
+
+export interface PreviewValue {
+  kelvin: number;
+  /** on the curve */
+  y: number;
+  /** as the boiler gets it (half degrees) */
+  flow: number;
+  capped: boolean;
+}
+
+/** What the curves show at `x`: the outdoor temperature, or without one the demand. */
+export function previewValues(
+  params: HeatSourceParams,
+  axis: "outdoor" | "kelvin",
+  x: number,
+  flowsetMax?: number | null,
+): PreviewValue[] {
+  const outdoor = axis === "outdoor" ? x : null;
+  return (axis === "outdoor" ? PREVIEW_DEMANDS : [x]).map((kelvin) => ({
+    kelvin,
+    ...flowAt(params, outdoor, kelvin, flowsetMax),
+    flow: flowParts(params, outdoor, kelvin, flowsetMax).flow,
   }));
 }

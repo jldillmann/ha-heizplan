@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { draftParams, flowCurve, flowParts, flowSteps, noDemandText } from "../../src/heat-flow";
+import {
+  draftParams,
+  flowCurve,
+  flowParts,
+  flowSteps,
+  noDemandText,
+  previewValues,
+} from "../../src/heat-flow";
 import { paramDraft } from "../../src/heat-source-data";
 import {
   HEAT_SOURCE_PARAMS_META,
@@ -100,27 +107,42 @@ describe("flowSteps", () => {
 });
 
 describe("preview", () => {
-  it("bends the curve where the limits start to hold", () => {
-    // 20 + (20 - x) = 60 at -20 (outside), = 30 at 10
-    expect(flowCurve(DEFAULTS, "outdoor", 0, [-10, 20])).toEqual([
+  it("samples the curve and holds it at the limits", () => {
+    // 20 + (20 - x): 50 at -10, 30 from 10 on
+    const curve = flowCurve(DEFAULTS, "outdoor", 0, [-10, 20]);
+    expect(curve).toHaveLength(121);
+    expect([curve[0], curve[80], curve[120]]).toEqual([
       { x: -10, y: 50 },
       { x: 10, y: 30 },
       { x: 20, y: 30 },
     ]);
-    expect(flowCurve(DEFAULTS, "outdoor", 2, [-10, 20])).toEqual([
-      { x: -10, y: 60 },
-      { x: 0, y: 60 },
-      { x: 20, y: 40 },
+    const demand = flowCurve(DEFAULTS, "kelvin", 0, [0, 3], 55);
+    expect([demand[0]?.y, demand[60]?.y, demand[120]?.y]).toEqual([40, 55, 55]);
+  });
+
+  it("gives the values at a point with the formula of the curves", () => {
+    expect(previewValues(DEFAULTS, "outdoor", 5)).toEqual([
+      { kelvin: 0, y: 35, flow: 35, capped: false },
+      { kelvin: 1, y: 45, flow: 45, capped: false },
+      { kelvin: 2, y: 55, flow: 55, capped: false },
     ]);
-    expect(flowCurve(DEFAULTS, "kelvin", 0, [0, 3], 55)).toEqual([
-      { x: 0, y: 40 },
-      { x: 1.5, y: 55 },
-      { x: 3, y: 55 },
+    // below the minimum, above d.71; exactly at a limit is not capped
+    expect(previewValues(DEFAULTS, "outdoor", 15)[0]).toMatchObject({ y: 30, capped: true });
+    expect(previewValues(DEFAULTS, "outdoor", 5, 50)[2]).toMatchObject({ y: 50, capped: true });
+    expect(previewValues(DEFAULTS, "outdoor", 10)[0]).toMatchObject({ y: 30, capped: false });
+    expect(previewValues(DEFAULTS, "kelvin", 0.5)).toEqual([
+      { kelvin: 0.5, y: 45, flow: 45, capped: false },
     ]);
-    expect(flowCurve({ ...DEFAULTS, gain: 0 }, "kelvin", 0, [0, 3])).toEqual([
-      { x: 0, y: 40 },
-      { x: 3, y: 40 },
-    ]);
+    // half degrees as the boiler gets them, the point stays on the curve
+    expect(previewValues({ ...DEFAULTS, curve_slope: 1.3 }, "outdoor", 3)[0]).toMatchObject({
+      y: expect.closeTo(42.1) as number,
+      flow: 42,
+    });
+    for (const x of [-7, 0, 12]) {
+      const [value] = previewValues(DEFAULTS, "outdoor", x);
+      const point = flowCurve(DEFAULTS, "outdoor", 0, [x, x + 1])[0];
+      expect(value?.y).toBe(point?.y);
+    }
   });
 
   it("takes only values that could be saved", () => {
