@@ -248,10 +248,10 @@ export interface HeatSourceControl {
   adjusted: ControlAdjusted | null;
   /** the start floor, the flow sent before, or ("burn") the flow it would be */
   basis: number | null;
-  /** mode observe: only what it would send */
-  dry_run: boolean;
-  /** rooms (climate entity ids) whose thermostat is offline */
-  offline: string[];
+  /** mode observe: only what it would send; missing from a 1.3.0 backend */
+  dry_run?: boolean;
+  /** rooms (climate entity ids) whose thermostat is offline; missing from a 1.3.0 backend */
+  offline?: string[];
 }
 
 /** `SetMode` of another controller on the bus */

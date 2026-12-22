@@ -282,6 +282,27 @@ export function scenario(s, hass, STATE) {
       }
       break;
     }
+    case "heat-source-old": {
+      // the files of 1.3.1 are installed, Home Assistant still runs 1.3.0
+      heatSourceFixture(hass, STATE);
+      const params = { ...STATE.heat_source.params };
+      delete params.hold_flow;
+      STATE.heat_source = {
+        ...STATE.heat_source,
+        mode: "active",
+        foreign: null,
+        params,
+        control: {
+          status: "silent",
+          why: "room_offline",
+          flow: null,
+          blocked: false,
+          adjusted: null,
+          basis: null,
+        },
+      };
+      break;
+    }
     case "heat-source-bare":
       // all sensors of the boiler disabled
       heatSourceFixture(hass, STATE);

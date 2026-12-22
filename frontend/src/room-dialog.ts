@@ -2,6 +2,9 @@
  * The dialog of a room on the overview card: the card of Better Thermostat in a native
  * `<dialog>`, when that card is installed. Events of the card (`hass-more-info`, …)
  * bubble on to Home Assistant.
+ *
+ * While open it has its own history entry (same URL), so that "back" of the browser or
+ * phone closes the dialog and does not leave the dashboard.
  */
 
 import { render } from "lit";
@@ -55,26 +58,45 @@ export function openRoomDialog(
   dialog.className = "hpdialog roomdialog";
   dialog.setAttribute("aria-label", title);
   let open = true;
-  const close = (): void => {
+  const id = `${entity} ${Date.now()} ${Math.random()}`;
+  const onTop = (): boolean =>
+    (history.state as { heizplanRoom?: string } | null)?.heizplanRoom === id;
+  const onPop = (): void => {
+    if (!onTop()) close();
+  };
+  /** `then` runs once our history entry is gone: HA's dialogs push entries themselves. */
+  const close = (then?: () => void): void => {
     if (!open) return;
     open = false;
+    window.removeEventListener("popstate", onPop);
     dialog.close();
     dialog.remove();
     onClose();
+    // not ours on top: "back" already removed it, or something else was opened above
+    if (!onTop()) {
+      then?.();
+      return;
+    }
+    if (then) window.addEventListener("popstate", then, { once: true });
+    history.back();
+  };
+  const dismiss = (): void => {
+    close();
   };
 
   const head = document.createElement("div");
   head.className = "rhead";
   const heading = document.createElement("h2");
   heading.textContent = title;
-  const x = button("icon rclose", "", close);
+  const x = button("icon rclose", "", dismiss);
   x.setAttribute("aria-label", "Schließen");
   render(icon("close"), x);
   head.append(heading, x);
 
   const info = button("btn rmore", "Weitere Infos", () => {
-    close();
-    moreInfo(root.host, entity);
+    close(() => {
+      moreInfo(root.host, entity);
+    });
   });
 
   const box = document.createElement("div");
@@ -82,10 +104,19 @@ export function openRoomDialog(
   box.append(head, card, info);
   dialog.append(box);
   // HA's dialog would be hidden behind the modal top layer: ours goes first
-  dialog.addEventListener("hass-more-info", close);
+  dialog.addEventListener("hass-more-info", (e) => {
+    // held back until our history entry is gone, then sent on from the card
+    e.stopPropagation();
+    const { detail } = e as CustomEvent<unknown>;
+    close(() => {
+      root.host.dispatchEvent(
+        new CustomEvent("hass-more-info", { detail, bubbles: true, composed: true }),
+      );
+    });
+  });
   dialog.addEventListener("cancel", (e) => {
     e.preventDefault();
-    close();
+    dismiss();
   });
   // the backdrop: pressed and released outside the box (a drag of the dial is no tap)
   let outside = false;
@@ -93,16 +124,18 @@ export function openRoomDialog(
     outside = e.target === dialog;
   });
   dialog.addEventListener("click", (e) => {
-    if (outside && e.target === dialog) close();
+    if (outside && e.target === dialog) dismiss();
   });
   // closed by the browser itself (e.g. a second Escape)
-  dialog.addEventListener("close", close);
+  dialog.addEventListener("close", dismiss);
   root.append(dialog);
   dialog.showModal();
+  history.pushState({ heizplanRoom: id }, "");
+  window.addEventListener("popstate", onPop);
   return {
     update: (next) => {
       card.hass = next;
     },
-    close,
+    close: dismiss,
   };
 }

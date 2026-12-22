@@ -109,7 +109,7 @@ test("closes before the dialog of Home Assistant opens", async ({ page }) => {
     await card.getByRole("dialog").getByRole("button", { name }).click();
     await expect(card.getByRole("dialog")).toHaveCount(0);
   }
-  expect(await moreInfos(page)).toEqual(["climate.bad", "climate.bad"]);
+  await expect.poll(() => moreInfos(page)).toEqual(["climate.bad", "climate.bad"]);
 });
 
 test("without the card, with a broken one or by option: the normal dialog", async ({ page }) => {
@@ -134,4 +134,75 @@ test("without the card, with a broken one or by option: the normal dialog", asyn
   await tile.click();
   await expect(card.getByRole("dialog")).toHaveCount(0);
   expect(await moreInfos(page)).toEqual(["climate.bad"]);
+});
+
+const historyState = (page: Page): Promise<unknown> =>
+  page.evaluate(() => history.state as unknown);
+
+test("back closes only the dialog; closing it leaves the history as before", async ({ page }) => {
+  await page.goto("/frontend/test/e2e/index.html?s=base");
+  await open(page);
+  await defineStub(page);
+  const url = page.url();
+  const card = page.locator("heizplan-overview-card");
+  const tile = card.locator('.tile[data-room="climate.bad"]');
+  await tile.click();
+  await expect(card.getByRole("dialog")).toBeVisible();
+  await page.goBack();
+  await expect(card.getByRole("dialog")).toHaveCount(0);
+  await expect(tile).toBeFocused();
+  expect(page.url()).toBe(url);
+
+  for (const close of [
+    () => card.getByRole("button", { name: "Schließen" }).click(),
+    () => page.keyboard.press("Escape"),
+  ]) {
+    await tile.click();
+    expect(await historyState(page)).not.toBeNull();
+    await close();
+    await expect(card.getByRole("dialog")).toHaveCount(0);
+    await expect.poll(() => historyState(page)).toBeNull();
+  }
+  // no entry of ours is left over: one "back" leaves the dashboard
+  await page.goBack();
+  await expect(page).toHaveURL(/s=base$/);
+});
+
+test("more-info is opened only after the history entry is gone", async ({ page }) => {
+  await open(page);
+  await defineStub(page);
+  await page.evaluate(() => {
+    const seen: unknown[] = [];
+    (window as unknown as { seen: unknown[] }).seen = seen;
+    // like HA's dialog manager: its entry must not be taken back by ours
+    window.addEventListener("hass-more-info", () => {
+      seen.push(history.state);
+      history.pushState({ dialog: "more-info" }, "");
+    });
+  });
+  const card = page.locator("heizplan-overview-card");
+  for (const name of ["Weitere Infos", "intern"]) {
+    await card.locator('.tile[data-room="climate.bad"]').click();
+    await card.getByRole("dialog").getByRole("button", { name }).click();
+    await expect(card.getByRole("dialog")).toHaveCount(0);
+    await expect.poll(() => historyState(page)).toEqual({ dialog: "more-info" });
+    await page.goBack();
+    await expect.poll(() => historyState(page)).toBeNull();
+  }
+  expect(await page.evaluate(() => (window as unknown as { seen: unknown[] }).seen)).toEqual([
+    null,
+    null,
+  ]);
+  expect(await moreInfos(page)).toEqual(["climate.bad", "climate.bad"]);
+});
+
+test("a card that leaves the page takes its dialog and history entry along", async ({ page }) => {
+  await open(page);
+  await defineStub(page);
+  await page.locator('heizplan-overview-card .tile[data-room="climate.bad"]').click();
+  await page.evaluate(() => {
+    (window as unknown as { card: HTMLElement }).card.remove();
+  });
+  await expect.poll(() => historyState(page)).toBeNull();
+  await expect(page.locator("dialog")).toHaveCount(0);
 });

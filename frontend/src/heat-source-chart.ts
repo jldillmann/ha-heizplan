@@ -12,7 +12,6 @@ import {
   bucketLines,
   bucketValue,
   burnerAt,
-  DRY_RUN_LABEL,
   RANGES,
   SERIES,
   smoothPath,
@@ -109,7 +108,6 @@ export class HeizplanHeatChart extends LitElement {
       curve: { attribute: false },
       range: { attribute: false },
       width: { type: Number },
-      dryRun: { attribute: false },
       hover: { state: true },
     };
   }
@@ -118,8 +116,6 @@ export class HeizplanHeatChart extends LitElement {
   curve: CurveEntities = {};
   range: Range = 4;
   width = 300;
-  /** mode observe: the line of the control is what it would send */
-  dryRun = false;
   /** the time pointed at */
   hover: number | null = null;
 
@@ -173,7 +169,7 @@ export class HeizplanHeatChart extends LitElement {
     for (let t = Math.ceil(from / HOUR) * HOUR; t <= to; t += HOUR)
       if (toHA(t).getHours() % RANGES[this.range] === 0) hours.push(t);
     const shown = SERIES.filter((s) => this.curve[s.id]);
-    const names = [...shown.map((s) => this.label(s)), ...(this.curve.flame ? ["Brenner"] : [])];
+    const names = [...shown.map((s) => s.label), ...(this.curve.flame ? ["Brenner"] : [])];
     // the window moves on while the values are shown
     const hover = this.hover === null || this.hover < from ? null : Math.min(to, this.hover);
     const point = (e: PointerEvent): void => {
@@ -230,14 +226,10 @@ export class HeizplanHeatChart extends LitElement {
         ${hover === null ? nothing : this.renderTip(data, hover, x(hover) / W)}
       </div>
       <div class="legend">
-        ${shown.map((s) => html`<span><i class="h${s.id}"></i>${this.label(s)}</span>`)}
+        ${shown.map((s) => html`<span><i class="h${s.id}"></i>${s.label}</span>`)}
         ${this.curve.flame ? html`<span><i class="hflame"></i>Brenner an</span>` : nothing}
       </div>
     </div>`;
-  }
-
-  private label({ id, label }: (typeof SERIES)[number]): string {
-    return id === "control" && this.dryRun ? DRY_RUN_LABEL : label;
   }
 
   /** The values at `t`, beside the marker on the side with more room. */
@@ -254,9 +246,7 @@ export class HeizplanHeatChart extends LitElement {
           s.id === "control"
             ? stepValue(data.lines.control, t)
             : bucketValue(this.lines[s.id] ?? [], within, this.size);
-        return value === undefined
-          ? nothing
-          : html`<div>${this.label(s)} ${withUnit(value, "°C")}</div>`;
+        return value === undefined ? nothing : html`<div>${s.label} ${withUnit(value, "°C")}</div>`;
       })}
       ${flame === null ? nothing : html`<div>Brenner ${flame ? "an" : "aus"}</div>`}
     </div>`;

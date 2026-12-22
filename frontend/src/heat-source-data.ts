@@ -87,7 +87,7 @@ export function controlText(
       if (why === "frost") return "Sendet nichts – Frostschutz der Therme läuft";
       return `Sendet nichts – ${silentReason(why, rooms, (names) => ` (${names})`)}`;
     case "fault":
-      return "Störung der Therme – keine Freigabe";
+      return "Wartezeit nach Störung oder Fühlertest – keine Freigabe";
   }
 }
 
@@ -125,7 +125,7 @@ export function dryRunText(
         if (why === "frost") return "würde nichts senden (Frostschutz der Therme läuft)";
         return `würde nichts senden (${silentReason(why, rooms, (names) => `: ${names}`)})`;
       case "fault":
-        return "würde nicht freigeben – Störung der Therme";
+        return "würde nicht freigeben – Wartezeit nach Störung oder Fühlertest";
     }
   })();
   return `Probelauf: ${text}`;
@@ -178,15 +178,17 @@ export function boilerAlerts({
   if (mode === "off" || !connected) return [];
   const alerts: BoilerAlert[] = [];
   const state = values.state_number === null ? undefined : STATE_ALERTS[values.state_number];
+  // the control holds back after a fault (a dry run is not what happens at the boiler)
+  const held = mode === "active" && control?.status === "fault";
   if (state) {
-    const hold = mode === "active" ? ". Heizplan gibt 30 Minuten lang nicht frei." : "";
+    const hold = held ? ". Heizplan gibt frühestens 30 Minuten nach Ende wieder frei." : "";
     alerts.push({ ...state, text: state.text + hold });
-  } else if (control?.status === "fault" && !control.dry_run) {
-    // the hold after a fault; a dry run is not what happens at the boiler
+  } else if (held) {
+    // no code any more: it may have been a sensor test only
     alerts.push({
-      level: "error",
-      text: "Störung der Therme – Heizplan gibt noch nicht frei",
-      short: "Störung",
+      level: "warn",
+      text: "Wartezeit nach Störung oder Fühlertest – Heizplan gibt noch nicht frei",
+      short: "Wartezeit, noch keine Freigabe",
     });
   }
   const { pressure } = values;
@@ -219,7 +221,7 @@ export const PARAM_LABELS: Record<keyof HeatSourceParams, string> = {
 /** The parameters of the active control, with a short help text each. */
 export const CONTROL_HELP: Partial<Record<keyof HeatSourceParams, string>> = {
   rise_lead:
-    "So viele Minuten vor einem geplanten Temperaturanstieg gibt Heizplan die Therme schon frei. 0 = aus.",
+    "So viele Minuten vor einem geplanten Temperaturanstieg gibt Heizplan die Therme schon frei; auch der Vorschlag rechnet den Anstieg dann schon ein. 0 = aus.",
   demand_min:
     "Summe der Kelvin aller heizenden Räume, ab der die Therme freigegeben wird. 0: Better Thermostat entscheidet allein.",
   collect_time: "Fordert ein Raum so lange Wärme an, wird auch unter dem Mindestbedarf geheizt.",
@@ -239,7 +241,8 @@ export type ParamDraft = Record<keyof HeatSourceParams, string>;
 
 export const paramDraft = (params: HeatSourceParams): ParamDraft =>
   Object.fromEntries(
-    HEAT_SOURCE_PARAMS_KEYS.map((key) => [key, String(params[key])]),
+    // empty: a parameter a 1.3.0 backend does not send
+    HEAT_SOURCE_PARAMS_KEYS.map((key) => [key, String((params[key] as number | undefined) ?? "")]),
   ) as ParamDraft;
 
 /**
@@ -255,7 +258,8 @@ export function paramChanges(
   for (const key of HEAT_SOURCE_PARAMS_KEYS) {
     const text = draft[key].trim().replace(",", ".");
     const value = Number(text);
-    // untouched values are not checked: they are not sent
+    // a 1.3.0 backend does not know every parameter; untouched values are not sent
+    if ((initial[key] as number | undefined) === undefined && text === "") continue;
     if (text !== "" && value === initial[key]) continue;
     const label = PARAM_LABELS[key];
     if (text === "" || !Number.isFinite(value))
@@ -376,18 +380,18 @@ export function recommendationText(
 export type Series = "flow" | "return" | "proposal" | "foreign" | "control";
 
 /**
- * The lines of the curve; `smooth`: a measurement, not a setpoint. "control" is drawn as
- * steps, not averaged; in a dry run it is labelled `DRY_RUN_LABEL`.
+ * The lines of the curve in drawing order; `smooth`: a measurement, not a setpoint.
+ * "control" is drawn as steps, not averaged, and below the proposal so that the dashed
+ * proposal stays visible where both are equal. Its label fits both modes: the history
+ * spans what was sent and what the dry run would have sent.
  */
 export const SERIES: readonly { id: Series; label: string; smooth: boolean }[] = [
   { id: "flow", label: "Vorlauf", smooth: true },
   { id: "return", label: "Rücklauf", smooth: true },
+  { id: "control", label: "Vorlauf der Steuerung", smooth: false },
   { id: "proposal", label: "Vorschlag", smooth: false },
   { id: "foreign", label: "Raumregler", smooth: false },
-  { id: "control", label: "Gesendet", smooth: false },
 ];
-
-export const DRY_RUN_LABEL = "Würde senden";
 
 /** The entities of the curve: translation key on the device "Therme". */
 export const CURVE_ENTITIES = {
