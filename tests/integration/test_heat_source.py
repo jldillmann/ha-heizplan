@@ -35,6 +35,7 @@ from custom_components.heizplan.const import (
 )
 from custom_components.heizplan.heat_source.ebusd import parse
 from custom_components.heizplan.heat_source.logic import HeatSourceMode, Reason
+from custom_components.heizplan.heat_source.writer import WriteFailure
 from custom_components.heizplan.logbook import describe
 
 from .conftest import DEFAULT_PLAN, WOHNZIMMER, set_climate
@@ -53,6 +54,7 @@ SETUP = {
     "collect_time": 20.0,
     "block_min": 20.0,
     "min_burn": 10.0,
+    "hold_flow": 0.0,
     "lower_below": 0.3,
     "lower_max": 15.0,
     "ramp_step": 5.0,
@@ -539,6 +541,7 @@ async def test_rise_enters_the_lead_time_on_its_own(
     control = entry.runtime_data.heat_source
     assert control is not None
     assert entry.runtime_data.scheduler.next_rise is not None
+    control.set_params({"rise_lead": 30.0})  # off by default
     assert control.proposal is not None
     assert control.proposal.reason is Reason.NO_DEMAND
     freezer.move_to("2026-12-10T05:31:00+01:00")
@@ -546,6 +549,8 @@ async def test_rise_enters_the_lead_time_on_its_own(
     await hass.async_block_till_done()
     assert control.proposal.reason is Reason.RISE
     assert control.proposal.rooms == (WOHNZIMMER,)
+    # what the room lacks (21 - 20.5 °C), not the size of the step (17 -> 21 °C)
+    assert control.proposal.kelvin == pytest.approx(0.5)
 
 
 def gated_subscribe(control: Any) -> tuple[asyncio.Event, Any]:
@@ -622,10 +627,15 @@ async def test_removing_the_heat_source_clears_its_issue(
 ) -> None:
     entry = await setup_with_heat_source(hass, hass_storage)
     assert ir.async_get(hass).async_get_issue(DOMAIN, ISSUE_HEAT_SOURCE_MQTT) is not None
+    control = entry.runtime_data.heat_source
+    for failure in WriteFailure:
+        control._on_write_failure(failure)
+    issues = (ISSUE_HEAT_SOURCE_MQTT, "heat_source_foreign", "heat_source_no_echo")
+    assert all(ir.async_get(hass).async_get_issue(DOMAIN, i) for i in issues)
     (subentry,) = entry.subentries.values()
     hass.config_entries.async_remove_subentry(entry, subentry.subentry_id)
     await hass.async_block_till_done()
-    assert ir.async_get(hass).async_get_issue(DOMAIN, ISSUE_HEAT_SOURCE_MQTT) is None
+    assert not any(ir.async_get(hass).async_get_issue(DOMAIN, i) for i in issues)
 
 
 @pytest.mark.usefixtures("frozen", "climate_calls")
@@ -856,16 +866,24 @@ async def test_boiler_sensors_without_ebusd_device(
     assert hass.states.get(flow).state == "unavailable"
 
 
+BASIC_VALUES = (
+    ("FlowTemp", "40.0"),
+    ("ReturnTemp", "38.0"),
+    ("Flame", "off"),
+    ("Statenumber", "0"),
+)
+
+
 async def go_active(hass: HomeAssistant, entry: MockConfigEntry) -> list[float]:
     """Read some values, give the writer a clock of its own and switch to active."""
     control = entry.runtime_data.heat_source
     assert control is not None
-    values = (("FlowTemp", "40.0"), ("ReturnTemp", "38.0"), ("Flame", "off"), ("Statenumber", "0"))
-    for topic, value in values:
+    for topic, value in BASIC_VALUES:
         async_fire_mqtt_message(hass, f"ebusd/bai/{topic}", value)
     await hass.async_block_till_done()
     clock = [1000.0]
     control.writer._now = lambda: clock[0]  # type: ignore[method-assign]
+    control.writer.heard()
     await hass.services.async_call(
         "select",
         "select_option",
@@ -890,21 +908,25 @@ async def test_active_sends_knows_its_echo_and_yields_to_another_controller(
             "select", "select_option", {"entity_id": select, "option": "active"}, blocking=True
         )
     mqtt_mock.async_publish.reset_mock()
-    await go_active(hass, entry)
+    clock = await go_active(hass, entry)
     assert control.mode is HeatSourceMode.ACTIVE
     # 2 K demand: 40 + 10 * 2 = 60 °C, never retained
     assert ("ebusd/bai/SetMode/set", "auto;60.0;60;-;0;0;1;0;0;0", False) in published(mqtt_mock)
     assert hass.states.get(sensor_id(hass, "sensor", "heat_source_control")).state == "heating"
 
-    async_fire_mqtt_message(hass, "ebusd/bai/SetMode", "auto;60.0;60.0;-;0;0;1;0;0;0")
-    await hass.async_block_till_done()
-    assert control.mode is HeatSourceMode.ACTIVE  # our echo
-    assert control.reader.foreign() is None
+    for _ in range(3):  # ebusd may publish our echo more than once
+        async_fire_mqtt_message(hass, "ebusd/bai/SetMode", "auto;60.0;60.0;-;0;0;1;0;0;0")
+        await hass.async_block_till_done()
+        assert control.mode is HeatSourceMode.ACTIVE
+        assert control.reader.foreign() is None
+        clock[0] += 3
 
-    async_fire_mqtt_message(hass, "ebusd/bai/SetMode", "auto;0.0;60.0;-;1;0;1;0;0;0")
-    await hass.async_block_till_done()
-    assert control.mode is HeatSourceMode.OBSERVE  # someone else sends: hands off
-    assert control.writer.command is None
+    for mode in (HeatSourceMode.ACTIVE, HeatSourceMode.OBSERVE):
+        async_fire_mqtt_message(hass, "ebusd/bai/SetMode", "auto;0.0;60.0;-;1;0;1;0;0;0")
+        await hass.async_block_till_done()
+        assert control.mode is mode  # the second time it is surely someone else: hands off
+        clock[0] += 10
+    assert not control.writer.sending
     assert ir.async_get(hass).async_get_issue(DOMAIN, "heat_source_foreign") is not None
     with pytest.raises(ServiceValidationError):  # the other controller is still there
         await hass.services.async_call(
@@ -921,8 +943,16 @@ async def test_active_without_echo_falls_back_to_observe(
     control = entry.runtime_data.heat_source
     assert control is not None
     clock = await go_active(hass, entry)
-    for _ in range(3):  # ebusd drops the writes (no --accesslevel=*): no echo
+    for _ in range(3):  # ebusd is away (no values either): that is no failure of writing
         clock[0] += 120
+        control.writer.update()
+        await hass.async_block_till_done()
+    assert control.mode is HeatSourceMode.ACTIVE
+    for _ in range(3):  # it is back but drops the writes (no --accesslevel=*)
+        clock[0] += 20
+        async_fire_mqtt_message(hass, "ebusd/bai/FlowTemp", "40.0")
+        await hass.async_block_till_done()
+        clock[0] += 100
         control.writer.update()
         await hass.async_block_till_done()
     assert control.mode is HeatSourceMode.OBSERVE
@@ -970,3 +1000,80 @@ async def test_only_admins_switch_to_active_and_late_echoes_stay_ours(
     await hass.async_block_till_done()
     assert control.reader.foreign() is None
     assert ir.async_get(hass).async_get_issue(DOMAIN, "heat_source_foreign") is None
+
+
+@pytest.mark.usefixtures("frozen", "climate_calls")
+async def test_observe_runs_dry(
+    hass: HomeAssistant, hass_storage: dict[str, Any], mqtt_mock: MqttMockHAClient
+) -> None:
+    set_climate(hass, WOHNZIMMER, current_temperature=19.0, hvac_action="heating")
+    entry = await setup_with_heat_source(hass, hass_storage)
+    control = entry.runtime_data.heat_source
+    assert control is not None
+    for topic, value in BASIC_VALUES:
+        async_fire_mqtt_message(hass, f"ebusd/bai/{topic}", value)
+    await hass.async_block_till_done()
+    status_id = sensor_id(hass, "sensor", "heat_source_control")
+    status = hass.states.get(status_id)
+    assert status.state == "heating"
+    assert status.attributes["dry_run"] is True
+    assert float(hass.states.get(sensor_id(hass, "sensor", "control_flow")).state) == 50.0
+    shown = control.snapshot().as_dict()["control"]
+    assert (shown["dry_run"], shown["flow"]) == (True, 50.0)
+    assert not [call for call in published(mqtt_mock) if call[0].endswith("SetMode/set")]
+    # a decision made by the time alone reaches the sensor at once
+    start = control.writer._now()
+    control.writer._now = lambda: start + 700  # the start floor is over
+    control.writer.update()
+    assert float(hass.states.get(sensor_id(hass, "sensor", "control_flow")).state) == 50.0
+    # the room controller may send what it likes meanwhile
+    for _ in range(3):
+        async_fire_mqtt_message(hass, "ebusd/bai/SetMode", "auto;50.0;60.0;-;0;0;1;0;0;0")
+        await hass.async_block_till_done()
+    assert control.reader.foreign() is not None
+    assert control.mode is HeatSourceMode.OBSERVE
+    assert [e["event"] for e in control.writer.diagnostics()["log"]][-1] == "decide"
+
+
+@pytest.mark.usefixtures("frozen", "climate_calls")
+async def test_unreachable_and_vanished_rooms(
+    hass: HomeAssistant, hass_storage: dict[str, Any], mqtt_mock: MqttMockHAClient
+) -> None:
+    set_climate(hass, WOHNZIMMER, current_temperature=19.0, hvac_action="heating")
+    entry = await setup_with_heat_source(hass, hass_storage)
+    control = entry.runtime_data.heat_source
+    assert control is not None
+    clock = await go_active(hass, entry)
+    writer = control.writer
+
+    def why() -> str:
+        writer.update()
+        return str(writer.command.why) if writer.command else ""
+
+    hass.states.async_set(WOHNZIMMER, "unavailable")
+    await hass.async_block_till_done()
+    assert why() == "wait_rooms"  # a moment only: keep heating
+    clock[0] += 601
+    assert why() == "room_offline"  # too long: silent
+    assert control.snapshot().as_dict()["control"]["offline"] == [WOHNZIMMER]
+    with patch.object(entry.runtime_data.heat_watch, "demands", return_value={}):
+        why()
+        assert writer.offline == []  # removed: no reason any more
+
+
+@pytest.mark.usefixtures("frozen", "climate_calls")
+async def test_old_defaults_are_replaced_once(
+    hass: HomeAssistant, hass_storage: dict[str, Any], mqtt_mock: MqttMockHAClient
+) -> None:
+    entry = await setup_with_heat_source(hass, hass_storage)
+    (subentry,) = entry.subentries.values()
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    old = {**subentry.data, "rise_lead": 30.0, "lower_below": 0.5}
+    hass.config_entries.async_update_subentry(entry, subentry, data=old)
+    hass.config_entries.async_update_entry(entry, minor_version=2)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    (subentry,) = entry.subentries.values()
+    assert entry.minor_version == 3
+    assert subentry.data["rise_lead"] == 0.0  # the old default
+    assert subentry.data["lower_below"] == 0.5  # chosen by the user

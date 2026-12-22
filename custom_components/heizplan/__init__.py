@@ -12,7 +12,12 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.typing import ConfigType
 
-from .const import DOMAIN, ISSUE_HEAT_SOURCE_MQTT
+from .const import (
+    DOMAIN,
+    ISSUE_HEAT_SOURCE_FOREIGN,
+    ISSUE_HEAT_SOURCE_MQTT,
+    ISSUE_HEAT_SOURCE_NO_ECHO,
+)
 from .coordinator import HeizplanConfigEntry, HeizplanCoordinator
 from .frontend import (
     STABLE_URL,
@@ -21,6 +26,7 @@ from .frontend import (
     async_remove_resource,
 )
 from .heat_source.control import SUBENTRY_TYPE, setup_key
+from .heat_source.logic import PARAMS
 from .issues import set_issue
 from .services import async_setup_services
 from .store import HeizplanStore
@@ -58,6 +64,26 @@ async def async_remove_entry(hass: HomeAssistant, entry: HeizplanConfigEntry) ->
     await async_remove_resource(hass)
 
 
+# Flow parameters whose defaults changed in 1.3.1 (both switched off): key -> old default.
+_OLD_DEFAULTS = {"rise_lead": 30.0, "lower_below": 0.3}
+
+
+async def async_migrate_entry(hass: HomeAssistant, entry: HeizplanConfigEntry) -> bool:
+    """Minor 3: the heat source stores all flow parameters, so take over new defaults where
+    the old ones were never changed."""
+    if entry.version == 1 and entry.minor_version < 3:
+        for subentry in list(entry.subentries.values()):
+            if subentry.subentry_type != SUBENTRY_TYPE:
+                continue
+            data = dict(subentry.data)
+            for key, old in _OLD_DEFAULTS.items():
+                if data.get(key) == old:
+                    data[key] = PARAMS[key].default
+            hass.config_entries.async_update_subentry(entry, subentry, data=data)
+        hass.config_entries.async_update_entry(entry, minor_version=3)
+    return True
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: HeizplanConfigEntry) -> bool:
     """Set up Heizplan from a config entry."""
     store = HeizplanStore(hass)
@@ -85,8 +111,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: HeizplanConfigEntry) -> 
     # Registered first: also stops what was started if the setup fails later.
     entry.async_on_unload(coordinator.async_stop)
     entry.async_on_unload(entry.add_update_listener(_async_entry_updated))
-    if coordinator.heat_source is None:  # removed: its repair issue goes too
-        set_issue(hass, ISSUE_HEAT_SOURCE_MQTT, False)
+    if coordinator.heat_source is None:  # removed: its repair issues go too
+        for issue in (ISSUE_HEAT_SOURCE_MQTT, ISSUE_HEAT_SOURCE_FOREIGN, ISSUE_HEAT_SOURCE_NO_ECHO):
+            set_issue(hass, issue, False)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     await coordinator.async_start()
     try:

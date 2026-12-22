@@ -68,6 +68,7 @@ def _heat_source_sensors(
         FlowProposalSensor(entry, control, "flow_proposal"),
         ProposalReasonSensor(entry, control, "proposal_reason"),
         ControlSensor(entry, control, "heat_source_control"),
+        ControlFlowSensor(entry, control, "control_flow"),
         BurnerStartsSensor(entry, control, "burner_starts"),
         BurnerRunTimeSensor(entry, control, "burner_run_time"),
         *(BoilerSensor(entry, control, spec) for spec in BOILER_SENSORS),
@@ -306,7 +307,7 @@ class ProposalReasonSensor(HeatSourceEntity, SensorEntity):
 
 
 class ControlSensor(HeatSourceEntity, SensorEntity):
-    """What the active control does now; unknown outside mode active."""
+    """What the control does now, in *observe* what it would do (``dry_run``)."""
 
     _attr_device_class = SensorDeviceClass.ENUM
 
@@ -317,7 +318,28 @@ class ControlSensor(HeatSourceEntity, SensorEntity):
     def _update_from_coordinator(self) -> None:
         cmd = self.control.writer.command
         self._attr_native_value = str(cmd.status) if cmd else None
-        self._attr_extra_state_attributes = {"why": str(cmd.why), "flow": cmd.flow} if cmd else {}
+        self._attr_extra_state_attributes = (
+            {
+                "why": str(cmd.why),
+                "flow": cmd.flow,
+                "dry_run": not self.control.writer.sending,
+            }
+            if cmd
+            else {}
+        )
+
+
+class ControlFlowSensor(HeatSourceEntity, SensorEntity):
+    """The flow the control sends (*observe*: would send); unknown while it blocks or is
+    silent."""
+
+    _attr_device_class = SensorDeviceClass.TEMPERATURE
+    _attr_native_unit_of_measurement = UnitOfTemperature.CELSIUS
+    _attr_state_class = SensorStateClass.MEASUREMENT
+
+    def _update_from_coordinator(self) -> None:
+        cmd = self.control.writer.command
+        self._attr_native_value = cmd.flow if cmd else None
 
 
 class BurnerStartsSensor(HeatSourceEntity, SensorEntity):

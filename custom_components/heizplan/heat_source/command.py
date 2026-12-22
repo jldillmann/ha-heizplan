@@ -26,11 +26,17 @@ REPEAT: Final = 120.0  # s; without a repeat the boiler returns to its knob afte
 DWELL: Final = 300.0  # s between heating and blocking at least
 PAUSE_RESET: Final = 300.0  # s silent: the boiler may sit at its knob, the ramp starts anew
 START_MARGIN: Final = 10.0  # K above the measured flow when a heating phase starts ...
+START_EXTRA: Final = 5.0  # ... but at most this much above the proposal ...
 START_FLOOR_FOR: Final = 600.0  # ... for this long, so the first run has room to burn
+DEMAND_GAP: Final = 60.0  # s without demand before heating ends (thermostats take turns)
+RISE_GAP: Final = 300.0  # s after a planned rise: Better Thermostat reports it a bit later
 LOCKOUT_HOLD_MAX: Final = 1800.0  # s at most without raising during post-run/anti-cycle
 FAULT_HOLD: Final = 1800.0  # s without a new release after a boiler fault
+CHANGE_GAP: Final = 10.0  # s between two different contents at least
 ECHO_WINDOW: Final = 10.0  # s in which ebusd republishes what we sent
-LATE_ECHO: Final = 60.0  # s in which a late echo of our last send is still ours, once
+LATE_ECHO: Final = 60.0  # s in which a late first echo is still ours
+ECHO_REPEATS: Final = 15.0  # s after the first echo in which ebusd may publish it again
+FOREIGN_WITHIN: Final = 60.0  # s in which a second unexplained SetMode proves a controller
 LOWER_NOT_BEFORE: Final = 600.0  # s of a heating phase before the flow may be lowered
 STEP: Final = 0.5  # K: what the boiler takes (flowtempdesired in half degrees)
 ECHO_MISSES: Final = 3  # sends without an echo in a row: writing does not work
@@ -58,6 +64,8 @@ class Why(StrEnum):
     DEMAND = "demand"  # rooms need heat
     MIN_BURN = "min_burn"  # no demand, but the run is young: let it burn a little longer
     LOWERED = "lowered"  # little demand left: minimum flow, the boiler throttles down
+    ENDING = "ending"  # no demand since a moment only: it may come back
+    WAIT_ROOMS = "wait_rooms"  # no demand, but a room is not reachable for the moment
     DWELL = "dwell"  # too soon after the last switch
     NO_DEMAND = "no_demand"
     COLLECT = "collect"  # demand below the minimum, not yet long enough
@@ -76,6 +84,7 @@ class Inputs:
     flow: float | None = None  # measured
     burning_for: float | None = None  # s the current burner run lasts (None: no flame)
     flow_cap: float | None = None  # highest flow to send (flow_max, d.71)
+    uncertain: bool = False  # a room is not reachable: "no demand" may be wrong
 
 
 @dataclass(frozen=True, slots=True)
@@ -90,6 +99,7 @@ class Command:
     blocked: bool = False
     # what changed the proposed flow: "start" (floor above the measured flow), "ramp"
     # (rise limited), "lockout" (no raise in the boiler's post-run or anti-cycle time),
+    # "burn" (not lowered yet, see ``hold_flow``),
     # "limit" (half degrees below a cap); ``basis``: the floor, or the flow sent before
     adjusted: str | None = None
     basis: float | None = None
@@ -103,6 +113,9 @@ class WriterState:
     phase: str | None = None
     phase_since: float | None = None
     demand_since: float | None = None
+    no_demand_since: float | None = None
+    after_rise: bool = False  # the last demand was a planned rise
+    peak: float = 0.0  # highest summed demand of this heating phase
     flow: float | None = None  # last heating flow decided
     raised_at: float | None = None
     start_floor: float | None = None
@@ -133,29 +146,49 @@ def command(
     fault = state.fault_until is not None and now < state.fault_until
 
     demand = proposal.request
+    if not demand and inp.uncertain and state.phase is None:
+        # e.g. after a restart: do not block before the rooms are known
+        return Command(Status.SILENT, Why.WAIT_ROOMS), state
     demand_since = (
         (state.demand_since if state.demand_since is not None else now) if demand else None
+    )
+    no_demand_since = (
+        None if demand else state.no_demand_since if state.no_demand_since is not None else now
     )
     enough = (
         proposal.reason is Reason.RISE
         or proposal.total >= params.demand_min
         or (demand_since is not None and now - demand_since >= params.collect_time * 60)
     )
-    want = demand and enough and not fault
+    # the minimum demand decides about releasing, not about going on: once heating, Better
+    # Thermostat alone says when a room has enough
+    want = demand and (enough or state.phase == "heat") and not fault
     lockout_since = (
         (state.lockout_since if state.lockout_since is not None else now)
         if inp.state_number in LOCKOUT_STATES
         else None
     )
-    state = replace(state, demand_since=demand_since, lockout_since=lockout_since)
+    state = replace(
+        state,
+        demand_since=demand_since,
+        no_demand_since=no_demand_since,
+        after_rise=proposal.reason is Reason.RISE if demand else state.after_rise,
+        lockout_since=lockout_since,
+    )
 
     status, why, heat = _phase(proposal, inp, params, state, now, want=want, fault=fault)
     if heat:
         if state.phase != "heat":
-            floor = inp.flow + START_MARGIN if inp.flow is not None else None
             state = replace(
-                state, phase="heat", phase_since=now, flow=None, raised_at=None, start_floor=floor
+                state,
+                phase="heat",
+                phase_since=now,
+                flow=None,
+                raised_at=None,
+                start_floor=_start_floor(proposal, inp),
+                peak=0.0,
             )
+        state = replace(state, peak=max(state.peak, proposal.total))
         lowered, state = (
             _lowered(proposal, inp, params, state, now) if why is Why.DEMAND else (None, state)
         )
@@ -213,25 +246,44 @@ def _ending(
         return Status.HEATING, Why.DEMAND, True
     if fault:
         return Status.FAULT, Why.BOILER_FAULT, False
-    if inp.burning_for is not None and inp.burning_for < params.min_burn * 60:
+    if inp.uncertain:  # keep heating; the runtime stops sending if it lasts
+        return Status.HEATING, Why.WAIT_ROOMS, True
+    ended = state.no_demand_since if state.no_demand_since is not None else now
+    if now - ended < (RISE_GAP if state.after_rise else DEMAND_GAP):
+        return Status.HEATING, Why.ENDING, True
+    if _young(inp, params.min_burn):
         return Status.HEATING, Why.MIN_BURN, True
     if held < DWELL:
         return Status.HEATING, Why.DWELL, True
     return Status.BLOCKED, Why.NO_DEMAND, False
 
 
+def _start_floor(proposal: Proposal, inp: Inputs) -> float | None:
+    """The least flow at the start of a heating phase: some room above the water in the
+    boiler, so the first run does not end at once. Only while the water is colder than the
+    proposal (hot water needs no push, it must cool down first) and never far above it."""
+    if inp.flow is None or proposal.flow is None or inp.flow >= proposal.flow:
+        return None
+    return min(inp.flow + START_MARGIN, proposal.flow + START_EXTRA)
+
+
 def _lowered(
     proposal: Proposal, inp: Inputs, params: FlowParams, state: WriterState, now: float
 ) -> tuple[float | None, WriterState]:
     """Little demand left in the whole house: send the minimum flow, so the boiler throttles
-    down before the rooms reach their targets instead of overshooting. Not in the first
-    :data:`LOWER_NOT_BEFORE` of a phase; for at most ``lower_max`` minutes, then the normal
-    flow again, rising as any rise (the rooms must still reach their targets). ``None``:
-    not lowered."""
+    down before the rooms reach their targets instead of overshooting. Only when the demand
+    was at least twice as high before (else little demand is the normal case), not in the
+    first :data:`LOWER_NOT_BEFORE` of a phase nor in a young burner run; for at most
+    ``lower_max`` minutes, then the normal flow again, rising as any rise (the rooms must
+    still reach their targets). ``None``: not lowered."""
     if params.lower_below <= 0 or proposal.total > params.lower_below:
         return None, replace(state, lowered_since=None)
     since = state.phase_since if state.phase_since is not None else now
-    if now - since < LOWER_NOT_BEFORE:
+    if state.lowered_since is None and (  # once lowered, the burner may start anew
+        _young(inp, max(params.min_burn, params.hold_flow))
+        or now - since < LOWER_NOT_BEFORE
+        or state.peak < 2 * params.lower_below
+    ):
         return None, state
     lowered = state.lowered_since if state.lowered_since is not None else now
     state = replace(state, lowered_since=lowered)
@@ -265,6 +317,11 @@ def _flow(
     last = state.flow
     if last is None:
         return _heat(target, adjusted, basis), replace(state, flow=target, raised_at=now)
+    if target < last and _young(inp, params.hold_flow):
+        # the burner stops at setpoint + 5 K: a lower setpoint would end the young run
+        kept = min(last, _step(cap, down=True))
+        if kept > target:
+            return _heat(kept, "burn", target), replace(state, flow=kept)
     if target <= last:
         return _heat(target, adjusted, basis), replace(state, flow=target)
     locked = (
@@ -283,6 +340,11 @@ def _flow(
     return cmd, replace(state, flow=flow, raised_at=now)
 
 
+def _young(inp: Inputs, minutes: float) -> bool:
+    """The burner run has not lasted ``minutes`` yet."""
+    return inp.burning_for is not None and inp.burning_for < minutes * 60
+
+
 def _heat(flow: float, adjusted: str | None, basis: float | None) -> Command:
     return Command(Status.HEATING, Why.DEMAND, flow=flow, adjusted=adjusted, basis=basis)
 
@@ -293,10 +355,12 @@ def _step(flow: float, *, down: bool = False) -> float:
 
 
 def _due(cmd: Command, state: WriterState, now: float) -> tuple[Command, WriterState]:
-    """Send when the content changed or the last send is :data:`REPEAT` old."""
-    content = (cmd.flow, cmd.blocked)
-    if state.sent == content and state.sent_at is not None and now - state.sent_at < REPEAT:
-        return cmd, state
+    """Send when the content changed (not sooner than :data:`CHANGE_GAP` after the last
+    send) or the last send is :data:`REPEAT` old."""
+    if state.sent is not None and state.sent_at is not None:
+        wait = REPEAT if state.sent == (cmd.flow, cmd.blocked) else CHANGE_GAP
+        if now - state.sent_at < wait:
+            return cmd, state
     return replace(cmd, send=True), state
 
 
@@ -310,53 +374,91 @@ def payload(cmd: Command) -> tuple[float, bool]:
     return (BLOCK_FLOW, True) if cmd.blocked or cmd.flow is None else (cmd.flow, False)
 
 
+class Heard(StrEnum):
+    """Whose ``SetMode`` was seen on the bus."""
+
+    OURS = "ours"
+    STRAY = "stray"  # not explained by our sends, but only once
+    FOREIGN = "foreign"  # a second one: another controller sends
+
+
+@dataclass(frozen=True, slots=True)
+class Send:
+    """One of our sends and when its first echo came."""
+
+    flow: float
+    blocked: bool
+    at: float
+    echo_at: float | None = None
+    missed: bool = False
+
+
 @dataclass(frozen=True, slots=True)
 class Echo:
-    """Our sends and their echoes. Each send may be answered by one ``SetMode`` with the
-    same content: within :data:`ECHO_WINDOW` it confirms the send, later (up to
-    :data:`LATE_ECHO`, once) it is still ours but late. Anything else is foreign: a room
-    controller repeats its telegram every ~10 s, so it shows even with the same content."""
+    """Our recent sends and their echoes.
 
-    pending: tuple[float, bool, float] | None = None  # flow, blocked, sent at
-    misses: int = 0  # sends in a row whose echo did not come in time
-    last: tuple[float, bool, float] | None = None  # last send whose echo may still come late
+    ebusd publishes what it wrote like a ``SetMode`` it saw on the bus, possibly more than
+    once and, with two sends close together, after the next one. So every recent send is
+    kept: its first echo may come within :data:`LATE_ECHO`, repeats within
+    :data:`ECHO_REPEATS` after that. A room controller sends every ~10 s, so it soon gives
+    two messages none of our sends explains, even with the same content as ours."""
+
+    sends: tuple[Send, ...] = ()
+    misses: int = 0  # sends in a row whose echo did not come although ebusd was alive
+    strays: tuple[float, ...] = ()  # when unexplained messages came
 
     @property
     def broken(self) -> bool:
         """Writing does not reach the bus (e.g. ebusd without ``--accesslevel=*``)."""
         return self.misses >= ECHO_MISSES
 
+    def restarted(self) -> Echo:
+        """Active control begins again: echoes under way stay ours, the counts are new."""
+        return Echo(self.sends)
+
     def sending(self, flow: float, blocked: bool, now: float) -> Echo:
-        """A new send; an older one still waiting for its echo counts as missed."""
-        send = (flow, blocked, now)
-        return Echo(send, self.misses + (1 if self.pending else 0), send)
+        """A new send."""
+        kept = tuple(s for s in self.sends if now - s.at <= LATE_ECHO + ECHO_REPEATS)
+        return replace(self, sends=(*kept, Send(flow, blocked, now)))
 
     def unsent(self, at: float) -> Echo:
         """The send at ``at`` was not handed over: expect no echo for it."""
-        if self.pending is not None and self.pending[2] == at:
-            return Echo(None, self.misses, None)
-        return self
+        return replace(self, sends=tuple(s for s in self.sends if s.at != at))
 
-    def seen(self, flow: float | None, blocked: bool, now: float) -> tuple[bool, Echo]:
-        """A ``SetMode`` on the bus: (ours?, next state)."""
-        pending, last = self.pending, self.last
-        if (
-            pending is not None
-            and now - pending[2] <= ECHO_WINDOW
-            and _same(pending, flow, blocked)
-        ):
-            return True, Echo(None, 0, None)
-        if last is not None and now - last[2] <= LATE_ECHO and _same(last, flow, blocked):
-            # late, but it reached the boiler: writing works
-            return True, Echo(None if pending is last else pending, 0, None)
-        return False, self
+    def seen(self, flow: float | None, blocked: bool, now: float) -> tuple[Heard, Echo]:
+        """A ``SetMode`` on the bus: whose it is, next state."""
+        for send in self.sends:
+            if send.at > now or not _same(send, flow, blocked):
+                continue
+            if send.echo_at is None and now - send.at <= LATE_ECHO:
+                echoed = replace(send, echo_at=now)
+                sends = tuple(echoed if s is send else s for s in self.sends)
+                return Heard.OURS, replace(self, sends=sends, misses=0)
+            if send.echo_at is not None and now - send.echo_at <= ECHO_REPEATS:
+                return Heard.OURS, self
+        strays = (*(at for at in self.strays if now - at <= FOREIGN_WITHIN), now)
+        heard = Heard.FOREIGN if len(strays) > 1 else Heard.STRAY
+        return heard, replace(self, strays=strays)
 
-    def expire(self, now: float) -> Echo:
-        """A pending send without its echo after :data:`ECHO_WINDOW` is missed."""
-        if self.pending is not None and now - self.pending[2] > ECHO_WINDOW:
-            return Echo(None, self.misses + 1, self.last)
-        return self
+    def expire(self, now: float, heard_at: float | None) -> Echo:
+        """Count sends without an echo after :data:`ECHO_WINDOW`, but only when values
+        arrived since (``heard_at``): while ebusd is away nothing can be echoed."""
+        overdue = {
+            s.at
+            for s in self.sends
+            if s.echo_at is None
+            and not s.missed
+            and now - s.at > ECHO_WINDOW
+            and heard_at is not None
+            and heard_at - s.at > ECHO_WINDOW
+        }
+        if not overdue:
+            return self
+        sends = tuple(replace(s, missed=True) if s.at in overdue else s for s in self.sends)
+        return replace(self, sends=sends, misses=self.misses + len(overdue))
 
 
-def _same(send: tuple[float, bool, float], flow: float | None, blocked: bool) -> bool:
-    return flow is not None and blocked == send[1] and abs(_step(flow) - _step(send[0])) < 0.01
+def _same(send: Send, flow: float | None, blocked: bool) -> bool:
+    return (
+        flow is not None and blocked == send.blocked and abs(_step(flow) - _step(send.flow)) < 0.01
+    )

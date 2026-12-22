@@ -69,6 +69,8 @@ class BoilerReader:
         self._count_since: tuple[int, datetime] | None = None
         self._heating_seen = 0
         self._missed: int | None = None
+        # told for every message of the heat source
+        self.on_message: Callable[[], None] | None = None
         # asked first for every SetMode on the bus: True when it is our own echo
         self.own_setmode: Callable[[float | None, bool], bool] | None = None
         self._unsubs: list[CALLBACK_TYPE] = []
@@ -160,6 +162,8 @@ class BoilerReader:
             return
         at_once = not self.connected(at)  # after a gap
         self._last_message = at
+        if self.on_message is not None and key != "setmode":  # an echo proves no reading
+            self.on_message()
         limit_changed = False
         if key == "setmode":
             flow, blocked = value
@@ -293,6 +297,10 @@ class BoilerReader:
         now = now or dt_util.utcnow()
         stats = logic.burner_stats(self._runs, now, self._observed_since or now)
         return replace(stats, missed=self._missed)
+
+    def runs(self) -> list[BurnerRun]:
+        """The burner runs seen, oldest first."""
+        return list(self._runs)
 
     @callback
     def _take_sample(self, now: datetime) -> None:

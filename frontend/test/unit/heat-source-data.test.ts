@@ -53,7 +53,16 @@ describe("texts of the heat source card", () => {
 
   it("says what the active control does", () => {
     const text = (status: ControlStatus, why: ControlWhy, flow: number | null = null): string =>
-      controlText({ status, why, flow, blocked: flow === null, adjusted: null, basis: null });
+      controlText({
+        status,
+        why,
+        flow,
+        blocked: flow === null,
+        adjusted: null,
+        basis: null,
+        dry_run: false,
+        offline: [],
+      });
     expect(text("heating", "demand", 45)).toBe("Heizt mit 45,0 °C");
     expect(text("heating", "min_burn", 45)).toBe("Heizt – Mindest-Brenndauer (45,0 °C)");
     expect(text("heating", "lowered", 30)).toBe("Abgesenkt – wenig Bedarf (30,0 °C)");
@@ -249,6 +258,7 @@ describe("flow parameter form", () => {
     collect_time: 20,
     block_min: 20,
     min_burn: 10,
+    hold_flow: 0,
     lower_below: 0.3,
     lower_max: 15,
     ramp_step: 5,

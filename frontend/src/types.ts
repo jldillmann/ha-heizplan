@@ -169,12 +169,15 @@ export type ControlStatus = "heating" | "blocked" | "waiting" | "silent" | "faul
 export type ControlWhy =
   | "demand"
   | "min_burn"
+  | "ending"
+  | "wait_rooms"
   | "lowered"
   | "dwell"
   | "no_demand"
   | "collect"
   | "block_min"
   | "frost"
+  | "starting"
   | "boiler_fault"
   | "disconnected"
   | "stale"
@@ -234,7 +237,7 @@ export interface HeatSourceFlowParts {
 }
 
 /** what changed the proposed flow (`command.Command.adjusted`) */
-export type ControlAdjusted = "start" | "ramp" | "lockout" | "limit";
+export type ControlAdjusted = "start" | "ramp" | "lockout" | "limit" | "burn";
 
 /** What the active control does now; `flow` null: nothing released */
 export interface HeatSourceControl {
@@ -243,8 +246,12 @@ export interface HeatSourceControl {
   flow: number | null;
   blocked: boolean;
   adjusted: ControlAdjusted | null;
-  /** the start floor, or the flow sent before */
+  /** the start floor, the flow sent before, or ("burn") the flow it would be */
   basis: number | null;
+  /** mode observe: only what it would send */
+  dry_run: boolean;
+  /** rooms (climate entity ids) whose thermostat is offline */
+  offline: string[];
 }
 
 /** `SetMode` of another controller on the bus */
@@ -274,6 +281,7 @@ export interface HeatSourceParams {
   collect_time: number;
   block_min: number;
   min_burn: number;
+  hold_flow: number;
   lower_below: number;
   lower_max: number;
   ramp_step: number;
@@ -295,12 +303,13 @@ export const HEAT_SOURCE_PARAMS_META = {
   flow_base: { default: 40, minimum: 20, maximum: 70, step: 0.5, unit: "°C" },
   curve_slope: { default: 1, minimum: 0.2, maximum: 3, step: 0.1, unit: "K/K" },
   gain: { default: 10, minimum: 0, maximum: 30, step: 0.5, unit: "K/K" },
-  rise_lead: { default: 30, minimum: 0, maximum: 180, step: 5, unit: "min" },
+  rise_lead: { default: 0, minimum: 0, maximum: 180, step: 5, unit: "min" },
   demand_min: { default: 0, minimum: 0, maximum: 3, step: 0.1, unit: "K" },
   collect_time: { default: 20, minimum: 0, maximum: 120, step: 5, unit: "min" },
   block_min: { default: 20, minimum: 0, maximum: 60, step: 5, unit: "min" },
   min_burn: { default: 10, minimum: 0, maximum: 30, step: 1, unit: "min" },
-  lower_below: { default: 0.3, minimum: 0, maximum: 2, step: 0.1, unit: "K" },
+  hold_flow: { default: 0, minimum: 0, maximum: 30, step: 1, unit: "min" },
+  lower_below: { default: 0, minimum: 0, maximum: 2, step: 0.1, unit: "K" },
   lower_max: { default: 15, minimum: 0, maximum: 60, step: 5, unit: "min" },
   ramp_step: { default: 5, minimum: 0, maximum: 20, step: 0.5, unit: "K" },
   ramp_every: { default: 10, minimum: 1, maximum: 60, step: 1, unit: "min" },
@@ -588,6 +597,8 @@ export const HEAT_SOURCE_CONTROL_KEYS = [
   "blocked",
   "adjusted",
   "basis",
+  "dry_run",
+  "offline",
 ] as const satisfies readonly (keyof HeatSourceControl)[];
 export const HEAT_SOURCE_FOREIGN_KEYS = [
   "at",
@@ -612,6 +623,7 @@ export const HEAT_SOURCE_PARAMS_KEYS = [
   "collect_time",
   "block_min",
   "min_burn",
+  "hold_flow",
   "lower_below",
   "lower_max",
   "ramp_step",

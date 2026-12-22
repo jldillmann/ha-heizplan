@@ -129,6 +129,9 @@
           "silent": "mdi:knob",
           "fault": "mdi:alert"
         }
+      },
+      "control_flow": {
+        "default": "mdi:thermometer-chevron-up"
       }
     },
     "binary_sensor": {
