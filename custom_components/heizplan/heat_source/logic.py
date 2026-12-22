@@ -16,6 +16,7 @@ from statistics import fmean
 from typing import Any, Final, NamedTuple
 
 ROOM_REFERENCE: Final = 20.0  # °C, room temperature of the heating curve
+CURVE_COLD: Final = 30.0  # K below it where bent and straight curves meet
 SHORT_RUN: Final = timedelta(minutes=5)  # a burner run shorter than this is "short"
 STATS_WINDOW: Final = timedelta(hours=24)
 # recommendations need enough data
@@ -66,7 +67,9 @@ PARAMS: Final[dict[str, ParamSpec]] = {
     "flow_min": ParamSpec(30.0, 20.0, 60.0, 0.5, "°C"),  # lowest proposed flow
     "flow_max": ParamSpec(60.0, 30.0, 80.0, 0.5, "°C"),  # highest (also capped by d.71)
     "flow_base": ParamSpec(40.0, 20.0, 70.0, 0.5, "°C"),  # flow without outdoor temperature
-    "curve_slope": ParamSpec(1.0, 0.2, 3.0, 0.1, "K/K"),  # K flow per K outdoor below 20 °C
+    "curve_slope": ParamSpec(1.2, 0.2, 3.0, 0.1, "K/K"),  # K flow per K outdoor below 20 °C
+    # radiator exponent: bends the curve; 1: straight, ~1.1 floor heating, 1.3 radiators
+    "curve_exponent": ParamSpec(1.3, 1.0, 1.6, 0.05, ""),
     "gain": ParamSpec(10.0, 0.0, 30.0, 0.5, "K/K"),  # K flow per K demand of the neediest room
     "rise_lead": ParamSpec(0.0, 0.0, 180.0, 5.0, "min"),  # before a planned rise; 0: off
     # active control (see .command): when heating is released and how long it stays
@@ -97,6 +100,7 @@ class FlowParams:
     flow_max: float = PARAMS["flow_max"].default
     flow_base: float = PARAMS["flow_base"].default
     curve_slope: float = PARAMS["curve_slope"].default
+    curve_exponent: float = PARAMS["curve_exponent"].default
     gain: float = PARAMS["gain"].default
     rise_lead: float = PARAMS["rise_lead"].default
     demand_min: float = PARAMS["demand_min"].default
@@ -219,10 +223,16 @@ def flow_limit(params: FlowParams, flowset_max: float | None) -> float:
 
 
 def base_flow(params: FlowParams, outdoor: float | None) -> float:
-    """Flow without demand: heating curve with an outdoor temperature, else the base value."""
+    """Flow without demand: heating curve with an outdoor temperature, else the base value.
+
+    A radiator gives off (water - room) ^ n, so with little heat loss it needs warmer water
+    than a straight line says: the curve bends with 1 / n. The slope is that of the straight
+    line through the same point at :data:`CURVE_COLD` below the reference (-10 °C)."""
     if outdoor is None:
         return params.flow_base
-    return ROOM_REFERENCE + params.curve_slope * (ROOM_REFERENCE - outdoor)
+    share = max(0.0, ROOM_REFERENCE - outdoor) / CURVE_COLD
+    bent: float = share ** (1 / params.curve_exponent)
+    return ROOM_REFERENCE + params.curve_slope * CURVE_COLD * bent
 
 
 def proposal(

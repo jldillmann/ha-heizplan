@@ -48,6 +48,7 @@ SETUP = {
     "flow_max": 60.0,
     "flow_base": 40.0,
     "curve_slope": 1.0,
+    "curve_exponent": 1.0,
     "gain": 10.0,
     "rise_lead": 30.0,
     "demand_min": 0.0,
@@ -710,6 +711,7 @@ async def test_outdoor_temperature_moves_the_heating_curve(
     entry = await setup_with_heat_source(hass, hass_storage)
     control = entry.runtime_data.heat_source
     assert control is not None
+    control.set_params({"curve_exponent": 1.0, "curve_slope": 1.0})
     await hass.services.async_call(
         DOMAIN, "set_settings", {"values": {"outdoor_sensor": "sensor.aussen"}}, blocking=True
     )
@@ -1068,7 +1070,8 @@ async def test_old_defaults_are_replaced_once(
     entry = await setup_with_heat_source(hass, hass_storage)
     (subentry,) = entry.subentries.values()
     assert await hass.config_entries.async_unload(entry.entry_id)
-    old = {**subentry.data, "rise_lead": 30.0, "lower_below": 0.5}
+    old = {**subentry.data, "rise_lead": 30.0, "lower_below": 0.5, "curve_slope": 1.0}
+    del old["curve_exponent"]
     hass.config_entries.async_update_subentry(entry, subentry, data=old)
     hass.config_entries.async_update_entry(entry, minor_version=2)
     assert await hass.config_entries.async_setup(entry.entry_id)
@@ -1077,3 +1080,5 @@ async def test_old_defaults_are_replaced_once(
     assert entry.minor_version == 3
     assert subentry.data["rise_lead"] == 0.0  # the old default
     assert subentry.data["lower_below"] == 0.5  # chosen by the user
+    assert subentry.data["curve_slope"] == 1.2
+    assert entry.runtime_data.heat_source.params.curve_exponent == 1.3  # new

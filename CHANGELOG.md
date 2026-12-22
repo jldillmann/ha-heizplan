@@ -18,6 +18,7 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 
 ### Geändert
 
+- Heizkurve (mit Außentemperatursensor) ist standardmäßig gekrümmt statt gerade, passend zu Heizkörpern: etwas wärmer bei mildem Wetter. Die neue Einstellung „Krümmung der Heizkurve“ (1,3; 1,0 = Gerade wie bisher) gilt auch für bestehende Einrichtungen. Die Steigung ist jetzt standardmäßig 1,2 statt 1,0; ein selbst geänderter Wert bleibt.
 - „Vorheizen vor geplantem Anstieg“ und „Absenken unter Gesamtbedarf“ sind standardmäßig aus (0). Bestehende Einrichtungen werden umgestellt, wenn dort noch die alten Vorgaben (30 min, 0,3 K) stehen.
 - Startvorlauf höchstens 5 K über dem Vorschlag und nur, wenn das Wasser kälter ist als der Vorschlag.
 - Beim Vorheizen zählt als Bedarf, was dem Raum bis zum neuen Ziel fehlt, nicht die Höhe des Sprungs.

@@ -13,6 +13,7 @@ from custom_components.heizplan.heat_source.logic import (
     Recommendation,
     RoomNeed,
     UpcomingRise,
+    base_flow,
     burner_stats,
     knob_limit,
     mean_spread,
@@ -73,10 +74,14 @@ def test_limits(kelvin: float, flowset: float | None, expected: float) -> None:
 
 def test_outdoor_heating_curve() -> None:
     needs = [RoomNeed("climate.bad", 0.0, True)]
-    assert propose(needs, outdoor=0.0).flow == 40.0  # 20 + 1.0 * 20
-    assert propose(needs, outdoor=15.0).flow == 30.0  # 25, raised to flow_min
-    steep = FlowParams.from_dict({"curve_slope": 1.5})
-    assert propose(needs, outdoor=-5.0, params=steep).flow == 57.5
+    straight = FlowParams.from_dict({"curve_slope": 1.0, "curve_exponent": 1.0})
+    assert propose(needs, outdoor=0.0, params=straight).flow == 40.0  # 20 + 1.0 * 20
+    assert propose(needs, outdoor=15.0, params=straight).flow == 30.0  # 25, raised to flow_min
+    bent = FlowParams.from_dict({"curve_slope": 1.0})  # exponent 1.3 by default
+    flows = [propose(needs, outdoor=t, params=bent).flow for t in (-10.0, 0.0, 10.0)]
+    assert flows == [50.0, 42.0, 33.0]  # straight: 50, 40, 30
+    assert base_flow(bent, 20.0) == base_flow(bent, 25.0) == 20.0  # not below the room
+    assert base_flow(bent, -20.0) < base_flow(straight, -20.0)  # flatter in the cold
 
 
 def test_rise_within_lead_counts_as_demand() -> None:
@@ -109,7 +114,7 @@ def test_params_from_dict_defaults_and_clamps() -> None:
     assert params.flow_min == 25.0
     assert params.flow_max == 80.0
     assert params.gain == 10.0
-    assert params.curve_slope == 1.0
+    assert params.curve_slope == 1.2
     assert FlowParams.from_dict({}).as_dict() == PARAMS.as_dict()
 
 

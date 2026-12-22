@@ -667,6 +667,10 @@
           "name": "Steigung der Heizkurve (mit Außentemperatur)",
           "description": "Mit Außentemperatur: Vorlauf = 20 °C + Steigung × (20 °C − außen)."
         },
+        "curve_exponent": {
+          "name": "Krümmung der Heizkurve (Heizkörperexponent)",
+          "description": "Heizkörper brauchen bei mildem Wetter etwas wärmeres Wasser, als eine Gerade ergibt. 1,3 passt zu Heizkörpern, 1,1 zu Fußbodenheizung, 1,0 ist eine Gerade."
+        },
         "gain": {
           "name": "Zuschlag je Kelvin Raumbedarf",
           "description": "So viel Kelvin mehr Vorlauf je Kelvin, die der bedürftigste Raum unter seinem Soll liegt."
@@ -894,6 +898,7 @@
             "flow_max": "Vorlauf höchstens",
             "flow_base": "Grundwert des Vorlaufs (ohne Außentemperatur)",
             "curve_slope": "Steigung der Heizkurve (mit Außentemperatur)",
+            "curve_exponent": "Krümmung der Heizkurve (Heizkörperexponent)",
             "gain": "Zuschlag je Kelvin Raumbedarf",
             "rise_lead": "Vorheizen vor geplantem Anstieg",
             "demand_min": "Mindestbedarf",
@@ -912,7 +917,8 @@
             "flow_min": "Niedrigster Vorlauf, den Heizplan vorschlägt.",
             "flow_max": "Höchster Vorlauf, den Heizplan vorschlägt. Die Grenze der Therme (d.71) gilt zusätzlich.",
             "flow_base": "Vorlauf, auf den der Zuschlag je Kelvin Raumbedarf kommt. Gilt nur, wenn in den Einstellungen keine Außentemperatur gewählt ist.",
-            "curve_slope": "Mit Außentemperatur: Vorlauf = 20 °C + Steigung × (20 °C − außen).",
+            "curve_slope": "Mit Außentemperatur: So viel steigt der Vorlauf je Grad, das es draußen kälter wird. Bei −10 °C außen: 20 °C + Steigung × 30.",
+            "curve_exponent": "Heizkörper brauchen bei mildem Wetter etwas wärmeres Wasser, als eine Gerade ergibt. 1,3 passt zu Heizkörpern, 1,1 zu Fußbodenheizung, 1,0 ist eine Gerade.",
             "gain": "So viel Kelvin mehr Vorlauf je Kelvin, die der bedürftigste Raum unter seinem Soll liegt.",
             "rise_lead": "So viele Minuten vor einem geplanten Anstieg gibt Heizplan die Therme schon frei, obwohl Better Thermostat noch keine Wärme anfordert. 0 schaltet das aus (Standard).",
             "demand_min": "Summe der Kelvin aller Räume, die Better Thermostat gerade heizt, ab der Heizplan die Therme freigibt (nur im Modus „Aktiv“). 0: Better Thermostat entscheidet allein.",
@@ -937,6 +943,7 @@
             "flow_max": "Vorlauf höchstens",
             "flow_base": "Grundwert des Vorlaufs (ohne Außentemperatur)",
             "curve_slope": "Steigung der Heizkurve (mit Außentemperatur)",
+            "curve_exponent": "Krümmung der Heizkurve (Heizkörperexponent)",
             "gain": "Zuschlag je Kelvin Raumbedarf",
             "rise_lead": "Vorheizen vor geplantem Anstieg",
             "demand_min": "Mindestbedarf",
@@ -955,7 +962,8 @@
             "flow_min": "Niedrigster Vorlauf, den Heizplan vorschlägt.",
             "flow_max": "Höchster Vorlauf, den Heizplan vorschlägt. Die Grenze der Therme (d.71) gilt zusätzlich.",
             "flow_base": "Vorlauf, auf den der Zuschlag je Kelvin Raumbedarf kommt. Gilt nur, wenn in den Einstellungen keine Außentemperatur gewählt ist.",
-            "curve_slope": "Mit Außentemperatur: Vorlauf = 20 °C + Steigung × (20 °C − außen).",
+            "curve_slope": "Mit Außentemperatur: So viel steigt der Vorlauf je Grad, das es draußen kälter wird. Bei −10 °C außen: 20 °C + Steigung × 30.",
+            "curve_exponent": "Heizkörper brauchen bei mildem Wetter etwas wärmeres Wasser, als eine Gerade ergibt. 1,3 passt zu Heizkörpern, 1,1 zu Fußbodenheizung, 1,0 ist eine Gerade.",
             "gain": "So viel Kelvin mehr Vorlauf je Kelvin, die der bedürftigste Raum unter seinem Soll liegt.",
             "rise_lead": "So viele Minuten vor einem geplanten Anstieg gibt Heizplan die Therme schon frei, obwohl Better Thermostat noch keine Wärme anfordert. 0 schaltet das aus (Standard).",
             "demand_min": "Summe der Kelvin aller Räume, die Better Thermostat gerade heizt, ab der Heizplan die Therme freigibt (nur im Modus „Aktiv“). 0: Better Thermostat entscheidet allein.",

@@ -144,6 +144,8 @@ FLOW_CASES: list[dict[str, Any]] = [
     {"params": {}, "outdoor": 3.0, "kelvin": 1.2, "flowset_max": None},
     {"params": {"curve_slope": 1.3}, "outdoor": 3.0, "kelvin": 1.2, "flowset_max": None},
     {"params": {"curve_slope": 1.3}, "outdoor": -12.0, "kelvin": 2.0, "flowset_max": None},
+    {"params": {"curve_exponent": 1.0}, "outdoor": 3.0, "kelvin": 0.0, "flowset_max": None},
+    {"params": {"curve_exponent": 1.1}, "outdoor": 12.5, "kelvin": 0.4, "flowset_max": None},
     {"params": {}, "outdoor": 25.0, "kelvin": 0.0, "flowset_max": None},
     {"params": {"gain": 7.5}, "outdoor": 0.0, "kelvin": 0.73, "flowset_max": 49.8},
     {"params": {"flow_min": 50.0}, "outdoor": 10.0, "kelvin": 0.0, "flowset_max": 45.0},

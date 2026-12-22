@@ -20,7 +20,7 @@ import probatio
 from .const import DOMAIN
 from .heat_source.adapter import ADAPTERS
 from .heat_source.control import SUBENTRY_TYPE
-from .heat_source.logic import PARAMS, HeatSourceMode, params_error
+from .heat_source.logic import PARAMS, HeatSourceMode, ParamSpec, params_error
 
 
 class HeizplanConfigFlow(ConfigFlow, domain=DOMAIN):
@@ -53,6 +53,18 @@ class HeizplanConfigFlow(ConfigFlow, domain=DOMAIN):
         return self.async_show_form(step_id="user")
 
 
+def _param_selector(spec: ParamSpec) -> selector.NumberSelector:
+    config = selector.NumberSelectorConfig(
+        min=spec.minimum,
+        max=spec.maximum,
+        step=spec.step,
+        mode=selector.NumberSelectorMode.BOX,
+    )
+    if spec.unit:
+        config["unit_of_measurement"] = spec.unit
+    return selector.NumberSelector(config)
+
+
 def _heat_source_schema(data: Mapping[str, Any]) -> probatio.Schema:
     fields: dict[Any, Any] = {
         probatio.Required("adapter", default=data.get("adapter", "ebusd")): selector.SelectSelector(
@@ -62,17 +74,7 @@ def _heat_source_schema(data: Mapping[str, Any]) -> probatio.Schema:
         probatio.Required("circuit", default=data.get("circuit", "bai")): str,
     }
     for key, spec in PARAMS.items():
-        fields[probatio.Required(key, default=data.get(key, spec.default))] = (
-            selector.NumberSelector(
-                selector.NumberSelectorConfig(
-                    min=spec.minimum,
-                    max=spec.maximum,
-                    step=spec.step,
-                    unit_of_measurement=spec.unit,
-                    mode=selector.NumberSelectorMode.BOX,
-                )
-            )
-        )
+        fields[probatio.Required(key, default=data.get(key, spec.default))] = _param_selector(spec)
     return probatio.Schema(fields)
 
 
