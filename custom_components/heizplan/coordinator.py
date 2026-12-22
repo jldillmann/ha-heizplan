@@ -220,6 +220,11 @@ class HeizplanCoordinator(ChangeNotifier):
             if self._stopped:  # a task scheduled before the unload
                 return
             now = dt_util.utcnow()
+            # Rooms due right now belong to every evaluation: the re-plan below cancels a
+            # timer that has not come to its turn yet and only looks ahead of ``now``.
+            due = self.scheduler.due(now)
+            if rooms_changed is not None:
+                rooms_changed = None if due is None else list(dict.fromkeys([*rooms_changed, *due]))
             try:
                 expired = self._clear_expired(now)
                 self.absences.track(now)

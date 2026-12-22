@@ -7,7 +7,8 @@ rooms, the outdoor temperature, d.71 or the flow parameters change and at the st
 a planned rise's lead time, and tells the listeners ``ChangeKind.HEAT_SOURCE`` (new
 values at most every 30 s). In *active* its :class:`.writer.BoilerWriter` sends the
 proposal as ``SetMode``; when writing does not work or another controller sends, the
-component falls back to *observe* with a repair issue and a notification.
+component falls back to *observe* with a repair issue and a notification. In *observe*
+the writer runs dry: it decides the same way but sends nothing.
 """
 
 from __future__ import annotations
@@ -85,7 +86,9 @@ class HeatSourceSnapshot:
     recommendations: tuple[logic.Recommendation, ...]
     spread: float | None
     params: FlowParams
-    command: Command | None = None  # what the active control does now
+    command: Command | None = None  # what the control does now, or would do (dry run)
+    sending: bool = False  # False: dry run, nothing is sent
+    offline: tuple[str, ...] = ()  # rooms not reachable, as the control sees it
     outdoor: float | None = None  # outdoor temperature of the settings, if one is chosen
 
     def as_dict(self) -> dict[str, Any]:
@@ -118,6 +121,8 @@ class HeatSourceSnapshot:
                     "blocked": self.command.blocked,
                     "adjusted": self.command.adjusted,
                     "basis": self.command.basis,
+                    "dry_run": not self.sending,
+                    "offline": list(self.offline),
                 }
                 if self.command
                 else None
@@ -165,8 +170,11 @@ class HeatSourceControl(ComponentBase):
         self._follow_outdoor()
         if self.mode is not HeatSourceMode.OFF:
             self.reader.start()
-        if self.mode is HeatSourceMode.ACTIVE:
-            self.writer.start(self.proposal, self.params)
+            self._start_writer()
+
+    def _start_writer(self) -> None:
+        sending = self.mode is HeatSourceMode.ACTIVE
+        self.writer.start(self.proposal, self.params, sending=sending)
 
     def on_stop(self) -> None:
         self.writer.stop()
@@ -226,8 +234,7 @@ class HeatSourceControl(ComponentBase):
             )
         self.mode = mode
         self.coordinator.history.add(None, "heat_source_mode", mode=str(mode))
-        if mode is not HeatSourceMode.ACTIVE:
-            self.writer.stop()
+        self.writer.stop()
         if mode is HeatSourceMode.OFF:
             self.reader.stop()
             self._notify_timer.cancel()
@@ -235,8 +242,8 @@ class HeatSourceControl(ComponentBase):
         else:
             self.reader.start()
         self._recompute()
-        if mode is HeatSourceMode.ACTIVE:
-            self.writer.start(self.proposal, self.params)
+        if mode is not HeatSourceMode.OFF:
+            self._start_writer()
         self._notify()
 
     @callback
@@ -284,7 +291,10 @@ class HeatSourceControl(ComponentBase):
             self._link_attempts = LINK_ATTEMPTS if self._link_device() else self._link_attempts + 1
         if limit_changed:
             self._recompute()
+        before = self.writer.command
         self.writer.update()
+        after = self.writer.command
+        at_once |= (before and before.status) != (after and after.status)
         if at_once:
             self._notify()
         elif not self._notify_timer.armed:
@@ -303,11 +313,19 @@ class HeatSourceControl(ComponentBase):
         else:
             coordinator = self.coordinator
             needing = set(coordinator.heat_watch.needing())
+            demands = coordinator.heat_watch.demands()
             needs = [
                 RoomNeed(room, demand.kelvin, room in needing, demand.online)
-                for room, demand in coordinator.heat_watch.demands().items()
+                for room, demand in demands.items()
             ]
             rise = coordinator.scheduler.next_rise
+            upcoming = None
+            if rise is not None:
+                room = demands.get(rise.entity_id)
+                current = room.current_temperature if room is not None else None
+                # what the room will lack then; the size of the step says nothing about it
+                lacks = rise.delta if current is None else rise.temperature - current
+                upcoming = UpcomingRise(rise.at, rise.entity_id, lacks)
             flowset = self.reader.value("flowset_max")
             now = dt_util.utcnow()
             # the proposal changes when the rise enters its lead time: recompute then
@@ -318,7 +336,7 @@ class HeatSourceControl(ComponentBase):
                 self._rise_timer.cancel()
             proposal = logic.proposal(
                 needs,
-                UpcomingRise(rise.at, rise.entity_id, rise.delta) if rise else None,
+                upcoming,
                 now,
                 active=coordinator.data.active,
                 outdoor=outdoor_temperature(self.hass, coordinator.data.settings),
@@ -388,6 +406,8 @@ class HeatSourceControl(ComponentBase):
             spread=spread,
             params=self.params,
             command=self.writer.command,
+            sending=self.writer.sending,
+            offline=tuple(self.writer.offline),
             outdoor=outdoor_temperature(self.hass, self.coordinator.data.settings),
         )
 

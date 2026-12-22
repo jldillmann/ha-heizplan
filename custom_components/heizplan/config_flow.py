@@ -27,7 +27,7 @@ class HeizplanConfigFlow(ConfigFlow, domain=DOMAIN):
     """Set up the single Heizplan instance."""
 
     VERSION = 1
-    MINOR_VERSION = 2  # options stay {}: the options flow edits the settings in the store
+    MINOR_VERSION = 3  # options stay {}: the options flow edits the settings in the store
 
     @staticmethod
     @callback

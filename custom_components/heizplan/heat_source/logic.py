@@ -68,13 +68,14 @@ PARAMS: Final[dict[str, ParamSpec]] = {
     "flow_base": ParamSpec(40.0, 20.0, 70.0, 0.5, "°C"),  # flow without outdoor temperature
     "curve_slope": ParamSpec(1.0, 0.2, 3.0, 0.1, "K/K"),  # K flow per K outdoor below 20 °C
     "gain": ParamSpec(10.0, 0.0, 30.0, 0.5, "K/K"),  # K flow per K demand of the neediest room
-    "rise_lead": ParamSpec(30.0, 0.0, 180.0, 5.0, "min"),  # before a planned rise
+    "rise_lead": ParamSpec(0.0, 0.0, 180.0, 5.0, "min"),  # before a planned rise; 0: off
     # active control (see .command): when heating is released and how long it stays
     "demand_min": ParamSpec(0.0, 0.0, 3.0, 0.1, "K"),  # summed demand; 0: Better Thermostat
     "collect_time": ParamSpec(20.0, 0.0, 120.0, 5.0, "min"),  # then below demand_min too
     "block_min": ParamSpec(20.0, 0.0, 60.0, 5.0, "min"),  # blocked at least after heating
-    "min_burn": ParamSpec(10.0, 0.0, 30.0, 1.0, "min"),  # a run burns at least; 0: off
-    "lower_below": ParamSpec(0.3, 0.0, 2.0, 0.1, "K"),  # summed demand: minimum flow; 0: off
+    "min_burn": ParamSpec(10.0, 0.0, 30.0, 1.0, "min"),  # a run is not ended before; 0: off
+    "hold_flow": ParamSpec(0.0, 0.0, 30.0, 1.0, "min"),  # not lowered so early in a run; 0: off
+    "lower_below": ParamSpec(0.0, 0.0, 2.0, 0.1, "K"),  # summed demand: minimum flow; 0: off
     "lower_max": ParamSpec(15.0, 0.0, 60.0, 5.0, "min"),  # then the normal flow again
     "ramp_step": ParamSpec(5.0, 0.0, 20.0, 0.5, "K"),  # a raise at most; 0: not limited
     "ramp_every": ParamSpec(10.0, 1.0, 60.0, 1.0, "min"),  # ... and at most this often
@@ -102,6 +103,7 @@ class FlowParams:
     collect_time: float = PARAMS["collect_time"].default
     block_min: float = PARAMS["block_min"].default
     min_burn: float = PARAMS["min_burn"].default
+    hold_flow: float = PARAMS["hold_flow"].default
     lower_below: float = PARAMS["lower_below"].default
     lower_max: float = PARAMS["lower_max"].default
     ramp_step: float = PARAMS["ramp_step"].default
@@ -141,7 +143,7 @@ class UpcomingRise:
 
     at: datetime
     entity_id: str
-    delta: float  # K
+    kelvin: float  # what the room then lacks: new target - current temperature
 
 
 @dataclass(frozen=True, slots=True)
@@ -243,12 +245,14 @@ def proposal(
     if (
         active
         and rise is not None
+        and params.rise_lead > 0
+        and rise.kelvin > 0
         and rise.entity_id not in offline
         and timedelta(0) <= rise.at - now <= timedelta(minutes=params.rise_lead)
     ):
         if not driving:
             reason = Reason.RISE
-        driving[rise.entity_id] = max(driving.get(rise.entity_id, 0.0), rise.delta)
+        driving[rise.entity_id] = max(driving.get(rise.entity_id, 0.0), rise.kelvin)
     if not driving:
         return Proposal(Reason.NO_DEMAND)
     rooms = tuple(sorted(driving, key=lambda room: (-driving[room], room)))

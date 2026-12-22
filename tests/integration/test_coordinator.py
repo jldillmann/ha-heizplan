@@ -110,6 +110,26 @@ async def test_timer_fires_at_next_slot(
     assert climate_calls.all() == [(WOHNZIMMER, "preset", "sleep")]
 
 
+async def test_another_evaluation_does_not_swallow_a_switching_time(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    climate_calls: ClimateCalls,
+    frozen: FrozenDateTimeFactory,
+) -> None:
+    """06:00 has come but its timer has not run yet when another room is evaluated."""
+    climate_calls.update_state = True
+    for entity_id in (WOHNZIMMER, BAD):
+        set_climate(hass, entity_id, preset_mode="sleep")
+    entry = await setup_heizplan(
+        {WOHNZIMMER: DEFAULT_PLAN, BAD: room({"t": "08:00", "temp": 21.0})}
+    )
+    climate_calls.clear()
+    frozen.move_to("2026-12-10T06:00:00.200000+01:00")
+    await coordinator_of(entry).async_evaluate([BAD], "available")
+    await hass.async_block_till_done()
+    assert (WOHNZIMMER, "temp", 21.0) in climate_calls.all()
+
+
 async def test_timer_only_touches_due_rooms(
     hass: HomeAssistant,
     setup_heizplan: SetupHeizplan,

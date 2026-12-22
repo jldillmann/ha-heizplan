@@ -80,17 +80,21 @@ def test_outdoor_heating_curve() -> None:
 
 
 def test_rise_within_lead_counts_as_demand() -> None:
+    lead = FlowParams.from_dict({"rise_lead": 30})
     soon = UpcomingRise(NOW + timedelta(minutes=20), "climate.bad", 2.0)
-    result = propose([], soon)
+    assert propose([], soon).reason is Reason.NO_DEMAND  # off by default
+    warm = UpcomingRise(NOW + timedelta(minutes=20), "climate.bad", -0.2)
+    assert propose([], warm, params=lead).reason is Reason.NO_DEMAND  # warm enough already
+    result = propose([], soon, params=lead)
     assert result.reason is Reason.RISE
     assert result.rooms == ("climate.bad",)
     assert result.flow == 60.0
     late = UpcomingRise(NOW + timedelta(minutes=40), "climate.bad", 2.0)
-    assert propose([], late).reason is Reason.NO_DEMAND
+    assert propose([], late, params=lead).reason is Reason.NO_DEMAND
     past = UpcomingRise(NOW - timedelta(minutes=1), "climate.bad", 2.0)
-    assert propose([], past).reason is Reason.NO_DEMAND
+    assert propose([], past, params=lead).reason is Reason.NO_DEMAND
     # with other demand the reason stays "demand", the rise still counts
-    mixed = propose([RoomNeed("climate.kueche", 0.5, True)], soon)
+    mixed = propose([RoomNeed("climate.kueche", 0.5, True)], soon, params=lead)
     assert mixed.reason is Reason.DEMAND
     assert mixed.rooms == ("climate.bad", "climate.kueche")
     assert propose([], soon, params=FlowParams.from_dict({"rise_lead": 0})).reason is (

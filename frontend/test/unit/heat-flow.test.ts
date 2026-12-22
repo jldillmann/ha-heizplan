@@ -44,6 +44,8 @@ const source = (
       flow: 49,
       blocked: false,
       adjusted: null,
+      dry_run: false,
+      offline: [],
       basis: null,
       ...control,
     },
@@ -77,6 +79,7 @@ describe("flowSteps", () => {
     [{ adjusted: "ramp", basis: 42, flow: 42 }, "Anstieg begrenzt | hält 42,0 °C · höchstens"],
     [{ adjusted: "start", basis: 55, flow: 55 }, "Startvorlauf | gemessen + 10 K"],
     [{ adjusted: "lockout", basis: 42, flow: 42 }, "Sperrzeit der Therme | hält 42,0 °C"],
+    [{ adjusted: "burn", basis: 40, flow: 50 }, "Junger Brennerlauf | hält 50,0 °C"],
     [{ adjusted: "limit", flow: 48.5 }, "Grenze der Therme |"],
     [{ why: "lowered", flow: 30 }, "Abgesenkt – wenig Bedarf |"],
   ] as const)("shows what the control changed: %o", (control, text) => {

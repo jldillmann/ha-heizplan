@@ -47,6 +47,8 @@ export function controlText({ status, why, flow }: HeatSourceControl): string {
   switch (status) {
     case "heating":
       if (why === "min_burn") return `Heizt – Mindest-Brenndauer (${degrees})`;
+      if (why === "ending") return `Heizt weiter – Bedarf endet gerade (${degrees})`;
+      if (why === "wait_rooms") return `Heizt weiter – Raum kurz nicht erreichbar (${degrees})`;
       if (why === "lowered") return `Abgesenkt – wenig Bedarf (${degrees})`;
       if (why === "dwell") return `Heizt mit ${degrees} – gerade erst umgeschaltet`;
       return `Heizt mit ${degrees}`;
@@ -70,6 +72,8 @@ const SILENT_REASONS: Partial<Record<ControlWhy, string>> = {
   stale: "Werte veraltet",
   no_rooms: "keine Raumdaten",
   room_offline: "Raum nicht erreichbar",
+  wait_rooms: "Raum nicht erreichbar",
+  starting: "Home Assistant startet",
 };
 
 /** Labels of the flow parameters; bounds, step and unit are in HEAT_SOURCE_PARAMS_META. */
@@ -79,11 +83,12 @@ export const PARAM_LABELS: Record<keyof HeatSourceParams, string> = {
   flow_base: "Grundwert des Vorlaufs (ohne Außentemperatur)",
   curve_slope: "Steigung der Heizkurve (mit Außentemperatur)",
   gain: "Zuschlag je Kelvin Raumbedarf",
-  rise_lead: "Vorlaufzeit vor geplantem Anstieg",
+  rise_lead: "Vorheizen vor geplantem Anstieg",
   demand_min: "Mindestbedarf",
   collect_time: "Sammelzeit",
   block_min: "Mindest-Sperrzeit nach dem Heizen",
   min_burn: "Mindest-Brenndauer",
+  hold_flow: "Vorlauf halten nach Brennerstart",
   lower_below: "Absenken unter Gesamtbedarf",
   lower_max: "Absenken höchstens",
   ramp_step: "Anstieg höchstens",
@@ -97,6 +102,8 @@ export const CONTROL_HELP: Partial<Record<keyof HeatSourceParams, string>> = {
   collect_time: "Fordert ein Raum so lange Wärme an, wird auch unter dem Mindestbedarf geheizt.",
   block_min: "So lange bleibt die Therme nach dem Heizen mindestens gesperrt (gegen Takten).",
   min_burn: "So lange darf ein Brennerlauf mindestens dauern, bevor gesperrt wird. 0 = aus.",
+  hold_flow:
+    "So lange nach dem Brennerstart wird der Vorlauf nicht gesenkt, damit ein Sprung nach unten den Lauf nicht beendet. 0 = aus.",
   lower_below:
     "Ist der Bedarf aller Räume zusammen höchstens so groß, wird nur der Mindest-Vorlauf geschickt. 0 = aus.",
   lower_max: "Danach gilt wieder der normale Vorlauf, damit die Räume ihr Ziel erreichen.",

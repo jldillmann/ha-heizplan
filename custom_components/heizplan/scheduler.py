@@ -101,13 +101,14 @@ class Scheduler(ComponentBase):
         # a background task of the entry: cancelled on unload, never blocks startup
         self.spawn(self._async_on_timer(), "heizplan_schedule", background=True)
 
-    async def _async_on_timer(self) -> None:
-        now = dt_util.utcnow()
+    def due(self, now: datetime) -> list[str] | None:
+        """Rooms whose switching time has come since the last re-plan (``None``: all)."""
         if self._due.all_rooms is not None and self._due.all_rooms <= now:
-            due: list[str] | None = None
-        else:
-            due = [e for e, at in self._due.rooms.items() if at <= now]
-        await self.coordinator.async_evaluate(due, reason="schedule")
+            return None
+        return [e for e, at in self._due.rooms.items() if at <= now]
+
+    async def _async_on_timer(self) -> None:
+        await self.coordinator.async_evaluate(self.due(dt_util.utcnow()), reason="schedule")
 
     @callback
     def _async_on_midnight(self, _now: datetime) -> None:

@@ -322,7 +322,9 @@
     "flow",
     "blocked",
     "adjusted",
-    "basis"
+    "basis",
+    "dry_run",
+    "offline"
   ],
   "flow_vectors": [
     {
@@ -529,6 +531,7 @@
     "collect_time",
     "block_min",
     "min_burn",
+    "hold_flow",
     "lower_below",
     "lower_max",
     "ramp_step",
@@ -571,7 +574,7 @@
       "unit": "K/K"
     },
     "rise_lead": {
-      "default": 30.0,
+      "default": 0.0,
       "minimum": 0.0,
       "maximum": 180.0,
       "step": 5.0,
@@ -605,8 +608,15 @@
       "step": 1.0,
       "unit": "min"
     },
+    "hold_flow": {
+      "default": 0.0,
+      "minimum": 0.0,
+      "maximum": 30.0,
+      "step": 1.0,
+      "unit": "min"
+    },
     "lower_below": {
-      "default": 0.3,
+      "default": 0.0,
       "minimum": 0.0,
       "maximum": 2.0,
       "step": 0.1,
