@@ -253,7 +253,7 @@ def _flow(
         and now - state.phase_since < START_FLOOR_FOR
     ):
         target = max(target, state.start_floor)
-    target = _step(min(cap, max(low, target)), down=target >= cap)
+    target = min(_step(min(cap, max(low, target))), _step(cap, down=True))
     last = state.flow
     if last is None:
         return target, replace(state, flow=target, raised_at=now)

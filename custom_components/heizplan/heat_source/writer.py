@@ -66,7 +66,8 @@ class BoilerWriter:
     def start(self, proposal: Proposal | None, params: FlowParams) -> None:
         """Begin sending (mode *active*); decisions start afresh."""
         self.active = True
-        self.state, self.echo, self._offline_since = WriterState(), Echo(), {}
+        # a late echo of a send before the last stop is still ours
+        self.state, self.echo, self._offline_since = WriterState(), Echo(last=self.echo.last), {}
         self.update(proposal, params)
 
     def stop(self) -> None:

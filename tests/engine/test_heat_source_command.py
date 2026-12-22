@@ -152,6 +152,8 @@ def test_sent_flows_are_half_degrees_and_below_a_fractional_cap() -> None:
     assert run(DEMAND, replace(IDLE, flow=41.3)).flow == 51.5  # 41.3 + 10, rounded
     capped = Run()
     assert capped(replace(DEMAND, flow=60.0), replace(IDLE, flow_cap=49.8)).flow == 49.5
+    near = Run()
+    assert near(replace(DEMAND, flow=47.26), replace(IDLE, flow=30.0, flow_cap=47.3)).flow == 47.0
 
 
 def test_flow_stays_within_the_cap_and_the_minimum() -> None:
