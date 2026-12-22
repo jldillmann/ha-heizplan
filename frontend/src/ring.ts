@@ -4,6 +4,7 @@ import { html, type TemplateResult } from "lit";
 import { icon } from "./components";
 import type { HassEntityAttributes } from "./hass";
 import type { RoomHeat } from "./types";
+import { isHeating } from "./stats-calc";
 
 const RADIUS = 17;
 const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
@@ -20,8 +21,6 @@ export function heatDemand(current: unknown, target: unknown): number {
 
 /** `blocked_by` of Better Thermostat in summer mode (outdoor temperature above its cut-off) */
 const SUMMER_MODE = "no_call_for_heat";
-/** `hvac_action` values of a thermostat that heats now (`engine.HEATING_ACTIONS`) */
-const HEATING_ACTIONS: readonly unknown[] = ["heating", "preheating"];
 
 interface HeatView {
   /** ring fill, 0 = target reached, 1 = full */
@@ -62,7 +61,7 @@ export function heatView(
   const mayHeat = !summer && !attributes.window_open && !hvacOff && !blocked;
   return {
     demand: mayHeat ? heatDemand(attributes.current_temperature, target) : 0,
-    flame: mayHeat && HEATING_ACTIONS.includes(attributes.hvac_action),
+    flame: mayHeat && isHeating(attributes.hvac_action),
     target,
     summer,
   };

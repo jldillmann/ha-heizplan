@@ -4,8 +4,9 @@
  * it starts with the first listener and ends with the last one.
  */
 
-import { subscribeState } from "./api";
+import { DISCONNECTED, subscribeState } from "./api";
 import type { HomeAssistant } from "./hass";
+import { nowHA, sinceLabel } from "./time";
 import type { CardState, CardUpdate } from "./types";
 
 export interface StoreSnapshot {
@@ -36,6 +37,8 @@ export class HeizplanStore {
   /** listener -> whether it shows the heat source */
   private readonly listeners = new Map<StoreListener, boolean>();
   private close: (() => void) | null = null;
+  /** how current the shown state is while it is not live: last data or end of listening */
+  private lostAt: string | null = null;
 
   /** The latest `hass` of any consumer (it is replaced on every state change). */
   hass: HomeAssistant;
@@ -75,10 +78,16 @@ export class HeizplanStore {
     this.close = this.subscribeToServer(this.hass, {
       update: (update) => {
         const state = applyUpdate(this.snapshot.state, update);
+        this.lostAt = null;
         if (state) this.publish({ state, error: null }, update.kinds.join() === "heat_source");
       },
       error: (message) => {
-        this.publish({ state: this.snapshot.state, error: message });
+        const state = this.snapshot.state;
+        this.lostAt ??= new Date().toISOString();
+        // with old data on screen, say how old it is; only a lost connection is one
+        const reason = message === DISCONNECTED ? "Keine Verbindung" : "Heizplan wird neu geladen";
+        const error = state ? `${reason} – Stand von ${sinceLabel(this.lostAt, nowHA())}` : message;
+        this.publish({ state, error });
       },
     });
   }
@@ -86,6 +95,8 @@ export class HeizplanStore {
   private disconnect(): void {
     this.close?.();
     this.close = null;
+    // nothing arrives from now on
+    if (this.snapshot.state) this.lostAt ??= new Date().toISOString();
   }
 
   private publish(snapshot: StoreSnapshot, heatSourceOnly = false): void {

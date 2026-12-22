@@ -1,14 +1,14 @@
 /**
  * Data of the Soll/Ist chart, mapped from the history of a climate entity:
  * attribute `temperature` = Soll (step line), `current_temperature` = Ist
- * (line), `hvac_action = heating` = heating phases (bar). The part of today
+ * (line), heating `hvac_action` = heating phases (bar). The part of today
  * that is still to come is drawn from the plan (dashed Soll). Pure, no DOM.
  */
 
 import { isPreset } from "./format";
 import { segments, type HolidayRule } from "./plan";
 import type { HistoryRow } from "./stats-calc";
-import { dayEnd, dayStart, instantAtWall, windowStart } from "./stats-calc";
+import { dayEnd, dayStart, instantAtWall, windowStart, isHeating } from "./stats-calc";
 import { UNAVAILABLE_STATES, type RoomPlan } from "./types";
 
 export type ChartRange = "today" | "7d";
@@ -122,7 +122,7 @@ export function mapHistory(
       sollValue = nextSoll;
       sollSince = t;
     }
-    const heatingNow = !unavailable && state !== "off" && action === "heating";
+    const heatingNow = !unavailable && state !== "off" && isHeating(action);
     if (heatingNow && heatingSince === null) heatingSince = t;
     else if (!heatingNow) closeHeating(t);
 

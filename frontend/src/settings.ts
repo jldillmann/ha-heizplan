@@ -88,7 +88,7 @@ function group(
       }}
     >
       <span>${title}</span
-      ><span class="sinfo">${groupInfo(key, data.settings, data.order)}</span
+      ><span class="sinfo">${groupInfo(key, card.settings ?? data.settings, data.order)}</span
       >${icon("chevron-down", "gchev")}
     </button>
     <div class="sbody">${body}</div>
@@ -101,9 +101,12 @@ function presence(card: HeizplanCard, s: Settings): TemplateResult {
   const selected = s.persons.filter((p) => all.includes(p));
   const counted = selected.length ? selected : all;
   const toggle = (p: string): void => {
+    // the newest selection: two presses may come before the next render
+    const stored = (card.settings?.persons ?? []).filter((x) => all.includes(x));
+    const counted = stored.length ? stored : all;
     const next = counted.includes(p) ? counted.filter((x) => x !== p) : [...counted, p];
     if (!next.length) return; // at least one person
-    setSetting(card, { persons: next.length === all.length ? [] : next });
+    setSetting(card, { persons: next.length === all.length ? [] : next }, true);
   };
   return html`
     <div class="srow">
@@ -258,11 +261,11 @@ function notifications(card: HeizplanCard, s: Settings): TemplateResult {
                   class="chip ${on ? "on" : ""}"
                   ?disabled=${!card.isAdmin}
                   @click=${() => {
-                    setSetting(card, {
-                      notify_entities: on
-                        ? s.notify_entities.filter((e) => e !== o.value)
-                        : [...s.notify_entities, o.value],
-                    });
+                    const chosen = card.settings?.notify_entities ?? [];
+                    const next = chosen.includes(o.value)
+                      ? chosen.filter((e) => e !== o.value)
+                      : [...chosen, o.value];
+                    setSetting(card, { notify_entities: next }, true);
                   }}
                 >
                   ${o.label}
@@ -327,7 +330,7 @@ function notifications(card: HeizplanCard, s: Settings): TemplateResult {
 }
 
 function holidays(card: HeizplanCard, data: CardState): TemplateResult {
-  const s = data.settings;
+  const s = card.settings ?? data.settings;
   const options = card.hass ? calendars(card.hass) : [];
   const today = isoDate(card.now);
   const next = Object.entries(data.holidays)
@@ -485,7 +488,7 @@ function order(card: HeizplanCard, data: CardState): TemplateResult {
 }
 
 export function renderSettings(card: HeizplanCard, data: CardState): TemplateResult {
-  const s = data.settings;
+  const s = card.settings ?? data.settings;
   return html`<div class="settings">
     ${
       card.isAdmin

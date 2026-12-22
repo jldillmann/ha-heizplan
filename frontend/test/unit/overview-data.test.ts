@@ -157,6 +157,25 @@ describe("status line of a room", () => {
   });
 });
 
+describe("durations of open windows and doors", () => {
+  it.each([
+    [59, "seit 59 min"],
+    [486, "seit 8 h 6 min"],
+    [600, "seit 10 h"],
+    [47 * 60, "seit 47 h"],
+    [50 * 60, "seit 2 Tagen"],
+  ])("%i minutes: %s", (minutes, text) => {
+    const now = Date.parse("2026-12-10T12:00:00Z");
+    const data = {
+      thermostats_offline: {},
+      windows_open: { "climate.a": new Date(now - minutes * 60000).toISOString() },
+      doors_open: {},
+      heat: {},
+    } as unknown as Parameters<typeof roomLine>[0];
+    expect(roomLine(data, "climate.a", now).text).toBe(`Fenster offen · ${text}`);
+  });
+});
+
 describe("pipes", () => {
   const source = (pump: boolean | null, flame: boolean | null): HeatSource =>
     ({ values: { pump, flame } }) as unknown as HeatSource;

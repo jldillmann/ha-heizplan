@@ -13,9 +13,14 @@ const MISMATCH_TEXT = {
 
 const APP_HINT = "In der App: Einstellungen → Companion App → Frontend-Cache zurücksetzen.";
 
+/** The quiet note while the shown state is not live. */
+export function renderOffline(text: string | null): TemplateResult | typeof nothing {
+  return text ? html`<div class="alert info offline-note" role="status">${text}</div>` : nothing;
+}
+
 /** An error that a reload may fix, with the button for it. */
 export function renderFailure(text: string, withReload = true): TemplateResult {
-  return html`<div class="alert">
+  return html`<div class="alert" role="alert">
     <span>${text}</span>
     ${
       withReload

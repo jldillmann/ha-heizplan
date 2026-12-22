@@ -71,10 +71,51 @@ export function normPlan(plan: RoomPlan | null | undefined, today: Date): RoomPl
   const days = Array.isArray(base.days) && base.days.length === 7 ? base.days : defaultPlan().days;
   const first = isoDate(today);
   const exceptions: Record<string, Slot[]> = {};
-  for (const [key, slots] of Object.entries(base.exceptions)) {
+  for (const [key, slots] of Object.entries(base.exceptions).sort(([a], [b]) =>
+    a.localeCompare(b),
+  )) {
     if (key >= first) exceptions[key] = normSlots(slots);
   }
   return { enabled: base.enabled, days: days.map(normSlots), exceptions };
+}
+
+/** The plan a draft started from; `stored`: the room had a plan then. */
+export interface PlanBase {
+  plan: RoomPlan;
+  stored: boolean;
+}
+
+/**
+ * Three-way merge of a draft (`mine`) with the plan stored now (`theirs`), per part (enabled,
+ * each weekday, each date exception): a part not changed in the draft takes the stored value.
+ * `conflict`: a part was changed on both sides (or the plan was deleted); the draft wins then.
+ */
+export function mergePlan(
+  base: PlanBase,
+  mine: RoomPlan,
+  theirs: RoomPlan | null,
+  today: Date,
+): { plan: RoomPlan; conflict: boolean } {
+  const m = normPlan(mine, today);
+  if (!theirs && base.stored) return { plan: m, conflict: true };
+  const b = normPlan(base.plan, today);
+  const t = theirs ? normPlan(theirs, today) : b;
+  let conflict = false;
+  const same = (x: unknown, y: unknown): boolean => JSON.stringify(x) === JSON.stringify(y);
+  const part = <T>(before: T, draft: T, stored: T): T => {
+    if (same(draft, before)) return stored;
+    if (!same(stored, before) && !same(stored, draft)) conflict = true;
+    return draft;
+  };
+  const enabled = part(b.enabled, m.enabled, t.enabled);
+  const days = m.days.map((day, i) => part(b.days[i], day, t.days[i]) ?? day);
+  const exceptions: Record<string, Slot[]> = {};
+  const dates = Object.keys({ ...b.exceptions, ...m.exceptions, ...t.exceptions }).sort();
+  for (const date of dates) {
+    const slots = part(b.exceptions[date], m.exceptions[date], t.exceptions[date]);
+    if (slots) exceptions[date] = slots;
+  }
+  return { plan: { enabled, days, exceptions }, conflict };
 }
 
 export function isHoliday(date: Date, holidays: HolidayRule): boolean {

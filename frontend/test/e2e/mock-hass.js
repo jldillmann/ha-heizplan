@@ -250,6 +250,8 @@ function burnerHistory(start) {
 export function createHass(onChange) {
   const calls = [];
   let listener = null;
+  const events = { ready: new Set(), disconnected: new Set() };
+  const publish = (kinds) => listener?.({ kinds, entity_ids: null, state: { ...STATE } });
   // the card opens the dialog of a thermostat with this event
   window.addEventListener("hass-more-info", (e) =>
     calls.push({ type: "more-info", entityId: e.detail.entityId }),
@@ -296,7 +298,28 @@ export function createHass(onChange) {
     config: { time_zone: "Europe/Berlin" },
     user: { is_admin: true },
     calls,
+    /** every write takes this long (ms of the page clock) */
+    writeDelay: 0,
+    /** true or (domain, service, data) => boolean: the write is rejected */
+    failWrites: false,
+    /** something changed elsewhere: apply it to the state and tell the cards */
+    change(mutate) {
+      mutate(STATE);
+      publish(["rooms", "settings", "state", "decisions"]);
+    },
+    disconnect() {
+      this.connection.connected = false;
+      listener = null;
+      events.disconnected.forEach((f) => f());
+    },
+    reconnect() {
+      this.connection.connected = true;
+      events.ready.forEach((f) => f());
+    },
     connection: {
+      connected: true,
+      addEventListener: (event, f) => events[event].add(f),
+      removeEventListener: (event, f) => events[event].delete(f),
       async subscribeMessage(callback, message) {
         if (message.type !== "heizplan/subscribe") throw new Error("unknown subscription");
         listener = callback;
@@ -316,6 +339,24 @@ export function createHass(onChange) {
     },
     async callService(domain, service, data) {
       calls.push({ domain, service, data });
+      if (hass.writeDelay) await new Promise((done) => setTimeout(done, hass.writeDelay));
+      const fail = hass.failWrites;
+      if (typeof fail === "function" ? fail(domain, service, data) : fail)
+        throw { code: "home_assistant_error", message: "Schreiben abgelehnt" };
+      if (domain === "heizplan" && service === "set_settings") {
+        STATE.settings = { ...STATE.settings, ...data.values };
+        publish(["settings"]);
+      }
+      if (domain === "heizplan" && service === "set_order") {
+        STATE.order = data.entity_id;
+        publish(["state"]);
+      }
+      const room = hass.states[data?.entity_id]?.attributes.room;
+      if (domain === "switch" && room) {
+        const enabled = service === "turn_on";
+        STATE.rooms[room] = { ...STATE.rooms[room], enabled };
+        publish(["rooms"]);
+      }
       if (domain === "heizplan" && service === "set_plan") {
         STATE.rooms[data.entity_id] = data.plan;
         listener?.({ kinds: ["rooms"], entity_ids: [data.entity_id], state: { ...STATE } });

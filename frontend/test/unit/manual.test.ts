@@ -49,7 +49,7 @@ interface Fake {
   attrs: HassEntityAttributes;
   sent: number[];
   /** resolves the open call (true = success) */
-  settle(ok: boolean): Promise<void>;
+  settle(ok: boolean, newest?: boolean): Promise<void>;
 }
 
 function fakeHost(): Fake {
@@ -60,6 +60,7 @@ function fakeHost(): Fake {
     hass: { states: { "climate.a": { attributes: attrs } } },
     config,
     api: {
+      setPreset: () => Promise.resolve(),
       setTemperature: (_e, t) => {
         sent.push(t);
         return Promise.resolve();
@@ -75,8 +76,8 @@ function fakeHost(): Fake {
     host,
     attrs,
     sent,
-    settle: async (ok) => {
-      open.shift()?.(ok);
+    settle: async (ok, newest = false) => {
+      (newest ? open.pop() : open.shift())?.(ok);
       await vi.advanceTimersByTimeAsync(0);
     },
   };
@@ -165,5 +166,55 @@ describe("ManualControl", () => {
     expect(a.shown("climate.a")).toBe(20);
     await vi.advanceTimersByTimeAsync(DEBOUNCE_MS);
     expect(f.sent).toEqual([20.5, 19.5]);
+  });
+});
+
+describe("ManualControl presets", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it("shows the chosen preset at once and takes it back when the write fails", async () => {
+    const f = fakeHost();
+    f.attrs.preset_mode = "none";
+    const m = new ManualControl(f.host);
+    m.setPreset("climate.a", "eco");
+    expect(m.shownPreset("climate.a")).toBe("eco");
+    await vi.advanceTimersByTimeAsync(0);
+    await f.settle(false);
+    expect(m.shownPreset("climate.a")).toBe("none");
+    m.setPreset("climate.a", "eco");
+    await vi.advanceTimersByTimeAsync(0);
+    await f.settle(true);
+    expect(m.shownPreset("climate.a")).toBe("eco");
+    await vi.advanceTimersByTimeAsync(HOLD_MS);
+    expect(m.shownPreset("climate.a")).toBe("none");
+  });
+});
+
+describe("ManualControl with writes still running", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it("keeps the newest target while the older one has not arrived", async () => {
+    const f = fakeHost();
+    const m = new ManualControl(f.host);
+    m.step("climate.a", 1);
+    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS);
+    m.step("climate.a", -1);
+    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS);
+    // the second write returns first, the thermostat still shows the old 20
+    await f.settle(true, true);
+    m.sync();
+    f.attrs.temperature = 20.5;
+    expect(m.shown("climate.a")).toBe(20);
+  });
+
+  it("sends a debounced press at once and goes on showing it", () => {
+    const f = fakeHost();
+    const m = new ManualControl(f.host);
+    m.step("climate.a", 1);
+    m.sendWaiting();
+    expect(f.sent).toEqual([20.5]);
+    expect(m.shown("climate.a")).toBe(20.5);
   });
 });
