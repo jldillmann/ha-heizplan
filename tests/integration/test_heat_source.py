@@ -748,3 +748,40 @@ async def test_boiler_values_as_sensors_and_link_to_ebusd(
         config_entry_id=entry.entry_id,
     )
     assert ours.via_device_id == ebusd_device.id
+
+
+@pytest.mark.usefixtures("frozen", "climate_calls")
+async def test_boiler_sensors_without_ebusd_device(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    mqtt_mock: MqttMockHAClient,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    entry = await setup_with_heat_source(hass, hass_storage)
+    control = entry.runtime_data.heat_source
+    assert control is not None
+    flow = sensor_id(hass, "sensor", "boiler_flow")
+    assert hass.states.get(flow).state == "unavailable"  # nothing read yet: no connection
+    async_fire_mqtt_message(hass, "ebusd/bai/FlowTemp", "50.0")
+    await hass.async_block_till_done()
+    assert hass.states.get(flow).state == "50.0"
+    # no ebusd device in the registry: no link, and the search gives up after a while
+    (ours,) = dr.async_get(hass).async_get_devices(
+        identifiers={(DOMAIN, f"{entry.entry_id}_{control.subentry_id}")},
+        config_entry_id=entry.entry_id,
+    )
+    assert ours.via_device_id is None
+    for _ in range(12):
+        freezer.tick(timedelta(minutes=2))
+        async_fire_mqtt_message(hass, "ebusd/bai/FlowTemp", "50.0")
+        async_fire_time_changed(hass, fire_all=True)
+        await hass.async_block_till_done()
+    assert control._link_attempts == 10
+    # connection lost: unavailable
+    freezer.tick(timedelta(minutes=4))
+    async_fire_time_changed(hass, fire_all=True)
+    await hass.async_block_till_done()
+    assert hass.states.get(flow).state == "unavailable"
+    await control.async_set_mode(HeatSourceMode.OFF)
+    await hass.async_block_till_done()
+    assert hass.states.get(flow).state == "unavailable"

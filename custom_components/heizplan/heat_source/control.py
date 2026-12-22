@@ -45,6 +45,9 @@ if TYPE_CHECKING:
 SUBENTRY_TYPE: Final = "heat_source"
 # new values are told to the listeners at most this often (each update carries the history)
 NOTIFY_DELAY: Final = timedelta(seconds=30)
+# looking for the adapter's device (MQTT discovery may come later): at most this often,
+# once per history sample (every 2 min)
+LINK_ATTEMPTS: Final = 10
 
 
 SETUP_KEYS: Final = ("adapter", "mqtt_prefix", "circuit")
@@ -120,7 +123,7 @@ class HeatSourceControl(ComponentBase):
         self._outdoor_sensor = ""
         self.proposal: Proposal | None = None
         self.mqtt_missing = False
-        self._linked = False
+        self._link_attempts = 0  # LINK_ATTEMPTS: linked, or given up
 
     # ------------------------------------------------------------------
     # lifecycle
@@ -223,8 +226,8 @@ class HeatSourceControl(ComponentBase):
 
     @callback
     def _on_values(self, at_once: bool, limit_changed: bool) -> None:
-        if at_once and not self._linked:
-            self._linked = self._link_device()
+        if at_once and self._link_attempts < LINK_ATTEMPTS:
+            self._link_attempts = LINK_ATTEMPTS if self._link_device() else self._link_attempts + 1
         if limit_changed:
             self._recompute()
         if at_once:

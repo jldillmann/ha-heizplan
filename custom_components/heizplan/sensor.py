@@ -459,5 +459,8 @@ class BoilerSensor(HeatSourceEntity, SensorEntity):
             self._attr_entity_category = EntityCategory.DIAGNOSTIC
 
     def _update_from_coordinator(self) -> None:
-        self._attr_available = self.control.mode is not HeatSourceMode.OFF
-        self._attr_native_value = self._spec.value(self.control.reader)
+        reader = self.control.reader
+        # unavailable without connection (device values would otherwise stay forever);
+        # unknown means "not read yet"
+        self._attr_available = self.control.mode is not HeatSourceMode.OFF and reader.connected()
+        self._attr_native_value = self._spec.value(reader)
