@@ -7,9 +7,11 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 
 ## [Unreleased]
 
+## [1.2.3] – 2026-12-22
+
 ### Hinzugefügt
 
-- Werte der Thermen-Karte und die Therme in der Übersicht öffnen per Tipp ihre Entität.
+- Werte und Statistik der Thermen-Karte sowie die Therme in der Übersicht öffnen per Tipp ihre Entität mit Verlauf.
 
 ### Geändert
 
@@ -575,7 +577,8 @@ Erste Vorabversion zum Testen in einer echten Installation (Neueinrichtung, kein
 - Diagnose-Test fand seinen Snapshot je nach Ladereihenfolge der pytest-Plugins
   nicht.
 
-[Unreleased]: https://github.com/jldillmann/ha-heizplan/compare/v1.2.2...HEAD
+[Unreleased]: https://github.com/jldillmann/ha-heizplan/compare/v1.2.3...HEAD
+[1.2.3]: https://github.com/jldillmann/ha-heizplan/releases/tag/v1.2.3
 [1.2.2]: https://github.com/jldillmann/ha-heizplan/releases/tag/v1.2.2
 [1.2.1]: https://github.com/jldillmann/ha-heizplan/releases/tag/v1.2.1
 [1.2.0]: https://github.com/jldillmann/ha-heizplan/releases/tag/v1.2.0
