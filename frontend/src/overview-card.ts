@@ -704,7 +704,7 @@ export class HeizplanOverviewCard extends LitElement {
           ? html`<div class="key">
               <span><b class="supply-text">╍</b>Vorlauf</span>
               <span><b class="return-text">╍</b>Rücklauf</span>
-              <span>bewegt sich nur, wenn geheizt wird</span>
+              <span>bewegt sich, solange Wasser fließt</span>
             </div>`
           : nothing
       }

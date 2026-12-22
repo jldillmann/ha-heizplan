@@ -3771,7 +3771,7 @@ var dt=globalThis,mt=dt.ShadowRoot&&(dt.ShadyCSS===void 0||dt.ShadyCSS.nativeSha
       ${r?a`<div class="key">
               <span><b class="supply-text">╍</b>Vorlauf</span>
               <span><b class="return-text">╍</b>Rücklauf</span>
-              <span>bewegt sich nur, wenn geheizt wird</span>
+              <span>bewegt sich, solange Wasser fließt</span>
             </div>`:d}
     </section>`}renderPipes(n,r){let s=this.pipes;if(!s)return d;let o=r.includes(!0),i=(h,m,f,g)=>{let v=`${f?"flows":""} ${g}`;return V`<path class="${m?"supply":""} ${v}" d=${h.supply} />
         <path class="${m?"return":""} ${v}" d=${h.ret} />`},l=r.map((h,m)=>m).sort((h,m)=>Number(r[h])-Number(r[m])),{labels:p,pump:c}=s,u=n.values;return a`<svg class="pipes" width="1" height="1" aria-hidden="true">
