@@ -212,6 +212,8 @@ export interface HeatSourceStats {
   average_minutes: number | null;
   short: number;
   hours_observed: number;
+  /** starts the boiler counted beyond the runs seen; null: unknown */
+  missed: number | null;
 }
 
 export interface HeatSourceParams {
@@ -510,6 +512,7 @@ export const HEAT_SOURCE_STATS_KEYS = [
   "average_minutes",
   "short",
   "hours_observed",
+  "missed",
 ] as const satisfies readonly (keyof HeatSourceStats)[];
 export const HEAT_SOURCE_PARAMS_KEYS = [
   "flow_min",

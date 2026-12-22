@@ -4,6 +4,7 @@ import { CARD_VERSION, HeizplanCard } from "./card";
 import { HeizplanChart } from "./chart-element";
 import { HeizplanCardEditor } from "./editor";
 import { FEATURE_TYPE, featureSupported } from "./feature-support";
+import { HeizplanHeatChart } from "./heat-source-chart";
 import { HeizplanHeatSourceCard } from "./heat-source-card";
 import { HeizplanOverviewCard } from "./overview-card";
 import { registerElements, warnOtherVersion } from "./register";
@@ -27,6 +28,7 @@ if (!window.__heizplanRegistered) {
       [FEATURE_TYPE, HeizplanTimelineFeature],
       ["heizplan-card-editor", HeizplanCardEditor],
       ["heizplan-chart", HeizplanChart],
+      ["heizplan-heat-chart", HeizplanHeatChart],
     ],
     () => window.customElements,
   );

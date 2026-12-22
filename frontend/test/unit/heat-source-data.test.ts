@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  bucketLines,
+  bucketValue,
+  burnerAt,
+  missedText,
+  pumpModeLabel,
+  smoothPath,
   paramChanges,
   paramDraft,
   type ParamDraft,
@@ -234,5 +240,136 @@ describe("flow parameter form", () => {
     expect(change({ flow_min: "55", flow_max: "50" })).toEqual({ error });
     expect(change({ flow_min: "55" }, { ...params, flow_max: 50 })).toEqual({ error });
     expect(change({ flow_min: "60" })).toEqual({ values: { flow_min: 60 } });
+  });
+});
+
+describe("buckets of the curve", () => {
+  const MIN = 60000;
+  const at = (minute: number, v: number) => ({ t: minute * MIN, v });
+  const means = (lines: { t: number; v: number }[][]): [number, number][][] =>
+    lines.map((line) => line.map((p) => [p.t / MIN, p.v]));
+
+  it("averages the held values by time and draws the edges of the window at its ends", () => {
+    // 40 until minute 3, then 46
+    const line = [at(0, 40), at(3, 40), at(3, 46), at(6, 46)];
+    expect(means(bucketLines([line], 0, 6 * MIN, 2 * MIN))).toEqual([
+      [
+        [0, 40],
+        [3, 43],
+        [6, 46],
+      ],
+    ]);
+  });
+
+  it("keeps gaps, but bridges one shorter than half a bucket", () => {
+    const lines = [
+      [at(0, 40), at(3.5, 40)],
+      [at(4, 42), at(6, 42)],
+      [at(11, 44), at(12, 44)],
+    ];
+    expect(means(bucketLines(lines, 0, 12 * MIN, 2 * MIN))).toEqual([
+      [
+        [0, 40],
+        [3, 40],
+        [5, 42],
+      ],
+      [[12, 44]],
+    ]);
+  });
+
+  it("aligns the buckets to the clock, also when the window starts within one", () => {
+    const buckets = bucketLines([[at(1, 40), at(7, 40)]], MIN, 7 * MIN, 2 * MIN);
+    expect(buckets[0]?.map((p) => [p.b / MIN, p.t / MIN])).toEqual([
+      [0, 1],
+      [2, 3],
+      [4, 5],
+      [6, 7],
+    ]);
+  });
+
+  it("finds the value of the bucket that contains a time", () => {
+    const lines = bucketLines(
+      [
+        [at(0, 40), at(2, 40)],
+        [at(6, 50), at(8, 50)],
+      ],
+      0,
+      8 * MIN,
+      2 * MIN,
+    );
+    expect(bucketValue(lines, 1.9 * MIN, 2 * MIN)).toBe(40);
+    expect(bucketValue(lines, 4 * MIN, 2 * MIN)).toBeUndefined();
+    expect(bucketValue(lines, 7 * MIN, 2 * MIN)).toBe(50);
+  });
+
+  it("tells whether the burner ran, if known", () => {
+    const burner = [
+      { from: 0, to: 10, on: false },
+      { from: 10, to: 20, on: true },
+    ];
+    expect([5, 10, 20, 30].map((t) => burnerAt(burner, t))).toEqual([false, true, true, null]);
+  });
+});
+
+describe("smooth line", () => {
+  /** every number of the path, as [x, y] pairs */
+  const pairs = (d: string): number[][] =>
+    [...d.matchAll(/(-?[\d.]+),(-?[\d.]+)/g)].map((m) => [Number(m[1]), Number(m[2])]);
+
+  it("goes through the points without overshoot", () => {
+    const points = [
+      { x: 0, y: 10 },
+      { x: 10, y: 10 },
+      { x: 20, y: 50 },
+      { x: 25, y: 52 },
+      { x: 60, y: 20 },
+    ];
+    const all = pairs(smoothPath(points));
+    expect(all).toHaveLength(1 + 3 * (points.length - 1));
+    points.slice(1).forEach((p, i) => {
+      const q = points[i] as { x: number; y: number };
+      expect(all[3 * i + 3]).toEqual([p.x, p.y]);
+      for (const [, y] of all.slice(3 * i + 1, 3 * i + 3)) {
+        expect(y).toBeGreaterThanOrEqual(Math.min(p.y, q.y));
+        expect(y).toBeLessThanOrEqual(Math.max(p.y, q.y));
+      }
+    });
+  });
+
+  it("handles one and two points", () => {
+    expect(smoothPath([])).toBe("");
+    expect(smoothPath([{ x: 1, y: 2 }])).toBe("M1.0,2.0");
+    expect(
+      smoothPath([
+        { x: 0, y: 0 },
+        { x: 3, y: 3 },
+      ]),
+    ).toBe("M0.0,0.0 C1.0,1.0 2.0,2.0 3.0,3.0");
+  });
+});
+
+describe("statistics and device texts", () => {
+  it("translates the pump modes of ebusd, unknown ones stay", () => {
+    expect(
+      ["post_run", "permanent", "continuous", "winter", "intermittent", "interval", "eco"].map(
+        pumpModeLabel,
+      ),
+    ).toEqual([
+      "Nachlauf",
+      "Dauerbetrieb",
+      "Dauerbetrieb",
+      "Winterbetrieb",
+      "Intervall",
+      "Intervall",
+      "eco",
+    ]);
+  });
+
+  it("mentions missed burner starts only if there are some", () => {
+    expect([null, 0, -1].map(missedText)).toEqual([null, null, null]);
+    expect(missedText(1)).toBe(
+      "Die Therme hat 1 Brennerstart mehr gezählt, als Heizplan gesehen hat.",
+    );
+    expect(missedText(3)).toContain("3 Brennerstarts mehr");
   });
 });

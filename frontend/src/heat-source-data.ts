@@ -2,7 +2,7 @@
 
 import { fmt } from "./format";
 import type { HassEntity } from "./hass";
-import { burnerSegments, withLiveState } from "./overview-data";
+import { burnerSegments, withLiveState, type Segment } from "./overview-data";
 import type { HistoryRow } from "./stats-calc";
 import {
   HEAT_SOURCE_PARAMS_KEYS,
@@ -18,6 +18,9 @@ import {
 /** Ranges of the curve in hours, with the distance of the hour labels. */
 export const RANGES = { 4: 1, 12: 2, 24: 4 } as const;
 export type Range = keyof typeof RANGES;
+
+/** Width of the time buckets the curve is averaged over, in minutes. */
+export const BUCKET_MINUTES: Record<Range, number> = { 4: 2, 12: 5, 24: 10 };
 
 export const MODE_LABELS: Record<HeatSourceMode, string> = {
   off: "Aus",
@@ -100,7 +103,7 @@ export const INFO = {
   ],
   pump_mode: [
     "Betriebsart der Pumpe",
-    "Bei „post_run“ läuft die Pumpe nur, wenn Wärme angefordert wird, und danach noch den Nachlauf.",
+    "Bei „Nachlauf“ läuft die Pumpe nur, wenn Wärme angefordert wird, und danach noch den Nachlauf.",
   ],
   knob: [
     "Drehknopf",
@@ -155,6 +158,14 @@ export function recommendationText(
 
 export type Series = "flow" | "return" | "proposal" | "foreign";
 
+/** The lines of the curve; `smooth`: a measurement, not a setpoint. */
+export const SERIES: readonly { id: Series; label: string; smooth: boolean }[] = [
+  { id: "flow", label: "Vorlauf", smooth: true },
+  { id: "return", label: "Rücklauf", smooth: true },
+  { id: "proposal", label: "Vorschlag", smooth: false },
+  { id: "foreign", label: "Raumregler", smooth: false },
+];
+
 /** The entities of the curve: translation key on the device "Therme". */
 export const CURVE_ENTITIES = {
   flow: ["sensor", "boiler_flow"],
@@ -179,6 +190,8 @@ export interface HeatChartData {
   lines: Record<Series, Point[][]>;
   /** times the burner ran */
   flame: [number, number][];
+  /** times with a known state of the burner */
+  burner: Segment[];
   min: number;
   max: number;
 }
@@ -236,17 +249,138 @@ export function heatChartData(
     proposal: linesOf("proposal"),
     foreign: linesOf("foreign"),
   };
-  const flame = entities.flame
-    ? burnerSegments(rowsOf(entities.flame), from, to)
-        .filter((s) => s.on)
-        .map((s): [number, number] => [s.from, s.to])
+  const burner = entities.flame
+    ? burnerSegments(rowsOf(entities.flame), from, to).filter((s) => s.on !== null)
     : [];
+  const flame = burner.filter((s) => s.on).map((s): [number, number] => [s.from, s.to]);
   return {
     from,
     to,
     lines,
     flame,
+    burner,
     min: values.length ? Math.min(...values) : 30,
     max: values.length ? Math.max(...values) : 50,
   };
 }
+
+/** Mean of one time bucket: `b` is the start of the bucket, `t` where it is drawn. */
+export interface BucketPoint extends Point {
+  b: number;
+}
+
+/**
+ * The step lines of a series averaged (weighted by time) over buckets of `size` ms,
+ * aligned to the clock so that they do not move while time passes. A bucket with a
+ * value for less than half of its part of the window is a gap. The first and last
+ * bucket of the window are drawn at its edges.
+ */
+export function bucketLines(
+  lines: readonly (readonly Point[])[],
+  from: number,
+  to: number,
+  size: number,
+): BucketPoint[][] {
+  const sums = new Map<number, { area: number; time: number }>();
+  for (const line of lines) {
+    line.forEach((point, i) => {
+      const end = line[i + 1]?.t ?? point.t;
+      for (let b = Math.floor(point.t / size) * size; b < end; b += size) {
+        const time = Math.min(end, b + size) - Math.max(point.t, b);
+        const sum = sums.get(b) ?? { area: 0, time: 0 };
+        sums.set(b, { area: sum.area + point.v * time, time: sum.time + time });
+      }
+    });
+  }
+  const result: BucketPoint[][] = [];
+  let open: BucketPoint[] | null = null;
+  for (let b = Math.floor(from / size) * size; b < to; b += size) {
+    const lo = Math.max(b, from);
+    const hi = Math.min(b + size, to);
+    const sum = sums.get(b);
+    if (!sum || sum.time < (hi - lo) / 2) {
+      open = null;
+      continue;
+    }
+    if (!open) result.push((open = []));
+    const t = lo === from ? from : hi === to ? to : (lo + hi) / 2;
+    open.push({ b, t, v: sum.area / sum.time });
+  }
+  return result;
+}
+
+/** The mean of the bucket that contains `t`; undefined in a gap. */
+export function bucketValue(
+  lines: readonly (readonly BucketPoint[])[],
+  t: number,
+  size: number,
+): number | undefined {
+  const b = Math.floor(t / size) * size;
+  for (const line of lines) {
+    const point = line.find((p) => p.b === b);
+    if (point) return point.v;
+  }
+  return undefined;
+}
+
+/** Whether the burner ran at `t`; null if unknown. */
+export function burnerAt(burner: readonly Segment[], t: number): boolean | null {
+  // the later segment wins at a change
+  for (let i = burner.length - 1; i >= 0; i--) {
+    const s = burner[i];
+    if (s && s.from <= t && t <= s.to) return s.on;
+  }
+  return null;
+}
+
+/**
+ * SVG path through the points as a monotone cubic curve (Fritsch–Carlson): smooth,
+ * but never beyond the values it connects. `points` have ascending x.
+ */
+export function smoothPath(points: readonly { x: number; y: number }[]): string {
+  const slopes = points.slice(1).map((p, i) => {
+    const q = points[i] ?? p;
+    return { h: p.x - q.x, s: p.x === q.x ? 0 : (p.y - q.y) / (p.x - q.x) };
+  });
+  const inner = points.map((_, i) => {
+    const a = slopes[i - 1];
+    const b = slopes[i];
+    if (!a || !b || a.s * b.s <= 0) return 0;
+    const mean = (a.s * b.h + b.s * a.h) / (a.h + b.h);
+    return Math.sign(a.s) * Math.min(2 * Math.abs(a.s), 2 * Math.abs(b.s), Math.abs(mean));
+  });
+  const tangent = (i: number): number => {
+    const only = i === 0 ? slopes[0] : i === points.length - 1 ? slopes[i - 1] : undefined;
+    if (!only) return inner[i] ?? 0;
+    if (points.length === 2) return only.s;
+    return (3 * only.s - (inner[i === 0 ? 1 : i - 1] ?? 0)) / 2;
+  };
+  const n = (v: number): string => v.toFixed(1);
+  return points
+    .map((p, i) => {
+      const q = points[i - 1];
+      if (!q) return `M${n(p.x)},${n(p.y)}`;
+      const d = (p.x - q.x) / 3;
+      return `C${n(q.x + d)},${n(q.y + d * tangent(i - 1))} ${n(p.x - d)},${n(p.y - d * tangent(i))} ${n(p.x)},${n(p.y)}`;
+    })
+    .join(" ");
+}
+
+const PUMP_MODES: Record<string, string> = {
+  post_run: "Nachlauf",
+  permanent: "Dauerbetrieb",
+  continuous: "Dauerbetrieb",
+  winter: "Winterbetrieb",
+  intermittent: "Intervall",
+  interval: "Intervall",
+};
+
+/** The pump mode of ebusd in German; unknown values as they are. */
+export const pumpModeLabel = (mode: string): string =>
+  Object.hasOwn(PUMP_MODES, mode) ? (PUMP_MODES[mode] ?? mode) : mode;
+
+/** What the boiler's start counter saw beyond the runs of Heizplan; null: nothing. */
+export const missedText = (missed: number | null): string | null =>
+  missed !== null && missed > 0
+    ? `Die Therme hat ${missed.toLocaleString("de-DE")} ${missed === 1 ? "Brennerstart" : "Brennerstarts"} mehr gezählt, als Heizplan gesehen hat.`
+    : null;

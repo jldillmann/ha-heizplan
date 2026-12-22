@@ -30,6 +30,10 @@ test("observe mode shows proposal, values, chart and recommendations", async ({ 
   await expect(card.getByText("10,5 kW", { exact: true })).toBeVisible();
   await expect(card.getByText("Beobachtungsdauer")).toBeVisible();
   await expect(card.getByText("Noch keine 24 Stunden beobachtet.")).toBeVisible();
+  await expect(
+    card.getByText("Die Therme hat 2 Brennerstarts mehr gezählt, als Heizplan gesehen hat."),
+  ).toBeVisible();
+  await expect(card.getByText("Nachlauf", { exact: true })).toBeVisible();
   await expect(card.getByText("Der Brenner taktet")).toBeVisible();
   await expect(card.locator("path.hflow")).toHaveCount(1);
   await expect(card.locator("path.hproposal")).toHaveCount(2);
@@ -166,8 +170,7 @@ test("tapping a value opens its entity, also with the keyboard", async ({ page }
   await card.getByRole("button", { name: "Mittlere Laufzeit (24 h): 3,8 min" }).click();
   const value = card.getByRole("button", { name: "Vorlauf: 48,5 °C" });
   await expect(value).toHaveAttribute("aria-haspopup", "dialog");
-  if (await page.evaluate(() => matchMedia("(pointer: coarse)").matches))
-    expect((await value.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+  await expect(value).toHaveCSS("text-decoration-line", "none");
   // no entity for the pump mode
   await expect(card.getByRole("button", { name: /^Pumpe:/ })).toHaveCount(0);
   const opened = (await calls(page)).filter((c) => c.type === "more-info").map((c) => c.entityId);
@@ -188,4 +191,38 @@ test("without the sensors of the boiler: a hint and plain values", async ({ page
   await expect(card.getByText("48,5 °C")).toBeVisible();
   await expect(card.locator("button.value")).toHaveCount(0);
   await expect(card.locator("svg.csvg")).toHaveCount(0);
+});
+
+test("pointing at the curve or tapping it shows the values of that time", async ({
+  page,
+  hasTouch,
+}) => {
+  await open(page, "heat-source");
+  const card = page.locator("heizplan-heat-source-card");
+  const chart = card.locator("svg.csvg");
+  const tip = card.getByRole("tooltip");
+  await expect(card.locator("path.hflow")).toHaveAttribute("d", /C/);
+  await expect(tip).toHaveCount(0);
+  await chart.scrollIntoViewIfNeeded();
+  const box = await chart.boundingBox();
+  const host = await card.boundingBox();
+  if (!box || !host) throw new Error("no layout");
+  for (const share of [0.15, 0.6, 0.999]) {
+    const position = { x: box.width * share, y: box.height / 2 };
+    if (hasTouch) await chart.tap({ position });
+    else await chart.hover({ position });
+    await expect(tip).toContainText(/\d\d:\d\d/);
+    await expect(tip).toContainText(/Vorlauf \d+,\d °C/);
+    await expect(tip).toContainText(/Rücklauf \d+,\d °C/);
+    await expect(tip).toContainText(/Brenner (an|aus)/);
+    const shown = await tip.boundingBox();
+    expect(shown?.x).toBeGreaterThanOrEqual(host.x);
+    expect((shown?.x ?? 0) + (shown?.width ?? 0)).toBeLessThanOrEqual(host.x + host.width);
+  }
+  await expect(card.locator("line.chover")).toHaveCount(1);
+  // gone when the mouse leaves, or with a tap elsewhere
+  const elsewhere = card.getByText("Aktuelle Werte");
+  if (hasTouch) await elsewhere.tap();
+  else await elsewhere.hover();
+  await expect(tip).toHaveCount(0);
 });

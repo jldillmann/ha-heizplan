@@ -224,9 +224,11 @@ class BurnerStats:
     average_minutes: float | None = None  # of the finished runs
     short: int = 0  # finished runs shorter than SHORT_RUN
     hours_observed: float = 0.0  # up to 24
+    missed: int | None = None  # heating starts the boiler counted but Heizplan missed
 
     def as_dict(self) -> dict[str, Any]:
         return {
+            "missed": self.missed,
             "starts": self.starts,
             "average_minutes": (
                 round(self.average_minutes, 1) if self.average_minutes is not None else None
