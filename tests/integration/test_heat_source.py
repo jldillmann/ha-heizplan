@@ -51,7 +51,9 @@ SETUP = {
     "demand_min": 0.0,
     "collect_time": 20.0,
     "block_min": 20.0,
-    "run_out": 5.0,
+    "min_burn": 10.0,
+    "lower_below": 0.3,
+    "lower_max": 15.0,
 }
 
 

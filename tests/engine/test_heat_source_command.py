@@ -24,7 +24,7 @@ from custom_components.heizplan.heat_source.command import (
 )
 from custom_components.heizplan.heat_source.logic import FlowParams, Proposal, Reason
 
-PARAMS = FlowParams()  # block_min 20 min, run_out 5 min, demand_min 0
+PARAMS = FlowParams()  # block_min 20, min_burn 10, lower_below 0.3 K, demand_min 0
 DEMAND = Proposal(Reason.DEMAND, 45.0, ("climate.a",), 0.5, 0.5)
 NONE = Proposal(Reason.NO_DEMAND)
 IDLE = Inputs(flame=False, state_number=0, flow=40.0, flow_cap=75.0)
@@ -85,20 +85,38 @@ def test_switches_at_most_every_five_minutes() -> None:
     assert (cmd.status, cmd.why) == (Status.WAITING, Why.DWELL)
 
 
-def test_a_burning_flame_runs_out_and_demand_may_come_back() -> None:
-    run = Run()
-    burning = replace(IDLE, flame=True)
-    run(DEMAND, after=0)
-    cmd = run(NONE, burning, after=DWELL)
-    assert (cmd.status, cmd.why) == (Status.HEATING, Why.RUN_OUT)
-    cmd = run(DEMAND, burning, after=120)  # demand again while running out: just go on
+def test_a_young_run_burns_its_minimum_and_demand_may_come_back() -> None:
+    run = Run()  # min_burn 10 min
+    run(DEMAND)
+    young = replace(IDLE, flame=True, burning_for=4 * 60.0)
+    cmd = run(NONE, young, after=DWELL)
+    assert (cmd.status, cmd.why) == (Status.HEATING, Why.MIN_BURN)
+    cmd = run(DEMAND, young, after=60)  # demand again meanwhile: just go on
     assert (cmd.status, cmd.why) == (Status.HEATING, Why.DEMAND)
-    run(NONE, burning, after=10)
-    assert run(NONE, burning, after=4 * 60).why is Why.RUN_OUT
-    assert run(NONE, burning, after=61).status is Status.BLOCKED  # at most 5 minutes
-    no_run_out = Run(replace(PARAMS, run_out=0.0))
-    no_run_out(DEMAND)
-    assert no_run_out(NONE, burning, after=DWELL).status is Status.BLOCKED
+    old = replace(IDLE, flame=True, burning_for=10 * 60.0)
+    assert run(NONE, old, after=10).status is Status.BLOCKED  # long enough: block
+    off = Run(replace(PARAMS, min_burn=0.0))
+    off(DEMAND)
+    assert off(NONE, young, after=DWELL).status is Status.BLOCKED
+
+
+def test_little_demand_left_lowers_the_flow_for_a_while() -> None:
+    run = Run()  # lower_below 0.3 K, lower_max 15 min, min_burn 10 min
+    run(DEMAND)  # 50 (floor 40 + 10)
+    little = Proposal(Reason.DEMAND, 42.0, ("climate.a", "climate.b"), 0.2, 0.3)
+    cmd = run(little, after=5 * 60)
+    assert cmd.why is Why.DEMAND  # not in the first 10 minutes of a phase
+    cmd = run(little, after=5 * 60)
+    assert (cmd.why, cmd.flow) == (Why.LOWERED, PARAMS.flow_min)
+    cmd = run(little, after=15 * 60)  # still not at the target: the normal flow again
+    assert cmd.why is Why.DEMAND
+    assert cmd.flow == PARAMS.flow_min + 5  # raised as any rise: 5 K per 10 minutes
+    more = Proposal(Reason.DEMAND, 45.0, ("climate.a",), 0.5, 0.5)
+    assert run(more, after=60).why is Why.DEMAND
+    assert run(little, after=60).why is Why.LOWERED  # lowered again after more demand
+    off = Run(replace(PARAMS, lower_below=0.0))
+    off(DEMAND)
+    assert off(little, after=20 * 60).why is Why.DEMAND
 
 
 def test_minimum_demand_collects_until_enough_or_long_enough() -> None:

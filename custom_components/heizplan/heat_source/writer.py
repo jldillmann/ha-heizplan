@@ -117,6 +117,7 @@ class BoilerWriter:
             flame=values.flame,
             state_number=values.state_number,
             flow=values.flow,
+            burning_for=reader.burning_for(),
             flow_cap=cap,
         )
 

@@ -54,7 +54,8 @@ class Why(StrEnum):
     """The reason of a status."""
 
     DEMAND = "demand"  # rooms need heat
-    RUN_OUT = "run_out"  # no demand, but the flame burns: let it finish
+    MIN_BURN = "min_burn"  # no demand, but the run is young: let it burn a little longer
+    LOWERED = "lowered"  # little demand left: minimum flow, the boiler throttles down
     DWELL = "dwell"  # too soon after the last switch
     NO_DEMAND = "no_demand"
     COLLECT = "collect"  # demand below the minimum, not yet long enough
@@ -71,6 +72,7 @@ class Inputs:
     flame: bool | None = None
     state_number: int | None = None
     flow: float | None = None  # measured
+    burning_for: float | None = None  # s the current burner run lasts (None: no flame)
     flow_cap: float | None = None  # highest flow to send (flow_max, d.71)
 
 
@@ -97,7 +99,7 @@ class WriterState:
     flow: float | None = None  # last heating flow decided
     raised_at: float | None = None
     start_floor: float | None = None
-    run_out_since: float | None = None
+    lowered_since: float | None = None  # minimum flow sent since (little demand left)
     lockout_since: float | None = None
     fault_until: float | None = None
     silent_since: float | None = None
@@ -147,11 +149,12 @@ def command(
             state = replace(
                 state, phase="heat", phase_since=now, flow=None, raised_at=None, start_floor=floor
             )
-        state = replace(state, run_out_since=_run_out_since(state, now, run_out=not want))
         flow, state = _flow(proposal, inp, params, state, now)
+        if why is Why.DEMAND:
+            flow, why, state = _lowered(proposal, params, state, now, flow)
         return _due(Command(status, why, flow=flow), state, now)
     if state.phase == "heat":  # minimum block time and dwell only after heating
-        state = replace(state, phase="block", phase_since=now, flow=None, run_out_since=None)
+        state = replace(state, phase="block", phase_since=now, flow=None, lowered_since=None)
     elif state.phase is None:
         state = replace(state, phase="idle", phase_since=now)
     return _due(Command(status, why, flow=None, blocked=True), state, now)
@@ -200,19 +203,31 @@ def _ending(
         return Status.HEATING, Why.DEMAND, True
     if fault:
         return Status.FAULT, Why.BOILER_FAULT, False
-    if inp.flame and params.run_out > 0:
-        started = state.run_out_since if state.run_out_since is not None else now
-        if now - started < params.run_out * 60:
-            return Status.HEATING, Why.RUN_OUT, True
+    if inp.burning_for is not None and inp.burning_for < params.min_burn * 60:
+        return Status.HEATING, Why.MIN_BURN, True
     if held < DWELL:
         return Status.HEATING, Why.DWELL, True
     return Status.BLOCKED, Why.NO_DEMAND, False
 
 
-def _run_out_since(state: WriterState, now: float, *, run_out: bool) -> float | None:
-    if not run_out:
-        return None
-    return state.run_out_since if state.run_out_since is not None else now
+def _lowered(
+    proposal: Proposal, params: FlowParams, state: WriterState, now: float, flow: float
+) -> tuple[float, Why, WriterState]:
+    """Little demand left in the whole house: send the minimum flow, so the boiler throttles
+    down before the rooms reach their targets instead of overshooting. Not in the first
+    ``min_burn`` minutes of a phase; for at most ``lower_max`` minutes, then the normal flow
+    again (the rooms must still reach their targets: Better Thermostat decides)."""
+    if params.lower_below <= 0 or proposal.total > params.lower_below:
+        return flow, Why.DEMAND, replace(state, lowered_since=None)
+    since = state.phase_since if state.phase_since is not None else now
+    if now - since < params.min_burn * 60:
+        return flow, Why.DEMAND, state
+    lowered = state.lowered_since if state.lowered_since is not None else now
+    state = replace(state, lowered_since=lowered)
+    if now - lowered >= params.lower_max * 60:
+        return flow, Why.DEMAND, state
+    low = min(params.flow_min, flow)
+    return low, Why.LOWERED, replace(state, flow=low)
 
 
 def _flow(

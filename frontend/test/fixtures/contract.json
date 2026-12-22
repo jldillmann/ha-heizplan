@@ -328,7 +328,9 @@
     "demand_min",
     "collect_time",
     "block_min",
-    "run_out"
+    "min_burn",
+    "lower_below",
+    "lower_max"
   ],
   "heat_source_params_meta": {
     "flow_min": {
@@ -394,11 +396,25 @@
       "step": 5.0,
       "unit": "min"
     },
-    "run_out": {
-      "default": 5.0,
+    "min_burn": {
+      "default": 10.0,
       "minimum": 0.0,
-      "maximum": 15.0,
+      "maximum": 30.0,
       "step": 1.0,
+      "unit": "min"
+    },
+    "lower_below": {
+      "default": 0.3,
+      "minimum": 0.0,
+      "maximum": 2.0,
+      "step": 0.1,
+      "unit": "K"
+    },
+    "lower_max": {
+      "default": 15.0,
+      "minimum": 0.0,
+      "maximum": 60.0,
+      "step": 5.0,
       "unit": "min"
     }
   },

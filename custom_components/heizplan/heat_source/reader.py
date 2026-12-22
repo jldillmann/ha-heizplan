@@ -280,6 +280,13 @@ class BoilerReader:
         seen = self._foreign
         return seen if seen is not None and now - seen.at <= SETMODE_MAX_AGE else None
 
+    def burning_for(self, now: datetime | None = None) -> float | None:
+        """Seconds the current burner run lasts (None: no flame, or its start not seen)."""
+        now = now or dt_util.utcnow()
+        if not self.value("flame", now) or not self._runs or self._runs[-1].end is not None:
+            return None
+        return (now - self._runs[-1].start).total_seconds()
+
     def stats(self, now: datetime | None = None) -> logic.BurnerStats:
         """Burner runs of the last 24 hours (while reading), with the heating starts the
         boiler counted that Heizplan did not see (within the last day)."""

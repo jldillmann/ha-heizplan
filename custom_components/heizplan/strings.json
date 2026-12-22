@@ -334,7 +334,6 @@
             "name": "Grund",
             "state": {
               "demand": "Wärmebedarf",
-              "run_out": "Brenner läuft aus",
               "dwell": "Kurz nach dem letzten Umschalten",
               "no_demand": "Kein Bedarf",
               "collect": "Bedarf wird gesammelt",
@@ -344,7 +343,9 @@
               "disconnected": "Keine Verbindung zur Therme",
               "stale": "Werte veraltet",
               "no_rooms": "Keine Raumdaten",
-              "room_offline": "Raum nicht erreichbar"
+              "room_offline": "Raum nicht erreichbar",
+              "min_burn": "Mindest-Brenndauer",
+              "lowered": "Abgesenkt (wenig Bedarf)"
             }
           },
           "flow": {
@@ -673,9 +674,17 @@
           "name": "Mindest-Sperrzeit nach dem Heizen",
           "description": "So lange bleibt die Therme nach einer Heizphase mindestens gesperrt (gegen Takten). Ein geplanter Anstieg darf sie verkürzen."
         },
-        "run_out": {
-          "name": "Brenner auslaufen lassen",
-          "description": "Fordert kein Raum mehr an, während der Brenner brennt, sperrt Heizplan erst, wenn die Flamme ausgeht – höchstens so lange. 0: sofort sperren."
+        "min_burn": {
+          "name": "Mindest-Brenndauer",
+          "description": "Fordert kein Raum mehr an, sperrt Heizplan einen Brennerlauf erst, wenn er so lange gebrannt hat (gegen Kurzläufe). 0: sofort sperren."
+        },
+        "lower_below": {
+          "name": "Absenken unter Gesamtbedarf",
+          "description": "Ist der Bedarf aller Räume zusammen höchstens so groß, schickt Heizplan nur noch den Mindest-Vorlauf: Die Therme regelt herunter, bevor die Räume ihr Ziel erreichen. 0: nicht absenken."
+        },
+        "lower_max": {
+          "name": "Absenken höchstens",
+          "description": "Haben die Räume ihr Ziel nach dieser Zeit noch nicht erreicht, schickt Heizplan wieder den normalen Vorlauf, damit Better Thermostat das Ziel sicher erreicht."
         }
       }
     }
@@ -865,7 +874,9 @@
             "demand_min": "Mindestbedarf",
             "collect_time": "Sammelzeit",
             "block_min": "Mindest-Sperrzeit nach dem Heizen",
-            "run_out": "Brenner auslaufen lassen"
+            "min_burn": "Mindest-Brenndauer",
+            "lower_below": "Absenken unter Gesamtbedarf",
+            "lower_max": "Absenken höchstens"
           },
           "data_description": {
             "mqtt_prefix": "Erster Teil der ebusd-Themen, z. B. „ebusd“ für ebusd/bai/FlowTemp.",
@@ -879,7 +890,9 @@
             "demand_min": "Summe der Kelvin aller Räume, die Better Thermostat gerade heizt, ab der Heizplan die Therme freigibt (nur im Modus „Aktiv“). 0: Better Thermostat entscheidet allein.",
             "collect_time": "Fordert ein Raum so lange Wärme an, gibt Heizplan die Therme auch unter dem Mindestbedarf frei.",
             "block_min": "So lange bleibt die Therme nach einer Heizphase mindestens gesperrt (gegen Takten). Ein geplanter Anstieg darf sie verkürzen.",
-            "run_out": "Fordert kein Raum mehr an, während der Brenner brennt, sperrt Heizplan erst, wenn die Flamme ausgeht – höchstens so lange. 0: sofort sperren."
+            "min_burn": "Fordert kein Raum mehr an, sperrt Heizplan einen Brennerlauf erst, wenn er so lange gebrannt hat (gegen Kurzläufe). 0: sofort sperren.",
+            "lower_below": "Ist der Bedarf aller Räume zusammen höchstens so groß, schickt Heizplan nur noch den Mindest-Vorlauf: Die Therme regelt herunter, bevor die Räume ihr Ziel erreichen. 0: nicht absenken.",
+            "lower_max": "Haben die Räume ihr Ziel nach dieser Zeit noch nicht erreicht, schickt Heizplan wieder den normalen Vorlauf, damit Better Thermostat das Ziel sicher erreicht."
           }
         },
         "reconfigure": {
@@ -898,7 +911,9 @@
             "demand_min": "Mindestbedarf",
             "collect_time": "Sammelzeit",
             "block_min": "Mindest-Sperrzeit nach dem Heizen",
-            "run_out": "Brenner auslaufen lassen"
+            "min_burn": "Mindest-Brenndauer",
+            "lower_below": "Absenken unter Gesamtbedarf",
+            "lower_max": "Absenken höchstens"
           },
           "data_description": {
             "mqtt_prefix": "Erster Teil der ebusd-Themen, z. B. „ebusd“ für ebusd/bai/FlowTemp.",
@@ -912,7 +927,9 @@
             "demand_min": "Summe der Kelvin aller Räume, die Better Thermostat gerade heizt, ab der Heizplan die Therme freigibt (nur im Modus „Aktiv“). 0: Better Thermostat entscheidet allein.",
             "collect_time": "Fordert ein Raum so lange Wärme an, gibt Heizplan die Therme auch unter dem Mindestbedarf frei.",
             "block_min": "So lange bleibt die Therme nach einer Heizphase mindestens gesperrt (gegen Takten). Ein geplanter Anstieg darf sie verkürzen.",
-            "run_out": "Fordert kein Raum mehr an, während der Brenner brennt, sperrt Heizplan erst, wenn die Flamme ausgeht – höchstens so lange. 0: sofort sperren."
+            "min_burn": "Fordert kein Raum mehr an, sperrt Heizplan einen Brennerlauf erst, wenn er so lange gebrannt hat (gegen Kurzläufe). 0: sofort sperren.",
+            "lower_below": "Ist der Bedarf aller Räume zusammen höchstens so groß, schickt Heizplan nur noch den Mindest-Vorlauf: Die Therme regelt herunter, bevor die Räume ihr Ziel erreichen. 0: nicht absenken.",
+            "lower_max": "Haben die Räume ihr Ziel nach dieser Zeit noch nicht erreicht, schickt Heizplan wieder den normalen Vorlauf, damit Better Thermostat das Ziel sicher erreicht."
           }
         }
       },

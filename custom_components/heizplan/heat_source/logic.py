@@ -73,7 +73,9 @@ PARAMS: Final[dict[str, ParamSpec]] = {
     "demand_min": ParamSpec(0.0, 0.0, 3.0, 0.1, "K"),  # summed demand; 0: Better Thermostat
     "collect_time": ParamSpec(20.0, 0.0, 120.0, 5.0, "min"),  # then below demand_min too
     "block_min": ParamSpec(20.0, 0.0, 60.0, 5.0, "min"),  # blocked at least after heating
-    "run_out": ParamSpec(5.0, 0.0, 15.0, 1.0, "min"),  # let a burning flame finish
+    "min_burn": ParamSpec(10.0, 0.0, 30.0, 1.0, "min"),  # a run burns at least; 0: off
+    "lower_below": ParamSpec(0.3, 0.0, 2.0, 0.1, "K"),  # summed demand: minimum flow; 0: off
+    "lower_max": ParamSpec(15.0, 0.0, 60.0, 5.0, "min"),  # then the normal flow again
 }
 
 
@@ -97,7 +99,9 @@ class FlowParams:
     demand_min: float = PARAMS["demand_min"].default
     collect_time: float = PARAMS["collect_time"].default
     block_min: float = PARAMS["block_min"].default
-    run_out: float = PARAMS["run_out"].default
+    min_burn: float = PARAMS["min_burn"].default
+    lower_below: float = PARAMS["lower_below"].default
+    lower_max: float = PARAMS["lower_max"].default
 
     @classmethod
     def from_dict(cls, data: Mapping[str, Any]) -> FlowParams:
