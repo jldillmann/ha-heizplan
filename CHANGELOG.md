@@ -7,6 +7,8 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 
 ## [Unreleased]
 
+## [1.2.2] – 2026-12-22
+
 ### Hinzugefügt
 
 - Therme: eigene Sensoren für Vorlauf, Rücklauf, Spreizung, Modulation (nur bei brennender Flamme), Wasserdruck sowie als Diagnose Vorlauf-Soll der Therme, Vorlauf-Vorgabe des Raumreglers, Statusnummer, Teillast (d.00), Sperrzeit (d.02), max. Vorlauf (d.71), Brennerstunden und Brennerstarts gesamt.
@@ -561,7 +563,8 @@ Erste Vorabversion zum Testen in einer echten Installation (Neueinrichtung, kein
 - Diagnose-Test fand seinen Snapshot je nach Ladereihenfolge der pytest-Plugins
   nicht.
 
-[Unreleased]: https://github.com/jldillmann/ha-heizplan/compare/v1.2.1...HEAD
+[Unreleased]: https://github.com/jldillmann/ha-heizplan/compare/v1.2.2...HEAD
+[1.2.2]: https://github.com/jldillmann/ha-heizplan/releases/tag/v1.2.2
 [1.2.1]: https://github.com/jldillmann/ha-heizplan/releases/tag/v1.2.1
 [1.2.0]: https://github.com/jldillmann/ha-heizplan/releases/tag/v1.2.0
 [1.1.1]: https://github.com/jldillmann/ha-heizplan/releases/tag/v1.1.1
