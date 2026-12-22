@@ -9,9 +9,9 @@ import { moreInfo } from "./components";
 import { heizplanEntity, plannedRooms, roomName, roomPresetTemperatures } from "./entities";
 import { fmt, slotLabel } from "./format";
 import type { HomeAssistant } from "./hass";
-import { MODE_LABELS, withUnit } from "./heat-source-data";
+import { boilerAlerts, MODE_LABELS, withUnit } from "./heat-source-data";
 import { HistoryLoader } from "./history-loader";
-import { renderMismatch, renderOffline } from "./notices";
+import { renderBanner, renderMismatch, renderOffline } from "./notices";
 import {
   BURNER_WINDOW_MS,
   burnerSegments,
@@ -25,6 +25,7 @@ import {
   type Pipes,
   type Rect,
 } from "./overview-data";
+import { openRoomDialog, type RoomDialog } from "./room-dialog";
 import { targetSlot } from "./status";
 import { HeizplanStoreController } from "./store-controller";
 import { cardStyles } from "./styles";
@@ -114,7 +115,7 @@ const styles = css`
     position: relative;
     height: 16px;
     margin-top: 4px;
-    font-size: 11px;
+    font-size: var(--hp-fs-s);
     color: var(--hp-text-2);
   }
   .axis span {
@@ -381,7 +382,8 @@ const styles = css`
     }
     .pipes {
       stroke-width: 3;
-      stroke-dasharray: 8 4;
+      /* the same period as the wide layout: the offset of the animation is a multiple */
+      stroke-dasharray: 9 5;
     }
     .tile {
       gap: 10px;
@@ -390,6 +392,39 @@ const styles = css`
     .radiator {
       display: none;
     }
+  }
+  dialog.roomdialog {
+    box-sizing: border-box;
+    width: min(440px, 100vw - 16px);
+    max-width: none;
+    max-height: calc(100dvh - 16px);
+    padding: 0;
+    overflow: auto;
+  }
+  .rbox {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 12px;
+  }
+  .rhead {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .rhead h2 {
+    margin: 0;
+    padding-left: 4px;
+    font-size: var(--hp-fs-l);
+  }
+  .rclose {
+    flex: none;
+    width: var(--hp-touch);
+    height: var(--hp-touch);
+  }
+  .rmore {
+    align-self: flex-end;
   }
   :host([offscreen]) * {
     animation-play-state: paused !important;
@@ -479,6 +514,8 @@ export class HeizplanOverviewCard extends LitElement {
   private readonly history = new HistoryLoader(this);
   /** pauses the animations while the card is scrolled away or in a hidden view */
   private visibility?: IntersectionObserver;
+  private roomDialog: RoomDialog | undefined;
+  private config: CardConfig | undefined;
 
   override connectedCallback(): void {
     super.connectedCallback();
@@ -490,6 +527,27 @@ export class HeizplanOverviewCard extends LitElement {
 
   setConfig(config: CardConfig): void {
     if (typeof config !== "object") throw new Error("Ungültige Konfiguration");
+    this.config = config;
+  }
+
+  static getConfigForm(): Record<string, unknown> {
+    return {
+      schema: [
+        {
+          name: "room_dialog",
+          selector: {
+            select: {
+              mode: "dropdown",
+              options: [
+                { value: "auto", label: "Better-Thermostat-Karte, falls installiert" },
+                { value: "more-info", label: "Dialog von Home Assistant" },
+              ],
+            },
+          },
+        },
+      ],
+      computeLabel: () => "Dialog beim Antippen eines Raums",
+    };
   }
 
   static getStubConfig(): Partial<CardConfig> {
@@ -506,6 +564,7 @@ export class HeizplanOverviewCard extends LitElement {
 
   override disconnectedCallback(): void {
     super.disconnectedCallback();
+    this.roomDialog?.close();
     this.visibility?.disconnect();
     // a new observer after reconnecting has to learn the elements again
     this.layout = "";
@@ -559,6 +618,8 @@ export class HeizplanOverviewCard extends LitElement {
   }
 
   protected override shouldUpdate(changed: PropertyValues): boolean {
+    // the card in the open dialog decides itself what to redraw: every update goes to it
+    if (changed.has("hass") && this.hass) this.roomDialog?.update(this.hass);
     if (this.store.hassUpdate(changed)) return true;
     if (changed.size !== 1 || !changed.has("hass")) return true;
     const signature = this.currentSignature();
@@ -615,7 +676,7 @@ export class HeizplanOverviewCard extends LitElement {
         <div class="dim-text">Lädt …</div>`;
     if (!isCompatible(data)) return html`${renderMismatch(data)}`;
     const source = data.heat_source;
-    return html`${error}${renderMismatch(data)}${this.renderChips(data)}${source ? this.renderBurner() : nothing}
+    return html`${error}${renderMismatch(data)}${renderAlert(source)}${this.renderChips(data)}${source ? this.renderBurner() : nothing}
     ${this.renderPlant(data, source)}`;
   }
 
@@ -754,6 +815,22 @@ export class HeizplanOverviewCard extends LitElement {
       }`;
   }
 
+  private openRoom(entityId: string, tile: HTMLElement): void {
+    const hass = this.hass;
+    const root = this.shadowRoot;
+    if (hass && root && this.config?.room_dialog !== "more-info") {
+      this.roomDialog?.close();
+      const dialog = openRoomDialog(root, hass, entityId, roomName(hass, entityId), () => {
+        // the close of an earlier dialog arrives late: keep the current one
+        if (this.roomDialog === dialog) this.roomDialog = undefined;
+        tile.focus();
+      });
+      this.roomDialog = dialog;
+      if (dialog) return;
+    }
+    moreInfo(this, entityId);
+  }
+
   private renderRoom(data: CardState, entityId: string): TemplateResult {
     const hass = this.hass as HomeAssistant;
     const attributes = hass.states[entityId]?.attributes;
@@ -768,8 +845,9 @@ export class HeizplanOverviewCard extends LitElement {
       type="button"
       class="tile ${line.tone}"
       data-room=${entityId}
-      @click=${() => {
-        moreInfo(this, entityId);
+      aria-haspopup="dialog"
+      @click=${(e: Event) => {
+        this.openRoom(entityId, e.currentTarget as HTMLElement);
       }}
     >
       ${data.windows_open[entityId] ? windowFrame : radiator}
@@ -783,6 +861,15 @@ export class HeizplanOverviewCard extends LitElement {
       </span>
     </button>`;
   }
+}
+
+/** One short line for what needs attention at the boiler (details: the boiler card). */
+function renderAlert(source: HeatSource | null): TemplateResult | typeof nothing {
+  const alerts = source ? boilerAlerts(source) : [];
+  const worst = alerts[0];
+  return worst
+    ? renderBanner(worst.level, `Therme: ${alerts.map((a) => a.short).join(" · ")}`)
+    : nothing;
 }
 
 function renderBoiler(

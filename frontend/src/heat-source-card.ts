@@ -17,8 +17,10 @@ import type { HomeAssistant } from "./hass";
 import { HistoryLoader } from "./history-loader";
 import {
   ACTIVE_CONFIRM,
+  boilerAlerts,
   controlText,
   CURVE_ENTITIES,
+  dryRunText,
   foreignText,
   heatChartData,
   INFO,
@@ -30,12 +32,13 @@ import {
   pumpModeLabel,
   RANGES,
   recommendationText,
+  silentNote,
   withUnit,
   type InfoKey,
   type CurveEntities,
   type Range,
 } from "./heat-source-data";
-import { renderMismatch, renderOffline } from "./notices";
+import { renderBanner, renderMismatch, renderOffline } from "./notices";
 import { HeizplanStoreController } from "./store-controller";
 import { cardStyles } from "./styles";
 import {
@@ -75,6 +78,15 @@ const styles = css`
     margin: 0 0 8px;
     font-size: var(--hp-fs-l);
     font-weight: 600;
+  }
+  .control.dry {
+    font-size: var(--hp-fs-m);
+    font-weight: 400;
+  }
+  .control .note {
+    font-size: var(--hp-fs-s);
+    font-weight: 400;
+    color: var(--hp-text-2);
   }
   .control .value {
     padding: 6px 0;
@@ -336,7 +348,8 @@ export class HeizplanHeatSourceCard extends LitElement {
       </div>`;
     if (source.mode === "off")
       return html`<div class="sub">Heizplan liest und steuert die Therme nicht.</div>`;
-    return html`${this.renderControlStatus(source)}${this.renderProposal(source)}
+    return html`${boilerAlerts(source).map((a) => renderBanner(a.level, a.text))}
+    ${this.renderControlStatus(source)}${this.renderProposal(source)}
     ${this.renderFlowSteps(source)}${renderValues(source, this.entityOf)}
     ${this.renderChart()}${renderStats(source, this.entityOf)}${renderDevice(source, this.entityOf)}
     ${
@@ -413,10 +426,16 @@ export class HeizplanHeatSourceCard extends LitElement {
   }
 
   private renderControlStatus({ mode, control }: HeatSource): TemplateResult | typeof nothing {
-    if (mode !== "active" || !control) return nothing;
-    const text = `Steuerung: ${controlText(control)}`;
-    return html`<div class="control">
+    if (!control) return nothing;
+    const hass = this.hass;
+    // a 1.3.0 backend (updated, not restarted yet) sends neither `offline` nor `dry_run`
+    const rooms = hass ? (control.offline ?? []).map((e) => roomName(hass, e)) : [];
+    const dry = control.dry_run ?? mode !== "active";
+    const text = dry ? dryRunText(control, rooms) : `Steuerung: ${controlText(control, rooms)}`;
+    const note = dry ? null : silentNote(control);
+    return html`<div class="control ${dry ? "dry" : ""}">
       ${valueButton(text, this.entityOf("sensor", "heat_source_control"))}
+      ${note ? html`<div class="note">${note}</div>` : nothing}
     </div>`;
   }
 

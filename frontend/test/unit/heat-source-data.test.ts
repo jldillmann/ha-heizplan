@@ -15,7 +15,17 @@ import {
   proposalText,
   recommendationText,
   withUnit,
+  boilerAlerts,
+  dryRunText,
+  silentNote,
+  stepValue,
 } from "../../src/heat-source-data";
+import {
+  HEAT_SOURCE_PARAMS_META,
+  type HeatSource,
+  type HeatSourceControl,
+  type HeatSourceParams,
+} from "../../src/types";
 import type { HassEntity } from "../../src/hass";
 import type { HistoryRow } from "../../src/stats-calc";
 import type { ControlStatus, ControlWhy, HeatSourceProposal } from "../../src/types";
@@ -71,11 +81,11 @@ describe("texts of the heat source card", () => {
     expect(text("waiting", "block_min")).toBe("Wartet – Mindest-Sperrzeit");
     expect(text("waiting", "collect")).toBe("Wartet – Bedarf wird gesammelt");
     expect(text("waiting", "dwell")).toBe("Wartet – gerade erst umgeschaltet");
-    expect(text("silent", "stale")).toBe(
-      "Sendet nichts – Therme folgt dem Drehknopf (Werte veraltet)",
-    );
+    expect(text("silent", "stale")).toBe("Sendet nichts – Werte veraltet");
     expect(text("silent", "frost")).toBe("Sendet nichts – Frostschutz der Therme läuft");
-    expect(text("fault", "boiler_fault")).toBe("Störung der Therme – keine Freigabe");
+    expect(text("fault", "boiler_fault")).toBe(
+      "Wartezeit nach Störung oder Fühlertest – keine Freigabe",
+    );
     for (const why of ["disconnected", "no_rooms", "room_offline"] as const)
       expect(text("silent", why)).not.toContain(why);
   });
@@ -419,5 +429,169 @@ describe("statistics and device texts", () => {
       "Die Therme hat 1 Brennerstart mehr gezählt, als Heizplan gesehen hat.",
     );
     expect(missedText(3)).toContain("3 Brennerstarts mehr");
+  });
+});
+
+describe("what the control says", () => {
+  const control = (
+    status: HeatSourceControl["status"],
+    why: HeatSourceControl["why"],
+    flow: number | null = null,
+  ): HeatSourceControl => ({
+    status,
+    why,
+    flow,
+    blocked: false,
+    adjusted: null,
+    basis: null,
+    dry_run: true,
+    offline: [],
+  });
+
+  it.each([
+    ["heating", "demand", "würde mit 45,0 °C heizen"],
+    ["heating", "min_burn", "würde mit 45,0 °C heizen – Mindest-Brenndauer"],
+    ["heating", "ending", "würde mit 45,0 °C weiterheizen – Bedarf endet gerade"],
+    ["heating", "wait_rooms", "würde mit 45,0 °C weiterheizen – Raum kurz nicht erreichbar (Bad)"],
+    ["heating", "lowered", "würde auf 45,0 °C absenken – wenig Bedarf"],
+    ["heating", "dwell", "würde mit 45,0 °C heizen – gerade erst umgeschaltet"],
+    ["blocked", "no_demand", "würde sperren – kein Bedarf"],
+    ["waiting", "collect", "würde warten – Bedarf wird gesammelt"],
+    ["waiting", "block_min", "würde warten – Mindest-Sperrzeit"],
+    ["waiting", "dwell", "würde warten – gerade erst umgeschaltet"],
+    ["silent", "disconnected", "würde nichts senden (keine Verbindung zur Therme)"],
+    ["silent", "stale", "würde nichts senden (Werte veraltet)"],
+    ["silent", "no_rooms", "würde nichts senden (keine Raumdaten)"],
+    ["silent", "room_offline", "würde nichts senden (Raum nicht erreichbar: Bad)"],
+    ["silent", "wait_rooms", "würde nichts senden (Raum nicht erreichbar: Bad)"],
+    ["silent", "starting", "würde nichts senden (Home Assistant startet)"],
+    ["silent", "frost", "würde nichts senden (Frostschutz der Therme läuft)"],
+    ["fault", "boiler_fault", "würde nicht freigeben – Wartezeit nach Störung oder Fühlertest"],
+  ] as const)("dry run %s/%s", (status, why, text) => {
+    expect(dryRunText(control(status, why, 45), ["Bad"])).toBe(`Probelauf: ${text}`);
+  });
+
+  it("names the offline rooms", () => {
+    expect(controlText(control("silent", "room_offline"), ["Bad"])).toBe(
+      "Sendet nichts – Raum nicht erreichbar (Bad)",
+    );
+    expect(controlText(control("silent", "wait_rooms"), ["Bad", "Küche"])).toBe(
+      "Sendet nichts – Räume nicht erreichbar (Bad, Küche)",
+    );
+    expect(controlText(control("heating", "wait_rooms", 40), ["Bad"])).toBe(
+      "Heizt weiter – Raum kurz nicht erreichbar (Bad, 40,0 °C)",
+    );
+    expect(silentNote(control("silent", "stale"))).toContain("9–16 Minuten");
+    expect(silentNote(control("silent", "frost"))).toBeNull();
+  });
+});
+
+describe("boilerAlerts", () => {
+  const source = (
+    state_number: number | null,
+    pressure: number | null = 1.4,
+    mode: HeatSource["mode"] = "active",
+    control: HeatSource["control"] = null,
+    connected = true,
+  ) =>
+    ({
+      mode,
+      connected,
+      control,
+      values: { state_number, pressure },
+    }) as Parameters<typeof boilerAlerts>[0];
+
+  const held = (status = "fault") => ({ status }) as NonNullable<HeatSource["control"]>;
+
+  it("names the waiting states", () => {
+    expect(boilerAlerts(source(53))[0]).toMatchObject({
+      level: "error",
+      text: "S.53 Wartezeit wegen Wassermangel (Vorlauf-Rücklauf-Differenz zu groß)",
+    });
+    expect(boilerAlerts(source(96, 1.4, "observe", held()))[0]).toMatchObject({
+      level: "warn",
+      text: "S.96 Test des Rücklauffühlers läuft",
+    });
+    expect(boilerAlerts(source(54, 1.4, "observe"))[0]?.level).toBe("error");
+    expect(boilerAlerts(source(98))[0]?.level).toBe("warn");
+    expect(boilerAlerts(source(4))).toEqual([]);
+  });
+
+  it("adds the hold only while the active control reports it", () => {
+    expect(boilerAlerts(source(53, 1.4, "active", held()))[0]?.text).toContain(
+      "Heizplan gibt frühestens 30 Minuten nach Ende wieder frei.",
+    );
+    expect(boilerAlerts(source(53, 1.4, "active", held("silent")))[0]?.text).not.toContain("30");
+  });
+
+  it("warns below 0.8 bar", () => {
+    expect(boilerAlerts(source(4, 0.8))).toEqual([]);
+    expect(boilerAlerts(source(4, 0.7))[0]?.text).toBe(
+      "Wasserdruck niedrig (0,7 bar) – Wasser nachfüllen",
+    );
+  });
+
+  it("shows a remaining hold neutrally and only when active, errors first", () => {
+    expect(boilerAlerts(source(4, 1.4, "active", held()))).toEqual([
+      {
+        level: "warn",
+        text: "Wartezeit nach Störung oder Fühlertest – Heizplan gibt noch nicht frei",
+        short: "Wartezeit, noch keine Freigabe",
+      },
+    ]);
+    expect(boilerAlerts(source(54, 0.5, "active", held())).map((a) => a.level)).toEqual([
+      "error",
+      "warn",
+    ]);
+    expect(boilerAlerts(source(4, 1.4, "observe", held()))).toEqual([]);
+    expect(boilerAlerts(source(53, 0.5, "off"))).toEqual([]);
+    expect(boilerAlerts(source(53, 0.5, "active", null, false))).toEqual([]);
+  });
+});
+
+describe("stepValue", () => {
+  // 40 from 0 to 10, then 45 until 20; a gap; 50 from 30 to 40
+  const lines = [
+    [
+      { t: 0, v: 40 },
+      { t: 10, v: 40 },
+      { t: 10, v: 45 },
+      { t: 20, v: 45 },
+    ],
+    [
+      { t: 30, v: 50 },
+      { t: 40, v: 50 },
+    ],
+  ];
+
+  it.each([
+    [9.9, 40],
+    [10, 45], // at the step the new value holds
+    [0, 40], // the edges of the window
+    [40, 50],
+    [20, 45],
+    [25, undefined], // the gap
+    [-1, undefined],
+    [41, undefined],
+  ])("at %s: %s", (t, value) => {
+    expect(stepValue(lines, t)).toBe(value);
+  });
+
+  it("is undefined without lines", () => {
+    expect(stepValue([], 0)).toBeUndefined();
+  });
+});
+
+describe("paramChanges with an older backend", () => {
+  it("ignores a parameter the backend did not send", () => {
+    const all = Object.fromEntries(
+      Object.entries(HEAT_SOURCE_PARAMS_META).map(([key, meta]) => [key, meta.default]),
+    ) as unknown as HeatSourceParams;
+    const old: Partial<HeatSourceParams> = { ...all };
+    delete old.hold_flow;
+    const params = old as HeatSourceParams;
+    const draft = { ...paramDraft(params), min_burn: "12" };
+    expect(draft.hold_flow).toBe("");
+    expect(paramChanges(params, params, draft)).toEqual({ values: { min_burn: 12 } });
   });
 });

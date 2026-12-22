@@ -113,6 +113,24 @@ export const cardStyles = css`
   .alert.ok {
     background: rgba(67, 160, 71, 0.14);
   }
+  .alert.banner {
+    justify-content: flex-start;
+    border: 1px solid var(--hp-danger);
+  }
+  .alert.banner.warn {
+    background: color-mix(in srgb, #c98a00 14%, transparent);
+    border-color: #c98a00;
+  }
+  .alert.banner .ic {
+    --hp-ic: 20px;
+    --mdc-icon-size: 20px;
+    flex: none;
+    color: var(--hp-danger);
+    fill: currentcolor;
+  }
+  .alert.banner.warn .ic {
+    color: #c98a00;
+  }
   code {
     font-size: 0.85em;
   }

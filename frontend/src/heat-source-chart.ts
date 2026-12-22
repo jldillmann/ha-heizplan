@@ -15,6 +15,7 @@ import {
   RANGES,
   SERIES,
   smoothPath,
+  stepValue,
   withUnit,
   type BucketPoint,
   type CurveEntities,
@@ -60,6 +61,13 @@ const styles = css`
     stroke: #8e24aa;
     background: #8e24aa;
     stroke-dasharray: 2 3;
+  }
+  .hcontrol {
+    stroke: var(--hp-text-2);
+    background: var(--hp-text-2);
+  }
+  .csvg path.hcontrol {
+    stroke-width: 1.5;
   }
   .hflame {
     fill: var(--hp-soll);
@@ -137,7 +145,10 @@ export class HeizplanHeatChart extends LitElement {
     const data = this.data;
     if (!data || !changed.has("data")) return;
     this.lines = Object.fromEntries(
-      SERIES.map((s) => [s.id, bucketLines(data.lines[s.id], data.from, data.to, this.size)]),
+      SERIES.filter((s) => s.id !== "control").map((s) => [
+        s.id,
+        bucketLines(data.lines[s.id], data.from, data.to, this.size),
+      ]),
     );
   }
 
@@ -201,7 +212,7 @@ export class HeizplanHeatChart extends LitElement {
               svg`<text class="cy" x=${PAD.left - 6} y=${y(v) + 3.5} text-anchor="end">${v}°</text>`,
           )}
           ${SERIES.map((s) =>
-            (this.lines[s.id] ?? []).map((line) => {
+            (s.id === "control" ? data.lines.control : (this.lines[s.id] ?? [])).map((line) => {
               const points = line.map((p) => ({ x: x(p.t), y: y(p.v) }));
               return svg`<path class="h${s.id}" d=${s.smooth ? smoothPath(points) : pathOf(points)} />`;
             }),
@@ -231,7 +242,10 @@ export class HeizplanHeatChart extends LitElement {
     return html`<div class="htip" role="tooltip" style="${side}; margin: 0 8px">
       <strong>${pad(time.getHours())}:${pad(time.getMinutes())}</strong>
       ${SERIES.map((s) => {
-        const value = bucketValue(this.lines[s.id] ?? [], within, this.size);
+        const value =
+          s.id === "control"
+            ? stepValue(data.lines.control, t)
+            : bucketValue(this.lines[s.id] ?? [], within, this.size);
         return value === undefined ? nothing : html`<div>${s.label} ${withUnit(value, "°C")}</div>`;
       })}
       ${flame === null ? nothing : html`<div>Brenner ${flame ? "an" : "aus"}</div>`}

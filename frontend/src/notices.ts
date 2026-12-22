@@ -13,6 +13,13 @@ const MISMATCH_TEXT = {
 
 const APP_HINT = "In der App: Einstellungen → Companion App → Frontend-Cache zurücksetzen.";
 
+/** Something that needs attention: icon and text, announced; never told by colour alone. */
+export function renderBanner(level: "error" | "warn", text: string): TemplateResult {
+  return html`<div class="alert banner ${level}" role="alert">
+    ${icon(level === "error" ? "alert" : "alert-outline")}<span>${text}</span>
+  </div>`;
+}
+
 /** The quiet note while the shown state is not live. */
 export function renderOffline(text: string | null): TemplateResult | typeof nothing {
   return text ? html`<div class="alert info offline-note" role="status">${text}</div>` : nothing;
