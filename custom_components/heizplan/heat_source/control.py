@@ -11,8 +11,8 @@ values at most every 30 s). It never writes to the boiler (that comes with *acti
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from dataclasses import dataclass
+from datetime import timedelta
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, Final
 
@@ -33,7 +33,6 @@ from .logic import (
     HeatSourceMode,
     Proposal,
     RoomNeed,
-    Sample,
     SetModeSeen,
     UpcomingRise,
 )
@@ -43,7 +42,7 @@ if TYPE_CHECKING:
     from ..coordinator import HeizplanCoordinator
 
 SUBENTRY_TYPE: Final = "heat_source"
-# new values are told to the listeners at most this often (each update carries the history)
+# new values are told to the listeners at most this often
 NOTIFY_DELAY: Final = timedelta(seconds=30)
 # looking for the adapter's device (MQTT discovery may come later): at most this often,
 # once per history sample (every 2 min)
@@ -76,7 +75,6 @@ class HeatSourceSnapshot:
     recommendations: tuple[logic.Recommendation, ...]
     spread: float | None
     params: FlowParams
-    history: tuple[Sample, ...] = field(default=())
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -99,7 +97,6 @@ class HeatSourceSnapshot:
             "recommendations": [str(r) for r in self.recommendations],
             "spread": round(self.spread, 1) if self.spread is not None else None,
             "params": self.params.as_dict(),
-            "history": [s.as_dict() for s in self.history],
         }
 
 
@@ -116,7 +113,7 @@ class HeatSourceControl(ComponentBase):
             self.mode = HeatSourceMode(data.get("mode", HeatSourceMode.OFF))
         except ValueError:
             self.mode = HeatSourceMode.OFF
-        self.reader = BoilerReader(self, data, self._on_values, self._on_missing, self._sample)
+        self.reader = BoilerReader(self, data, self._on_values, self._on_missing)
         self._rise_timer = self.timer(lambda _now: self._recompute())
         self._notify_timer = self.timer(lambda _now: self._notify())
         self._unsub_outdoor: CALLBACK_TYPE | None = None
@@ -274,19 +271,6 @@ class HeatSourceControl(ComponentBase):
             self.proposal = proposal
             self._notify()
 
-    def _sample(self, now: datetime) -> Sample:
-        values = self.reader.values(now)
-        proposal = self.proposal
-        foreign = self.reader.foreign(now)
-        return Sample(
-            at=now,
-            flow=values.flow,
-            return_=values.return_,
-            flame=values.flame,
-            proposal=proposal.flow if proposal else None,
-            foreign=foreign.flow if foreign else None,
-        )
-
     def _link_device(self) -> bool:
         """Show the device of the adapter (e.g. ebusd's MQTT device) as "connected via".
 
@@ -341,5 +325,4 @@ class HeatSourceControl(ComponentBase):
             recommendations=logic.recommendations(stats, spread),
             spread=spread,
             params=self.params,
-            history=tuple(reader.history),
         )
