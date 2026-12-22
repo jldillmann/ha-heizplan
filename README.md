@@ -48,20 +48,38 @@ Die Karte liest ihre Daten über die WebSocket-Befehle `heizplan/state` und `hei
 
 Die erste Ansicht des Dashboards „Heizung“ zeigt nur, was gerade passiert: Außentemperatur, Zustand von Heizplan und Therme und den nächsten Wechsel, je Raum mit Plan Ist- und Solltemperatur und Status (heizt, Soll erreicht, Fenster offen, offline …). Mit eingerichteter Therme kommen die Brennerläufe der letzten 12 Stunden (aus dem Verlauf von Home Assistant), Vorlauf, Rücklauf, Modulation und Spreizung sowie die Rohrleitungen zu den Räumen dazu; sie bewegen sich nur, wenn geheizt wird. Ein Tipp auf einen Raum öffnet den Dialog seines Thermostats, ein Tipp auf die Therme den des Vorlaufs. Die Karte lässt sich auch in eigene Dashboards einfügen, am besten in eine Ansicht über die ganze Breite (`type: panel`).
 
-## Therme (ab 1.2, Beobachten)
+## Therme (Beobachten ab 1.2, Steuern ab 1.3)
 
-Heizplan kann die Therme über [ebusd](https://github.com/john30/ebusd) mitlesen und einen Vorlauf vorschlagen. **Version 1.2 schreibt nie an die Therme** – weder Sollwerte noch Einstellungen.
+Heizplan kann die Therme über [ebusd](https://github.com/john30/ebusd) mitlesen, einen Vorlauf vorschlagen und ihn im Modus „Aktiv“ selbst vorgeben (statt des Raumreglers). Dauerhafte Einstellungen der Therme schreibt Heizplan nie.
 
 **Einrichten:** Voraussetzung sind ebusd mit MQTT-Anbindung und die MQTT-Integration in Home Assistant. Unter **Einstellungen → Geräte & Dienste → Heizplan → „Therme hinzufügen“** das MQTT-Präfix von ebusd (Standard `ebusd`) und den Kreis der Therme (Standard `bai`) angeben.
 
 **Modi** (Entität „Thermensteuerung“ oder Schalter in der Karte):
 
 - **Aus:** Heizplan liest und steuert die Therme nicht.
-- **Beobachten:** Heizplan liest die Werte, berechnet den Vorschlag aus dem Wärmebedarf der Räume und zählt die Brennerläufe.
+- **Beobachten:** Heizplan liest die Werte, berechnet den Vorschlag aus dem Wärmebedarf der Räume und zählt die Brennerläufe. Er sendet nichts an die Therme.
+- **Aktiv:** Heizplan gibt der Therme Vorlauf und Sperre vor, so wie es sonst der Raumregler tut (Nachricht `SetMode`, alle 2 Minuten wiederholt). Nur aus „Beobachten“ heraus und nur, wenn kein anderer Regler sendet.
 
-**Entitäten** (am Gerät „Therme“): Thermensteuerung, Vorlauf-Vorschlag, Vorschlag (Begründung), Brennerstarts 24 h, Brennerlaufzeit (Mittel 24 h), Verbindung zur Therme, Brenner und Heizungspumpe.
+### Modus „Aktiv“ einrichten
 
-**Vorlauf-Parameter ändern:** Administratoren öffnen mit dem Zahnrad in der Thermen-Karte ein Formular für „Vorlauf mindestens“, „Vorlauf höchstens“, Grundwert, Steigung der Heizkurve, Zuschlag je Kelvin Raumbedarf und Vorlaufzeit vor geplantem Anstieg. Gespeichert wird nur, was geändert wurde; die Werte gelten sofort, ohne Neuladen. In Automationen geht dasselbe mit der Aktion `heizplan.set_heat_source_params` (nur Administratoren, alle Felder optional). Die ⓘ-Knöpfe der Karte erklären die Begriffe.
+1. **Raumregler vom Bus nehmen.** Ein Raumregler wie der VRT 350 sendet alle paar Sekunden seine eigenen Vorgaben und würde Heizplan überschreiben. Klemme ihn an der Therme ab. Sendet er trotzdem (wieder), geht Heizplan sofort auf „Beobachten“ zurück, meldet einen Reparaturhinweis und schickt eine Benachrichtigung.
+2. **ebusd schreiben lassen:** In der Konfiguration des ebusd-Add-ons unter `commandline_options` die Zeile `- --accesslevel=*` ergänzen und ebusd neu starten. Ohne diese Option verwirft ebusd die Vorgaben ohne Meldung; Heizplan merkt das am fehlenden Echo, geht auf „Beobachten“ zurück und meldet es. Achtung: Damit darf jeder, der auf deinen MQTT-Broker schreiben kann, auch Einstellungen der Therme ändern – der Broker gehört ins Heimnetz und braucht ein Passwort.
+3. **Drehknopf der Therme** auf den höchsten Vorlauf stellen, den du zulassen willst: Er ist Obergrenze und Rückfall. Nie an den linken Anschlag (Sommerbetrieb, keine Heizung).
+4. **Empfohlen: Pumpe auf „durchlaufend“** (Vaillant d.18 = 1, von Hand oder durch den Heizungsbauer). Dann läuft die Pumpe, solange Heizplan freigibt, statt nur mit dem Brenner – das verlängert die Läufe und verteilt die Wärme.
+5. In der Thermen-Karte auf „Aktiv“ schalten (nur Administratoren).
+
+**Wann Heizplan freigibt:** Ob ein Raum Wärme braucht, entscheidet Better Thermostat. Heizplan gibt die Therme frei, sobald ein Raum heizt, und sperrt sie, wenn keiner mehr heizt. Gegen Takten (viele kurze Brennerläufe) gibt es einstellbare Regeln:
+
+- **Mindest-Sperrzeit nach dem Heizen** (Standard 20 min): erst danach wieder freigeben. Ein geplanter Anstieg darf sie verkürzen.
+- **Mindest-Brenndauer** (10 min, 0 = aus): ein Brennerlauf wird erst gesperrt, wenn er so lange gebrannt hat.
+- **Absenken unter Gesamtbedarf** (0,3 K, 0 = aus) und **Absenken höchstens** (15 min): Ist der Bedarf aller Räume zusammen klein, schickt Heizplan nur noch den Mindest-Vorlauf, damit die Therme herunterregelt, bevor die Räume ihr Ziel erreichen. Ist das Ziel nach der eingestellten Zeit noch nicht erreicht, kommt wieder der normale Vorlauf.
+- **Mindestbedarf** (0 = Better Thermostat entscheidet allein) und **Sammelzeit** (20 min): Freigabe erst ab dieser Summe an Kelvin – oder wenn ein Raum schon so lange anfordert.
+- Zwischen Heizen und Sperren liegen immer mindestens 5 Minuten; der Vorlauf steigt um höchstens 5 K je 10 Minuten und nicht in der Sperr- und Nachlaufzeit der Therme; nach einer Störung der Therme (z. B. Wassermangel) gibt Heizplan 30 Minuten lang nicht frei.
+
+**Sicherheit:** Sind die Werte der Therme veraltet, die Verbindung weg, ein Raum länger als 10 Minuten nicht erreichbar oder hat die Therme ihren Frostschutz aktiv, sendet Heizplan nichts. Die Therme folgt dann nach 9–16 Minuten wieder ihrem Drehknopf und heizt; die Thermostate regeln die Räume über ihre Ventile weiter. Dasselbe passiert, wenn Home Assistant ausfällt oder du auf „Beobachten“ bzw. „Aus“ schaltest – eine zuletzt gesendete Sperre gilt bis dahin noch. Ist der Hauptschalter von Heizplan aus, gibt Heizplan die Therme weiter nach dem Bedarf der Thermostate frei, nur ohne geplante Anstiege.
+**Entitäten** (am Gerät „Therme“): Thermensteuerung, Steuerung (was Heizplan im Modus „Aktiv“ gerade tut, mit Grund und gesendetem Vorlauf), Vorlauf-Vorschlag, Vorschlag (Begründung), Brennerstarts 24 h, Brennerlaufzeit (Mittel 24 h), Verbindung zur Therme, Brenner und Heizungspumpe.
+
+**Vorlauf-Parameter ändern:** Administratoren öffnen mit dem Zahnrad in der Thermen-Karte ein Formular für „Vorlauf mindestens“, „Vorlauf höchstens“, Grundwert, Steigung der Heizkurve, Zuschlag je Kelvin Raumbedarf, Vorlaufzeit vor geplantem Anstieg sowie die Regeln der Steuerung (siehe oben). Gespeichert wird nur, was geändert wurde; die Werte gelten sofort, ohne Neuladen. In Automationen geht dasselbe mit der Aktion `heizplan.set_heat_source_params` (nur Administratoren, alle Felder optional). Die ⓘ-Knöpfe der Karte erklären die Begriffe.
 
 **Anzeige:** Das Dashboard „Heizung“ bekommt die Ansicht „Therme“ (nach dem Einrichten die Seite neu laden). Sie zeigt die Karte `custom:heizplan-heat-source-card`, die sich auch in eigene Dashboards einfügen lässt: Vorschlag neben der Vorgabe des Raumreglers, aktuelle Werte, Verlauf der letzten 4, 12 oder 24 Stunden (aus dem Verlauf von Home Assistant), Brennerstatistik, Einstellungen der Therme (nur gelesen) und Empfehlungen. Ein Tipp auf einen Wert öffnet seine Entität. Die Statistik beginnt nach einem Neustart von Home Assistant neu.
 

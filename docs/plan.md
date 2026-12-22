@@ -184,7 +184,7 @@ Das Herzstück ist eine reine Rechenschicht ohne Home-Assistant-Abhängigkeit (`
 
 - *aus:* Der Heizplan fasst die Therme nicht an, auch nicht lesend.
 - *beobachten* (1.2): lesen, Vorschlag berechnen, Übersicht, Brennerstatistik und Empfehlungen; schreibt nie.
-- *aktiv* (1.3): sendet `SetMode` nach dem Vorschlag.
+- *aktiv* (1.3): sendet `SetMode` nach dem Vorschlag (Abschnitt „Steuern (1.3)“); nur aus *beobachten* heraus, mit gelesener Therme und ohne fremden Regler.
 - Der Wechsel ist jederzeit möglich und steht im Verlauf.
 
 **Was der Kern dem Modul liefert:** Heizbedarf je Raum (`HeatWatch`: heizt Better Thermostat?) und Wärmebedarf in K (Höhe des Vorlaufs), nächster geplanter Temperaturanstieg (`engine.next_rise`), Hauptschalter, optional die Außentemperatur der Einstellung `outdoor_sensor`.
@@ -195,6 +195,8 @@ Das Herzstück ist eine reine Rechenschicht ohne Home-Assistant-Abhängigkeit (`
 - `adapter.py` – Schnittstelle `HeatSourceAdapter` (`poll`: was wie oft abfragen, `live`: wie lange ein Wert gilt, `async_subscribe`, `async_request`; ab 1.3 Schreiben) und `ADAPTERS`; eine neue Anbindung (Hersteller-Integration, Wärmepumpe) ist ein weiterer Eintrag.
 - `ebusd.py` – Adapter, einziger Ort, der Topics kennt; ignoriert gespeicherte (retained) Nachrichten. Abonniert `<präfix>/<kreis>/<Name>` (JSON von `--mqttjson` oder `wert;…`) und fordert Werte direkt an (`…/<Name>/get`, leere Nachricht), weil ebusds eigene Abfrage jeden Wert nur etwa alle 7 min liest: alle 60 s `FlowTemp`, `ReturnTemp`, `Flame`, `Statenumber`, `WP` (d.10, Heizungspumpe); alle 5 min `ModulationDesired`, `WaterPressure`, `FlowTempDesired`, `ExtFlowTempDesiredMin`; stündlich Geräteparameter (`PartloadHcKW` d.00, `BlockTimeHcMax` d.02, `FlowsetHcMax` d.71, `HcPumpMode`, `WPPostrunTime`) und Zähler (`HcStarts`, `HcUnderHundredStarts`, `HcHours`). `SetMode` eines Reglers am Bus wird mitgelesen. MQTT ist nur `after_dependencies`; fehlt es, gibt es einen Reparaturhinweis.
 - `reader.py` – `BoilerReader` (gehört der Komponente): eine Start-Aufgabe (bei fehlendem MQTT neue Versuche nach 10 s … 5 min, Reparaturhinweis), Abfragen im Takt des Adapters, Werte mit Alter, Verbindung (getrennt nach 3 min ohne Nachricht), Brennerläufe (aus `Flame`; nur gesehenes Aus→An bis An→Aus, Lücken beenden einen Lauf), kurzer Verlauf (2-Minuten-Raster, nur für die mittlere Spreizung; die Kurven der Karte kommen aus dem Home-Assistant-Verlauf der Sensoren); Stopp bricht auch einen wartenden Start ab.
+- `command.py` – rein (in `PURE_MODULES`): `command()` entscheidet aus Vorschlag, Thermenwerten, Parametern und `WriterState` (monotone Uhr), was gesendet wird; `Echo` erkennt das eigene Echo.
+- `writer.py` – `BoilerWriter` (gehört der Komponente): in *aktiv* bei jeder Änderung und alle 30 s entscheiden, senden (`async_write` des Adapters), eigenes Echo von fremden `SetMode` unterscheiden, bei fehlendem Echo oder fremdem Regler die Komponente zurück auf *beobachten* schicken.
 - `control.py` – Komponente `HeatSourceControl`, nur bei eingerichtetem Subentry in der Komponentenliste: Modus, Vorlauf-Parameter, Vorschlag (neu bei `DECISIONS`, `HEAT`, `SETTINGS`, `STATE`, geänderter Außentemperatur `outdoor_sensor`, geändertem d.71 und zu Beginn der Vorlaufzeit eines geplanten Anstiegs); meldet `ChangeKind.HEAT_SOURCE`, neue Messwerte höchstens alle 30 s. Ab 1.3 einziger Schreiber zur Therme.
 - Entitäten (Gerät „Therme“ am Subentry): Auswahl *Modus*; Sensoren *Vorlauf-Vorschlag*, *Vorschlag* (Grund), *Brennerstarts 24 h*, *Brennerlaufzeit* (Mittel 24 h); Binärsensoren *Brenner* und *Heizungspumpe* (für den Verlauf in Home Assistant und die Übersicht) und *Verbindung* (Diagnose); Sensoren der gelesenen Werte (*Vorlauf*, *Rücklauf*, *Spreizung*, *Modulation* nur bei Flamme, *Wasserdruck*; Diagnose: Vorlauf-Soll der Therme, Vorgabe des Raumreglers, Statusnummer, d.00, d.02, d.71, Brennerstunden, Brennerstarts) – unabhängig davon, welche Entitäten die ebusd-Discovery anlegt. Das Gerät zeigt das Gerät des Adapters (ebusd per MQTT-Discovery) als „Verbunden über“ (`device_hint` des Adapters).
 - Snapshot/WebSocket: Block `heat_source` (`null` = nicht eingerichtet), Teil-Update bei `ChangeKind.HEAT_SOURCE`. `ChangeKind.ALL` enthält `HEAT_SOURCE` nicht, damit nicht jede Entität jede Minute neu geschrieben wird.
@@ -202,19 +204,22 @@ Das Herzstück ist eine reine Rechenschicht ohne Home-Assistant-Abhängigkeit (`
 
 **Vorschlag (1.2)**
 
-1. Hauptschalter aus → kein Vorschlag (`inactive`).
-2. Treibende Räume: Räume, die Better Thermostat gerade heizt, erreichbar. Steht ein geplanter Anstieg innerhalb der Vorlaufzeit an, zählt sein Raum mit der Höhe des Anstiegs als Bedarf (`rise`).
+1. Treibende Räume: Räume, die Better Thermostat gerade heizt, erreichbar. Steht ein geplanter Anstieg innerhalb der Vorlaufzeit an, zählt sein Raum mit der Höhe des Anstiegs als Bedarf (`rise`) – nur bei eingeschaltetem Hauptschalter; ist er aus, heizen die Thermostate trotzdem weiter, ihr Bedarf zählt also.
+2. Gesamtbedarf = Summe der Kelvin der treibenden Räume (`total`, für die Steuerung).
 3. Keine treibenden Räume → Therme sperren (`no_demand`).
 4. Sonst Vorlauf = Grundwert (mit Außentemperatur: 20 + Steigung × (20 − außen)) + Zuschlag × größter Bedarf in K, begrenzt auf [Untergrenze, min(Obergrenze, d.71)], auf 0,5 °C gerundet (`demand`).
 
 **Dauerhafte Parameter der Therme werden nur gelesen**, nie geschrieben (Gewährleistung, Speicher, Rückfall bei Ausfall). Empfehlungen (z. B. Teillast d.00 senken bei Takten) stellt man von Hand oder durch den Heizungsbauer um.
 
-**Sicherheitsregeln (ab 1.3, sobald geschrieben wird)**
+**Steuern (1.3)** – Konzept 22.12.2026, Projekt-Dokument „1.3-Konzept“ (unabhängig geprüft, Abgleich mit Thriftherm, MIT: Ideen und Zahlen übernommen).
 
-- feste Grenzen für jeden geschriebenen Wert; nie `retain`
-- Heizen/Sperren höchstens alle 5 Minuten umschalten, Anstieg des Vorlaufs begrenzt
-- Wiederholung alle 2 Minuten; fällt Home Assistant aus, kehrt die Therme nach ~10–15 Minuten ohne `SetMode` zum Drehknopf zurück, nichts bleibt dauerhaft gesetzt
-- sendet ein anderer Regler `SetMode`, schreibt der Heizplan nicht
+- *Grundregel:* Ob ein Raum Wärme braucht, entscheidet allein Better Thermostat; die Regeln wirken nur darauf, wann die Therme freigegeben wird und mit welchem Vorlauf.
+- *Senden:* nur `SetMode` (`<präfix>/<kreis>/SetMode/set`, nie `retain`) im Format des VRT: Heizen `auto;<Vorlauf>;60;-;0;0;1;0;0;0`, Sperren `auto;0.0;60;-;1;0;1;0;0;0` (Therme nur Heizung). Wiederholung alle 2 min, sofort bei Änderung. Voraussetzung: ebusd mit `--accesslevel=*` (sonst verwirft ebusd stillschweigend), VRT vom Bus.
+- *Fail-safe:* nichts senden bei fehlender Verbindung, veralteten Werten, fehlenden Raumdaten, einem Raum > 10 min offline und im Frostschutz der Therme (S.34). Die Therme folgt nach 9–16 min ihrem Drehknopf.
+- *Gegen Takten (Parameter):* Mindest-Sperrzeit nach einer Heizphase (20 min; ein geplanter Anstieg verkürzt auf die Verweilzeit), Mindest-Brenndauer (10 min: ein junger Lauf wird bei Ende des Bedarfs noch nicht gesperrt), Absenken (Gesamtbedarf ≤ 0,3 K → Mindest-Vorlauf, nicht in den ersten 10 min einer Phase, höchstens 15 min, dann wieder der normale Vorlauf), Mindestbedarf (0 K = aus) mit Sammelzeit (20 min). Fest: 5 min zwischen Heizen und Sperren, Startvorlauf mindestens gemessener Vorlauf + 10 K für 10 min, Anstieg höchstens +5 K je 10 min und nicht während S.5–S.8 (höchstens 30 min), nach S.53/54/96/98 30 min keine Freigabe. Nach > 5 min ohne Senden beginnt die Entscheidung neu.
+- *Echo:* Jede Sendung darf genau ein gleiches `SetMode` innerhalb von 10 s als eigenes Echo verbrauchen. Drei Sendungen ohne Echo → nicht mehr senden, *beobachten*, Reparaturhinweis `heat_source_no_echo`, Benachrichtigung. Jedes andere `SetMode` → *beobachten*, `heat_source_foreign`, Benachrichtigung. Die Hinweise verschwinden beim nächsten Umschalten auf *aktiv*.
+- *Entitäten:* Auswahl *Thermensteuerung* mit *aktiv*; Sensor *Steuerung* (heizt / gesperrt / wartet / sendet nichts / Störung, Attribute Grund und gesendeter Vorlauf). Snapshot: `heat_source.control`.
+- Dauerhafte Parameter der Therme werden weiterhin nie geschrieben.
 
 ## Karte und Dashboard
 
