@@ -335,19 +335,33 @@ test("the steps from the heating curve to the flow, when observing and when acti
   ).toBe(true);
 });
 
-test("the parameter form previews the flow with every input", async ({ page }) => {
-  await open(page, "heat-source");
+const openForm = async (page: Page, scenario: string) => {
+  await open(page, scenario);
   const card = page.locator("heizplan-heat-source-card");
   await card.getByRole("button", { name: "Vorlauf-Parameter ändern" }).click();
   const form = card.getByRole("form", { name: "Vorlauf-Parameter" });
-  const preview = form.locator(".preview");
-  const curves = preview.locator("path.pcurve");
-  await expect(curves).toHaveCount(3);
-  await expect(preview.locator("path.psaved")).toHaveCount(3);
-  await expect(preview.getByText("jetzt 50,0 °C")).toBeVisible();
+  const preview = form.locator("heizplan-flow-preview");
+  return { card, form, preview };
+};
+
+test("the parameter form previews the flow with every input", async ({ page }) => {
+  const { form, preview } = await openForm(page, "heat-source");
+  const current = preview.locator("path.pcurve");
+  // 0, 1 and 3 K in grey: 2 K is too close to the current 1,9 K
+  await expect(preview.locator("path.pother")).toHaveCount(3);
+  await expect(current).toHaveCount(1);
+  await expect(preview.locator("path.psaved")).toHaveCount(0);
+  await expect(preview.locator("text.kname.strong")).toHaveText("1,9 K");
+  await expect(preview.getByRole("heading")).toHaveText("Vorlauf-Vorschlag nach Außentemperatur");
+  await expect(preview.locator("text.now", { hasText: "jetzt 50,0 °C" })).toBeVisible();
+  await expect(preview.getByText("höchstens 60 °C")).toBeVisible();
   await expect(form.getByRole("status")).toHaveText("");
   await expect(form.getByLabel("Anstieg höchstens alle")).toHaveValue("10");
-  const before = await curves.last().getAttribute("d");
+  await expect(form.getByText("Wirkt nur ohne Außentemperatur")).toBeVisible();
+  await expect(form.getByText("Wirkt nur mit Außentemperatur")).toHaveCount(0);
+  // the line of the status is reserved
+  const reserved = (await preview.boundingBox())?.height;
+  const before = await current.getAttribute("d");
   // typing redraws the form, not the card and its curve
   await page.evaluate(() => {
     const host = document.querySelector("heizplan-heat-source-card") as unknown as {
@@ -362,24 +376,23 @@ test("the parameter form previews the flow with every input", async ({ page }) =
     };
   });
 
-  const slope = form.getByLabel("Steigung der Heizkurve");
-  await slope.fill("1.3");
-  await expect(curves.last()).not.toHaveAttribute("d", before ?? "");
-  await expect(preview.getByText("jetzt 53,5 °C")).toBeVisible();
-  await expect(preview.getByText("vorher 50,0 °C")).toBeVisible();
-  await expect(form.getByRole("status")).toContainText(
-    /Jetzt: 50,0 → 53,5 °C · bei 1,9 K\s+Bedarf und 9,0 °C außen/,
+  const gain = form.getByLabel("Zuschlag je Kelvin");
+  await gain.fill("15");
+  await expect(current).not.toHaveAttribute("d", before ?? "");
+  await expect(preview.locator("path.psaved")).toHaveCount(1);
+  await expect(preview.locator("text.now", { hasText: "jetzt 59,5 °C" })).toBeVisible();
+  await expect(preview.locator("text.old", { hasText: "bisher 50,0 °C" })).toBeVisible();
+  await expect(form.getByRole("status")).toHaveText("Jetzt: 50,0 → 59,5 °C");
+  await expect(preview.getByRole("slider")).toHaveAccessibleDescription(
+    /Jetzt 59,5 °C bei 9 °C außen und 1,9 K Bedarf, bisher 50,0 °C\. Grenzen 30 bis 60 °C/,
   );
-  await expect(preview.getByRole("img")).toHaveAccessibleName(/jetzt 53,5 °C, vorher 50,0 °C/);
-  await expect(form.locator("label.changed")).toContainText("vorher 1");
-  // the box sits between the fields and the buttons
-  await expect(form.getByRole("status")).toHaveCSS("position", "static");
+  await expect(form.locator("label.changed")).toContainText("bisher 10");
+  expect((await preview.boundingBox())?.height).toBe(reserved);
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
     ),
   ).toBe(true);
-
   expect(
     await page.evaluate(
       () =>
@@ -389,38 +402,183 @@ test("the parameter form previews the flow with every input", async ({ page }) =
   ).toBe(0);
 
   // typing digit by digit keeps an unfinished number
-  await slope.fill("");
-  await slope.pressSequentially("1.5");
-  await expect(slope).toHaveValue("1.5");
+  await gain.fill("");
+  await expect(gain).toHaveAttribute("aria-invalid", "false");
+  await expect(form.getByRole("status")).toHaveText("");
+  await gain.pressSequentially("12.5");
+  await expect(gain).toHaveValue("12.5");
 });
 
-for (const { scenario, title, now, then, box } of [
+test("the preview is drawn 1:1 beside or above the fields of the formula", async ({
+  page,
+}, info) => {
+  const { form, preview } = await openForm(page, "heat-source");
+  const chart = preview.locator("svg");
+  const narrow = info.project.name === "mobile";
+  await expect(chart).toHaveCSS("height", narrow ? "190px" : "280px");
+  await expect
+    .poll(() =>
+      chart.evaluate(
+        (el) => (el as SVGSVGElement).viewBox.baseVal.width - Math.round(el.clientWidth),
+      ),
+    )
+    .toBe(0);
+  const field = form.getByLabel("Zuschlag je Kelvin");
+  const [p, f] = [await preview.boundingBox(), await field.boundingBox()];
+  if (!p || !f) throw new Error("not visible");
+  if (narrow) {
+    await expect(preview).toHaveCSS("position", "sticky");
+    expect(p.y).toBeLessThan(f.y);
+    // a focused field is not covered
+    await field.focus();
+    const [now, focused] = [await preview.boundingBox(), await field.boundingBox()];
+    expect(focused?.y).toBeGreaterThanOrEqual((now?.y ?? 0) + (now?.height ?? 0));
+  } else expect(p.x).toBeGreaterThan(f.x + f.width);
+});
+
+test("the preview says why nothing changes", async ({ page }) => {
+  const { form, preview } = await openForm(page, "heat-source-capped");
+  await expect(preview.getByText("Therme begrenzt auf 50 °C (d.71)")).toBeVisible();
+  await expect(preview.locator("path.pother")).toHaveCount(4);
+  await form.getByLabel("Zuschlag je Kelvin").fill("20");
+  await expect(form.getByRole("status")).toHaveText(
+    "Jetzt unverändert 50,0 °C – begrenzt durch die Therme (d.71)",
+  );
+  // no difference between the demands: all curves fall together
+  await form.getByLabel("Zuschlag je Kelvin").fill("0");
+  await expect(preview.locator("text.kname")).toHaveText(["0–4 K"]);
+  // minimum and maximum (almost) the same
+  await form.getByLabel("Vorlauf mindestens").fill("45");
+  await form.getByLabel("Vorlauf höchstens").fill("45");
+  await expect(preview.locator("text.kname")).toHaveText(["0–4 K"]);
+  await expect(form.getByRole("status")).toHaveText("Jetzt: 50,0 → 45,0 °C");
+});
+
+test("the room temperature of the heating curve is chosen", async ({ page }) => {
+  const { card, form, preview } = await openForm(page, "heat-source");
+  const choice = form.getByRole("combobox", { name: /^Raumtemperatur der Heizkurve/ });
+  const room = form.getByLabel("Feste Raumtemperatur der Heizkurve");
+  await expect(choice).toHaveValue("highest");
+  await expect(form.getByText("Zurzeit 20,0 °C.")).toBeVisible();
+  await expect(room).toHaveCount(0);
+
+  await choice.selectOption("average");
+  await expect(form.getByText("Zurzeit 19,5 °C.")).toBeVisible();
+  await expect(form.locator("label.changed")).toContainText(
+    "bisher Höchste Solltemperatur der heizenden Räume",
+  );
+  await expect(preview.locator("path.psaved")).toHaveCount(1);
+  await expect(form.getByRole("status")).toHaveText("Jetzt: 50,0 → 49,0 °C");
+
+  await choice.selectOption("fixed");
+  await room.fill("22");
+  await expect(form.getByText("Zurzeit 22,0 °C.")).toBeVisible();
+  await expect(form.getByRole("status")).toHaveText("Jetzt: 50,0 → 54,0 °C");
+  await form.getByRole("button", { name: "Speichern" }).click();
+  await expect(form).toHaveCount(0);
+  await card.getByRole("button", { name: "Vorlauf-Parameter ändern" }).click();
+  await expect(choice).toHaveValue("fixed");
+  await expect(room).toHaveValue("22");
+});
+
+test("fields the user has not touched follow a change from outside", async ({ page }) => {
+  const { form, preview } = await openForm(page, "heat-source");
+  const choice = form.getByRole("combobox");
+  const gain = form.getByLabel("Zuschlag je Kelvin");
+  const slope = form.getByLabel("Steigung der Heizkurve");
+  await gain.fill("15");
+  await page.evaluate(() =>
+    (
+      window as unknown as { hass: { callService: (...args: unknown[]) => Promise<void> } }
+    ).hass.callService("heizplan", "set_heat_source_params", {
+      curve_reference: "average",
+      curve_slope: 1.5,
+      gain: 12,
+    }),
+  );
+  await expect(choice).toHaveValue("average");
+  await expect(slope).toHaveValue("1.5");
+  await expect(gain).toHaveValue("15");
+  await expect(form.locator("label.changed")).toHaveCount(1);
+  await expect(form.locator("label.changed")).toContainText("bisher 12");
+  await expect(preview.locator("text.old", { hasText: "bisher 58,0 °C" })).toBeVisible();
+  await form.getByRole("button", { name: "Speichern" }).click();
+  await expect(form).toHaveCount(0);
+  const sent = await page.evaluate(() =>
+    (window as unknown as { hass: { calls: { service: string; data: unknown }[] } }).hass.calls.at(
+      -1,
+    ),
+  );
+  expect(sent?.data).toEqual({ gain: 15 });
+});
+
+test("the room temperature says what it calculates with", async ({ page }) => {
+  const { form } = await openForm(page, "heat-source-idle");
+  await expect(
+    form.getByText("Zurzeit heizt kein Raum – die Vorschau rechnet mit 20,0 °C."),
+  ).toBeVisible();
+});
+
+test("the tooltip stays in the preview's column on a phone held sideways", async ({ page }) => {
+  await page.setViewportSize({ width: 844, height: 390 });
+  const { preview } = await openForm(page, "heat-source");
+  await expect(preview).toHaveCSS("position", "relative");
+  await expect(preview.getByRole("slider")).toHaveCSS("height", "190px");
+  await preview.getByRole("slider").focus();
+  const [whole, tip] = [
+    await preview.boundingBox(),
+    await preview.getByRole("tooltip").boundingBox(),
+  ];
+  if (!whole || !tip) throw new Error("not visible");
+  expect(tip.x).toBeGreaterThanOrEqual(whole.x - 1);
+  expect(tip.x + tip.width).toBeLessThanOrEqual(whole.x + whole.width + 1);
+  expect(Math.abs(tip.y - (whole.y + whole.height))).toBeLessThan(4);
+});
+
+test("invalid input is marked and draws no new curve", async ({ page }) => {
+  const { form, preview } = await openForm(page, "heat-source");
+  const current = preview.locator("path.pcurve");
+  const before = await current.getAttribute("d");
+  const min = form.getByLabel("Vorlauf mindestens");
+  const max = form.getByLabel("Vorlauf höchstens");
+  await max.fill("40");
+  await min.fill("45");
+  await expect(min).toHaveAttribute("aria-invalid", "true");
+  await expect(max).toHaveAttribute("aria-invalid", "true");
+  await expect(form.getByRole("status")).toHaveText(
+    "„Vorlauf mindestens“ darf nicht über „Vorlauf höchstens“ liegen.",
+  );
+  await expect(min).toHaveAccessibleDescription(/darf nicht über/);
+  await expect(current).toHaveAttribute("d", before ?? "");
+  await min.fill("999");
+  await max.fill("60");
+  await expect(max).toHaveAttribute("aria-invalid", "false");
+  await expect(form.getByRole("status")).toContainText("muss zwischen");
+});
+
+for (const { scenario, title, axis } of [
   {
     scenario: "heat-source-idle",
-    title: "Vorlauf nach Außentemperatur und Raumbedarf",
-    now: "31,0",
-    then: "34,5",
-    box: /bei 0,0 K\s+Bedarf und 9,0 °C außen/,
+    title: "Vorlauf-Vorschlag nach Außentemperatur",
+    axis: "Außentemperatur in °C",
   },
   {
     scenario: "heat-source-idle-indoor",
-    title: "Vorlauf nach Raumbedarf",
-    now: "40,0",
-    then: "45,0",
-    box: /bei 0,0 K\s+Bedarf/,
+    title: "Vorlauf-Vorschlag nach Raumbedarf",
+    axis: "Raumbedarf in K",
   },
 ]) {
-  test(`without demand the preview shows the current point: ${scenario}`, async ({ page }) => {
-    await open(page, scenario);
-    const card = page.locator("heizplan-heat-source-card");
-    await card.getByRole("button", { name: "Vorlauf-Parameter ändern" }).click();
-    const form = card.getByRole("form", { name: "Vorlauf-Parameter" });
-    await expect(form.getByRole("heading", { name: title })).toBeVisible();
-    await expect(form.getByText(`jetzt ${now} °C`)).toBeVisible();
-    await form.getByLabel("Steigung der Heizkurve").fill("1.3");
-    await form.getByLabel("Grundwert des Vorlaufs").fill("45");
-    await expect(form.getByText(`jetzt ${then} °C`)).toBeVisible();
-    await expect(form.getByRole("status")).toContainText(box);
+  test(`without demand there is no current point: ${scenario}`, async ({ page }) => {
+    const { form, preview } = await openForm(page, scenario);
+    await expect(preview.getByRole("heading", { name: title })).toBeVisible();
+    await expect(preview.getByText(axis)).toBeVisible();
+    await expect(form.getByRole("status")).toHaveText("Zurzeit kein Bedarf");
+    await expect(preview.locator("circle")).toHaveCount(0);
+    await expect(preview.getByText(/jetzt/)).toHaveCount(0);
+    await form.getByLabel("Zuschlag je Kelvin").fill("15");
+    await expect(preview.locator("path.psaved")).toHaveCount(1);
+    await expect(preview.locator("text.old")).toHaveText("bisher");
+    await expect(form.getByRole("status")).toHaveText("Zurzeit kein Bedarf");
   });
 }
 
@@ -473,8 +631,94 @@ test("works against a running 1.3.0 backend", async ({ page }) => {
   await expect(card.getByText("Probelauf")).toHaveCount(0);
   await card.getByRole("button", { name: "Vorlauf-Parameter ändern" }).click();
   const form = card.getByRole("form", { name: "Vorlauf-Parameter" });
+  await expect(form.getByRole("combobox")).toHaveCount(0);
+  for (const label of [
+    "Feste Raumtemperatur der Heizkurve",
+    "Krümmung der Heizkurve",
+    "Absenkung höchstens",
+  ])
+    await expect(form.getByLabel(label)).toHaveCount(0);
+  await form.getByLabel("Zuschlag je Kelvin").fill("12");
+  await expect(form.getByRole("status")).toContainText("Jetzt: ");
   await form.getByLabel("Mindest-Brenndauer").fill("12");
   await form.getByRole("button", { name: "Speichern" }).click();
   await expect(form).toHaveCount(0);
   expect(errors).toEqual([]);
+});
+
+test("the preview shows its values where one points", async ({ page }, info) => {
+  await open(page, "heat-source");
+  const card = page.locator("heizplan-heat-source-card");
+  await card.getByRole("button", { name: "Vorlauf-Parameter ändern" }).click();
+  const preview = card.locator("heizplan-flow-preview");
+  const chart = preview.locator("svg");
+  const tip = preview.getByRole("tooltip");
+  await chart.scrollIntoViewIfNeeded();
+  const box = await chart.boundingBox();
+  if (!box) throw new Error("no chart");
+  // x of an outdoor temperature: drawn 1:1, plot from 30 to 44 before the end, -10 to 20 °C
+  const xOf = (t: number): number => box.x + 30 + ((t + 10) / 30) * (box.width - 74);
+  const y = box.y + box.height / 2;
+  if (info.project.name === "mobile") await page.touchscreen.tap(xOf(5.3), y);
+  else await page.mouse.move(xOf(5.3), y);
+  await expect(tip.locator("strong")).toHaveText("Außen 5 °C");
+  await expect(tip.locator("div")).toHaveText([
+    "0 K: 35,0 °C",
+    "1 K: 45,0 °C",
+    "jetzt 1,9 K: 54,0 °C",
+    "2 K: 55,0 °C",
+    "3 K: 60,0 °C · begrenzt",
+  ]);
+  // a dot on each line, none for 2 K
+  await expect(preview.locator("circle.pdot")).toHaveCount(4);
+  await expect(chart).toHaveCSS("touch-action", "pan-y");
+
+  // the tooltip stays inside the plot, also in the middle and at the ends
+  for (const t of [-10, 4, 5, 6, 20]) {
+    await chart.dispatchEvent("pointerdown", { clientX: xOf(t), clientY: y });
+    await expect(tip.locator("strong")).toHaveText(`Außen ${t} °C`.replace("-", "−"));
+    const inside = await tip.boundingBox();
+    expect(inside?.x).toBeGreaterThanOrEqual(box.x - 1);
+    expect((inside?.x ?? 0) + (inside?.width ?? 0)).toBeLessThanOrEqual(box.x + box.width + 1);
+    // under the preview, so it hides neither curves nor dots nor status
+    const whole = await preview.boundingBox();
+    expect(inside?.y).toBeGreaterThanOrEqual((whole?.y ?? 0) + (whole?.height ?? 0) - 1);
+  }
+  // held at the minimum, and following what is typed
+  await expect(tip).toContainText("0 K: 30,0 °C · begrenzt");
+  await card.getByRole("form").getByLabel("Vorlauf mindestens").fill("33");
+  await expect(tip).toContainText("0 K: 33,0 °C · begrenzt");
+  await card.getByRole("form").getByLabel("Zuschlag je Kelvin").fill("15");
+  await expect(tip.locator("div.old")).toContainText("bisher: ");
+  // a tap elsewhere closes
+  await card.getByRole("heading", { name: /Steuerung/ }).click();
+  await expect(tip).toHaveCount(0);
+  await expect(preview.locator(".pguide, circle.pdot")).toHaveCount(0);
+
+  await chart.focus();
+  await expect(tip.locator("strong")).toHaveText("Außen 9 °C");
+  await page.keyboard.press("ArrowRight");
+  await expect(tip.locator("strong")).toHaveText("Außen 10 °C");
+  await expect(chart).toHaveAttribute("aria-valuenow", "10");
+  await expect(chart).toHaveAttribute("aria-valuetext", /^Außen 10 °C\. 0 K: .*bisher: /);
+  await page.keyboard.press("Home");
+  await expect(tip.locator("strong")).toHaveText("Außen −10 °C");
+  await page.keyboard.press("Escape");
+  await expect(tip).toHaveCount(0);
+  await expect(chart).toHaveAttribute("aria-valuemin", "-10");
+  await expect(chart).toHaveAttribute("aria-valuemax", "20");
+});
+
+test("without an outdoor sensor the preview shows the flow per demand", async ({ page }) => {
+  await open(page, "heat-source-idle-indoor");
+  const card = page.locator("heizplan-heat-source-card");
+  await card.getByRole("button", { name: "Vorlauf-Parameter ändern" }).click();
+  const preview = card.locator("heizplan-flow-preview");
+  await preview.locator("svg").focus();
+  await page.keyboard.press("End");
+  await expect(preview.getByRole("tooltip")).toContainText("Bedarf 3,0 K");
+  await expect(preview.getByRole("tooltip")).toContainText("Vorlauf: 60,0 °C · begrenzt");
+  await page.keyboard.press("ArrowLeft");
+  await expect(preview.getByRole("tooltip")).toContainText("Bedarf 2,9 K");
+  await expect(preview.locator("circle.pdot")).toHaveCount(1);
 });

@@ -344,19 +344,27 @@ def test_adjusted_names_the_lockout_the_cap_and_the_held_ramp() -> None:
     assert cmd.adjusted == "lockout"  # no ramp limit, but still not into the lockout
 
 
-def test_the_flow_is_held_after_the_burner_start_if_wanted() -> None:
-    run = Run(replace(PARAMS, hold_flow=10.0))
+def test_the_flow_falls_slowly_while_the_burner_runs() -> None:
+    run = Run()  # 1 K every 10 min
     cold = replace(IDLE, flow=30.0)
     run(replace(DEMAND, flow=50.0), cold)
     lower = replace(DEMAND, flow=40.0)
-    young = replace(cold, flow=48.0, flame=True, burning_for=9 * 60.0)
-    cmd = run(lower, young, after=60)  # 40 + 5 K is below the water: it would stop
-    assert (cmd.flow, cmd.adjusted, cmd.basis) == (50.0, "burn", 40.0)
-    assert run(lower, replace(young, flow_cap=45.0), after=60).flow == 45.0  # caps still win
-    assert run(lower, replace(young, burning_for=10 * 60.0), after=60).flow == 40.0
-    off = Run()  # by default the flow follows at once
-    off(replace(DEMAND, flow=50.0), cold)
-    assert off(lower, young, after=60).flow == 40.0
+
+    def burns(minutes: float) -> Inputs:
+        return replace(cold, flow=50.0, flame=True, burning_for=minutes * 60)
+
+    cmd = run(lower, burns(9), after=60)  # 40 + 5 K is below the water: it would stop
+    assert (cmd.flow, cmd.adjusted, cmd.basis) == (50.0, "fall", 50.0)
+    cmd = run(lower, burns(10), after=60)
+    assert (cmd.flow, cmd.adjusted, cmd.basis) == (49.0, "fall", 50.0)
+    assert run(lower, burns(19), after=9 * 60).flow == 49.0
+    assert run(lower, burns(20), after=60).flow == 48.0
+    assert run(replace(DEMAND, flow=47.5), burns(30), after=600).flow == 47.5  # not below
+    assert run(lower, replace(burns(31), flow_cap=45.0), after=60).flow == 45.0  # caps win
+    assert run(lower, cold, after=60).flow == 40.0  # no flame, nothing to end: at once
+    free = Run(replace(PARAMS, fall_step=0.0))
+    free(replace(DEMAND, flow=50.0), cold)
+    assert free(lower, burns(1), after=60).flow == 40.0
 
 
 def test_the_minimum_demand_releases_but_does_not_end_heating() -> None:
@@ -381,7 +389,35 @@ def test_lowering_goes_on_when_the_burner_starts_anew() -> None:
     run(replace(DEMAND, total=2.0))
     assert run(little, after=15 * 60).why is Why.LOWERED
     assert run(little, young, after=5 * 60).why is Why.LOWERED
-    held = Run(replace(PARAMS, lower_below=0.3, hold_flow=25.0))
-    held(replace(DEMAND, total=2.0))
-    burning = replace(IDLE, flame=True, burning_for=15 * 60.0)
-    assert held(little, burning, after=15 * 60).why is Why.DEMAND
+
+
+def test_the_flow_falls_at_once_down_to_the_water() -> None:
+    run = Run()
+    run(replace(DEMAND, flow=60.0), replace(IDLE, flow=60.0))
+    burning = replace(IDLE, flow=42.0, flame=True, burning_for=60.0)
+    # colder water: the burner goes on with the new setpoint, no need to heat to the old one
+    assert run(replace(DEMAND, flow=45.0), burning, after=60).flow == 45.0
+    cmd = run(replace(DEMAND, flow=35.0), burning, after=60)
+    assert (cmd.flow, cmd.adjusted) == (42.0, "fall")  # down to the water
+
+
+def test_control_that_begins_in_a_burner_run_does_not_end_it() -> None:
+    burning = replace(IDLE, flow=53.0, flame=True, burning_for=None)
+    assert Run()(replace(DEMAND, flow=45.0), burning).flow == 53.0
+    assert Run()(replace(DEMAND, flow=45.0), replace(burning, flow_cap=48.0)).flow == 48.0
+
+
+def test_lowering_lets_the_boiler_throttle() -> None:
+    run = Run(replace(PARAMS, lower_below=0.3))
+    run(replace(DEMAND, flow=50.0, total=2.0), replace(IDLE, flow=48.0))
+    burning = replace(IDLE, flow=48.0, flame=True, burning_for=30 * 60.0)
+    cmd = run(replace(DEMAND, flow=42.0, total=0.3), burning, after=15 * 60)
+    assert (cmd.why, cmd.flow) == (Why.LOWERED, 48.0)  # not 30: that would end the run
+
+
+def test_a_limit_is_named_when_it_decides() -> None:
+    run = Run()
+    run(replace(DEMAND, flow=60.0), replace(IDLE, flow=58.0))
+    burning = replace(IDLE, flow=58.0, flame=True, burning_for=60.0, flow_cap=52.3)
+    cmd = run(replace(DEMAND, flow=45.0), burning, after=60)
+    assert (cmd.flow, cmd.adjusted) == (52.0, "limit")

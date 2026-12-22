@@ -10,14 +10,20 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 ### Hinzugefügt
 
 - Therme: Probelauf – in „Beobachten“ rechnet die Steuerung mit und zeigt, was sie senden würde, ohne zu senden (Sensor „Steuerung“, neuer Sensor „Vorlauf der Steuerung“).
-- Therme: Einstellung „Vorlauf halten nach Brennerstart“ (standardmäßig aus): Heizplan senkt den Vorlauf in den ersten Minuten eines Brennerlaufs nicht, damit die Therme nicht abschaltet statt herunterzuregeln.
+- Therme: Solange der Brenner läuft, sinkt der gesendete Vorlauf nur langsam (höchstens 1 K alle 10 Minuten, einstellbar), damit die Therme herunterregelt statt abzuschalten.
 - Diagnose: die letzten Ereignisse der Steuerung und die letzten Brennerläufe.
 - Karten: Störungen und Fühlertests der Therme (S.53, S.54, S.96, S.98) und niedriger Wasserdruck (unter 0,8 bar) stehen als Hinweis oben.
 - Thermen-Karte: Der Probelauf steht im Klartext da, auch in „So entsteht der Vorlauf“; der Verlauf zeigt den Vorlauf der Steuerung.
 - Übersicht: Ein Tipp auf einen Raum öffnet die Better-Thermostat-Karte im Dialog, wenn sie installiert ist (Option `room_dialog`).
+- Vorlauf-Parameter: Die Vorschau ist neu gestaltet: auf dem Handy über den Feldern der Formel und beim Scrollen sichtbar, am Rechner daneben; der aktuelle Bedarf hervorgehoben, der bisherige Stand rot gestrichelt („bisher“), darunter, was sich jetzt ändert oder was das verhindert. Beim Zeigen, Antippen oder mit den Pfeiltasten erscheinen die Werte für 0 bis 3 K, den aktuellen Bedarf und den bisherigen Stand. Ungültige Eingaben werden sofort markiert.
 
 ### Geändert
 
+- Neue Heizkurve (nur mit Außentemperatursensor, auch für bestehende Einrichtungen). **Das Wasser wird damit spürbar wärmer**, bei 10 °C draußen und einem Raum mit 21 °C Soll etwa 42 statt 35 °C:
+  - Sie geht von der höchsten Solltemperatur der Räume aus, die gerade Wärme brauchen, statt immer von 20 °C. Wählbar: höchste, mittlere oder feste Raumtemperatur.
+  - Sie ist gekrümmt, passend zu Heizkörpern (neue Einstellung „Krümmung der Heizkurve“, 1,3).
+  - Die Steigung ist standardmäßig 1,2 statt 1,0; ein selbst geänderter Wert bleibt.
+  - Wie bisher rechnet Heizplan mit fester Raumtemperatur 20 °C, Krümmung 1,0 und Steigung 1,0.
 - „Vorheizen vor geplantem Anstieg“ und „Absenken unter Gesamtbedarf“ sind standardmäßig aus (0). Bestehende Einrichtungen werden umgestellt, wenn dort noch die alten Vorgaben (30 min, 0,3 K) stehen.
 - Startvorlauf höchstens 5 K über dem Vorschlag und nur, wenn das Wasser kälter ist als der Vorschlag.
 - Beim Vorheizen zählt als Bedarf, was dem Raum bis zum neuen Ziel fehlt, nicht die Höhe des Sprungs.

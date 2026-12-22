@@ -99,7 +99,7 @@ class Command:
     blocked: bool = False
     # what changed the proposed flow: "start" (floor above the measured flow), "ramp"
     # (rise limited), "lockout" (no raise in the boiler's post-run or anti-cycle time),
-    # "burn" (not lowered yet, see ``hold_flow``),
+    # "fall" (lowered slowly while the burner runs),
     # "limit" (half degrees below a cap); ``basis``: the floor, or the flow sent before
     adjusted: str | None = None
     basis: float | None = None
@@ -118,6 +118,7 @@ class WriterState:
     peak: float = 0.0  # highest summed demand of this heating phase
     flow: float | None = None  # last heating flow decided
     raised_at: float | None = None
+    fell_at: float | None = None  # last reduction while the burner ran
     start_floor: float | None = None
     lowered_since: float | None = None  # minimum flow sent since (little demand left)
     lockout_since: float | None = None
@@ -185,6 +186,7 @@ def command(
                 phase_since=now,
                 flow=None,
                 raised_at=None,
+                fell_at=None,
                 start_floor=_start_floor(proposal, inp),
                 peak=0.0,
             )
@@ -280,7 +282,7 @@ def _lowered(
         return None, replace(state, lowered_since=None)
     since = state.phase_since if state.phase_since is not None else now
     if state.lowered_since is None and (  # once lowered, the burner may start anew
-        _young(inp, max(params.min_burn, params.hold_flow))
+        _young(inp, params.min_burn)
         or now - since < LOWER_NOT_BEFORE
         or state.peak < 2 * params.lower_below
     ):
@@ -289,39 +291,34 @@ def _lowered(
     state = replace(state, lowered_since=lowered)
     if now - lowered >= params.lower_max * 60:
         return None, state
-    cap = inp.flow_cap if inp.flow_cap is not None else params.flow_max
+    cap = _cap(inp, params)
     low = _step(min(params.flow_min, cap), down=True)
+    if state.flow is not None:
+        lowest, state = _fall(state.flow, inp, params, state, now)
+        low = max(low, min(lowest, cap))
     return low, replace(state, flow=low)
 
 
 def _flow(
     proposal: Proposal, inp: Inputs, params: FlowParams, state: WriterState, now: float
 ) -> tuple[Command, WriterState]:
-    """The flow to send while heating (status and reason are the caller's): the proposal,
-    with the start floor, limited rises and no raise during the boiler's post-run or
-    anti-cycle time."""
-    cap = inp.flow_cap if inp.flow_cap is not None else params.flow_max
-    low = min(params.flow_min, cap)
-    proposed = proposal.flow if proposal.flow is not None else (state.flow or low)
-    target, adjusted, basis = proposed, None, None
-    if (
-        state.start_floor is not None
-        and state.phase_since is not None
-        and now - state.phase_since < START_FLOOR_FOR
-        and state.start_floor > target
-    ):
-        target, adjusted, basis = state.start_floor, "start", state.start_floor
-    target = min(_step(min(cap, max(low, target))), _step(cap, down=True))
-    if target < proposed:  # a cap won, even over the start floor
-        adjusted, basis = "limit", None
+    """The flow to send while heating (status and reason are the caller's): what is wanted,
+    with limited rises and falls and no raise during the boiler's post-run or anti-cycle
+    time."""
+    cap = _cap(inp, params)
+    target, adjusted, basis = _wanted(proposal, inp, params, state, now)
     last = state.flow
     if last is None:
+        if inp.flame and inp.flow is not None:
+            # e.g. after a restart: the burner runs already, do not end the run
+            target = max(target, min(_step(inp.flow), cap))
         return _heat(target, adjusted, basis), replace(state, flow=target, raised_at=now)
-    if target < last and _young(inp, params.hold_flow):
-        # the burner stops at setpoint + 5 K: a lower setpoint would end the young run
-        kept = min(last, _step(cap, down=True))
-        if kept > target:
-            return _heat(kept, "burn", target), replace(state, flow=kept)
+    if target < last:
+        lowest, state = _fall(last, inp, params, state, now)
+        if lowest > cap:
+            return _heat(cap, "limit", None), replace(state, flow=cap)
+        if lowest > target:
+            return _heat(lowest, "fall", last), replace(state, flow=lowest)
     if target <= last:
         return _heat(target, adjusted, basis), replace(state, flow=target)
     locked = (
@@ -335,9 +332,52 @@ def _flow(
         return _heat(target, adjusted, basis), replace(state, flow=target, raised_at=now)
     if state.raised_at is not None and now - state.raised_at < params.ramp_every * 60:
         return _heat(last, "ramp", last), state
-    flow = min(target, last + params.ramp_step)
+    flow = min(target, _step(last + max(STEP, params.ramp_step)))
     cmd = _heat(flow, "ramp", last) if flow < target else _heat(flow, adjusted, basis)
     return cmd, replace(state, flow=flow, raised_at=now)
+
+
+def _cap(inp: Inputs, params: FlowParams) -> float:
+    """The highest flow to send."""
+    return _step(inp.flow_cap if inp.flow_cap is not None else params.flow_max, down=True)
+
+
+def _wanted(
+    proposal: Proposal, inp: Inputs, params: FlowParams, state: WriterState, now: float
+) -> tuple[float, str | None, float | None]:
+    """The proposal with the start floor and within the limits; what changed it, basis."""
+    cap = _cap(inp, params)
+    low = min(params.flow_min, cap)
+    proposed = proposal.flow if proposal.flow is not None else (state.flow or low)
+    target, adjusted, basis = proposed, None, None
+    if (
+        state.start_floor is not None
+        and state.phase_since is not None
+        and now - state.phase_since < START_FLOOR_FOR
+        and state.start_floor > target
+    ):
+        target, adjusted, basis = state.start_floor, "start", state.start_floor
+    target = min(_step(max(low, target)), cap)
+    if target < proposed:  # a cap won, even over the start floor
+        return target, "limit", None
+    return target, adjusted, basis
+
+
+def _fall(
+    last: float, inp: Inputs, params: FlowParams, state: WriterState, now: float
+) -> tuple[float, WriterState]:
+    """The lowest flow allowed now after ``last``. The burner stops at setpoint + 5 K, so a
+    jump down would end the run: while it burns, ``fall_step`` every ``fall_every`` gives
+    the boiler time to throttle. Down to the measured water there is no danger of that,
+    and without a flame there is nothing to end (0: no limit)."""
+    if not inp.flame or params.fall_step <= 0:
+        return 0.0, state
+    water = last if inp.flow is None else min(last, _step(inp.flow))
+    if _young(inp, params.fall_every) or (
+        state.fell_at is not None and now - state.fell_at < params.fall_every * 60
+    ):
+        return water, state
+    return min(water, _step(last - max(STEP, params.fall_step))), replace(state, fell_at=now)
 
 
 def _young(inp: Inputs, minutes: float) -> bool:

@@ -5,15 +5,18 @@ import type { HassEntity } from "./hass";
 import { burnerSegments, withLiveState, type Segment } from "./overview-data";
 import type { HistoryRow } from "./stats-calc";
 import {
+  HEAT_SOURCE_NUMBER_KEYS,
   HEAT_SOURCE_PARAMS_KEYS,
   HEAT_SOURCE_PARAMS_META,
   type ControlWhy,
+  type CurveReference,
   type HeatSource,
   type HeatSourceControl,
   type HeatSourceForeign,
   type HeatSourceMode,
   type HeatSourceParams,
   type HeatSourceProposal,
+  type NumberParam,
   type Recommendation,
 } from "./types";
 
@@ -204,19 +207,61 @@ export const PARAM_LABELS: Record<keyof HeatSourceParams, string> = {
   flow_min: "Vorlauf mindestens",
   flow_max: "Vorlauf höchstens",
   flow_base: "Grundwert des Vorlaufs (ohne Außentemperatur)",
+  curve_reference: "Raumtemperatur der Heizkurve",
+  curve_room: "Feste Raumtemperatur der Heizkurve",
   curve_slope: "Steigung der Heizkurve (mit Außentemperatur)",
+  curve_exponent: "Krümmung der Heizkurve",
   gain: "Zuschlag je Kelvin Raumbedarf",
   rise_lead: "Vorheizen vor geplantem Anstieg",
   demand_min: "Mindestbedarf",
   collect_time: "Sammelzeit",
   block_min: "Mindest-Sperrzeit nach dem Heizen",
   min_burn: "Mindest-Brenndauer",
-  hold_flow: "Vorlauf halten nach Brennerstart",
   lower_below: "Absenken unter Gesamtbedarf",
   lower_max: "Absenken höchstens",
   ramp_step: "Anstieg höchstens",
   ramp_every: "Anstieg höchstens alle",
+  fall_step: "Absenkung höchstens",
+  fall_every: "Absenkung höchstens alle",
 };
+
+/** The choices of the room temperature, in the order offered. */
+export const REFERENCE_LABELS: Record<CurveReference, string> = {
+  highest: "Höchste Solltemperatur der heizenden Räume",
+  average: "Mittlere Solltemperatur der heizenden Räume",
+  fixed: "Feste Raumtemperatur",
+};
+
+/**
+ * What the choice of the room temperature gives at the moment. `target`: of the rooms
+ * that need heat (null: fixed, or unknown); `room`: what is calculated with.
+ */
+export function referenceHelp(
+  reference: CurveReference,
+  target: number | null,
+  room: number,
+): string {
+  const degrees = withUnit(room, "°C");
+  if (reference !== "fixed" && target === null)
+    return `Zurzeit heizt kein Raum – die Vorschau rechnet mit ${degrees}.`;
+  if (target === null || target === room) return `Zurzeit ${degrees}.`;
+  const bound = target > room ? "höchstens" : "mindestens";
+  return `Zurzeit ${withUnit(target, "°C")}, gerechnet wird mit ${bound} ${degrees}.`;
+}
+
+/** Help texts of the parameters of the formula. */
+export const FORMULA_HELP: Partial<Record<keyof HeatSourceParams, string>> = {
+  curve_exponent: "1,3 für Heizkörper, 1,1 für Fußbodenheizung, 1,0 = Gerade.",
+};
+
+/** Said at a parameter of the formula that does nothing at the moment. */
+export function inactiveHelp(key: keyof HeatSourceParams, outdoor: number | null): string | null {
+  if (key === "flow_base" && outdoor !== null)
+    return "Wirkt nur ohne Außentemperatur – zurzeit zählt die Heizkurve.";
+  if (key.startsWith("curve_") && outdoor === null)
+    return "Wirkt nur mit Außentemperatur – zurzeit zählt der Grundwert.";
+  return null;
+}
 
 /** The parameters of the active control, with a short help text each. */
 export const CONTROL_HELP: Partial<Record<keyof HeatSourceParams, string>> = {
@@ -227,23 +272,49 @@ export const CONTROL_HELP: Partial<Record<keyof HeatSourceParams, string>> = {
   collect_time: "Fordert ein Raum so lange Wärme an, wird auch unter dem Mindestbedarf geheizt.",
   block_min: "So lange bleibt die Therme nach dem Heizen mindestens gesperrt (gegen Takten).",
   min_burn: "So lange darf ein Brennerlauf mindestens dauern, bevor gesperrt wird. 0 = aus.",
-  hold_flow:
-    "So lange nach dem Brennerstart wird der Vorlauf nicht gesenkt, damit ein Sprung nach unten den Lauf nicht beendet. 0 = aus.",
   lower_below:
     "Ist der Bedarf aller Räume zusammen höchstens so groß, wird nur der Mindest-Vorlauf geschickt. 0 = aus.",
   lower_max: "Danach gilt wieder der normale Vorlauf, damit die Räume ihr Ziel erreichen.",
   ramp_step:
     "Um so viel wird der gesendete Vorlauf auf einmal höchstens angehoben. 0 = unbegrenzt.",
   ramp_every: "So viel Zeit liegt mindestens zwischen zwei Anhebungen.",
+  fall_step:
+    "Um so viel sinkt der gesendete Vorlauf bei laufendem Brenner auf einmal höchstens, damit die Therme herunterregelt statt abzuschalten. 0 = unbegrenzt.",
+  fall_every:
+    "So viel Zeit liegt mindestens zwischen Brennerstart und erster Absenkung und zwischen zwei Absenkungen.",
 };
 
-export type ParamDraft = Record<keyof HeatSourceParams, string>;
+/** The inputs: the numbers as typed, and the chosen room temperature. */
+export type ParamDraft = Record<NumberParam, string> & {
+  /** empty: a backend before 1.3.1 */
+  curve_reference: CurveReference | "";
+};
 
-export const paramDraft = (params: HeatSourceParams): ParamDraft =>
-  Object.fromEntries(
+export const paramDraft = (params: HeatSourceParams): ParamDraft => ({
+  ...(Object.fromEntries(
     // empty: a parameter a 1.3.0 backend does not send
-    HEAT_SOURCE_PARAMS_KEYS.map((key) => [key, String((params[key] as number | undefined) ?? "")]),
-  ) as ParamDraft;
+    HEAT_SOURCE_NUMBER_KEYS.map((key) => [
+      key,
+      String((params as Partial<HeatSourceParams>)[key] ?? ""),
+    ]),
+  ) as Record<NumberParam, string>),
+  curve_reference: (params as Partial<HeatSourceParams>).curve_reference ?? "",
+});
+
+/**
+ * The parameters changed while the form is open: the inputs the user has not touched
+ * follow them, and they are what the form's changes are compared to from now on.
+ */
+export function followParams(
+  form: { initial: HeatSourceParams; draft: ParamDraft },
+  params: HeatSourceParams,
+): void {
+  const before = paramDraft(form.initial);
+  const after = paramDraft(params);
+  for (const key of HEAT_SOURCE_PARAMS_KEYS)
+    if (form.draft[key] === before[key]) Object.assign(form.draft, { [key]: after[key] });
+  form.initial = params;
+}
 
 /**
  * What the form changes compared to `initial` (the values it was opened with),
@@ -255,26 +326,62 @@ export function paramChanges(
   draft: ParamDraft,
 ): { values: Partial<HeatSourceParams> } | { error: string } {
   const values: Partial<HeatSourceParams> = {};
-  for (const key of HEAT_SOURCE_PARAMS_KEYS) {
+  const reference = draft.curve_reference;
+  if (reference !== "" && reference !== initial.curve_reference) values.curve_reference = reference;
+  for (const key of HEAT_SOURCE_NUMBER_KEYS) {
     const text = draft[key].trim().replace(",", ".");
     const value = Number(text);
     // a 1.3.0 backend does not know every parameter; untouched values are not sent
     if ((initial[key] as number | undefined) === undefined && text === "") continue;
     if (text !== "" && value === initial[key]) continue;
-    const label = PARAM_LABELS[key];
-    if (text === "" || !Number.isFinite(value))
-      return { error: `„${label}“: Bitte eine Zahl eingeben.` };
-    const { minimum: low, maximum: high } = HEAT_SOURCE_PARAMS_META[key];
-    if (value < low || value > high)
-      return {
-        error: `„${label}“ muss zwischen ${low.toLocaleString("de-DE")} und ${high.toLocaleString("de-DE")} liegen.`,
-      };
+    const error = valueError(key, text === "" ? NaN : value);
+    if (error !== null) return { error };
     values[key] = value;
   }
   const merged = { ...current, ...values };
-  if (merged.flow_min > merged.flow_max)
-    return { error: "„Vorlauf mindestens“ darf nicht über „Vorlauf höchstens“ liegen." };
+  if (merged.flow_min > merged.flow_max) return { error: CROSSED_LIMITS };
   return { values };
+}
+
+const CROSSED_LIMITS = "„Vorlauf mindestens“ darf nicht über „Vorlauf höchstens“ liegen.";
+
+/** Why `value` cannot be saved; null if it can. */
+function valueError(key: NumberParam, value: number): string | null {
+  const label = PARAM_LABELS[key];
+  if (!Number.isFinite(value)) return `„${label}“: Bitte eine Zahl eingeben.`;
+  const { minimum: low, maximum: high } = HEAT_SOURCE_PARAMS_META[key];
+  return value < low || value > high
+    ? `„${label}“ muss zwischen ${low.toLocaleString("de-DE")} und ${high.toLocaleString("de-DE")} liegen.`
+    : null;
+}
+
+/** What is wrong while typing; an empty field is not wrong yet. */
+export function draftProblem(
+  initial: HeatSourceParams,
+  current: HeatSourceParams,
+  draft: ParamDraft,
+): { invalid: NumberParam[]; message: string | null; crossed: boolean } {
+  const invalid: NumberParam[] = [];
+  let message: string | null = null;
+  const typed: Partial<Record<NumberParam, number>> = {};
+  for (const key of HEAT_SOURCE_NUMBER_KEYS) {
+    const text = draft[key].trim().replace(",", ".");
+    const value = Number(text);
+    if (text === "" || value === initial[key]) continue;
+    const error = valueError(key, value);
+    if (error === null) typed[key] = value;
+    else {
+      invalid.push(key);
+      message ??= error;
+    }
+  }
+  const merged = { ...current, ...typed };
+  const crossed = merged.flow_min > merged.flow_max;
+  if (crossed) {
+    invalid.push("flow_min", "flow_max");
+    message ??= CROSSED_LIMITS;
+  }
+  return { invalid, message, crossed };
 }
 
 /** Short explanations behind the ⓘ buttons: [term, text]. */
@@ -285,7 +392,7 @@ export const INFO = {
   ],
   curve: [
     "Heizkurve",
-    "Je kälter es draußen ist, desto höher ist der Ausgangswert des Vorlaufs; die Steigung legt fest, wie stark.",
+    "Je kälter es draußen ist, desto höher ist der Ausgangswert des Vorlaufs; die Steigung legt fest, wie stark. Gerechnet wird ab der Raumtemperatur: der höchsten oder mittleren Solltemperatur der heizenden Räume oder einer festen (wählbar in den Vorlauf-Parametern). Heizkörper brauchen bei mildem Wetter etwas mehr, als eine Gerade ergibt; dafür sorgt die Krümmung.",
   ],
   base: ["Grundwert", "Ohne Außentemperatur beginnt die Rechnung mit diesem festen Vorlauf."],
   bonus: [

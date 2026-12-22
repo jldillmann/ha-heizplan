@@ -314,7 +314,10 @@
     "bonus",
     "low",
     "high",
-    "flow"
+    "flow",
+    "room",
+    "highest",
+    "average"
   ],
   "heat_source_control": [
     "status",
@@ -338,7 +341,10 @@
         "bonus": 0.0,
         "low": 30.0,
         "high": 60.0,
-        "flow": 40.0
+        "flow": 40.0,
+        "room": 20.0,
+        "highest": null,
+        "average": null
       }
     },
     {
@@ -352,7 +358,10 @@
         "bonus": 12.0,
         "low": 30.0,
         "high": 60.0,
-        "flow": 52.0
+        "flow": 52.0,
+        "room": 20.0,
+        "highest": null,
+        "average": null
       }
     },
     {
@@ -361,12 +370,104 @@
       "kelvin": 1.2,
       "flowset_max": null,
       "expected": {
-        "base": 37.0,
+        "base": 43.26,
         "outdoor": 3.0,
         "bonus": 12.0,
         "low": 30.0,
         "high": 60.0,
-        "flow": 49.0
+        "flow": 55.5,
+        "room": 20.0,
+        "highest": null,
+        "average": null
+      }
+    },
+    {
+      "params": {},
+      "outdoor": 3.0,
+      "kelvin": 0.0,
+      "flowset_max": null,
+      "targets": [
+        22.0,
+        20.7
+      ],
+      "expected": {
+        "base": 47.33,
+        "outdoor": 3.0,
+        "bonus": 0.0,
+        "low": 30.0,
+        "high": 60.0,
+        "flow": 47.5,
+        "room": 22.0,
+        "highest": 22.0,
+        "average": 20.7
+      }
+    },
+    {
+      "params": {
+        "curve_reference": "average"
+      },
+      "outdoor": 3.0,
+      "kelvin": 0.0,
+      "flowset_max": null,
+      "targets": [
+        22.0,
+        20.7
+      ],
+      "expected": {
+        "base": 44.69,
+        "outdoor": 3.0,
+        "bonus": 0.0,
+        "low": 30.0,
+        "high": 60.0,
+        "flow": 44.5,
+        "room": 20.7,
+        "highest": 22.0,
+        "average": 20.7
+      }
+    },
+    {
+      "params": {
+        "curve_reference": "fixed",
+        "curve_room": 21.5
+      },
+      "outdoor": 3.0,
+      "kelvin": 0.0,
+      "flowset_max": null,
+      "targets": [
+        28.0,
+        24.0
+      ],
+      "expected": {
+        "base": 46.32,
+        "outdoor": 3.0,
+        "bonus": 0.0,
+        "low": 30.0,
+        "high": 60.0,
+        "flow": 46.5,
+        "room": 21.5,
+        "highest": 28.0,
+        "average": 24.0
+      }
+    },
+    {
+      "params": {},
+      "outdoor": 3.0,
+      "kelvin": 0.0,
+      "flowset_max": null,
+      "targets": [
+        28.0,
+        24.0
+      ],
+      "expected": {
+        "base": 53.36,
+        "outdoor": 3.0,
+        "bonus": 0.0,
+        "low": 30.0,
+        "high": 60.0,
+        "flow": 53.5,
+        "room": 25.0,
+        "highest": 28.0,
+        "average": 24.0
       }
     },
     {
@@ -377,12 +478,15 @@
       "kelvin": 1.2,
       "flowset_max": null,
       "expected": {
-        "base": 42.1,
+        "base": 45.2,
         "outdoor": 3.0,
         "bonus": 12.0,
         "low": 30.0,
         "high": 60.0,
-        "flow": 54.0
+        "flow": 57.0,
+        "room": 20.0,
+        "highest": null,
+        "average": null
       }
     },
     {
@@ -393,12 +497,53 @@
       "kelvin": 2.0,
       "flowset_max": null,
       "expected": {
-        "base": 61.6,
+        "base": 60.99,
         "outdoor": -12.0,
         "bonus": 20.0,
         "low": 30.0,
         "high": 60.0,
-        "flow": 60.0
+        "flow": 60.0,
+        "room": 20.0,
+        "highest": null,
+        "average": null
+      }
+    },
+    {
+      "params": {
+        "curve_exponent": 1.0
+      },
+      "outdoor": 3.0,
+      "kelvin": 0.0,
+      "flowset_max": null,
+      "expected": {
+        "base": 40.4,
+        "outdoor": 3.0,
+        "bonus": 0.0,
+        "low": 30.0,
+        "high": 60.0,
+        "flow": 40.5,
+        "room": 20.0,
+        "highest": null,
+        "average": null
+      }
+    },
+    {
+      "params": {
+        "curve_exponent": 1.1
+      },
+      "outdoor": 12.5,
+      "kelvin": 0.4,
+      "flowset_max": null,
+      "expected": {
+        "base": 30.21,
+        "outdoor": 12.5,
+        "bonus": 4.0,
+        "low": 30.0,
+        "high": 60.0,
+        "flow": 34.0,
+        "room": 20.0,
+        "highest": null,
+        "average": null
       }
     },
     {
@@ -407,12 +552,15 @@
       "kelvin": 0.0,
       "flowset_max": null,
       "expected": {
-        "base": 15.0,
+        "base": 20.0,
         "outdoor": 25.0,
         "bonus": 0.0,
         "low": 30.0,
         "high": 60.0,
-        "flow": 30.0
+        "flow": 30.0,
+        "room": 20.0,
+        "highest": null,
+        "average": null
       }
     },
     {
@@ -423,12 +571,15 @@
       "kelvin": 0.73,
       "flowset_max": 49.8,
       "expected": {
-        "base": 40.0,
+        "base": 46.35,
         "outdoor": 0.0,
         "bonus": 5.47,
         "low": 30.0,
         "high": 49.8,
-        "flow": 45.5
+        "flow": 50.0,
+        "room": 20.0,
+        "highest": null,
+        "average": null
       }
     },
     {
@@ -439,12 +590,15 @@
       "kelvin": 0.0,
       "flowset_max": 45.0,
       "expected": {
-        "base": 30.0,
+        "base": 35.46,
         "outdoor": 10.0,
         "bonus": 0.0,
         "low": 45.0,
         "high": 45.0,
-        "flow": 45.0
+        "flow": 45.0,
+        "room": 20.0,
+        "highest": null,
+        "average": null
       }
     },
     {
@@ -460,7 +614,10 @@
         "bonus": 0.0,
         "low": 30.0,
         "high": 60.0,
-        "flow": 45.0
+        "flow": 45.0,
+        "room": 20.0,
+        "highest": null,
+        "average": null
       }
     },
     {
@@ -476,7 +633,10 @@
         "bonus": 0.0,
         "low": 30.0,
         "high": 60.0,
-        "flow": 46.0
+        "flow": 46.0,
+        "room": 20.0,
+        "highest": null,
+        "average": null
       }
     },
     {
@@ -490,7 +650,10 @@
         "bonus": 0.0,
         "low": 30.0,
         "high": 60.0,
-        "flow": 40.0
+        "flow": 40.0,
+        "room": 20.0,
+        "highest": null,
+        "average": null
       }
     },
     {
@@ -504,7 +667,10 @@
         "bonus": 50.0,
         "low": 30.0,
         "high": 60.0,
-        "flow": 60.0
+        "flow": 60.0,
+        "room": 20.0,
+        "highest": null,
+        "average": null
       }
     }
   ],
@@ -524,18 +690,22 @@
     "flow_min",
     "flow_max",
     "flow_base",
+    "curve_room",
     "curve_slope",
+    "curve_exponent",
     "gain",
     "rise_lead",
     "demand_min",
     "collect_time",
     "block_min",
     "min_burn",
-    "hold_flow",
     "lower_below",
     "lower_max",
     "ramp_step",
-    "ramp_every"
+    "ramp_every",
+    "fall_step",
+    "fall_every",
+    "curve_reference"
   ],
   "heat_source_params_meta": {
     "flow_min": {
@@ -559,12 +729,26 @@
       "step": 0.5,
       "unit": "\u00b0C"
     },
+    "curve_room": {
+      "default": 20.0,
+      "minimum": 15.0,
+      "maximum": 25.0,
+      "step": 0.5,
+      "unit": "\u00b0C"
+    },
     "curve_slope": {
-      "default": 1.0,
+      "default": 1.2,
       "minimum": 0.2,
       "maximum": 3.0,
       "step": 0.1,
       "unit": "K/K"
+    },
+    "curve_exponent": {
+      "default": 1.3,
+      "minimum": 1.0,
+      "maximum": 1.6,
+      "step": 0.05,
+      "unit": ""
     },
     "gain": {
       "default": 10.0,
@@ -608,13 +792,6 @@
       "step": 1.0,
       "unit": "min"
     },
-    "hold_flow": {
-      "default": 0.0,
-      "minimum": 0.0,
-      "maximum": 30.0,
-      "step": 1.0,
-      "unit": "min"
-    },
     "lower_below": {
       "default": 0.0,
       "minimum": 0.0,
@@ -642,6 +819,20 @@
       "maximum": 60.0,
       "step": 1.0,
       "unit": "min"
+    },
+    "fall_step": {
+      "default": 1.0,
+      "minimum": 0.0,
+      "maximum": 20.0,
+      "step": 0.5,
+      "unit": "K"
+    },
+    "fall_every": {
+      "default": 10.0,
+      "minimum": 1.0,
+      "maximum": 60.0,
+      "step": 1.0,
+      "unit": "min"
     }
   },
   "heat_source_enums": {
@@ -649,6 +840,11 @@
       "off",
       "observe",
       "active"
+    ],
+    "curve_reference": [
+      "fixed",
+      "highest",
+      "average"
     ],
     "reason": [
       "no_demand",

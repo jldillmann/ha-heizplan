@@ -93,7 +93,17 @@ function heatSourceFixture(hass, STATE) {
       rooms: ["climate.bad", "climate.wohnzimmer"],
       kelvin: 1.9,
       total: 2.6,
-      parts: { base: 31, outdoor: 9, bonus: 19, low: 30, high: 60, flow: 50 },
+      parts: {
+        base: 31,
+        outdoor: 9,
+        bonus: 19,
+        low: 30,
+        high: 60,
+        flow: 50,
+        room: 20,
+        highest: 20,
+        average: 19.5,
+      },
     },
     foreign: { at: new Date(now - 10000).toISOString(), flow: 55, blocked: false },
     stats: { starts: 14, average_minutes: 3.8, short: 9, hours_observed: 5.5, missed: 2 },
@@ -103,18 +113,22 @@ function heatSourceFixture(hass, STATE) {
       flow_min: 30,
       flow_max: 60,
       flow_base: 40,
+      curve_reference: "highest",
+      curve_room: 20,
       curve_slope: 1,
+      curve_exponent: 1,
       gain: 10,
       rise_lead: 0,
       demand_min: 0,
       collect_time: 20,
       block_min: 20,
       min_burn: 10,
-      hold_flow: 0,
       lower_below: 0,
       lower_max: 15,
       ramp_step: 5,
       ramp_every: 10,
+      fall_step: 1,
+      fall_every: 10,
     },
     outdoor: 9,
     control: null,
@@ -286,7 +300,11 @@ export function scenario(s, hass, STATE) {
       // the files of 1.3.1 are installed, Home Assistant still runs 1.3.0
       heatSourceFixture(hass, STATE);
       const params = { ...STATE.heat_source.params };
-      delete params.hold_flow;
+      delete params.fall_step;
+      delete params.fall_every;
+      delete params.curve_exponent;
+      delete params.curve_reference;
+      delete params.curve_room;
       STATE.heat_source = {
         ...STATE.heat_source,
         mode: "active",
@@ -300,6 +318,17 @@ export function scenario(s, hass, STATE) {
           adjusted: null,
           basis: null,
         },
+      };
+      break;
+    }
+    case "heat-source-capped": {
+      // a lot of demand, and the boiler's knob below „Vorlauf höchstens“
+      heatSourceFixture(hass, STATE);
+      const source = STATE.heat_source;
+      STATE.heat_source = {
+        ...source,
+        device: { ...source.device, flowset_max: 50 },
+        proposal: { ...source.proposal, kelvin: 4, flow: 50 },
       };
       break;
     }
