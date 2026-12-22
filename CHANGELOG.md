@@ -7,6 +7,8 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 
 ## [Unreleased]
 
+## [1.2.4] – 2026-12-22
+
 ### Hinzugefügt
 
 - Thermen-Karte: Überfahren oder Antippen des Verlaufs zeigt die Werte zu diesem Zeitpunkt.
@@ -591,7 +593,8 @@ Erste Vorabversion zum Testen in einer echten Installation (Neueinrichtung, kein
 - Diagnose-Test fand seinen Snapshot je nach Ladereihenfolge der pytest-Plugins
   nicht.
 
-[Unreleased]: https://github.com/jldillmann/ha-heizplan/compare/v1.2.3...HEAD
+[Unreleased]: https://github.com/jldillmann/ha-heizplan/compare/v1.2.4...HEAD
+[1.2.4]: https://github.com/jldillmann/ha-heizplan/releases/tag/v1.2.4
 [1.2.3]: https://github.com/jldillmann/ha-heizplan/releases/tag/v1.2.3
 [1.2.2]: https://github.com/jldillmann/ha-heizplan/releases/tag/v1.2.2
 [1.2.1]: https://github.com/jldillmann/ha-heizplan/releases/tag/v1.2.1
