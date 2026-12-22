@@ -234,7 +234,15 @@ export interface HeatSourceFlowParts {
   low: number;
   high: number;
   flow: number;
+  /** room temperature the heating curve starts from; missing before 1.3.1 (20 °C) */
+  room: number;
+  /** target of the rooms that need heat: highest and mean; null: unknown */
+  highest: number | null;
+  average: number | null;
 }
+
+/** `logic.Reference`: which room temperature the heating curve starts from */
+export type CurveReference = "fixed" | "highest" | "average";
 
 /** what changed the proposed flow (`command.Command.adjusted`) */
 export type ControlAdjusted = "start" | "ramp" | "lockout" | "limit" | "burn";
@@ -274,6 +282,8 @@ export interface HeatSourceParams {
   flow_min: number;
   flow_max: number;
   flow_base: number;
+  /** missing in a backend before 1.3.1, like `curve_reference` */
+  curve_room: number;
   curve_slope: number;
   /** radiator exponent; missing in a backend before 1.3.1 (straight line) */
   curve_exponent: number;
@@ -288,7 +298,11 @@ export interface HeatSourceParams {
   lower_max: number;
   ramp_step: number;
   ramp_every: number;
+  curve_reference: CurveReference;
 }
+
+/** the parameters that are numbers (all but the choice of the room temperature) */
+export type NumberParam = Exclude<keyof HeatSourceParams, "curve_reference">;
 
 export interface HeatSourceParamMeta {
   default: number;
@@ -303,6 +317,7 @@ export const HEAT_SOURCE_PARAMS_META = {
   flow_min: { default: 30, minimum: 20, maximum: 60, step: 0.5, unit: "°C" },
   flow_max: { default: 60, minimum: 30, maximum: 80, step: 0.5, unit: "°C" },
   flow_base: { default: 40, minimum: 20, maximum: 70, step: 0.5, unit: "°C" },
+  curve_room: { default: 20, minimum: 15, maximum: 25, step: 0.5, unit: "°C" },
   curve_slope: { default: 1.2, minimum: 0.2, maximum: 3, step: 0.1, unit: "K/K" },
   curve_exponent: { default: 1.3, minimum: 1, maximum: 1.6, step: 0.05, unit: "" },
   gain: { default: 10, minimum: 0, maximum: 30, step: 0.5, unit: "K/K" },
@@ -316,7 +331,7 @@ export const HEAT_SOURCE_PARAMS_META = {
   lower_max: { default: 15, minimum: 0, maximum: 60, step: 5, unit: "min" },
   ramp_step: { default: 5, minimum: 0, maximum: 20, step: 0.5, unit: "K" },
   ramp_every: { default: 10, minimum: 1, maximum: 60, step: 1, unit: "min" },
-} as const satisfies Record<keyof HeatSourceParams, HeatSourceParamMeta>;
+} as const satisfies Record<NumberParam, HeatSourceParamMeta>;
 
 export interface HeatSource {
   mode: HeatSourceMode;
@@ -592,6 +607,9 @@ export const HEAT_SOURCE_PARTS_KEYS = [
   "low",
   "high",
   "flow",
+  "room",
+  "highest",
+  "average",
 ] as const satisfies readonly (keyof HeatSourceFlowParts)[];
 export const HEAT_SOURCE_CONTROL_KEYS = [
   "status",
@@ -615,10 +633,11 @@ export const HEAT_SOURCE_STATS_KEYS = [
   "hours_observed",
   "missed",
 ] as const satisfies readonly (keyof HeatSourceStats)[];
-export const HEAT_SOURCE_PARAMS_KEYS = [
+export const HEAT_SOURCE_NUMBER_KEYS = [
   "flow_min",
   "flow_max",
   "flow_base",
+  "curve_room",
   "curve_slope",
   "curve_exponent",
   "gain",
@@ -632,13 +651,19 @@ export const HEAT_SOURCE_PARAMS_KEYS = [
   "lower_max",
   "ramp_step",
   "ramp_every",
+] as const satisfies readonly NumberParam[];
+export const HEAT_SOURCE_PARAMS_KEYS = [
+  ...HEAT_SOURCE_NUMBER_KEYS,
+  "curve_reference",
 ] as const satisfies readonly (keyof HeatSourceParams)[];
 export const HEAT_SOURCE_ENUMS = {
   mode: ["off", "observe", "active"],
+  curve_reference: ["fixed", "highest", "average"],
   reason: ["no_demand", "demand", "rise"],
   recommendation: ["short_cycling", "low_spread", "pump_postrun"],
 } as const satisfies {
   mode: readonly HeatSourceMode[];
+  curve_reference: readonly CurveReference[];
   reason: readonly ProposalReason[];
   recommendation: readonly Recommendation[];
 };

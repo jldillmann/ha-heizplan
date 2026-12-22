@@ -673,7 +673,7 @@
         },
         "curve_slope": {
           "name": "Steigung der Heizkurve (mit Außentemperatur)",
-          "description": "Mit Außentemperatur: Vorlauf = 20 °C + Steigung × (20 °C − außen)."
+          "description": "Mit Außentemperatur: So viel steigt der Vorlauf je Grad, das es draußen kälter wird. 30 Grad unter der Raumtemperatur: Raumtemperatur + Steigung × 30."
         },
         "curve_exponent": {
           "name": "Krümmung der Heizkurve (Heizkörperexponent)",

@@ -6,7 +6,7 @@ import { HeizplanCardEditor } from "./editor";
 import { FEATURE_TYPE, featureSupported } from "./feature-support";
 import { HeizplanHeatChart } from "./heat-source-chart";
 import { HeizplanFlowForm } from "./flow-form";
-import { HeizplanFlowPreview } from "./heat-flow-view";
+import { HeizplanFlowPreview } from "./flow-preview";
 import { HeizplanHeatSourceCard } from "./heat-source-card";
 import { HeizplanOverviewCard } from "./overview-card";
 import { registerElements, warnOtherVersion } from "./register";

@@ -263,6 +263,8 @@ describe("flow parameter form", () => {
     flow_base: 40,
     curve_slope: 1,
     curve_exponent: 1,
+    curve_room: 20,
+    curve_reference: "highest" as const,
     gain: 10,
     rise_lead: 30,
     demand_min: 0,
@@ -277,6 +279,18 @@ describe("flow parameter form", () => {
   };
   const change = (draft: Partial<ParamDraft>, current = params): unknown =>
     paramChanges(params, current, { ...paramDraft(params), ...draft });
+
+  it("sends the chosen room temperature only when it changes", () => {
+    expect(change({ curve_reference: "highest" })).toEqual({ values: {} });
+    expect(change({ curve_reference: "fixed", curve_room: "21,5" })).toEqual({
+      values: { curve_reference: "fixed", curve_room: 21.5 },
+    });
+    // a backend before 1.3.1 has no choice
+    const old = { ...params, curve_reference: undefined, curve_room: undefined };
+    const draft = paramDraft(old as unknown as typeof params);
+    expect(draft).toMatchObject({ curve_reference: "", curve_room: "" });
+    expect(paramChanges(old as unknown as typeof params, params, draft)).toEqual({ values: {} });
+  });
 
   it("returns only the changed values, also with a decimal comma", () => {
     expect(change({})).toEqual({ values: {} });
