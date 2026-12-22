@@ -20,7 +20,15 @@ import probatio
 from .const import DOMAIN
 from .heat_source.adapter import ADAPTERS
 from .heat_source.control import SUBENTRY_TYPE
-from .heat_source.logic import PARAMS, HeatSourceMode, ParamSpec, params_error
+from .heat_source.logic import (
+    PARAMS,
+    REFERENCE_KEY,
+    FlowParams,
+    HeatSourceMode,
+    ParamSpec,
+    Reference,
+    params_error,
+)
 
 
 class HeizplanConfigFlow(ConfigFlow, domain=DOMAIN):
@@ -73,7 +81,14 @@ def _heat_source_schema(data: Mapping[str, Any]) -> probatio.Schema:
         probatio.Required("mqtt_prefix", default=data.get("mqtt_prefix", "ebusd")): str,
         probatio.Required("circuit", default=data.get("circuit", "bai")): str,
     }
+    reference = data.get(REFERENCE_KEY, str(FlowParams().curve_reference))
     for key, spec in PARAMS.items():
+        if key == "curve_room":  # the choice stands before its number
+            fields[probatio.Required(REFERENCE_KEY, default=reference)] = selector.SelectSelector(
+                selector.SelectSelectorConfig(
+                    options=[str(r) for r in Reference], translation_key=REFERENCE_KEY
+                )
+            )
         fields[probatio.Required(key, default=data.get(key, spec.default))] = _param_selector(spec)
     return probatio.Schema(fields)
 

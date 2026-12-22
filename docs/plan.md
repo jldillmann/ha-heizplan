@@ -209,7 +209,7 @@ Das Herzstück ist eine reine Rechenschicht ohne Home-Assistant-Abhängigkeit (`
 
 Die Rechnung (`flow_parts`) liefert die Zwischenwerte mit (`proposal.parts`: Grundwert bzw. Heizkurve, Zuschlag, Grenzen); im Modus *aktiv* sagt `control.adjusted`/`basis`, was die Steuerung daran geändert hat (Startvorlauf, Anstiegsgrenze, Sperrzeit der Therme, Grenze). Die Karte zeigt daraus „So entsteht der Vorlauf“ und rechnet die Vorschau im Parameter-Formular mit derselben Formel (Testvektoren `flow_vectors` im Vertrag).
 3. Keine treibenden Räume → Therme sperren (`no_demand`).
-4. Sonst Vorlauf = Grundwert (mit Außentemperatur: 20 + Steigung × 30 × ((20 − außen)/30)^(1/n) mit dem Heizkörperexponenten n, Standard 1,3, 1 = Gerade; die Steigung ist die der Geraden bis −10 °C) + Zuschlag × größter Bedarf in K, begrenzt auf [Untergrenze, min(Obergrenze, d.71)], auf 0,5 °C gerundet (`demand`).
+4. Sonst Vorlauf = Grundwert (mit Außentemperatur: Raum + Steigung × 30 × ((Raum − außen)/30)^(1/n) mit dem Heizkörperexponenten n, Standard 1,3, 1 = Gerade; die Steigung ist die der Geraden bis 30 K unter der Raumtemperatur; „Raum“ ist je nach `curve_reference` die höchste (Standard) oder mittlere Solltemperatur der treibenden Räume, gehalten in 15–25 °C, oder die feste Zahl `curve_room`) + Zuschlag × größter Bedarf in K, begrenzt auf [Untergrenze, min(Obergrenze, d.71)], auf 0,5 °C gerundet (`demand`).
 
 **Dauerhafte Parameter der Therme werden nur gelesen**, nie geschrieben (Gewährleistung, Speicher, Rückfall bei Ausfall). Empfehlungen (z. B. Teillast d.00 senken bei Takten) stellt man von Hand oder durch den Heizungsbauer um.
 

@@ -80,8 +80,32 @@ def test_outdoor_heating_curve() -> None:
     bent = FlowParams.from_dict({"curve_slope": 1.0})  # exponent 1.3 by default
     flows = [propose(needs, outdoor=t, params=bent).flow for t in (-10.0, 0.0, 10.0)]
     assert flows == [50.0, 42.0, 33.0]  # straight: 50, 40, 30
-    assert base_flow(bent, 20.0) == base_flow(bent, 25.0) == 20.0  # not below the room
-    assert base_flow(bent, -20.0) < base_flow(straight, -20.0)  # flatter in the cold
+    assert base_flow(bent, 20.0, 20.0) == base_flow(bent, 25.0, 20.0) == 20.0  # not below the room
+    assert base_flow(bent, -20.0, 20.0) < base_flow(straight, -20.0, 20.0)  # flatter in the cold
+
+
+def test_room_temperature_of_the_heating_curve() -> None:
+    needs = [
+        RoomNeed("climate.bad", 0.0, True, target=23.0),
+        RoomNeed("climate.flur", 0.0, True, target=20.0),
+        RoomNeed("climate.warm", 0.0, False, target=24.0),  # needs no heat: does not count
+        RoomNeed("climate.weg", 0.0, True, online=False, target=25.0),
+    ]
+
+    def result(needs: list[RoomNeed], rise: UpcomingRise | None = None, **values: object):
+        params = FlowParams.from_dict({"curve_slope": 1.0, "curve_exponent": 1.0, **values})
+        found = propose(needs, rise, outdoor=0.0, params=params)
+        assert found.parts is not None
+        return found.parts.room, found.flow
+
+    assert result(needs) == (23.0, 46.0)  # the highest by default: 23 + 1.0 * 23
+    assert result(needs, curve_reference="average") == (21.5, 43.0)
+    assert result(needs, curve_reference="fixed", curve_room=21.0) == (21.0, 42.0)
+    assert result(needs, curve_reference="nonsense") == (23.0, 46.0)
+    assert result([RoomNeed("climate.bad", 0.0, True, target=30.0)])[0] == 25.0  # held
+    assert result([RoomNeed("climate.bad", 0.0, True)], curve_room=19.0)[0] == 19.0  # unknown
+    rise = UpcomingRise(NOW + timedelta(minutes=10), "climate.flur", 0.5, target=24.0)
+    assert result(needs[1:2], rise, rise_lead=30)[0] == 24.0  # the coming target
 
 
 def test_rise_within_lead_counts_as_demand() -> None:

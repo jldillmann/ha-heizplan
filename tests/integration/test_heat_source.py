@@ -47,6 +47,8 @@ SETUP = {
     "flow_min": 30.0,
     "flow_max": 60.0,
     "flow_base": 40.0,
+    "curve_reference": "fixed",
+    "curve_room": 20.0,
     "curve_slope": 1.0,
     "curve_exponent": 1.0,
     "gain": 10.0,
@@ -662,10 +664,13 @@ async def test_params_action_applies_at_once(
         await hass.services.async_call(
             DOMAIN, "set_heat_source_params", {"flow_min": 55, "flow_max": 50}, blocking=True
         )
-    with pytest.raises(vol_invalid()):
-        await hass.services.async_call(
-            DOMAIN, "set_heat_source_params", {"gain": 99}, blocking=True
-        )
+    for wrong in ({"gain": 99}, {"curve_reference": "lowest"}):
+        with pytest.raises(vol_invalid()):
+            await hass.services.async_call(DOMAIN, "set_heat_source_params", wrong, blocking=True)
+    await hass.services.async_call(
+        DOMAIN, "set_heat_source_params", {"curve_reference": "average"}, blocking=True
+    )
+    assert control.params.as_dict()["curve_reference"] == "average"
 
 
 async def test_params_action_without_heat_source(hass: HomeAssistant, setup_heizplan: Any) -> None:

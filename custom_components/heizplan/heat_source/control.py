@@ -273,7 +273,7 @@ class HeatSourceControl(ComponentBase):
             self._recompute()
             self._notify()
 
-    def set_params(self, values: Mapping[str, float]) -> None:
+    def set_params(self, values: Mapping[str, float | str]) -> None:
         """Change flow parameters (action): stored in the subentry, applied at once."""
         entry = self.coordinator.entry
         subentry = entry.subentries.get(self.subentry_id)
@@ -314,7 +314,7 @@ class HeatSourceControl(ComponentBase):
             needing = set(coordinator.heat_watch.needing())
             demands = coordinator.heat_watch.demands()
             needs = [
-                RoomNeed(room, demand.kelvin, room in needing, demand.online)
+                RoomNeed(room, demand.kelvin, room in needing, demand.online, demand.goal)
                 for room, demand in demands.items()
             ]
             rise = coordinator.scheduler.next_rise
@@ -324,7 +324,7 @@ class HeatSourceControl(ComponentBase):
                 current = room.current_temperature if room is not None else None
                 # what the room will lack then; the size of the step says nothing about it
                 lacks = rise.delta if current is None else rise.temperature - current
-                upcoming = UpcomingRise(rise.at, rise.entity_id, lacks)
+                upcoming = UpcomingRise(rise.at, rise.entity_id, lacks, rise.temperature)
             flowset = self.reader.value("flowset_max")
             now = dt_util.utcnow()
             # the proposal changes when the rise enters its lead time: recompute then

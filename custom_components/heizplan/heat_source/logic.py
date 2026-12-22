@@ -15,8 +15,7 @@ import math
 from statistics import fmean
 from typing import Any, Final, NamedTuple
 
-ROOM_REFERENCE: Final = 20.0  # °C, room temperature of the heating curve
-CURVE_COLD: Final = 30.0  # K below it where bent and straight curves meet
+CURVE_COLD: Final = 30.0  # K below the room temperature: bent and straight curves meet
 SHORT_RUN: Final = timedelta(minutes=5)  # a burner run shorter than this is "short"
 STATS_WINDOW: Final = timedelta(hours=24)
 # recommendations need enough data
@@ -51,6 +50,14 @@ class Recommendation(StrEnum):
     PUMP_POSTRUN = "pump_postrun"  # pump only with the burner (d.18 = 0): set it to run on
 
 
+class Reference(StrEnum):
+    """Which room temperature the heating curve starts from."""
+
+    FIXED = "fixed"  # the parameter ``curve_room``
+    HIGHEST = "highest"  # the highest target of the rooms that need heat
+    AVERAGE = "average"  # the mean target of the rooms that need heat
+
+
 class ParamSpec(NamedTuple):
     """A flow parameter: default, bounds, step and unit (config flow, action, card)."""
 
@@ -67,7 +74,9 @@ PARAMS: Final[dict[str, ParamSpec]] = {
     "flow_min": ParamSpec(30.0, 20.0, 60.0, 0.5, "°C"),  # lowest proposed flow
     "flow_max": ParamSpec(60.0, 30.0, 80.0, 0.5, "°C"),  # highest (also capped by d.71)
     "flow_base": ParamSpec(40.0, 20.0, 70.0, 0.5, "°C"),  # flow without outdoor temperature
-    "curve_slope": ParamSpec(1.2, 0.2, 3.0, 0.1, "K/K"),  # K flow per K outdoor below 20 °C
+    # the fixed room temperature; the targets of the rooms are held within its bounds, too
+    "curve_room": ParamSpec(20.0, 15.0, 25.0, 0.5, "°C"),
+    "curve_slope": ParamSpec(1.2, 0.2, 3.0, 0.1, "K/K"),  # K flow per K outdoor below the room
     # radiator exponent: bends the curve; 1: straight, ~1.1 floor heating, 1.3 radiators
     "curve_exponent": ParamSpec(1.3, 1.0, 1.6, 0.05, ""),
     "gain": ParamSpec(10.0, 0.0, 30.0, 0.5, "K/K"),  # K flow per K demand of the neediest room
@@ -85,6 +94,10 @@ PARAMS: Final[dict[str, ParamSpec]] = {
 }
 
 
+# the parameter that is a choice, stored like the others
+REFERENCE_KEY: Final = "curve_reference"
+
+
 def params_error(values: Mapping[str, Any]) -> str | None:
     """Translation key of what is wrong with a complete set of flow parameters, or None."""
     if float(values["flow_min"]) > float(values["flow_max"]):
@@ -99,6 +112,7 @@ class FlowParams:
     flow_min: float = PARAMS["flow_min"].default
     flow_max: float = PARAMS["flow_max"].default
     flow_base: float = PARAMS["flow_base"].default
+    curve_room: float = PARAMS["curve_room"].default
     curve_slope: float = PARAMS["curve_slope"].default
     curve_exponent: float = PARAMS["curve_exponent"].default
     gain: float = PARAMS["gain"].default
@@ -112,6 +126,7 @@ class FlowParams:
     lower_max: float = PARAMS["lower_max"].default
     ramp_step: float = PARAMS["ramp_step"].default
     ramp_every: float = PARAMS["ramp_every"].default
+    curve_reference: Reference = Reference.HIGHEST
 
     @classmethod
     def from_dict(cls, data: Mapping[str, Any]) -> FlowParams:
@@ -125,10 +140,17 @@ class FlowParams:
             if not math.isfinite(value):
                 value = default
             values[key] = min(high, max(low, value))
-        return cls(**values)
+        try:
+            reference = Reference(data.get(REFERENCE_KEY, cls().curve_reference))
+        except ValueError:
+            reference = cls().curve_reference
+        return cls(**values, curve_reference=reference)
 
-    def as_dict(self) -> dict[str, float]:
-        return {key: getattr(self, key) for key in PARAMS}
+    def as_dict(self) -> dict[str, float | str]:
+        return {
+            **{key: getattr(self, key) for key in PARAMS},
+            REFERENCE_KEY: str(self.curve_reference),
+        }
 
 
 @dataclass(frozen=True, slots=True)
@@ -139,6 +161,7 @@ class RoomNeed:
     kelvin: float  # target - current (0 if it does not heat)
     needed: bool  # needs heat (Better Thermostat heats it)
     online: bool = True
+    target: float | None = None  # °C
 
 
 @dataclass(frozen=True, slots=True)
@@ -148,6 +171,20 @@ class UpcomingRise:
     at: datetime
     entity_id: str
     kelvin: float  # what the room then lacks: new target - current temperature
+    target: float | None = None  # °C, the new one
+
+
+@dataclass(frozen=True, slots=True)
+class RoomTargets:
+    """Targets of the rooms that need heat, for the heating curve (None: unknown)."""
+
+    highest: float | None = None
+    average: float | None = None
+
+    @classmethod
+    def of(cls, targets: Iterable[float | None]) -> RoomTargets:
+        known = [target for target in targets if target is not None]
+        return cls(max(known), round(fmean(known), 1)) if known else cls()
 
 
 @dataclass(frozen=True, slots=True)
@@ -160,6 +197,8 @@ class FlowParts:
     low: float  # limits applied
     high: float
     flow: float  # within the limits, rounded to half degrees
+    room: float  # room temperature the heating curve starts from
+    targets: RoomTargets  # what it could be instead (preview of the card)
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -169,11 +208,18 @@ class FlowParts:
             "low": self.low,
             "high": self.high,
             "flow": self.flow,
+            "room": self.room,
+            "highest": self.targets.highest,
+            "average": self.targets.average,
         }
 
 
 def flow_parts(
-    params: FlowParams, outdoor: float | None, kelvin: float, flowset_max: float | None = None
+    params: FlowParams,
+    outdoor: float | None,
+    kelvin: float,
+    flowset_max: float | None = None,
+    targets: RoomTargets = RoomTargets(),
 ) -> FlowParts:
     """The flow for a demand (K of the neediest room): base or heating curve plus gain x
     demand, within [flow_min, min(flow_max, d.71)], rounded to half degrees. The card
@@ -181,10 +227,11 @@ def flow_parts(
     # d.71 wins over flow_min: never propose more than the boiler allows
     high = flow_limit(params, flowset_max)
     low = min(params.flow_min, high)
-    base = base_flow(params, outdoor)
+    room = room_reference(params, targets)
+    base = base_flow(params, outdoor, room)
     bonus = params.gain * max(0.0, kelvin)
     flow = min(high, max(low, base + bonus))
-    return FlowParts(base, outdoor, bonus, low, high, round(flow * 2) / 2)
+    return FlowParts(base, outdoor, bonus, low, high, round(flow * 2) / 2, room, targets)
 
 
 @dataclass(frozen=True, slots=True)
@@ -222,17 +269,32 @@ def flow_limit(params: FlowParams, flowset_max: float | None) -> float:
     return min(params.flow_max, flowset_max)
 
 
-def base_flow(params: FlowParams, outdoor: float | None) -> float:
+def room_reference(params: FlowParams, targets: RoomTargets) -> float:
+    """Room temperature the heating curve starts from: fixed, or the targets of the rooms
+    that need heat (within the bounds of the fixed one: a boost or a thermostat set to
+    "always open" must not lift the whole curve). Without known targets the fixed one."""
+    target = {
+        Reference.FIXED: None,
+        Reference.HIGHEST: targets.highest,
+        Reference.AVERAGE: targets.average,
+    }[params.curve_reference]
+    if target is None:
+        return params.curve_room
+    spec = PARAMS["curve_room"]
+    return min(spec.maximum, max(spec.minimum, target))
+
+
+def base_flow(params: FlowParams, outdoor: float | None, room: float) -> float:
     """Flow without demand: heating curve with an outdoor temperature, else the base value.
 
     A radiator gives off (water - room) ^ n, so with little heat loss it needs warmer water
     than a straight line says: the curve bends with 1 / n. The slope is that of the straight
-    line through the same point at :data:`CURVE_COLD` below the reference (-10 °C)."""
+    line through the same point at :data:`CURVE_COLD` below ``room`` (20 °C: at -10 °C)."""
     if outdoor is None:
         return params.flow_base
-    share = max(0.0, ROOM_REFERENCE - outdoor) / CURVE_COLD
+    share = max(0.0, room - outdoor) / CURVE_COLD
     bent: float = share ** (1 / params.curve_exponent)
-    return ROOM_REFERENCE + params.curve_slope * CURVE_COLD * bent
+    return room + params.curve_slope * CURVE_COLD * bent
 
 
 def proposal(
@@ -250,6 +312,7 @@ def proposal(
     planned rises do not."""
     needs = list(needs)
     driving = {n.entity_id: max(0.0, n.kelvin) for n in needs if n.needed and n.online}
+    targets = {n.entity_id: n.target for n in needs}
     offline = {n.entity_id for n in needs if not n.online}
     reason = Reason.DEMAND
     if (
@@ -263,11 +326,14 @@ def proposal(
         if not driving:
             reason = Reason.RISE
         driving[rise.entity_id] = max(driving.get(rise.entity_id, 0.0), rise.kelvin)
+        if rise.target is not None:
+            targets[rise.entity_id] = rise.target
     if not driving:
         return Proposal(Reason.NO_DEMAND)
     rooms = tuple(sorted(driving, key=lambda room: (-driving[room], room)))
     kelvin = driving[rooms[0]]
-    parts = flow_parts(params, outdoor, kelvin, flowset_max)
+    of = RoomTargets.of(targets.get(room) for room in rooms)
+    parts = flow_parts(params, outdoor, kelvin, flowset_max, of)
     return Proposal(reason, parts.flow, rooms, kelvin, sum(driving.values()), parts)
 
 
