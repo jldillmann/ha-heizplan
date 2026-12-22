@@ -26,6 +26,7 @@ from pytest_homeassistant_custom_component.typing import WebSocketGenerator
 
 from custom_components.heizplan.engine import HeatDemand, Outlook, Reason, Rise, RoomStatus, Target
 from custom_components.heizplan.heat import number_preset_temperatures
+from custom_components.heizplan.heat_source.command import Command, Status, Why
 from custom_components.heizplan.heat_source.control import HeatSourceSnapshot
 from custom_components.heizplan.heat_source.logic import (
     PARAMS,
@@ -36,6 +37,7 @@ from custom_components.heizplan.heat_source.logic import (
     Proposal,
     Recommendation,
     SetModeSeen,
+    flow_parts,
 )
 from custom_components.heizplan.heat_source.logic import Reason as HsReason
 from custom_components.heizplan.models import (
@@ -136,9 +138,38 @@ def _preset_vectors() -> list[dict[str, Any]]:
     ]
 
 
+FLOW_CASES: list[dict[str, Any]] = [
+    {"params": {}, "outdoor": None, "kelvin": 0.0, "flowset_max": None},
+    {"params": {}, "outdoor": None, "kelvin": 1.2, "flowset_max": None},
+    {"params": {}, "outdoor": 3.0, "kelvin": 1.2, "flowset_max": None},
+    {"params": {"curve_slope": 1.3}, "outdoor": 3.0, "kelvin": 1.2, "flowset_max": None},
+    {"params": {"curve_slope": 1.3}, "outdoor": -12.0, "kelvin": 2.0, "flowset_max": None},
+    {"params": {}, "outdoor": 25.0, "kelvin": 0.0, "flowset_max": None},
+    {"params": {"gain": 7.5}, "outdoor": 0.0, "kelvin": 0.73, "flowset_max": 49.8},
+    {"params": {"flow_min": 50.0}, "outdoor": 10.0, "kelvin": 0.0, "flowset_max": 45.0},
+]
+
+
+def _flow_vectors() -> list[dict[str, Any]]:
+    """Flows the card's preview must compute like the integration (logic.flow_parts)."""
+    return [
+        {
+            **case,
+            "expected": flow_parts(
+                FlowParams.from_dict(case["params"]),
+                case["outdoor"],
+                case["kelvin"],
+                case["flowset_max"],
+            ).as_dict(),
+        }
+        for case in FLOW_CASES
+    ]
+
+
 def _heat_source_contract() -> dict[str, Any]:
     """Keys of the heat source block (``CardState.heat_source``) and its parts."""
-    proposal = Proposal(HsReason.DEMAND, 45.0, (WOHNZIMMER,), 1.0)
+    parts = flow_parts(FlowParams(), 3.0, 1.0)
+    proposal = Proposal(HsReason.DEMAND, parts.flow, (WOHNZIMMER,), 1.0, 1.0, parts)
     snapshot = HeatSourceSnapshot(
         mode=HeatSourceMode.OBSERVE,
         connected=True,
@@ -151,11 +182,15 @@ def _heat_source_contract() -> dict[str, Any]:
         recommendations=(),
         spread=None,
         params=FlowParams(),
+        command=Command(Status.HEATING, Why.DEMAND, flow=45.0, adjusted="ramp", basis=40.0),
     ).as_dict()
     return {
         "heat_source": _keys(snapshot),
         "heat_source_values": _keys(snapshot["values"]),
         "heat_source_proposal": _keys(snapshot["proposal"]),
+        "heat_source_parts": _keys(snapshot["proposal"]["parts"]),
+        "heat_source_control": _keys(snapshot["control"]),
+        "flow_vectors": _flow_vectors(),
         "heat_source_foreign": _keys(snapshot["foreign"]),
         "heat_source_stats": _keys(snapshot["stats"]),
         "heat_source_params": _keys(snapshot["params"]),

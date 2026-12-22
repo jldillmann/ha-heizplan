@@ -76,6 +76,8 @@ PARAMS: Final[dict[str, ParamSpec]] = {
     "min_burn": ParamSpec(10.0, 0.0, 30.0, 1.0, "min"),  # a run burns at least; 0: off
     "lower_below": ParamSpec(0.3, 0.0, 2.0, 0.1, "K"),  # summed demand: minimum flow; 0: off
     "lower_max": ParamSpec(15.0, 0.0, 60.0, 5.0, "min"),  # then the normal flow again
+    "ramp_step": ParamSpec(5.0, 0.0, 20.0, 0.5, "K"),  # a raise at most; 0: not limited
+    "ramp_every": ParamSpec(10.0, 1.0, 60.0, 1.0, "min"),  # ... and at most this often
 }
 
 
@@ -102,6 +104,8 @@ class FlowParams:
     min_burn: float = PARAMS["min_burn"].default
     lower_below: float = PARAMS["lower_below"].default
     lower_max: float = PARAMS["lower_max"].default
+    ramp_step: float = PARAMS["ramp_step"].default
+    ramp_every: float = PARAMS["ramp_every"].default
 
     @classmethod
     def from_dict(cls, data: Mapping[str, Any]) -> FlowParams:
@@ -141,6 +145,43 @@ class UpcomingRise:
 
 
 @dataclass(frozen=True, slots=True)
+class FlowParts:
+    """How a flow comes about (shown step by step in the card)."""
+
+    base: float  # heating curve with an outdoor temperature, else the base value
+    outdoor: float | None
+    bonus: float  # gain x demand of the neediest room
+    low: float  # limits applied
+    high: float
+    flow: float  # within the limits, rounded to half degrees
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "base": round(self.base, 2),
+            "outdoor": self.outdoor,
+            "bonus": round(self.bonus, 2),
+            "low": self.low,
+            "high": self.high,
+            "flow": self.flow,
+        }
+
+
+def flow_parts(
+    params: FlowParams, outdoor: float | None, kelvin: float, flowset_max: float | None = None
+) -> FlowParts:
+    """The flow for a demand (K of the neediest room): base or heating curve plus gain x
+    demand, within [flow_min, min(flow_max, d.71)], rounded to half degrees. The card
+    computes its preview with the same formula (vectors in the contract file)."""
+    # d.71 wins over flow_min: never propose more than the boiler allows
+    high = flow_limit(params, flowset_max)
+    low = min(params.flow_min, high)
+    base = base_flow(params, outdoor)
+    bonus = params.gain * max(0.0, kelvin)
+    flow = min(high, max(low, base + bonus))
+    return FlowParts(base, outdoor, bonus, low, high, round(flow * 2) / 2)
+
+
+@dataclass(frozen=True, slots=True)
 class Proposal:
     """What Heizplan would ask the boiler for."""
 
@@ -149,6 +190,7 @@ class Proposal:
     rooms: tuple[str, ...] = ()  # driving rooms, neediest first
     kelvin: float = 0.0  # demand of the neediest room
     total: float = 0.0  # summed demand of the driving rooms
+    parts: FlowParts | None = None
 
     @property
     def request(self) -> bool:
@@ -163,6 +205,7 @@ class Proposal:
             "rooms": list(self.rooms),
             "kelvin": round(self.kelvin, 2),
             "total": round(self.total, 2),
+            "parts": self.parts.as_dict() if self.parts else None,
         }
 
 
@@ -210,11 +253,8 @@ def proposal(
         return Proposal(Reason.NO_DEMAND)
     rooms = tuple(sorted(driving, key=lambda room: (-driving[room], room)))
     kelvin = driving[rooms[0]]
-    # d.71 wins over flow_min: never propose more than the boiler allows
-    high = flow_limit(params, flowset_max)
-    low = min(params.flow_min, high)
-    flow = min(high, max(low, base_flow(params, outdoor) + params.gain * kelvin))
-    return Proposal(reason, round(flow * 2) / 2, rooms, kelvin, sum(driving.values()))
+    parts = flow_parts(params, outdoor, kelvin, flowset_max)
+    return Proposal(reason, parts.flow, rooms, kelvin, sum(driving.values()), parts)
 
 
 def knob_limit(flow_desired: float | None, external_min: float | None) -> float | None:

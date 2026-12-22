@@ -114,6 +114,8 @@ class HeatSourceSnapshot:
                     "why": str(self.command.why),
                     "flow": self.command.flow,
                     "blocked": self.command.blocked,
+                    "adjusted": self.command.adjusted,
+                    "basis": self.command.basis,
                 }
                 if self.command
                 else None

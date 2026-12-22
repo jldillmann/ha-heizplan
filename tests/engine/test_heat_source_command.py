@@ -213,3 +213,22 @@ def test_echo_is_matched_once_and_misses_count() -> None:
 def test_payload(flow: float | None) -> None:
     cmd = Command(Status.HEATING, Why.DEMAND, flow=flow, blocked=flow is None)
     assert payload(cmd) == ((0.0, True) if flow is None else (45.0, False))
+
+
+def test_ramp_is_configurable_and_the_command_says_what_changed_the_flow() -> None:
+    run = Run()
+    cold = replace(IDLE, flow=30.0)
+    cmd = run(replace(DEMAND, flow=40.0), cold)
+    assert (cmd.flow, cmd.adjusted) == (40.0, None)
+    cmd = run(replace(DEMAND, flow=49.0), cold, after=10 * 60)
+    assert (cmd.flow, cmd.adjusted, cmd.basis) == (45.0, "ramp", 40.0)
+    run2 = Run()
+    cmd = run2(replace(DEMAND, flow=42.0), replace(IDLE, flow=41.3))
+    assert (cmd.flow, cmd.adjusted, cmd.basis) == (51.5, "start", 51.3)
+    free = Run(replace(PARAMS, ramp_step=0.0))
+    free(replace(DEMAND, flow=40.0), cold)
+    assert free(replace(DEMAND, flow=60.0), cold, after=1).flow == 60.0  # not limited
+    slow = Run(replace(PARAMS, ramp_step=2.0, ramp_every=5.0))
+    slow(replace(DEMAND, flow=40.0), cold)
+    assert slow(replace(DEMAND, flow=60.0), cold, after=4 * 60).flow == 40.0
+    assert slow(replace(DEMAND, flow=60.0), cold, after=60).flow == 42.0
