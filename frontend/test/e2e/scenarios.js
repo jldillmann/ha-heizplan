@@ -91,12 +91,27 @@ function heatSourceFixture(hass, STATE) {
       flow: 50,
       rooms: ["climate.bad", "climate.wohnzimmer"],
       kelvin: 1.9,
+      total: 2.6,
     },
     foreign: { at: new Date(now - 10000).toISOString(), flow: 55, blocked: false },
     stats: { starts: 14, average_minutes: 3.8, short: 9, hours_observed: 5.5, missed: 2 },
     recommendations: ["short_cycling", "low_spread"],
     spread: 6,
-    params: { flow_min: 30, flow_max: 60, flow_base: 40, curve_slope: 1, gain: 10, rise_lead: 30 },
+    params: {
+      flow_min: 30,
+      flow_max: 60,
+      flow_base: 40,
+      curve_slope: 1,
+      gain: 10,
+      rise_lead: 30,
+      demand_min: 0,
+      collect_time: 20,
+      block_min: 20,
+      min_burn: 10,
+      lower_below: 0.3,
+      lower_max: 15,
+    },
+    control: null,
     history: [],
   };
 }
@@ -192,6 +207,24 @@ export function scenario(s, hass, STATE) {
       for (let i = 0; i < 5; i++)
         addRoom(hass, STATE, `climate.r${i}`, `Zimmer ${i + 1} mit einem sehr langen Namen`);
       break;
+    case "heat-source-active": {
+      // Heizplan controls the boiler; no room controller on the bus
+      heatSourceFixture(hass, STATE);
+      const entity_id = "sensor.therme_steuerung";
+      hass.entities[entity_id] = {
+        entity_id,
+        platform: "heizplan",
+        translation_key: "heat_source_control",
+      };
+      STATE.heat_source = {
+        ...STATE.heat_source,
+        mode: "active",
+        foreign: null,
+        recommendations: ["pump_postrun"],
+        control: { status: "heating", why: "demand", flow: 45, blocked: false },
+      };
+      break;
+    }
     case "heat-source-bare":
       // all sensors of the boiler disabled
       heatSourceFixture(hass, STATE);

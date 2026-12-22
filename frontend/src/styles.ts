@@ -1532,6 +1532,7 @@ export const cardStyles = css`
     background: rgba(0, 0, 0, 0.45);
   }
   dialog.hpdialog p {
+    white-space: pre-line;
     margin: 0 0 4px;
     line-height: 1.4;
   }

@@ -1,17 +1,21 @@
 /**
  * <heizplan-heat-source-card> – the boiler ("Therme"): mode, proposed flow next to
  * what the room controller asks, current values, history, statistics and settings.
- * Reads the shared state of the integration; the only write is the mode (select).
+ * Reads the shared state of the integration; writes the mode (select; *active* asks
+ * first) and the parameters.
  */
 
 import { css, html, LitElement, nothing, type PropertyValues, type TemplateResult } from "lit";
 import { errorText, HeizplanApi, isCompatible } from "./api";
-import { icon, moreInfo } from "./components";
+import { confirmAction, icon, moreInfo } from "./components";
 import { heizplanEntities, roomName } from "./entities";
 import { fmt } from "./format";
 import type { HomeAssistant } from "./hass";
 import { HistoryLoader } from "./history-loader";
 import {
+  ACTIVE_CONFIRM,
+  CONTROL_HELP,
+  controlText,
   CURVE_ENTITIES,
   foreignText,
   heatChartData,
@@ -68,6 +72,15 @@ const styles = css`
     background: var(--hp-surface-2);
     border-radius: var(--hp-r-s);
     padding: 10px 12px;
+  }
+  .control {
+    margin: 0 0 8px;
+    font-size: var(--hp-fs-l);
+    font-weight: 600;
+  }
+  .control .value {
+    padding: 6px 0;
+    margin: 0;
   }
   .proposal .big {
     font-size: var(--hp-fs-l);
@@ -162,6 +175,15 @@ const styles = css`
   }
   .params label > span:first-child {
     flex: 1;
+  }
+  .params h4 {
+    margin: 16px 0 8px;
+    font-size: var(--hp-fs-m);
+  }
+  .params .help {
+    margin: -4px 0 10px;
+    color: var(--hp-text-2);
+    font-size: var(--hp-fs-s);
   }
   .params input {
     width: 84px;
@@ -336,26 +358,9 @@ export class HeizplanHeatSourceCard extends LitElement {
       }}
     >
       <h3>Vorlauf-Parameter</h3>
-      ${HEAT_SOURCE_PARAMS_KEYS.map((key) => {
-        const label = PARAM_LABELS[key];
-        const { minimum, maximum, step, unit } = HEAT_SOURCE_PARAMS_META[key];
-        return html`<label>
-          <span>${label}</span>
-          <input
-            type="number"
-            inputmode="decimal"
-            name=${key}
-            min=${minimum}
-            max=${maximum}
-            step=${step}
-            .value=${form.draft[key]}
-            @input=${(e: Event) => {
-              form.draft[key] = (e.target as HTMLInputElement).value;
-            }}
-          />
-          <span class="unit">${unit}</span>
-        </label>`;
-      })}
+      ${HEAT_SOURCE_PARAMS_KEYS.filter((key) => !CONTROL_HELP[key]).map((key) => this.renderParam(key))}
+      <h4>Steuerung (nur im Modus Aktiv)</h4>
+      ${HEAT_SOURCE_PARAMS_KEYS.filter((key) => CONTROL_HELP[key]).map((key) => this.renderParam(key))}
       ${form.error ? html`<div class="alert" role="alert">${form.error}</div>` : nothing}
       <div class="actions">
         <button
@@ -370,6 +375,29 @@ export class HeizplanHeatSourceCard extends LitElement {
         <button type="submit" class="btn primary" ?disabled=${form.saving}>Speichern</button>
       </div>
     </form>`;
+  }
+
+  private renderParam(key: keyof HeatSourceParams): TemplateResult {
+    const { minimum, maximum, step, unit } = HEAT_SOURCE_PARAMS_META[key];
+    const help = CONTROL_HELP[key];
+    return html`<label>
+        <span>${PARAM_LABELS[key]}</span>
+        <input
+          type="number"
+          inputmode="decimal"
+          name=${key}
+          min=${minimum}
+          max=${maximum}
+          step=${step}
+          aria-describedby=${help ? `help-${key}` : nothing}
+          .value=${this.form?.draft[key] ?? ""}
+          @input=${(e: Event) => {
+            if (this.form) this.form.draft[key] = (e.target as HTMLInputElement).value;
+          }}
+        />
+        <span class="unit">${unit}</span>
+      </label>
+      ${help ? html`<div class="help" id="help-${key}">${help}</div>` : nothing}`;
   }
 
   private async saveParams(current: HeatSourceParams): Promise<void> {
@@ -409,7 +437,8 @@ export class HeizplanHeatSourceCard extends LitElement {
       </div>`;
     if (source.mode === "off")
       return html`<div class="sub">Heizplan liest und steuert die Therme nicht.</div>`;
-    return html`${this.renderProposal(source)}${renderValues(source, this.entityOf)}
+    return html`${this.renderControlStatus(source)}${this.renderProposal(source)}
+    ${renderValues(source, this.entityOf)}
     ${this.renderChart()}${renderStats(source, this.entityOf)}${renderDevice(source, this.entityOf)}
     ${
       source.recommendations.length
@@ -454,30 +483,42 @@ export class HeizplanHeatSourceCard extends LitElement {
           : nothing
       }
       <div class="seg-ctl" role="group" aria-label="Thermensteuerung">
-        ${HEAT_SOURCE_ENUMS.mode.map(
-          (mode) =>
-            html`<button
-              class=${source.mode === mode ? "on" : ""}
-              aria-pressed=${source.mode === mode ? "true" : "false"}
-              ?disabled=${!entity}
-              @click=${() => {
-                if (entity && source.mode !== mode) void this.setMode(entity, mode);
-              }}
-            >
-              ${MODE_LABELS[mode]}
-            </button>`,
-        )}
+        ${HEAT_SOURCE_ENUMS.mode
+          .filter((mode) => mode !== "active" || this.isAdmin || source.mode === "active")
+          .map(
+            (mode) =>
+              html`<button
+                class=${source.mode === mode ? "on" : ""}
+                aria-pressed=${source.mode === mode ? "true" : "false"}
+                ?disabled=${!entity}
+                @click=${() => {
+                  if (entity && source.mode !== mode) void this.setMode(entity, mode);
+                }}
+              >
+                ${MODE_LABELS[mode]}
+              </button>`,
+          )}
       </div>
     </div>`;
   }
 
   private async setMode(entity: string, mode: HeatSourceMode): Promise<void> {
     this.error = null;
+    if (mode === "active" && !(await confirmAction(this, ACTIVE_CONFIRM, "Aktiv schalten"))) return;
     try {
       await this.api.setHeatSourceMode(entity, mode);
     } catch (err) {
+      // the integration's texts are German in every language, so is the message
       this.error = `Fehlgeschlagen: ${errorText(err)}`;
     }
+  }
+
+  private renderControlStatus({ mode, control }: HeatSource): TemplateResult | typeof nothing {
+    if (mode !== "active" || !control) return nothing;
+    const text = `Steuerung: ${controlText(control)}`;
+    return html`<div class="control">
+      ${valueButton(text, this.entityOf("sensor", "heat_source_control"))}
+    </div>`;
   }
 
   private renderProposal(source: HeatSource): TemplateResult {

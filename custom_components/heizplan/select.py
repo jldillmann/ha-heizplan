@@ -5,6 +5,7 @@ from __future__ import annotations
 from homeassistant.components.select import SelectEntity
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import Unauthorized
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .coordinator import HeizplanConfigEntry
@@ -29,7 +30,8 @@ async def async_setup_entry(
 
 
 class HeatSourceModeSelect(HeatSourceEntity, SelectEntity):
-    """What Heizplan does with the boiler: off or observe."""
+    """What Heizplan does with the boiler: off, observe or active (active: admins only,
+    like the actions that change settings; automations without a user may)."""
 
     _attr_entity_category = EntityCategory.CONFIG
 
@@ -41,4 +43,10 @@ class HeatSourceModeSelect(HeatSourceEntity, SelectEntity):
         self._attr_current_option = str(self.control.mode)
 
     async def async_select_option(self, option: str) -> None:
-        await self.control.async_set_mode(HeatSourceMode(option))
+        mode = HeatSourceMode(option)
+        user_id = self._context.user_id if self._context else None
+        if mode is HeatSourceMode.ACTIVE and user_id is not None:
+            user = await self.hass.auth.async_get_user(user_id)
+            if user is None or not user.is_admin:
+                raise Unauthorized(context=self._context)
+        await self.control.async_set_mode(mode)

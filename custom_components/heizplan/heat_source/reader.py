@@ -69,6 +69,8 @@ class BoilerReader:
         self._count_since: tuple[int, datetime] | None = None
         self._heating_seen = 0
         self._missed: int | None = None
+        # asked first for every SetMode on the bus: True when it is our own echo
+        self.own_setmode: Callable[[float | None, bool], bool] | None = None
         self._unsubs: list[CALLBACK_TYPE] = []
         self._task: asyncio.Task[None] | None = None
 
@@ -161,7 +163,8 @@ class BoilerReader:
         limit_changed = False
         if key == "setmode":
             flow, blocked = value
-            self._foreign = SetModeSeen(at, flow, blocked)
+            if self.own_setmode is None or not self.own_setmode(flow, blocked):
+                self._foreign = SetModeSeen(at, flow, blocked)
         elif key == "flame" and self.value("burner", at) is not None:
             pass  # Status01 is read every 10 s; Flame counts only while it is missing
         else:
@@ -258,6 +261,10 @@ class BoilerReader:
             return None
         return int(hundreds[0] + rest[0]), max(hundreds[1], rest[1])
 
+    async def async_write(self, flow: float, blocked: bool) -> bool:
+        """Hand a setpoint to the adapter (only while reading)."""
+        return self.reading and await self._adapter.async_write(flow, blocked)
+
     def device_hint(self) -> tuple[str, str] | None:
         """(platform, text in the entity ids) of the device the adapter reads from."""
         return self._adapter.device_hint
@@ -272,6 +279,13 @@ class BoilerReader:
         now = now or dt_util.utcnow()
         seen = self._foreign
         return seen if seen is not None and now - seen.at <= SETMODE_MAX_AGE else None
+
+    def burning_for(self, now: datetime | None = None) -> float | None:
+        """Seconds the current burner run lasts (None: no flame, or its start not seen)."""
+        now = now or dt_util.utcnow()
+        if not self.value("flame", now) or not self._runs or self._runs[-1].end is not None:
+            return None
+        return (now - self._runs[-1].start).total_seconds()
 
     def stats(self, now: datetime | None = None) -> logic.BurnerStats:
         """Burner runs of the last 24 hours (while reading), with the heating starts the

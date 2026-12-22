@@ -55,8 +55,8 @@ MOBILE_APP_DEVICE_NAME = "device_name"  # key in the data of its config entries
 class Notice:
     """One notification; ``data`` only goes to the Mobile App action."""
 
-    entity_id: str  # thermostat the notice is about
-    kind: str  # "window", "door", "outage", "outage_cleared"
+    entity_id: str | None  # thermostat the notice is about (None: the house, the boiler)
+    kind: str  # "window", "door", "outage", "outage_cleared", "heat_source"
     title: str
     message: str
     tag: str
