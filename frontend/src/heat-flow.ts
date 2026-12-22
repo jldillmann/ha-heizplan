@@ -178,8 +178,13 @@ function adjustStep(source: HeatSource, proposed: number): Step | null {
       return step("Startvorlauf", "gemessen + 10 K");
     case "lockout":
       return step("Sperrzeit der Therme", `hält ${degrees(flow)}`);
-    case "burn":
-      return step("Junger Brennerlauf", `hält ${degrees(flow)}`);
+    case "fall":
+      return step(
+        "Absenkung begrenzt",
+        flow === basis
+          ? `hält ${fmt(basis)} °C · höchstens alle ${short(params.fall_every)} min`
+          : `zuletzt ${fmt(basis)} − ${short(params.fall_step)} K`,
+      );
     case "limit":
       return step("Grenze der Therme", "halbe Grad unter der Grenze");
     default:

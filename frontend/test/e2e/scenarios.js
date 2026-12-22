@@ -123,11 +123,12 @@ function heatSourceFixture(hass, STATE) {
       collect_time: 20,
       block_min: 20,
       min_burn: 10,
-      hold_flow: 0,
       lower_below: 0,
       lower_max: 15,
       ramp_step: 5,
       ramp_every: 10,
+      fall_step: 1,
+      fall_every: 10,
     },
     outdoor: 9,
     control: null,
@@ -299,7 +300,9 @@ export function scenario(s, hass, STATE) {
       // the files of 1.3.1 are installed, Home Assistant still runs 1.3.0
       heatSourceFixture(hass, STATE);
       const params = { ...STATE.heat_source.params };
-      delete params.hold_flow;
+      delete params.fall_step;
+      delete params.fall_every;
+      delete params.curve_exponent;
       delete params.curve_reference;
       delete params.curve_room;
       STATE.heat_source = {

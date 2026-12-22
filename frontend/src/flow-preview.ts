@@ -20,13 +20,11 @@ import {
   previewValues,
   type CurvePoint,
 } from "./heat-flow";
-import { PlotHover, tipSide, tipStyles } from "./plot-hover";
+import { PlotHover, tipStyles } from "./plot-hover";
 import { cardStyles } from "./styles";
 import type { HeatSource, HeatSourceParams } from "./types";
 
 const PAD = { left: 30, right: 44, top: 18, bottom: 34 };
-/** from this width on the tooltip fits beside the guide, else it goes under the preview */
-const TIP_BESIDE = 440;
 
 const styles = css`
   :host {
@@ -114,11 +112,11 @@ const styles = css`
   .pdot.old {
     fill: var(--hp-old);
   }
-  /* narrow: under chart and status, over nothing the preview says */
-  .plot.narrow {
+  /* under chart and status: over no curve, dot or text of the preview */
+  .plot {
     position: static;
   }
-  .htip.below {
+  .htip {
     top: 100%;
     left: 0;
     right: 0;
@@ -200,7 +198,7 @@ export class HeizplanFlowPreview extends LitElement {
   /** the svg in px: the chart is drawn 1:1, so that the font stays 12 px */
   size = { width: 320, height: 190 };
   private readonly pointed = new PlotHover(this);
-  /** pointed at with the keys: only then the values are announced */
+  /** pointed at with the keys: then a blur closes the values */
   private keys = false;
   private resize?: ResizeObserver;
 
@@ -299,27 +297,30 @@ export class HeizplanFlowPreview extends LitElement {
         ? `Therme begrenzt auf ${plain(after.high)} °C (d.71)`
         : `höchstens ${plain(after.high)} °C`;
 
-    const narrow = W < TIP_BESIDE;
     /* pointing: whole degrees outside, tenths of a kelvin of demand */
     const step = axis === "outdoor" ? 1 : 0.1;
     const snap = (v: number): number =>
       Math.min(range[1], Math.max(range[0], Math.round(v / step) / Math.round(1 / step)));
     const at = this.pointed.value === null ? null : snap(this.pointed.value);
-    const rows: Row[] = at === null ? [] : this.rows(edited, axis, at, demand, differs);
-    const head =
-      at === null ? "" : axis === "outdoor" ? `Außen ${plain(at)} °C` : `Bedarf ${fmt(at)} K`;
+    const head = (v: number): string =>
+      axis === "outdoor" ? `Außen ${plain(v)} °C` : `Bedarf ${fmt(v)} K`;
     const line = (row: Row): string =>
       `${row.label}: ${fmt(row.flow)} °C${row.capped ? " · begrenzt" : ""}`;
+    // the slider's value: where one points, else now
+    const value = at ?? snap(current);
+    const values = this.rows(edited, axis, value, demand, differs);
+    const rows = at === null ? [] : values;
     const point = this.pointed.pointer((share) => {
       this.keys = false;
       const inner = (share * W - PAD.left) / (right - PAD.left);
       return snap(range[0] + inner * (range[1] - range[0]));
     });
     const key = (e: KeyboardEvent): void => {
-      const from = at ?? snap(current);
       const next = {
-        ArrowLeft: snap(from - step),
-        ArrowRight: snap(from + step),
+        ArrowLeft: snap(value - step),
+        ArrowDown: snap(value - step),
+        ArrowRight: snap(value + step),
+        ArrowUp: snap(value + step),
         Home: range[0],
         End: range[1],
         Escape: null,
@@ -331,8 +332,7 @@ export class HeizplanFlowPreview extends LitElement {
     };
 
     const title = `Vorlauf-Vorschlag nach ${axis === "outdoor" ? "Außentemperatur" : "Raumbedarf"}`;
-    const label = [
-      `Vorschau: ${title}`,
+    const description = [
       now === null
         ? "Zurzeit kein Bedarf"
         : `Jetzt ${fmt(now)} °C bei ${outdoor === null ? "" : `${plain(outdoor)} °C außen und `}${plain(highlighted)} K Bedarf${
@@ -350,12 +350,17 @@ export class HeizplanFlowPreview extends LitElement {
       svg`<line class=${cls} x1=${x(at)} x2=${x(at)} y1=${PAD.top} y2=${H - PAD.bottom} />`;
 
     return html`<h4>${title}</h4>
-      <div class="plot ${narrow ? "narrow" : ""}">
+      <div class="plot">
         <svg
           viewBox="0 0 ${W} ${H}"
-          role="img"
+          role="slider"
           tabindex="0"
-          aria-label=${label}
+          aria-label="Vorschau: ${title}"
+          aria-describedby="description"
+          aria-valuemin=${range[0]}
+          aria-valuemax=${range[1]}
+          aria-valuenow=${value}
+          aria-valuetext="${head(value)}. ${values.map(line).join(". ")}"
           @pointerdown=${point}
           @pointermove=${point}
           @pointerleave=${this.pointed.leave}
@@ -439,19 +444,13 @@ export class HeizplanFlowPreview extends LitElement {
         ${
           at === null
             ? nothing
-            : html`<div
-                class="htip ${narrow ? "below" : ""}"
-                role="tooltip"
-                style=${narrow ? "" : tipSide(x(at) / W)}
-              >
-                <strong>${head}</strong>
+            : html`<div class="htip" role="tooltip">
+                <strong>${head(at)}</strong>
                 ${rows.map((row) => html`<div class=${row.kind}><i></i>${line(row)}</div>`)}
               </div>`
         }
       </div>
-      <div class="sr" aria-live="polite">
-        ${at !== null && this.keys ? `${head}. ${rows.map(line).join(". ")}` : ""}
-      </div>
+      <div class="sr" id="description">${description}</div>
       <div class="status ${this.problem ? "problem" : ""}" role="status">
         ${this.problem ?? previewStatus(source, edited, this.changed)}
       </div>

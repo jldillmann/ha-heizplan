@@ -120,7 +120,11 @@ describe("flowSteps", () => {
     [{ adjusted: "ramp", basis: 42, flow: 42 }, "Anstieg begrenzt | hält 42,0 °C · höchstens"],
     [{ adjusted: "start", basis: 55, flow: 55 }, "Startvorlauf | gemessen + 10 K"],
     [{ adjusted: "lockout", basis: 42, flow: 42 }, "Sperrzeit der Therme | hält 42,0 °C"],
-    [{ adjusted: "burn", basis: 40, flow: 50 }, "Junger Brennerlauf | hält 50,0 °C"],
+    [
+      { adjusted: "fall", basis: 50, flow: 50 },
+      "Absenkung begrenzt | hält 50,0 °C · höchstens alle 10 min",
+    ],
+    [{ adjusted: "fall", basis: 50, flow: 49 }, "Absenkung begrenzt | zuletzt 50,0 − 1 K"],
     [{ adjusted: "limit", flow: 48.5 }, "Grenze der Therme |"],
     [{ why: "lowered", flow: 30 }, "Abgesenkt – wenig Bedarf |"],
   ] as const)("shows what the control changed: %o", (control, text) => {

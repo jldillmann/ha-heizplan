@@ -4,7 +4,7 @@
  * card owns the form state and saves it.
  */
 
-import { css, html, LitElement, nothing, type TemplateResult } from "lit";
+import { css, html, LitElement, nothing, type PropertyValues, type TemplateResult } from "lit";
 import { live } from "lit/directives/live.js";
 import { draftParams, flowContext, FORMULA_KEYS, roomReference } from "./heat-flow";
 import {
@@ -15,6 +15,7 @@ import {
   PARAM_LABELS,
   REFERENCE_LABELS,
   referenceHelp,
+  followParams,
   type ParamDraft,
 } from "./heat-source-data";
 import { cardStyles } from "./styles";
@@ -111,7 +112,11 @@ const styles = css`
   /* too low to keep the preview and a field visible */
   @media (max-height: 440px) {
     .pgrid heizplan-flow-preview {
-      position: static;
+      /* not static: the tooltip stays anchored to the preview */
+      position: relative;
+      top: auto;
+      /* lower, so that the values under it fit on the screen, too */
+      --hp-preview-height: 190px;
     }
     .formula :is(input, select) {
       scroll-margin: 0;
@@ -179,6 +184,12 @@ export class HeizplanFlowForm extends LitElement {
   onSave: () => void = () => undefined;
   onCancel: () => void = () => undefined;
 
+  protected override willUpdate(changed: PropertyValues<this>): void {
+    // changed from outside: what the user has not touched follows
+    if (changed.has("source") && this.source && this.form)
+      followParams(this.form, this.source.params);
+  }
+
   protected override render(): TemplateResult | typeof nothing {
     const { source, form } = this;
     if (!source || !form) return nothing;
@@ -198,9 +209,12 @@ export class HeizplanFlowForm extends LitElement {
       (FORMULA_KEYS as readonly string[]).includes(key);
     // a backend before 1.3.1 has no choice
     const reference = form.draft.curve_reference;
+    // a backend before 1.3.1 does not send every number: those have no field
+    const known = HEAT_SOURCE_NUMBER_KEYS.filter(
+      (key) => (source.params as Partial<HeatSourceParams>)[key] !== undefined,
+    );
     const formulaField = (key: NumberParam): TemplateResult | typeof nothing => {
-      if (key !== "curve_room") return field(key);
-      if (reference === "") return nothing;
+      if (key !== "curve_room" || reference === "") return field(key);
       return html`${this.renderReference(reference, source, params)}
       ${reference === "fixed" ? field(key) : nothing}`;
     };
@@ -215,7 +229,7 @@ export class HeizplanFlowForm extends LitElement {
     >
       <h3>Vorlauf-Parameter</h3>
       <div class="pgrid">
-        <div class="formula">${HEAT_SOURCE_NUMBER_KEYS.filter(formula).map(formulaField)}</div>
+        <div class="formula">${known.filter(formula).map(formulaField)}</div>
         <heizplan-flow-preview
           .source=${source}
           .edited=${params}
@@ -224,7 +238,8 @@ export class HeizplanFlowForm extends LitElement {
         ></heizplan-flow-preview>
       </div>
       <h4>Steuerung (beim Beobachten im Probelauf)</h4>
-      ${HEAT_SOURCE_NUMBER_KEYS.filter((key) => !formula(key)).map(field)}
+      ${known.filter((key) => !formula(key)).map(field)}
+      <span id="problem" hidden>${problem.message}</span>
       ${form.error ? html`<div class="alert" role="alert">${form.error}</div>` : nothing}
       <div class="actions">
         <button
@@ -247,14 +262,10 @@ export class HeizplanFlowForm extends LitElement {
     edited: HeatSourceParams,
   ): TemplateResult {
     const context = flowContext(source);
-    const known = reference !== "fixed" && context.targets?.[reference] != null;
+    const target = reference === "fixed" ? null : (context.targets?.[reference] ?? null);
+    const room = roomReference({ ...edited, curve_reference: reference }, context);
     const help =
-      inactiveHelp("curve_reference", source.outdoor) ??
-      referenceHelp(
-        reference,
-        roomReference({ ...edited, curve_reference: reference }, context),
-        known,
-      );
+      inactiveHelp("curve_reference", source.outdoor) ?? referenceHelp(reference, target, room);
     const saved = source.params.curve_reference;
     const was = reference === saved ? null : REFERENCE_LABELS[saved];
     return html`<label class="choice ${was === null ? "" : "changed"}">
@@ -277,7 +288,7 @@ export class HeizplanFlowForm extends LitElement {
         >
           ${Object.entries(REFERENCE_LABELS).map(
             ([value, text]) =>
-              html`<option value=${value} ?selected=${value === reference}>${text}</option>`,
+              html`<option value=${value} .selected=${live(value === reference)}>${text}</option>`,
           )}
         </select>
       </label>
@@ -311,7 +322,10 @@ export class HeizplanFlowForm extends LitElement {
           max=${maximum}
           step=${step}
           aria-invalid=${invalid ? "true" : "false"}
-          aria-describedby=${help ? `help-${key}` : nothing}
+          aria-describedby=${
+            [help ? `help-${key}` : "", invalid ? "problem" : ""].filter(Boolean).join(" ") ||
+            nothing
+          }
           .value=${live(this.form?.draft[key] ?? "")}
           @input=${(e: Event) => {
             if (!this.form) return;

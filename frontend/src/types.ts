@@ -245,7 +245,7 @@ export interface HeatSourceFlowParts {
 export type CurveReference = "fixed" | "highest" | "average";
 
 /** what changed the proposed flow (`command.Command.adjusted`) */
-export type ControlAdjusted = "start" | "ramp" | "lockout" | "limit" | "burn";
+export type ControlAdjusted = "start" | "ramp" | "lockout" | "limit" | "fall";
 
 /** What the active control does now; `flow` null: nothing released */
 export interface HeatSourceControl {
@@ -254,7 +254,7 @@ export interface HeatSourceControl {
   flow: number | null;
   blocked: boolean;
   adjusted: ControlAdjusted | null;
-  /** the start floor, the flow sent before, or ("burn") the flow it would be */
+  /** the start floor or the flow sent before */
   basis: number | null;
   /** mode observe: only what it would send; missing from a 1.3.0 backend */
   dry_run?: boolean;
@@ -293,11 +293,12 @@ export interface HeatSourceParams {
   collect_time: number;
   block_min: number;
   min_burn: number;
-  hold_flow: number;
   lower_below: number;
   lower_max: number;
   ramp_step: number;
   ramp_every: number;
+  fall_step: number;
+  fall_every: number;
   curve_reference: CurveReference;
 }
 
@@ -326,11 +327,12 @@ export const HEAT_SOURCE_PARAMS_META = {
   collect_time: { default: 20, minimum: 0, maximum: 120, step: 5, unit: "min" },
   block_min: { default: 20, minimum: 0, maximum: 60, step: 5, unit: "min" },
   min_burn: { default: 10, minimum: 0, maximum: 30, step: 1, unit: "min" },
-  hold_flow: { default: 0, minimum: 0, maximum: 30, step: 1, unit: "min" },
   lower_below: { default: 0, minimum: 0, maximum: 2, step: 0.1, unit: "K" },
   lower_max: { default: 15, minimum: 0, maximum: 60, step: 5, unit: "min" },
   ramp_step: { default: 5, minimum: 0, maximum: 20, step: 0.5, unit: "K" },
   ramp_every: { default: 10, minimum: 1, maximum: 60, step: 1, unit: "min" },
+  fall_step: { default: 1, minimum: 0, maximum: 20, step: 0.5, unit: "K" },
+  fall_every: { default: 10, minimum: 1, maximum: 60, step: 1, unit: "min" },
 } as const satisfies Record<NumberParam, HeatSourceParamMeta>;
 
 export interface HeatSource {
@@ -646,11 +648,12 @@ export const HEAT_SOURCE_NUMBER_KEYS = [
   "collect_time",
   "block_min",
   "min_burn",
-  "hold_flow",
   "lower_below",
   "lower_max",
   "ramp_step",
   "ramp_every",
+  "fall_step",
+  "fall_every",
 ] as const satisfies readonly NumberParam[];
 export const HEAT_SOURCE_PARAMS_KEYS = [
   ...HEAT_SOURCE_NUMBER_KEYS,
