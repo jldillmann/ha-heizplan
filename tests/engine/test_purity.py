@@ -11,7 +11,13 @@ COMPONENT = Path(__file__).parents[2] / "custom_components" / "heizplan"
 
 # Modules that must not import ``homeassistant``; add new pure modules here
 # (e.g. ``heat_source/logic.py`` in phase 4).
-PURE_MODULES = ("engine.py", "models.py", "settings.py", "heat_source/logic.py")
+PURE_MODULES = (
+    "engine.py",
+    "models.py",
+    "settings.py",
+    "heat_source/logic.py",
+    "heat_source/command.py",
+)
 
 
 def homeassistant_imports(source: str) -> list[str]:
@@ -28,15 +34,16 @@ def homeassistant_imports(source: str) -> list[str]:
     return found
 
 
-def relative_imports(source: str) -> list[str]:
-    """Modules of the integration imported relatively (``from .x import y`` -> ``x.py``)."""
+def relative_imports(source: str, package: str = "") -> list[str]:
+    """Modules of the integration imported relatively (``from .x import y`` -> ``x.py``),
+    as paths from the integration's folder (``package``: folder of the importing module)."""
     found: list[str] = []
     for node in ast.walk(ast.parse(source)):
         if isinstance(node, ast.ImportFrom) and node.level == 1:
             if node.module:
-                found.append(node.module.replace(".", "/") + ".py")
+                found.append(package + node.module.replace(".", "/") + ".py")
             else:
-                found += [f"{alias.name}.py" for alias in node.names]
+                found += [f"{package}{alias.name}.py" for alias in node.names]
     return found
 
 
@@ -47,7 +54,8 @@ def test_pure_module_has_no_homeassistant_import(module: str) -> None:
     source = path.read_text(encoding="utf-8")
     assert homeassistant_imports(source) == []
     # a pure module may only use other pure modules (else it imports HA indirectly)
-    assert set(relative_imports(source)) <= set(PURE_MODULES)
+    package = module.rpartition("/")[0]
+    assert set(relative_imports(source, f"{package}/" if package else "")) <= set(PURE_MODULES)
 
 
 @pytest.mark.parametrize(

@@ -31,10 +31,12 @@ def propose(needs: list[RoomNeed], rise: UpcomingRise | None = None, **kwargs: o
     return proposal(needs, rise, NOW, **options)  # type: ignore[arg-type]
 
 
-def test_inactive_and_no_demand() -> None:
-    needs = [RoomNeed("climate.bad", 1.0, True)]
-    assert propose(needs, active=False).reason is Reason.INACTIVE
-    assert propose(needs, active=False).flow is None
+def test_master_switch_off_keeps_demand_but_not_rises_and_no_demand() -> None:
+    needs = [RoomNeed("climate.bad", 1.0, True), RoomNeed("climate.kueche", 0.5, True)]
+    off = propose(needs, active=False)
+    assert (off.reason, off.flow, off.total) == (Reason.DEMAND, 50.0, 1.5)
+    rise = UpcomingRise(NOW + timedelta(minutes=10), "climate.wohnen", 2.0)
+    assert propose([], rise, active=False).reason is Reason.NO_DEMAND
     idle = propose([RoomNeed("climate.bad", 0.2, False)])
     assert idle.reason is Reason.NO_DEMAND
     assert not idle.request
@@ -142,6 +144,8 @@ def test_spread() -> None:
     stats = burner_stats([], NOW, NOW)
     assert recommendations(stats, 5.0) == (Recommendation.LOW_SPREAD,)
     assert recommendations(stats, 12.0) == ()
+    assert recommendations(stats, 12.0, "post_run") == (Recommendation.PUMP_POSTRUN,)
+    assert recommendations(stats, 12.0, "permanent") == ()
 
 
 def test_rise_of_an_unreachable_room_is_ignored() -> None:

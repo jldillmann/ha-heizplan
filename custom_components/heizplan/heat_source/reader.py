@@ -69,6 +69,8 @@ class BoilerReader:
         self._count_since: tuple[int, datetime] | None = None
         self._heating_seen = 0
         self._missed: int | None = None
+        # asked first for every SetMode on the bus: True when it is our own echo
+        self.own_setmode: Callable[[float | None, bool], bool] | None = None
         self._unsubs: list[CALLBACK_TYPE] = []
         self._task: asyncio.Task[None] | None = None
 
@@ -161,7 +163,8 @@ class BoilerReader:
         limit_changed = False
         if key == "setmode":
             flow, blocked = value
-            self._foreign = SetModeSeen(at, flow, blocked)
+            if self.own_setmode is None or not self.own_setmode(flow, blocked):
+                self._foreign = SetModeSeen(at, flow, blocked)
         elif key == "flame" and self.value("burner", at) is not None:
             pass  # Status01 is read every 10 s; Flame counts only while it is missing
         else:
@@ -257,6 +260,10 @@ class BoilerReader:
         if hundreds is None or rest is None:
             return None
         return int(hundreds[0] + rest[0]), max(hundreds[1], rest[1])
+
+    async def async_write(self, flow: float, blocked: bool) -> bool:
+        """Hand a setpoint to the adapter (only while reading)."""
+        return self.reading and await self._adapter.async_write(flow, blocked)
 
     def device_hint(self) -> tuple[str, str] | None:
         """(platform, text in the entity ids) of the device the adapter reads from."""

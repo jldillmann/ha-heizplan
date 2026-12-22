@@ -284,6 +284,7 @@
     "recommendations",
     "spread",
     "params",
+    "control",
     "history"
   ],
   "heat_source_values": [
@@ -302,7 +303,8 @@
     "request",
     "flow",
     "rooms",
-    "kelvin"
+    "kelvin",
+    "total"
   ],
   "heat_source_foreign": [
     "at",
@@ -322,7 +324,11 @@
     "flow_base",
     "curve_slope",
     "gain",
-    "rise_lead"
+    "rise_lead",
+    "demand_min",
+    "collect_time",
+    "block_min",
+    "run_out"
   ],
   "heat_source_params_meta": {
     "flow_min": {
@@ -366,22 +372,51 @@
       "maximum": 180.0,
       "step": 5.0,
       "unit": "min"
+    },
+    "demand_min": {
+      "default": 0.0,
+      "minimum": 0.0,
+      "maximum": 3.0,
+      "step": 0.1,
+      "unit": "K"
+    },
+    "collect_time": {
+      "default": 20.0,
+      "minimum": 0.0,
+      "maximum": 120.0,
+      "step": 5.0,
+      "unit": "min"
+    },
+    "block_min": {
+      "default": 20.0,
+      "minimum": 0.0,
+      "maximum": 60.0,
+      "step": 5.0,
+      "unit": "min"
+    },
+    "run_out": {
+      "default": 5.0,
+      "minimum": 0.0,
+      "maximum": 15.0,
+      "step": 1.0,
+      "unit": "min"
     }
   },
   "heat_source_enums": {
     "mode": [
       "off",
-      "observe"
+      "observe",
+      "active"
     ],
     "reason": [
-      "inactive",
       "no_demand",
       "demand",
       "rise"
     ],
     "recommendation": [
       "short_cycling",
-      "low_spread"
+      "low_spread",
+      "pump_postrun"
     ]
   },
   "enums": {

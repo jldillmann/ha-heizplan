@@ -70,7 +70,6 @@
       "proposal_reason": {
         "default": "mdi:help-circle-outline",
         "state": {
-          "inactive": "mdi:calendar-remove",
           "no_demand": "mdi:fire-off",
           "demand": "mdi:fire",
           "rise": "mdi:thermometer-plus"
@@ -120,6 +119,16 @@
       },
       "boiler_starts_total": {
         "default": "mdi:counter"
+      },
+      "heat_source_control": {
+        "default": "mdi:radiator",
+        "state": {
+          "heating": "mdi:fire",
+          "blocked": "mdi:fire-off",
+          "waiting": "mdi:timer-sand",
+          "silent": "mdi:knob",
+          "fault": "mdi:alert"
+        }
       }
     },
     "binary_sensor": {

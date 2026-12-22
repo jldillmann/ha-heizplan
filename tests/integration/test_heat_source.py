@@ -48,6 +48,10 @@ SETUP = {
     "curve_slope": 1.0,
     "gain": 10.0,
     "rise_lead": 30.0,
+    "demand_min": 0.0,
+    "collect_time": 20.0,
+    "block_min": 20.0,
+    "run_out": 5.0,
 }
 
 
@@ -300,8 +304,8 @@ async def test_proposal_follows_the_rooms(
         "switch", "turn_off", {"entity_id": "switch.heizplan_aktiv"}, blocking=True
     )
     await hass.async_block_till_done()
-    assert control.proposal.reason is Reason.INACTIVE
-    assert control.proposal.flow is None
+    # the thermostats still heat with Heizplan off: their demand still counts
+    assert control.proposal.reason is Reason.DEMAND
 
 
 @pytest.mark.usefixtures("frozen")
@@ -845,3 +849,80 @@ async def test_boiler_sensors_without_ebusd_device(
     await control.async_set_mode(HeatSourceMode.OFF)
     await hass.async_block_till_done()
     assert hass.states.get(flow).state == "unavailable"
+
+
+async def go_active(hass: HomeAssistant, entry: MockConfigEntry) -> list[float]:
+    """Read some values, give the writer a clock of its own and switch to active."""
+    control = entry.runtime_data.heat_source
+    assert control is not None
+    for topic, value in (("FlowTemp", "40.0"), ("ReturnTemp", "38.0"), ("Flame", "off")):
+        async_fire_mqtt_message(hass, f"ebusd/bai/{topic}", value)
+    await hass.async_block_till_done()
+    clock = [1000.0]
+    control.writer._now = lambda: clock[0]  # type: ignore[method-assign]
+    await hass.services.async_call(
+        "select",
+        "select_option",
+        {"entity_id": sensor_id(hass, "select", "heat_source_mode"), "option": "active"},
+        blocking=True,
+    )
+    await hass.async_block_till_done()
+    return clock
+
+
+@pytest.mark.usefixtures("frozen", "climate_calls")
+async def test_active_sends_knows_its_echo_and_yields_to_another_controller(
+    hass: HomeAssistant, hass_storage: dict[str, Any], mqtt_mock: MqttMockHAClient
+) -> None:
+    set_climate(hass, WOHNZIMMER, current_temperature=18.0, hvac_action="heating")
+    entry = await setup_with_heat_source(hass, hass_storage)
+    control = entry.runtime_data.heat_source
+    assert control is not None
+    select = sensor_id(hass, "select", "heat_source_mode")
+    with pytest.raises(ServiceValidationError):  # nothing read yet
+        await hass.services.async_call(
+            "select", "select_option", {"entity_id": select, "option": "active"}, blocking=True
+        )
+    mqtt_mock.async_publish.reset_mock()
+    await go_active(hass, entry)
+    assert control.mode is HeatSourceMode.ACTIVE
+    # 2 K demand: 40 + 10 * 2 = 60 °C, never retained
+    assert ("ebusd/bai/SetMode/set", "auto;60.0;60;-;0;0;1;0;0;0", False) in published(mqtt_mock)
+    assert hass.states.get(sensor_id(hass, "sensor", "heat_source_control")).state == "heating"
+
+    async_fire_mqtt_message(hass, "ebusd/bai/SetMode", "auto;60.0;60.0;-;0;0;1;0;0;0")
+    await hass.async_block_till_done()
+    assert control.mode is HeatSourceMode.ACTIVE  # our echo
+    assert control.reader.foreign() is None
+
+    async_fire_mqtt_message(hass, "ebusd/bai/SetMode", "auto;0.0;60.0;-;1;0;1;0;0;0")
+    await hass.async_block_till_done()
+    assert control.mode is HeatSourceMode.OBSERVE  # someone else sends: hands off
+    assert control.writer.command is None
+    assert ir.async_get(hass).async_get_issue(DOMAIN, "heat_source_foreign") is not None
+    with pytest.raises(ServiceValidationError):  # the other controller is still there
+        await hass.services.async_call(
+            "select", "select_option", {"entity_id": select, "option": "active"}, blocking=True
+        )
+
+
+@pytest.mark.usefixtures("frozen", "climate_calls")
+async def test_active_without_echo_falls_back_to_observe(
+    hass: HomeAssistant, hass_storage: dict[str, Any], mqtt_mock: MqttMockHAClient
+) -> None:
+    set_climate(hass, WOHNZIMMER, current_temperature=18.0, hvac_action="heating")
+    entry = await setup_with_heat_source(hass, hass_storage)
+    control = entry.runtime_data.heat_source
+    assert control is not None
+    clock = await go_active(hass, entry)
+    for _ in range(3):  # ebusd drops the writes (no --accesslevel=*): no echo
+        clock[0] += 120
+        control.writer.update()
+        await hass.async_block_till_done()
+    assert control.mode is HeatSourceMode.OBSERVE
+    assert ir.async_get(hass).async_get_issue(DOMAIN, "heat_source_no_echo") is not None
+
+    # with the writes working again the user switches back; the notice goes away
+    clock = await go_active(hass, entry)
+    assert control.mode is HeatSourceMode.ACTIVE
+    assert ir.async_get(hass).async_get_issue(DOMAIN, "heat_source_no_echo") is None

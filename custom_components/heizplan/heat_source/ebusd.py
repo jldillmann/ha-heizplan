@@ -3,7 +3,10 @@
 ebusd publishes every message it reads or sees on ``<prefix>/<circuit>/<Name>``, as
 JSON with ``--mqttjson`` (``{"temp": {"value": 45.5}, ...}``) or as ``value;value;...``.
 A message on ``<prefix>/<circuit>/<Name>/get`` makes ebusd read it right away (its own
-polling reaches each value only every few minutes).
+polling reaches each value only every few minutes). ``<prefix>/<circuit>/SetMode/set``
+makes ebusd send ``SetMode`` like a room controller (needs ``--accesslevel=*``: without
+it ebusd drops the write without a word); ebusd then publishes it on
+``<prefix>/<circuit>/SetMode`` like one it saw on the bus (our echo).
 """
 
 from __future__ import annotations
@@ -190,6 +193,24 @@ class EbusdAdapter:
                 self._on_value(key, value, now)
 
         return await mqtt.async_subscribe(self.hass, f"{self.base}/+", received)
+
+    async def async_write(self, flow: float, blocked: bool) -> bool:
+        """Send ``SetMode`` in the format of the VRT 350 (heating only: hot water fields
+        as the VRT sends them); never retained."""
+        from homeassistant.components import mqtt  # noqa: PLC0415 - optional dependency
+
+        text = f"auto;{flow:.1f};60;-;{1 if blocked else 0};0;1;0;0;0"
+        try:
+            await mqtt.async_publish(
+                self.hass, f"{self.base}/{SETMODE}/set", text, qos=0, retain=False
+            )
+        except HomeAssistantError as err:
+            if not self._publish_failed:
+                _LOGGER.warning("Heizplan: cannot send SetMode to ebusd: %s", err)
+            self._publish_failed = True
+            return False
+        self._publish_failed = False
+        return True
 
     async def async_request(self, messages: tuple[str, ...]) -> None:
         """Ask ebusd to read these messages now (answers arrive as normal messages)."""

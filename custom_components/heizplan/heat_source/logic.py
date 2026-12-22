@@ -31,12 +31,12 @@ class HeatSourceMode(StrEnum):
 
     OFF = "off"  # nothing, not even reading
     OBSERVE = "observe"  # read, propose, never write
+    ACTIVE = "active"  # read, propose and send SetMode (see :mod:`.command`)
 
 
 class Reason(StrEnum):
     """Why the proposal is what it is."""
 
-    INACTIVE = "inactive"  # master switch off: no proposal
     NO_DEMAND = "no_demand"  # no room needs heat: block heating
     DEMAND = "demand"  # rooms need heat
     RISE = "rise"  # only a planned rise is coming up
@@ -47,6 +47,7 @@ class Recommendation(StrEnum):
 
     SHORT_CYCLING = "short_cycling"  # many short burner runs: lower the part load (d.00)
     LOW_SPREAD = "low_spread"  # flow and return close together: a lower flow is enough
+    PUMP_POSTRUN = "pump_postrun"  # pump only with the burner (d.18 = 0): set it to run on
 
 
 class ParamSpec(NamedTuple):
@@ -68,6 +69,11 @@ PARAMS: Final[dict[str, ParamSpec]] = {
     "curve_slope": ParamSpec(1.0, 0.2, 3.0, 0.1, "K/K"),  # K flow per K outdoor below 20 °C
     "gain": ParamSpec(10.0, 0.0, 30.0, 0.5, "K/K"),  # K flow per K demand of the neediest room
     "rise_lead": ParamSpec(30.0, 0.0, 180.0, 5.0, "min"),  # before a planned rise
+    # active control (see .command): when heating is released and how long it stays
+    "demand_min": ParamSpec(0.0, 0.0, 3.0, 0.1, "K"),  # summed demand; 0: Better Thermostat
+    "collect_time": ParamSpec(20.0, 0.0, 120.0, 5.0, "min"),  # then below demand_min too
+    "block_min": ParamSpec(20.0, 0.0, 60.0, 5.0, "min"),  # blocked at least after heating
+    "run_out": ParamSpec(5.0, 0.0, 15.0, 1.0, "min"),  # let a burning flame finish
 }
 
 
@@ -88,6 +94,10 @@ class FlowParams:
     curve_slope: float = PARAMS["curve_slope"].default
     gain: float = PARAMS["gain"].default
     rise_lead: float = PARAMS["rise_lead"].default
+    demand_min: float = PARAMS["demand_min"].default
+    collect_time: float = PARAMS["collect_time"].default
+    block_min: float = PARAMS["block_min"].default
+    run_out: float = PARAMS["run_out"].default
 
     @classmethod
     def from_dict(cls, data: Mapping[str, Any]) -> FlowParams:
@@ -134,6 +144,7 @@ class Proposal:
     flow: float | None = None  # °C; None: block heating (or no proposal)
     rooms: tuple[str, ...] = ()  # driving rooms, neediest first
     kelvin: float = 0.0  # demand of the neediest room
+    total: float = 0.0  # summed demand of the driving rooms
 
     @property
     def request(self) -> bool:
@@ -147,6 +158,7 @@ class Proposal:
             "flow": self.flow,
             "rooms": list(self.rooms),
             "kelvin": round(self.kelvin, 2),
+            "total": round(self.total, 2),
         }
 
 
@@ -174,15 +186,16 @@ def proposal(
     params: FlowParams,
     flowset_max: float | None = None,
 ) -> Proposal:
-    """The flow Heizplan proposes (``docs/plan.md``, "Vorschlag")."""
-    if not active:
-        return Proposal(Reason.INACTIVE)
+    """The flow Heizplan proposes (``docs/plan.md``, "Vorschlag"). With the master switch
+    off (``active`` False) the thermostats still heat, so their demand still counts; only
+    planned rises do not."""
     needs = list(needs)
     driving = {n.entity_id: max(0.0, n.kelvin) for n in needs if n.needed and n.online}
     offline = {n.entity_id for n in needs if not n.online}
     reason = Reason.DEMAND
     if (
-        rise is not None
+        active
+        and rise is not None
         and rise.entity_id not in offline
         and timedelta(0) <= rise.at - now <= timedelta(minutes=params.rise_lead)
     ):
@@ -197,7 +210,7 @@ def proposal(
     high = flow_limit(params, flowset_max)
     low = min(params.flow_min, high)
     flow = min(high, max(low, base_flow(params, outdoor) + params.gain * kelvin))
-    return Proposal(reason, round(flow * 2) / 2, rooms, kelvin)
+    return Proposal(reason, round(flow * 2) / 2, rooms, kelvin, sum(driving.values()))
 
 
 def knob_limit(flow_desired: float | None, external_min: float | None) -> float | None:
@@ -258,9 +271,13 @@ def mean_spread(samples: Iterable[tuple[float | None, float | None, bool | None]
     return fmean(spreads) if len(spreads) >= SPREAD_MIN_SAMPLES else None
 
 
-def recommendations(stats: BurnerStats, spread: float | None) -> tuple[Recommendation, ...]:
+def recommendations(
+    stats: BurnerStats, spread: float | None, pump_mode: str | None = None
+) -> tuple[Recommendation, ...]:
     """Advice from what was observed (only with enough data)."""
     found: list[Recommendation] = []
+    if pump_mode is not None and pump_mode.lower() in ("post_run", "0"):
+        found.append(Recommendation.PUMP_POSTRUN)
     if (
         stats.hours_observed >= CYCLING_MIN_HOURS
         and stats.starts >= CYCLING_MIN_RUNS

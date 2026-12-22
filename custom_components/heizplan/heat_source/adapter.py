@@ -18,7 +18,7 @@ from .ebusd import EbusdAdapter, ValueCallback
 
 
 class HeatSourceAdapter(Protocol):
-    """Reads (and from 1.3 writes) one heat source."""
+    """Reads and writes one heat source."""
 
     @property
     def poll(self) -> Mapping[timedelta, tuple[str, ...]]:
@@ -38,6 +38,10 @@ class HeatSourceAdapter(Protocol):
 
     async def async_request(self, messages: tuple[str, ...]) -> None:
         """Ask for these values now (they arrive through the value callback)."""
+
+    async def async_write(self, flow: float, blocked: bool) -> bool:
+        """Give the heat source a flow setpoint or block heating; True when handed over
+        (whether it reached the heat source shows by the echo, ``setmode`` values)."""
 
 
 type AdapterFactory = Callable[[HomeAssistant, Mapping[str, Any], ValueCallback], HeatSourceAdapter]

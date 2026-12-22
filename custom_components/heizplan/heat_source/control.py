@@ -1,11 +1,13 @@
-"""Heat source component: reads the boiler and proposes a flow (mode *observe*).
+"""Heat source component: reads the boiler, proposes a flow and, in *active*, sends it.
 
 Only part of the runtime when the config subentry "Therme" exists. In mode *off* it
 neither reads nor writes. In *observe* its :class:`.reader.BoilerReader` reads through
 the adapter, the component recomputes the proposal (:func:`.logic.proposal`) when the
 rooms, the outdoor temperature, d.71 or the flow parameters change and at the start of
 a planned rise's lead time, and tells the listeners ``ChangeKind.HEAT_SOURCE`` (new
-values at most every 30 s). It never writes to the boiler (that comes with *active*).
+values at most every 30 s). In *active* its :class:`.writer.BoilerWriter` sends the
+proposal as ``SetMode``; when writing does not work or another controller sends, the
+component falls back to *observe* with a repair issue and a notification.
 """
 
 from __future__ import annotations
@@ -23,10 +25,17 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.util import dt as dt_util
 
-from ..const import DOMAIN, ISSUE_HEAT_SOURCE_MQTT
+from ..const import (
+    DOMAIN,
+    ISSUE_HEAT_SOURCE_FOREIGN,
+    ISSUE_HEAT_SOURCE_MQTT,
+    ISSUE_HEAT_SOURCE_NO_ECHO,
+)
 from ..issues import set_issue
-from ..runtime import ChangeKind, ComponentBase, outdoor_temperature
+from ..notifier import Notice
+from ..runtime import ChangeKind, ComponentBase, outdoor_temperature, service_error
 from . import logic
+from .command import Command
 from .logic import (
     BoilerValues,
     FlowParams,
@@ -37,6 +46,7 @@ from .logic import (
     UpcomingRise,
 )
 from .reader import BoilerReader
+from .writer import BoilerWriter, WriteFailure
 
 if TYPE_CHECKING:
     from ..coordinator import HeizplanCoordinator
@@ -75,6 +85,7 @@ class HeatSourceSnapshot:
     recommendations: tuple[logic.Recommendation, ...]
     spread: float | None
     params: FlowParams
+    command: Command | None = None  # what the active control does now
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -97,6 +108,16 @@ class HeatSourceSnapshot:
             "recommendations": [str(r) for r in self.recommendations],
             "spread": round(self.spread, 1) if self.spread is not None else None,
             "params": self.params.as_dict(),
+            "control": (
+                {
+                    "status": str(self.command.status),
+                    "why": str(self.command.why),
+                    "flow": self.command.flow,
+                    "blocked": self.command.blocked,
+                }
+                if self.command
+                else None
+            ),
             # Kept empty for one release so a cached 1.2.x card still renders
             # (it maps over this list); remove in 1.4.
             "history": [],
@@ -117,6 +138,7 @@ class HeatSourceControl(ComponentBase):
         except ValueError:
             self.mode = HeatSourceMode.OFF
         self.reader = BoilerReader(self, data, self._on_values, self._on_missing)
+        self.writer = BoilerWriter(self, coordinator, self.reader, self._on_write_failure)
         self._rise_timer = self.timer(lambda _now: self._recompute())
         self._notify_timer = self.timer(lambda _now: self._notify())
         self._unsub_outdoor: CALLBACK_TYPE | None = None
@@ -139,8 +161,11 @@ class HeatSourceControl(ComponentBase):
         self._follow_outdoor()
         if self.mode is not HeatSourceMode.OFF:
             self.reader.start()
+        if self.mode is HeatSourceMode.ACTIVE:
+            self.writer.start(self.proposal, self.params)
 
     def on_stop(self) -> None:
+        self.writer.stop()
         self.reader.stop()
         self._notify_timer.cancel()
         if self._unsub_outdoor is not None:
@@ -178,9 +203,17 @@ class HeatSourceControl(ComponentBase):
     # ------------------------------------------------------------------
 
     async def async_set_mode(self, mode: HeatSourceMode) -> None:
-        """Switch the mode at once (persisted in the subentry, no reload)."""
+        """Switch the mode at once (persisted in the subentry, no reload). *Active* needs
+        the boiler read and no other controller sending (``heat_source_not_ready``)."""
         if mode is self.mode:
             return
+        if mode is HeatSourceMode.ACTIVE:
+            if self.mode is not HeatSourceMode.OBSERVE or not self.reader.connected():
+                raise service_error("heat_source_not_read")
+            if self.reader.foreign() is not None:
+                raise service_error("heat_source_foreign")
+            for issue in (ISSUE_HEAT_SOURCE_NO_ECHO, ISSUE_HEAT_SOURCE_FOREIGN):
+                set_issue(self.hass, issue, False)
         entry = self.coordinator.entry
         subentry = entry.subentries.get(self.subentry_id)
         if subentry is not None:
@@ -189,6 +222,8 @@ class HeatSourceControl(ComponentBase):
             )
         self.mode = mode
         self.coordinator.history.add(None, "heat_source_mode", mode=str(mode))
+        if mode is not HeatSourceMode.ACTIVE:
+            self.writer.stop()
         if mode is HeatSourceMode.OFF:
             self.reader.stop()
             self._notify_timer.cancel()
@@ -196,7 +231,22 @@ class HeatSourceControl(ComponentBase):
         else:
             self.reader.start()
         self._recompute()
+        if mode is HeatSourceMode.ACTIVE:
+            self.writer.start(self.proposal, self.params)
         self._notify()
+
+    @callback
+    def _on_write_failure(self, failure: str) -> None:
+        """Writing does not work or another controller sends: back to *observe*."""
+        set_issue(self.hass, f"heat_source_{failure}", True)
+        title, message = _FAILURE_TEXT[WriteFailure(failure)]
+        notifier = self.coordinator.notifications.notifier
+        self.spawn(
+            notifier.async_send(Notice(None, "heat_source", title, message, "heizplan_therme")),
+            "heizplan heat source notice",
+            background=True,
+        )
+        self.spawn(self.async_set_mode(HeatSourceMode.OBSERVE), "heizplan heat source observe")
 
     # ------------------------------------------------------------------
     # flow parameters
@@ -230,6 +280,7 @@ class HeatSourceControl(ComponentBase):
             self._link_attempts = LINK_ATTEMPTS if self._link_device() else self._link_attempts + 1
         if limit_changed:
             self._recompute()
+        self.writer.update()
         if at_once:
             self._notify()
         elif not self._notify_timer.armed:
@@ -273,6 +324,8 @@ class HeatSourceControl(ComponentBase):
         if proposal != self.proposal:
             self.proposal = proposal
             self._notify()
+        if proposal is not None:
+            self.writer.update(proposal, self.params)
 
     def _link_device(self) -> bool:
         """Show the device of the adapter (e.g. ebusd's MQTT device) as "connected via".
@@ -325,7 +378,24 @@ class HeatSourceControl(ComponentBase):
             proposal=self.proposal,
             foreign=reader.foreign(now),
             stats=stats,
-            recommendations=logic.recommendations(stats, spread),
+            recommendations=logic.recommendations(
+                stats, spread, self.reader.device().get("pump_mode")
+            ),
             spread=spread,
             params=self.params,
+            command=self.writer.command,
         )
+
+
+_FAILURE_TEXT: Final = {
+    WriteFailure.NO_ECHO: (
+        "🔥 Therme: Heizplan steuert nicht mehr",
+        "ebusd hat die Vorgaben nicht an die Therme gesendet (fehlt --accesslevel=*?). "
+        "Heizplan beobachtet nur noch; die Therme folgt in einigen Minuten ihrem Drehknopf.",
+    ),
+    WriteFailure.FOREIGN: (
+        "🔥 Therme: anderer Regler erkannt",
+        "Ein anderer Regler (z. B. der VRT 350) sendet Vorgaben an die Therme. "
+        "Heizplan steuert nicht mehr und beobachtet nur noch.",
+    ),
+}
