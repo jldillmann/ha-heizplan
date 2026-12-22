@@ -7,6 +7,11 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 
 ## [Unreleased]
 
+### Hinzugefügt
+
+- Therme: eigene Sensoren für Vorlauf, Rücklauf, Spreizung, Modulation (nur bei brennender Flamme), Wasserdruck sowie als Diagnose Vorlauf-Soll der Therme, Vorlauf-Vorgabe des Raumreglers, Statusnummer, Teillast (d.00), Sperrzeit (d.02), max. Vorlauf (d.71), Brennerstunden und Brennerstarts gesamt.
+- Das Gerät „Therme“ zeigt das MQTT-Gerät von ebusd als „Verbunden über“.
+
 ### Behoben
 
 - Heizdauer: Konnte der Verlauf nicht gelesen werden, fragte die Karte ununterbrochen erneut an. Jetzt versucht sie es erst nach 10 Minuten wieder.
