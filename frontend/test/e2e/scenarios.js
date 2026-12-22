@@ -29,18 +29,38 @@ function heatSourceFixture(hass, STATE) {
     translation_key: "heat_source_mode",
   };
   const now = Date.parse("2026-12-10T10:30:00+01:00");
-  const history = Array.from({ length: 120 }, (_, i) => {
-    const flame = i % 20 < 7;
-    const flow = Math.round((42 + (flame ? (i % 20) * 1.4 : 9 - (i % 20) * 0.4)) * 10) / 10;
-    return {
-      at: new Date(now - (119 - i) * 120000).toISOString(),
-      flow,
-      return: flow - (flame ? 6 : 3),
-      flame,
-      proposal: i > 30 && i < 50 ? null : i < 80 ? 46 : 50,
-      foreign: i < 60 ? 55 : 52,
+  // the sensors of the device "Therme": [domain, translation key, entity id, live state]
+  for (const [domain, key, name, state] of [
+    ["sensor", "boiler_flow", "vorlauf", "48.5"],
+    ["sensor", "boiler_return", "rucklauf", "42.0"],
+    ["sensor", "boiler_spread", "spreizung", "6.5"],
+    ["sensor", "boiler_modulation", "modulation", "38"],
+    ["sensor", "boiler_pressure", "wasserdruck", "1.4"],
+    ["sensor", "boiler_flow_desired", "vorlauf_soll", "50.0"],
+    ["sensor", "boiler_state", "status", "4"],
+    ["sensor", "boiler_partload", "teillast", "10.5"],
+    ["sensor", "boiler_block_time", "sperrzeit", "20"],
+    ["sensor", "boiler_flow_max", "max_vorlauf", "75"],
+    ["sensor", "boiler_burner_hours", "brennerstunden", "8421"],
+    ["sensor", "boiler_starts_total", "starts_gesamt", "30567"],
+    ["sensor", "flow_proposal", "vorlauf_vorschlag", "50.0"],
+    ["sensor", "controller_flow", "raumregler", "55.0"],
+    ["sensor", "burner_starts", "brennerstarts", "14"],
+    ["sensor", "burner_run_time", "laufzeit", "3.8"],
+    ["binary_sensor", "burner", "brenner", "on"],
+    ["binary_sensor", "heat_source_pump", "pumpe", "on"],
+  ]) {
+    const entity_id = `${domain}.therme_${name}`;
+    const changed = new Date(now - 10000).toISOString();
+    hass.entities[entity_id] = { entity_id, platform: "heizplan", translation_key: key };
+    hass.states[entity_id] = {
+      entity_id,
+      state,
+      attributes: {},
+      last_changed: changed,
+      last_updated: changed,
     };
-  });
+  }
   STATE.heat_source = {
     mode: "observe",
     connected: true,
@@ -77,7 +97,6 @@ function heatSourceFixture(hass, STATE) {
     recommendations: ["short_cycling", "low_spread"],
     spread: 6,
     params: { flow_min: 30, flow_max: 60, flow_base: 40, curve_slope: 1, gain: 10, rise_lead: 30 },
-    history,
   };
 }
 /** A running absence (Skiurlaub until Mon 18:00): Badezimmer 18 °C, Wohnzimmer 16 °C, both lowered. */
@@ -129,16 +148,6 @@ function absenceFixture(hass, STATE) {
  */
 function overviewFixture(hass, STATE) {
   heatSourceFixture(hass, STATE);
-  hass.entities["binary_sensor.therme_brenner"] = {
-    entity_id: "binary_sensor.therme_brenner",
-    platform: "heizplan",
-    translation_key: "burner",
-  };
-  hass.states["binary_sensor.therme_brenner"] = {
-    entity_id: "binary_sensor.therme_brenner",
-    state: "on",
-    attributes: {},
-  };
   hass.states["sensor.aussen"] = { entity_id: "sensor.aussen", state: "3.0", attributes: {} };
   STATE.settings = { ...STATE.settings, outdoor_sensor: "sensor.aussen" };
   STATE.overrides = {};
@@ -181,6 +190,12 @@ export function scenario(s, hass, STATE) {
       overviewFixture(hass, STATE);
       for (let i = 0; i < 5; i++)
         addRoom(hass, STATE, `climate.r${i}`, `Zimmer ${i + 1} mit einem sehr langen Namen`);
+      break;
+    case "heat-source-bare":
+      // all sensors of the boiler disabled
+      heatSourceFixture(hass, STATE);
+      for (const id of Object.keys(hass.entities))
+        if (/^(binary_)?sensor\.therme_/.test(id)) delete hass.entities[id];
       break;
     case "heat-source":
       heatSourceFixture(hass, STATE);

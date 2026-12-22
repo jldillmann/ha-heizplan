@@ -46,7 +46,7 @@ Die Karte liest ihre Daten über die WebSocket-Befehle `heizplan/state` und `hei
 
 ### Übersicht (`custom:heizplan-overview-card`)
 
-Die erste Ansicht des Dashboards „Heizung“ zeigt nur, was gerade passiert: Außentemperatur, Zustand von Heizplan und Therme und den nächsten Wechsel, je Raum mit Plan Ist- und Solltemperatur und Status (heizt, Soll erreicht, Fenster offen, offline …). Mit eingerichteter Therme kommen die Brennerläufe der letzten 12 Stunden (aus dem Verlauf von Home Assistant), Vorlauf, Rücklauf, Modulation und Spreizung sowie die Rohrleitungen zu den Räumen dazu; sie bewegen sich nur, wenn geheizt wird. Ein Tipp auf einen Raum öffnet den Dialog seines Thermostats. Die Karte lässt sich auch in eigene Dashboards einfügen, am besten in eine Ansicht über die ganze Breite (`type: panel`).
+Die erste Ansicht des Dashboards „Heizung“ zeigt nur, was gerade passiert: Außentemperatur, Zustand von Heizplan und Therme und den nächsten Wechsel, je Raum mit Plan Ist- und Solltemperatur und Status (heizt, Soll erreicht, Fenster offen, offline …). Mit eingerichteter Therme kommen die Brennerläufe der letzten 12 Stunden (aus dem Verlauf von Home Assistant), Vorlauf, Rücklauf, Modulation und Spreizung sowie die Rohrleitungen zu den Räumen dazu; sie bewegen sich nur, wenn geheizt wird. Ein Tipp auf einen Raum öffnet den Dialog seines Thermostats, ein Tipp auf die Therme den des Vorlaufs. Die Karte lässt sich auch in eigene Dashboards einfügen, am besten in eine Ansicht über die ganze Breite (`type: panel`).
 
 ## Therme (ab 1.2, Beobachten)
 
@@ -63,7 +63,7 @@ Heizplan kann die Therme über [ebusd](https://github.com/john30/ebusd) mitlesen
 
 **Vorlauf-Parameter ändern:** Administratoren öffnen mit dem Zahnrad in der Thermen-Karte ein Formular für „Vorlauf mindestens“, „Vorlauf höchstens“, Grundwert, Steigung der Heizkurve, Zuschlag je Kelvin Raumbedarf und Vorlaufzeit vor geplantem Anstieg. Gespeichert wird nur, was geändert wurde; die Werte gelten sofort, ohne Neuladen. In Automationen geht dasselbe mit der Aktion `heizplan.set_heat_source_params` (nur Administratoren, alle Felder optional). Die ⓘ-Knöpfe der Karte erklären die Begriffe.
 
-**Anzeige:** Das Dashboard „Heizung“ bekommt die Ansicht „Therme“ (nach dem Einrichten die Seite neu laden). Sie zeigt die Karte `custom:heizplan-heat-source-card`, die sich auch in eigene Dashboards einfügen lässt: Vorschlag neben der Vorgabe des Raumreglers, aktuelle Werte, Verlauf der letzten 4 Stunden, Brennerstatistik, Einstellungen der Therme (nur gelesen) und Empfehlungen. Statistik und Verlauf beginnen nach einem Neustart von Home Assistant neu.
+**Anzeige:** Das Dashboard „Heizung“ bekommt die Ansicht „Therme“ (nach dem Einrichten die Seite neu laden). Sie zeigt die Karte `custom:heizplan-heat-source-card`, die sich auch in eigene Dashboards einfügen lässt: Vorschlag neben der Vorgabe des Raumreglers, aktuelle Werte, Verlauf der letzten 4, 12 oder 24 Stunden (aus dem Verlauf von Home Assistant), Brennerstatistik, Einstellungen der Therme (nur gelesen) und Empfehlungen. Ein Tipp auf einen Wert öffnet seine Entität. Die Statistik beginnt nach einem Neustart von Home Assistant neu.
 
 ## Entitäten und Aktionen
 

@@ -202,6 +202,35 @@ export const STATE = {
   },
 };
 
+/**
+ * The sensors of the boiler between `start` and `end`, a row per change: the burner
+ * runs 14 of every 40 minutes, no proposal from 09:00 to 09:30 (UTC+1).
+ */
+function boilerHistory(ids, start, end) {
+  const sample = (t) => {
+    const phase = Math.floor(t / 120000) % 20;
+    const flame = phase < 7;
+    const flow = Math.round((42 + (flame ? phase * 1.4 : 9 - phase * 0.4)) * 10) / 10;
+    const block = t >= Date.parse("2026-12-10T08:00:00Z") && t < Date.parse("2026-12-10T08:30:00Z");
+    return {
+      vorlauf: String(flow),
+      rucklauf: String(flow - (flame ? 6 : 3)),
+      vorlauf_vorschlag: block ? "unknown" : t < end - 3600000 ? "46" : "50",
+      raumregler: t < end - 2 * 3600000 ? "52" : "55",
+      brenner: flame ? "on" : "off",
+    };
+  };
+  const result = Object.fromEntries(ids.map((id) => [id, []]));
+  for (let t = start; t < end; t += 120000) {
+    const values = sample(t);
+    for (const id of ids) {
+      const s = values[id.split("therme_")[1]];
+      if (result[id].at(-1)?.s !== s) result[id].push({ s, lu: t / 1000 });
+    }
+  }
+  return result;
+}
+
 /** 12 h of the burner: 14 runs, unavailable for a while, on at the end. */
 function burnerHistory(start) {
   const rows = [{ s: "off", lu: start / 1000 }];
@@ -319,6 +348,9 @@ export function createHass(onChange) {
       if (message.type === "history/history_during_period") {
         const id = message.entity_ids[0];
         const start = Date.parse(message.start_time);
+        // the curve of the boiler card asks for several sensors at once
+        if (message.entity_ids.length > 1)
+          return boilerHistory(message.entity_ids, start, Date.parse(message.end_time));
         if (id.startsWith("binary_sensor.")) return { [id]: burnerHistory(start) };
         // a plausible week: Soll steps of the plan, Ist follows it slowly, heating after each rise
         const rows = [];

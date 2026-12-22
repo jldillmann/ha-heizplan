@@ -33,7 +33,7 @@ test("observe mode shows proposal, values, chart and recommendations", async ({ 
   await expect(card.getByText("Der Brenner taktet")).toBeVisible();
   await expect(card.locator("path.hflow")).toHaveCount(1);
   await expect(card.locator("path.hproposal")).toHaveCount(2);
-  await expect(card.locator("rect.hflame")).toHaveCount(6);
+  await expect(card.locator("rect.hflame")).toHaveCount(7);
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
@@ -122,4 +122,66 @@ test("info buttons explain the terms", async ({ page }) => {
   await expect(note).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(note).toBeHidden();
+});
+
+/** The history requests of the curve and the entities whose dialog was opened. */
+const calls = (page: Page): Promise<{ type?: string; entityId?: string; start_time?: string }[]> =>
+  page.evaluate(() => (window as unknown as { hass: { calls: object[] } }).hass.calls);
+
+test("the curve comes from the Home Assistant history, 4, 12 or 24 hours", async ({ page }) => {
+  await open(page, "heat-source");
+  const card = page.locator("heizplan-heat-source-card");
+  const chart = card.locator("svg.csvg");
+  await expect(chart).toHaveAttribute("aria-label", /letzten 4 Stunden/);
+  await expect(card.locator("path.hreturn")).toHaveCount(1);
+  await expect(card.locator("path.hforeign")).toHaveCount(1);
+  await expect(card.getByRole("button", { name: "4 h", exact: true })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  const runs = await card.locator("rect.hflame").count();
+
+  await card.getByRole("button", { name: "24 h", exact: true }).click();
+  await expect(chart).toHaveAttribute("aria-label", /letzten 24 Stunden/);
+  await expect.poll(() => card.locator("rect.hflame").count()).toBeGreaterThan(runs * 4);
+  const hours = (await calls(page))
+    .filter((c) => c.type === "history/history_during_period")
+    .map((c) => (NOW.getTime() - Date.parse(c.start_time ?? "")) / 3600000);
+  expect(hours).toEqual([4, 24]);
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+    ),
+  ).toBe(true);
+});
+
+test("tapping a value opens its entity, also with the keyboard", async ({ page }) => {
+  await open(page, "heat-source");
+  const card = page.locator("heizplan-heat-source-card");
+  await card.getByRole("button", { name: "Vorlauf: 48,5 °C" }).click();
+  await card.getByRole("button", { name: "Teillast d.00: 10,5 kW" }).press("Enter");
+  await card.getByRole("button", { name: "Vorschlag: Vorlauf 50,0 °C" }).click();
+  await card.getByRole("button", { name: "Raumregler: 55,0 °C" }).click();
+  await card.getByRole("button", { name: "Brennerstarts (24 h): 14" }).click();
+  await card.getByRole("button", { name: "Mittlere Laufzeit (24 h): 3,8 min" }).click();
+  // no entity for the pump mode
+  await expect(card.getByRole("button", { name: /^Pumpe:/ })).toHaveCount(0);
+  const opened = (await calls(page)).filter((c) => c.type === "more-info").map((c) => c.entityId);
+  expect(opened).toEqual([
+    "sensor.therme_vorlauf",
+    "sensor.therme_teillast",
+    "sensor.therme_vorlauf_vorschlag",
+    "sensor.therme_raumregler",
+    "sensor.therme_brennerstarts",
+    "sensor.therme_laufzeit",
+  ]);
+});
+
+test("without the sensors of the boiler: a hint and plain values", async ({ page }) => {
+  await open(page, "heat-source-bare");
+  const card = page.locator("heizplan-heat-source-card");
+  await expect(card.getByText("Kein Verlauf verfügbar")).toBeVisible();
+  await expect(card.getByText("48,5 °C")).toBeVisible();
+  await expect(card.locator("button.value")).toHaveCount(0);
+  await expect(card.locator("svg.csvg")).toHaveCount(0);
 });

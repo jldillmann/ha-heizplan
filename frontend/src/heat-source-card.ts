@@ -8,11 +8,13 @@ import { css, html, LitElement, nothing, svg, type PropertyValues, type Template
 import { errorText, HeizplanApi, isCompatible } from "./api";
 import { yAxis } from "./chart-data";
 import { pathOf } from "./chart-element";
-import { icon } from "./components";
+import { icon, moreInfo } from "./components";
 import { heizplanEntity, roomName } from "./entities";
 import { fmt } from "./format";
 import type { HomeAssistant } from "./hass";
+import { HistoryLoader } from "./history-loader";
 import {
+  CURVE_ENTITIES,
   foreignText,
   heatChartData,
   INFO,
@@ -21,10 +23,13 @@ import {
   paramChanges,
   paramDraft,
   proposalText,
+  RANGES,
   recommendationText,
   withUnit,
   type InfoKey,
+  type CurveEntities,
   type ParamDraft,
+  type Range,
   type Series,
 } from "./heat-source-data";
 import { renderMismatch } from "./notices";
@@ -52,6 +57,8 @@ const SERIES: { id: Series; label: string }[] = [
   { id: "proposal", label: "Vorschlag" },
   { id: "foreign", label: "Raumregler" },
 ];
+
+type EntityOf = (domain: string, translationKey: string) => string | undefined;
 
 const styles = css`
   ha-card {
@@ -89,6 +96,35 @@ const styles = css`
   dd {
     margin: 0;
     font-weight: 600;
+  }
+  .value {
+    /* a larger target that does not move the value */
+    padding: 6px 0;
+    margin: -6px 0;
+    min-width: var(--hp-touch);
+    text-align: left;
+    font-weight: inherit;
+  }
+  .value:hover {
+    text-decoration: underline;
+  }
+  .value:focus-visible {
+    outline: 2px solid var(--hp-primary);
+  }
+  .vhead {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin: 16px 0 6px;
+  }
+  .vhead h3,
+  .vhead .seg-ctl {
+    margin: 0;
+  }
+  .vhead .seg-ctl button {
+    white-space: nowrap;
   }
   ul {
     margin: 0;
@@ -215,6 +251,7 @@ export class HeizplanHeatSourceCard extends LitElement {
       connectionError: { state: true },
       error: { state: true },
       form: { state: true },
+      range: { state: true },
     };
   }
 
@@ -224,6 +261,14 @@ export class HeizplanHeatSourceCard extends LitElement {
   width = 360;
   connectionError: string | null = null;
   error: string | null = null;
+  /** hours of the curve, remembered as long as the card lives */
+  range: Range = 4;
+  private readonly history = new HistoryLoader(this);
+  private signature: unknown[] = [];
+  private lookup?: {
+    registry: HomeAssistant["entities"];
+    entries: Parameters<typeof heizplanEntity>[0];
+  };
   /** the open form of the flow parameters: the values it was opened with and the inputs */
   form: {
     initial: HeatSourceParams;
@@ -235,6 +280,8 @@ export class HeizplanHeatSourceCard extends LitElement {
   private readonly api = new HeizplanApi(() => this.hass as HomeAssistant);
   private readonly store = new HeizplanStoreController(this, {
     heatSource: true,
+    // the time axis moves and the history is refreshed
+    clock: true,
     onResize: (entries) => {
       const w = entries[0]?.contentRect.width;
       if (w && Math.abs(w - this.width) > 1) this.width = w;
@@ -264,8 +311,56 @@ export class HeizplanHeatSourceCard extends LitElement {
 
   protected override shouldUpdate(changed: PropertyValues): boolean {
     if (this.store.hassUpdate(changed)) return true;
-    // only room names come from hass: the integration's updates are frequent enough for them
-    return !(changed.size === 1 && changed.has("hass") && this.data);
+    if (changed.size !== 1 || !changed.has("hass") || !this.data) return true;
+    // besides the curve only room names come from hass: the integration's updates are
+    // frequent enough for them
+    return this.currentSignature().some((s, i) => s !== this.signature[i]);
+  }
+
+  /** The registry and the states of the curve. */
+  private currentSignature(): unknown[] {
+    const curve = this.curveEntities();
+    return [
+      this.hass?.entities,
+      ...Object.keys(CURVE_ENTITIES).map((key) => {
+        const entity = curve[key as keyof CurveEntities];
+        return entity ? this.hass?.states[entity] : undefined;
+      }),
+    ];
+  }
+
+  protected override updated(): void {
+    this.signature = this.currentSignature();
+    const hass = this.hass;
+    const source = this.data && isCompatible(this.data) ? this.data.heat_source : undefined;
+    if (!hass || !source || source.mode === "off") return;
+    const curve = this.curveEntities();
+    const ids = Object.values(curve);
+    if (ids.length)
+      this.history.ensure(
+        hass,
+        ids,
+        this.range * HOUR,
+        curve.flame ? hass.states[curve.flame]?.state : undefined,
+      );
+  }
+
+  private readonly entityOf: EntityOf = (domain, translationKey) => {
+    const registry = this.hass?.entities;
+    if (!registry) return undefined;
+    // searched once per registry, not for every value of every render
+    if (this.lookup?.registry !== registry)
+      this.lookup = { registry, entries: Object.values(registry) };
+    return heizplanEntity(this.lookup.entries, domain, translationKey);
+  };
+
+  private curveEntities(): CurveEntities {
+    const curve: CurveEntities = {};
+    for (const [key, [domain, translationKey]] of Object.entries(CURVE_ENTITIES)) {
+      const entity = this.entityOf(domain, translationKey);
+      if (entity) curve[key as keyof CurveEntities] = entity;
+    }
+    return curve;
   }
 
   protected override render(): TemplateResult {
@@ -375,8 +470,8 @@ export class HeizplanHeatSourceCard extends LitElement {
       </div>`;
     if (source.mode === "off")
       return html`<div class="sub">Heizplan liest und steuert die Therme nicht.</div>`;
-    return html`${this.renderProposal(source)}${renderValues(source)}
-    ${this.renderChart(source)}${renderStats(source)}${renderDevice(source)}
+    return html`${this.renderProposal(source)}${renderValues(source, this.entityOf)}
+    ${this.renderChart()}${renderStats(source, this.entityOf)}${renderDevice(source, this.entityOf)}
     ${
       source.recommendations.length
         ? html`<h3>Empfehlungen</h3>
@@ -455,7 +550,10 @@ export class HeizplanHeatSourceCard extends LitElement {
     const proposal = source.proposal;
     const rooms = hass && proposal ? proposal.rooms.map((e) => roomName(hass, e)) : [];
     return html`<div class="proposal">
-      <div class="big">${proposalText(proposal)} ${info("proposal")}</div>
+      <div class="big">
+        ${valueButton(proposalText(proposal), this.entityOf("sensor", "flow_proposal"))}
+        ${info("proposal")}
+      </div>
       ${
         rooms.length
           ? html`<div class="sub">
@@ -463,13 +561,53 @@ export class HeizplanHeatSourceCard extends LitElement {
             </div>`
           : nothing
       }
-      <div>${foreignText(source.foreign)} ${info("foreign")}</div>
+      <div>
+        ${valueButton(foreignText(source.foreign), this.entityOf("sensor", "controller_flow"))}
+        ${info("foreign")}
+      </div>
     </div>`;
   }
 
-  private renderChart(source: HeatSource): TemplateResult {
-    const data = heatChartData(source.history, Date.now());
-    const { from, to } = data;
+  private renderChart(): TemplateResult {
+    const curve = this.curveEntities();
+    const head = html`<div class="vhead">
+      <h3>Verlauf</h3>
+      <div class="seg-ctl" role="group" aria-label="Zeitraum des Verlaufs">
+        ${Object.keys(RANGES).map((key) => {
+          const range = Number(key) as Range;
+          return html`<button
+            type="button"
+            class=${this.range === range ? "on" : ""}
+            aria-pressed=${this.range === range ? "true" : "false"}
+            @click=${() => {
+              this.range = range;
+            }}
+          >
+            ${range} h
+          </button>`;
+        })}
+      </div>
+    </div>`;
+    const history = this.history.data;
+    const hint = !Object.keys(curve).length
+      ? "Kein Verlauf verfügbar"
+      : !history
+        ? "Lädt …"
+        : history.rows
+          ? null
+          : "Verlauf nicht verfügbar";
+    if (hint !== null || !history?.rows)
+      return html`${head}
+        <div class="sub">${hint}</div>`;
+    const to = Date.now();
+    const data = heatChartData(
+      curve,
+      history.rows,
+      this.hass?.states ?? {},
+      to - this.range * HOUR,
+      to,
+    );
+    const { from } = data;
     const W = Math.max(260, this.width - 34);
     const plotW = W - PAD.left - PAD.right;
     const plotH = CHART_HEIGHT - PAD.top - PAD.bottom;
@@ -480,8 +618,11 @@ export class HeizplanHeatSourceCard extends LitElement {
     const x = (t: number): number => PAD.left + ((t - from) / (to - from)) * plotW;
     const y = (v: number): number => PAD.top + (1 - (v - axis.lo) / (axis.hi - axis.lo)) * plotH;
     const hours: number[] = [];
-    for (let t = Math.ceil(from / HOUR) * HOUR; t <= to; t += HOUR) hours.push(t);
-    return html`<h3>Verlauf (4 Stunden)</h3>
+    for (let t = Math.ceil(from / HOUR) * HOUR; t <= to; t += HOUR)
+      if (toHA(t).getHours() % RANGES[this.range] === 0) hours.push(t);
+    const shown = SERIES.filter((s) => curve[s.id]);
+    const names = [...shown.map((s) => s.label), ...(curve.flame ? ["Brenner"] : [])];
+    return html`${head}
       <div class="chart">
         <svg
           class="csvg"
@@ -489,7 +630,7 @@ export class HeizplanHeatSourceCard extends LitElement {
           width=${W}
           height=${CHART_HEIGHT}
           role="img"
-          aria-label="Vorlauf, Rücklauf, Vorschlag, Raumregler und Brenner der letzten 4 Stunden"
+          aria-label="Verlauf der letzten ${this.range} Stunden: ${names.join(", ")}"
         >
           ${data.flame.map(
             ([a, b]) =>
@@ -512,8 +653,8 @@ export class HeizplanHeatSourceCard extends LitElement {
           )}
         </svg>
         <div class="legend">
-          ${SERIES.map((s) => html`<span><i class="h${s.id}"></i>${s.label}</span>`)}
-          <span><i class="hflame"></i>Brenner an</span>
+          ${shown.map((s) => html`<span><i class="h${s.id}"></i>${s.label}</span>`)}
+          ${curve.flame ? html`<span><i class="hflame"></i>Brenner an</span>` : nothing}
         </div>
       </div>`;
   }
@@ -533,15 +674,30 @@ function info(key: InfoKey): TemplateResult {
     <div id="info-${key}" class="pop" popover role="note"><strong>${term}</strong>${text}</div>`;
 }
 
-type Item = readonly [label: string, value: string, info?: InfoKey];
+/** A value as a button that opens its entity; plain text without one. */
+function valueButton(value: string, entity: string | undefined, label?: string) {
+  if (!entity) return value;
+  return html`<button
+    type="button"
+    class="value"
+    aria-label=${label ? `${label}: ${value}` : value}
+    @click=${(e: Event) => {
+      moreInfo(e.currentTarget as Element, entity);
+    }}
+  >
+    ${value}
+  </button>`;
+}
+
+type Item = readonly [label: string, value: string, info?: InfoKey, entity?: string];
 
 const list = (items: readonly Item[]): TemplateResult =>
   html`<dl class="grid">
     ${items.map(
-      ([label, value, key]) =>
+      ([label, value, key, entity]) =>
         html`<div>
           <dt>${label} ${key ? info(key) : nothing}</dt>
-          <dd>${value}</dd>
+          <dd>${valueButton(value, entity, label)}</dd>
         </div>`,
     )}
   </dl>`;
@@ -552,28 +708,47 @@ const num = (value: number | null | undefined, unit = ""): string =>
     ? "–"
     : `${value.toLocaleString("de-DE", { maximumFractionDigits: 1 })} ${unit}`.trim();
 
-function renderValues({ values: v, knob }: HeatSource): TemplateResult {
+function renderValues({ values: v, knob }: HeatSource, entityOf: EntityOf): TemplateResult {
   const spread = v.flow !== null && v.return !== null ? v.flow - v.return : null;
+  const sensor = (key: string): string | undefined => entityOf("sensor", key);
+  const binary = (key: string): string | undefined => entityOf("binary_sensor", key);
+  const onOff = (on: boolean | null): string => (on === null ? "–" : on ? "an" : "aus");
   return html`<h3>Aktuelle Werte</h3>
     ${list([
-      ["Vorlauf", withUnit(v.flow, "°C")],
-      ["Rücklauf", withUnit(v.return, "°C")],
-      ["Spreizung", withUnit(spread, "K"), "spread"],
-      ["Brenner", v.flame === null ? "–" : v.flame ? "an" : "aus"],
-      ["Heizungspumpe", v.pump === null ? "–" : v.pump ? "an" : "aus"],
-      ["Modulation", num(v.modulation, "%"), "modulation"],
-      ["Wasserdruck", withUnit(v.pressure, "bar")],
-      ["Status", v.state_number === null ? "–" : `S.${v.state_number}`],
-      ["Vorlauf-Soll der Therme", withUnit(v.flow_desired, "°C")],
+      ["Vorlauf", withUnit(v.flow, "°C"), undefined, sensor("boiler_flow")],
+      ["Rücklauf", withUnit(v.return, "°C"), undefined, sensor("boiler_return")],
+      ["Spreizung", withUnit(spread, "K"), "spread", sensor("boiler_spread")],
+      ["Brenner", onOff(v.flame), undefined, binary("burner")],
+      ["Heizungspumpe", onOff(v.pump), undefined, binary("heat_source_pump")],
+      ["Modulation", num(v.modulation, "%"), "modulation", sensor("boiler_modulation")],
+      ["Wasserdruck", withUnit(v.pressure, "bar"), undefined, sensor("boiler_pressure")],
+      [
+        "Status",
+        v.state_number === null ? "–" : `S.${v.state_number}`,
+        undefined,
+        sensor("boiler_state"),
+      ],
+      [
+        "Vorlauf-Soll der Therme",
+        withUnit(v.flow_desired, "°C"),
+        undefined,
+        sensor("boiler_flow_desired"),
+      ],
       ...(knob === null ? [] : [["Drehknopf", withUnit(knob, "°C"), "knob"] as const]),
     ])}`;
 }
 
-function renderStats({ stats }: HeatSource): TemplateResult {
+function renderStats({ stats }: HeatSource, entityOf: EntityOf): TemplateResult {
+  const sensor = (key: string): string | undefined => entityOf("sensor", key);
   return html`<h3>Statistik</h3>
     ${list([
-      ["Brennerstarts (24 h)", num(stats.starts), "starts"],
-      ["Mittlere Laufzeit (24 h)", withUnit(stats.average_minutes, "min")],
+      ["Brennerstarts (24 h)", num(stats.starts), "starts", sensor("burner_starts")],
+      [
+        "Mittlere Laufzeit (24 h)",
+        withUnit(stats.average_minutes, "min"),
+        undefined,
+        sensor("burner_run_time"),
+      ],
       ["Kurze Läufe (24 h, < 5 min)", num(stats.short)],
       ["Beobachtungsdauer", withUnit(stats.hours_observed, "Std.")],
     ])}
@@ -584,16 +759,17 @@ function renderStats({ stats }: HeatSource): TemplateResult {
     }`;
 }
 
-function renderDevice({ device: d }: HeatSource): TemplateResult {
+function renderDevice({ device: d }: HeatSource, entityOf: EntityOf): TemplateResult {
+  const sensor = (key: string): string | undefined => entityOf("sensor", key);
   return html`<h3>Einstellungen der Therme</h3>
     <div class="sub">Nur gelesen – Heizplan ändert keine Einstellungen der Therme.</div>
     ${list([
-      ["Teillast d.00", num(d.partload_kw, "kW"), "partload"],
-      ["Sperrzeit d.02", num(d.block_time, "min"), "block_time"],
-      ["Max. Vorlauf d.71", num(d.flowset_max, "°C"), "flowset_max"],
+      ["Teillast d.00", num(d.partload_kw, "kW"), "partload", sensor("boiler_partload")],
+      ["Sperrzeit d.02", num(d.block_time, "min"), "block_time", sensor("boiler_block_time")],
+      ["Max. Vorlauf d.71", num(d.flowset_max, "°C"), "flowset_max", sensor("boiler_flow_max")],
       ["Pumpe", d.pump_mode ?? "–", "pump_mode"],
       ["Pumpennachlauf", num(d.postrun, "min"), "postrun"],
-      ["Brennerstunden", num(d.burner_hours, "h")],
-      ["Brennerstarts gesamt", num(d.starts_total)],
+      ["Brennerstunden", num(d.burner_hours, "h"), undefined, sensor("boiler_burner_hours")],
+      ["Brennerstarts gesamt", num(d.starts_total), undefined, sensor("boiler_starts_total")],
     ])}`;
 }

@@ -214,15 +214,6 @@ export interface HeatSourceStats {
   hours_observed: number;
 }
 
-export interface HeatSourceSample {
-  at: string;
-  flow: number | null;
-  return: number | null;
-  flame: boolean | null;
-  proposal: number | null;
-  foreign: number | null;
-}
-
 export interface HeatSourceParams {
   flow_min: number;
   flow_max: number;
@@ -263,8 +254,6 @@ export interface HeatSource {
   recommendations: Recommendation[];
   spread: number | null;
   params: HeatSourceParams;
-  /** every 2 minutes, up to 4 hours */
-  history: HeatSourceSample[];
 }
 
 export interface CardState {
@@ -489,7 +478,6 @@ export const HEAT_SOURCE_KEYS = [
   "recommendations",
   "spread",
   "params",
-  "history",
 ] as const satisfies readonly (keyof HeatSource)[];
 export const HEAT_SOURCE_VALUES_KEYS = [
   "flow",
@@ -528,14 +516,6 @@ export const HEAT_SOURCE_PARAMS_KEYS = [
   "gain",
   "rise_lead",
 ] as const satisfies readonly (keyof HeatSourceParams)[];
-export const HEAT_SOURCE_SAMPLE_KEYS = [
-  "at",
-  "flow",
-  "return",
-  "flame",
-  "proposal",
-  "foreign",
-] as const satisfies readonly (keyof HeatSourceSample)[];
 export const HEAT_SOURCE_ENUMS = {
   mode: ["off", "observe"],
   reason: ["inactive", "no_demand", "demand", "rise"],
@@ -596,7 +576,6 @@ export const KEY_CHECKS: Record<string, true> = {
   heat_source_foreign: true satisfies Exact<HeatSourceForeign, typeof HEAT_SOURCE_FOREIGN_KEYS>,
   heat_source_stats: true satisfies Exact<HeatSourceStats, typeof HEAT_SOURCE_STATS_KEYS>,
   heat_source_params: true satisfies Exact<HeatSourceParams, typeof HEAT_SOURCE_PARAMS_KEYS>,
-  heat_source_sample: true satisfies Exact<HeatSourceSample, typeof HEAT_SOURCE_SAMPLE_KEYS>,
 };
 
 /* ---------- card configuration ---------- */

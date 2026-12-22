@@ -144,3 +144,15 @@ test("without a heat source there are only the rooms", async ({ page }) => {
   await expect(card.getByText("Therme ·")).toHaveCount(0);
   expect(await noHorizontalScroll(page)).toBe(true);
 });
+
+test("tapping the boiler opens the flow temperature", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-12-10T10:30:00+01:00"));
+  await page.goto("/frontend/test/e2e/index.html?s=overview&card=overview-card");
+  await page.locator("heizplan-overview-card button.boiler").click();
+  const opened = await page.evaluate(() =>
+    (window as unknown as { hass: { calls: { type?: string; entityId?: string }[] } }).hass.calls
+      .filter((c) => c.type === "more-info")
+      .map((c) => c.entityId),
+  );
+  expect(opened).toEqual(["sensor.therme_vorlauf"]);
+});

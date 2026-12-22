@@ -9,7 +9,9 @@ import {
   recommendationText,
   withUnit,
 } from "../../src/heat-source-data";
-import type { HeatSourceProposal, HeatSourceSample } from "../../src/types";
+import type { HassEntity } from "../../src/hass";
+import type { HistoryRow } from "../../src/stats-calc";
+import type { HeatSourceProposal } from "../../src/types";
 
 const proposal = (
   reason: HeatSourceProposal["reason"],
@@ -51,44 +53,125 @@ describe("texts of the heat source card", () => {
 
 describe("chart data of the heat source", () => {
   const now = Date.parse("2026-12-10T12:00:00Z");
-  const sample = (minutesAgo: number, extra: Partial<HeatSourceSample> = {}): HeatSourceSample => ({
-    at: new Date(now - minutesAgo * 60000).toISOString(),
-    flow: 40,
-    return: 35,
-    flame: false,
-    proposal: null,
-    foreign: null,
-    ...extra,
+  const from = now - 4 * 3600000;
+  const ago = (minutes: number): number => now - minutes * 60000;
+  const row = (minutes: number, s: string): HistoryRow => ({ s, lu: ago(minutes) / 1000 });
+  const live = (minutes: number, state: string): HassEntity => ({
+    entity_id: "",
+    state,
+    attributes: {},
+    last_changed: new Date(ago(minutes)).toISOString(),
+    last_updated: new Date(ago(minutes)).toISOString(),
   });
+  const entities = {
+    flow: "sensor.flow",
+    proposal: "sensor.proposal",
+    foreign: "sensor.foreign",
+    flame: "binary_sensor.burner",
+  };
+  const values = (lines: { t: number; v: number }[][]): [number, number][][] =>
+    lines.map((line) => line.map((p) => [(now - p.t) / 60000, p.v]));
 
-  it("keeps 4 hours, breaks lines at gaps and treats a blocking controller as a gap", () => {
+  it("holds each value until the next one and merges the live state", () => {
     const data = heatChartData(
-      [
-        sample(300, { flow: 90 }),
-        sample(6, { foreign: 55 }),
-        sample(4, { flow: null, foreign: 0 }),
-        sample(2, { flow: 45, foreign: 50 }),
-      ],
+      entities,
+      { "sensor.flow": [row(240, "40"), row(10, "45")] },
+      { "sensor.flow": live(1, "47") },
+      from,
       now,
     );
-    expect(data.from).toBe(now - 4 * 3600000);
-    expect(data.lines.flow.map((l) => l.map((p) => p.v))).toEqual([[40], [45]]);
-    expect(data.lines.foreign.map((l) => l.map((p) => p.v))).toEqual([[55], [50]]);
-    expect(data.lines.proposal).toEqual([]);
-    expect([data.min, data.max]).toEqual([35, 55]);
+    expect(values(data.lines.flow)).toEqual([
+      [
+        [240, 40],
+        [10, 40],
+        [10, 45],
+        [1, 45],
+        [1, 47],
+        [0, 47],
+      ],
+    ]);
   });
 
-  it("joins the samples with a burning flame into bands", () => {
-    const on = { flame: true };
-    const data = heatChartData([sample(10, on), sample(8, on), sample(6), sample(1, on)], now);
+  it("does not add a live state that the recorder already has", () => {
+    const data = heatChartData(
+      entities,
+      { "sensor.flow": [row(10, "45")] },
+      { "sensor.flow": live(10, "45") },
+      from,
+      now,
+    );
+    expect(values(data.lines.flow)).toEqual([
+      [
+        [10, 45],
+        [0, 45],
+      ],
+    ]);
+  });
+
+  it("breaks lines at unknown values and at the flow 0 of a blocking controller", () => {
+    const data = heatChartData(
+      entities,
+      {
+        "sensor.proposal": [row(30, "46"), row(20, "unknown"), row(10, "50")],
+        "sensor.foreign": [row(30, "55"), row(20, "0"), row(10, "unavailable")],
+      },
+      {},
+      from,
+      now,
+    );
+    expect(values(data.lines.proposal)).toEqual([
+      [
+        [30, 46],
+        [20, 46],
+      ],
+      [
+        [10, 50],
+        [0, 50],
+      ],
+    ]);
+    expect(values(data.lines.foreign)).toEqual([
+      [
+        [30, 55],
+        [20, 55],
+      ],
+    ]);
+    expect([data.min, data.max]).toEqual([46, 55]);
+  });
+
+  it("leaves out missing entities and cuts older rows at the start", () => {
+    const data = heatChartData(
+      { flow: "sensor.flow" },
+      { "sensor.flow": [row(300, "40")], "sensor.return": [row(10, "35")] },
+      {},
+      from,
+      now,
+    );
+    expect(values(data.lines.flow)).toEqual([
+      [
+        [240, 40],
+        [0, 40],
+      ],
+    ]);
+    expect(data.lines.return).toEqual([]);
+    expect(data.flame).toEqual([]);
+  });
+
+  it("shades the times the burner was on, also from its live state", () => {
+    const data = heatChartData(
+      entities,
+      { "binary_sensor.burner": [row(240, "off"), row(30, "on"), row(20, "unavailable")] },
+      { "binary_sensor.burner": live(5, "on") },
+      from,
+      now,
+    );
     expect(data.flame).toEqual([
-      [now - 10 * 60000, now - 6 * 60000],
-      [now - 60000, now],
+      [ago(30), ago(20)],
+      [ago(5), now],
     ]);
   });
 
   it("has a default range without data", () => {
-    expect(heatChartData([], now)).toMatchObject({ min: 30, max: 50, flame: [] });
+    expect(heatChartData({}, {}, {}, from, now)).toMatchObject({ min: 30, max: 50, flame: [] });
   });
 });
 
