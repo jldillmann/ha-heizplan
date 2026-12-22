@@ -60,7 +60,11 @@ export interface Connection {
   subscribeMessage<T>(
     callback: (message: T) => void,
     message: MessageBase,
+    options?: { resubscribe?: boolean },
   ): Promise<() => Promise<void>>;
+  readonly connected: boolean;
+  addEventListener(event: "ready" | "disconnected", listener: () => void): void;
+  removeEventListener(event: "ready" | "disconnected", listener: () => void): void;
 }
 
 export interface HomeAssistant {

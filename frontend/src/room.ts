@@ -6,6 +6,7 @@
 
 import { html, nothing, type TemplateResult } from "lit";
 import type { HeizplanCard } from "./card";
+import { heizplanPlanSwitch } from "./entities";
 import { activeColor, textOn } from "./colors";
 import { renderEditView } from "./edit-view";
 import { fmt, presetName } from "./format";
@@ -66,8 +67,8 @@ async function adoptPlan(card: HeizplanCard, entityId: string): Promise<void> {
   if (draft) draft.enabled = true;
   // while the editor is open its draft stays (it equals the saved plan, so it is
   // not "ungespeichert" any more); otherwise the draft is done
-  await card.save(entityId, plan, !card.edit[entityId]);
-  if (card.error) {
+  const saved = await card.save(entityId, plan, !card.edit[entityId]);
+  if (!saved) {
     if (draft && wasEnabled !== undefined) draft.enabled = wasEnabled;
     card.requestUpdate();
   } else {
@@ -76,6 +77,31 @@ async function adoptPlan(card: HeizplanCard, entityId: string): Promise<void> {
       : `Standardplan für ${card.name(entityId)} übernommen und aktiviert. Anpassen mit „Wochenplan bearbeiten“.`;
     card.requestUpdate();
   }
+}
+
+/**
+ * Pause or resume a stored plan: through the room's switch, so that nothing else of the plan is
+ * written. Without that switch (missing or disabled) the stored plan is saved as it is now.
+ */
+async function setEnabled(card: HeizplanCard, entityId: string): Promise<void> {
+  const stored = card.stored(entityId);
+  if (!stored) return;
+  const enabled = !stored.enabled;
+  const entity = card.hass && heizplanPlanSwitch(card.hass, entityId);
+  const ok = await card.run(
+    () =>
+      entity
+        ? card.api.setSwitch(entity, enabled)
+        : card.api.setPlan(entityId, { ...stored, enabled }),
+    entityId,
+  );
+  const draft = card.drafts[entityId];
+  const base = card.bases[entityId];
+  if (!ok || !draft) return;
+  // not a change of the draft: saving it keeps whatever is stored then
+  draft.enabled = enabled;
+  if (base) base.plan.enabled = enabled;
+  card.requestUpdate();
 }
 
 export function renderRoom(
@@ -92,7 +118,7 @@ export function renderRoom(
   const today = card.now;
   const enabled = stored?.enabled ?? false;
   const heat = heatView(card.data.heat[entityId], state.attributes, state.state === "off");
-  const currentPreset = state.attributes.preset_mode ?? "none";
+  const currentPreset = card.manual.shownPreset(entityId) ?? "none";
   const exceptionToday = plan.exceptions[isoDate(today)] !== undefined;
   const holidayToday = holidayName(today, card.holidays);
   const boostMinutes = card.data.settings.boost_minutes;
@@ -179,15 +205,8 @@ export function renderRoom(
             : "Vorlage als Plan übernehmen und aktivieren",
           disabled: !!card.busy[entityId],
           onChange: () => {
-            const base = card.stored(entityId);
-            if (!base) {
-              void adoptPlan(card, entityId);
-              return;
-            }
-            base.enabled = !base.enabled;
-            const draft = card.drafts[entityId];
-            if (draft) draft.enabled = base.enabled;
-            void card.save(entityId, base, false);
+            if (card.stored(entityId)) void setEnabled(card, entityId);
+            else void adoptPlan(card, entityId);
           },
         })}
         <button

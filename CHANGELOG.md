@@ -28,6 +28,15 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 - Therme: Absenken griff schon in den ersten Minuten eines Brennerlaufs und bei Räumen, die nie viel Bedarf hatten.
 - Eine Schaltzeit konnte verloren gehen, wenn im selben Moment ein anderer Raum neu berechnet wurde.
 - Beim Entfernen der Therme verschwinden ihre Reparaturhinweise.
+- Die Karten bleiben nach einem Neustart von Home Assistant nicht mehr stehen. Ohne Verbindung zeigen sie „Keine Verbindung – Stand von …“.
+- Eingabefelder und Auswahllisten zeigen jetzt immer den Wert, der gespeichert wird.
+- Beim Speichern eines Plans bleiben Änderungen erhalten, die inzwischen woanders gemacht wurden. Wurde dieselbe Stelle geändert, fragt die Karte nach.
+- Pausieren eines Raums ändert nur noch den Schalter, nicht den ganzen Plan.
+- Schnelle Klicks in den Einstellungen gehen nicht mehr verloren.
+- Schlägt das Speichern fehl, zeigen Raumreihenfolge und Auswahllisten wieder den alten Wert.
+- Vorheizen zählt im Diagramm und in der Statistik als Heizen.
+- Lange offene Fenster und Türen werden in Stunden oder Tagen angezeigt.
+- Die Heizstatistik zählt am Tag der Zeitumstellung im Frühjahr höchstens 23 Stunden.
 
 ## [1.3.0] – 2026-12-22
 

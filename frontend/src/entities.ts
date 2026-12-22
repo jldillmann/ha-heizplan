@@ -20,6 +20,27 @@ export function heizplanEntity(
   )?.entity_id;
 }
 
+/**
+ * The plan switch of a room: Heizplan puts it on the thermostat's device. Undefined while it is
+ * missing, disabled or unavailable, or when the device has several thermostats.
+ */
+export function heizplanPlanSwitch(hass: HomeAssistant, climate: string): string | undefined {
+  const device = hass.entities[climate]?.device_id;
+  if (!device) return undefined;
+  const onDevice = Object.values(hass.entities).filter((e) => e?.device_id === device);
+  // the switch could belong to the other thermostat
+  if (onDevice.filter((e) => e?.entity_id.startsWith("climate.")).length > 1) return undefined;
+  const found = onDevice.filter(
+    (e) =>
+      e?.platform === "heizplan" &&
+      e.translation_key === "plan_enabled" &&
+      e.entity_id.startsWith("switch."),
+  );
+  const entity = found.length === 1 ? found[0]?.entity_id : undefined;
+  const state = entity ? hass.states[entity]?.state : undefined;
+  return state === "on" || state === "off" ? entity : undefined;
+}
+
 // built once per entity registry (hass.entities is replaced when the registry changes)
 const heizplanIds = new WeakMap<HomeAssistant["entities"], Map<string, string>>();
 

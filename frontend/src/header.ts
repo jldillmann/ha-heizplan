@@ -3,6 +3,7 @@
 import { html, nothing, type TemplateResult } from "lit";
 import type { HeizplanCard } from "./card";
 import { icon, renderSwitch } from "./components";
+import { renderOffline } from "./notices";
 import { runningAbsence, upcomingAbsences } from "./plan";
 import { sinceLabel, stampLabel } from "./time";
 import type { CardState } from "./types";
@@ -79,7 +80,7 @@ export function renderTop(card: HeizplanCard): TemplateResult {
 }
 
 function closable(text: string, onClose: () => void, kind = ""): TemplateResult {
-  return html`<div class="alert ${kind}">
+  return html`<div class="alert ${kind}" role=${kind ? "status" : "alert"}>
     <span>${text}</span>
     <button class="icon" aria-label="Schließen" @click=${onClose}>${icon("close")}</button>
   </div>`;
@@ -106,7 +107,7 @@ export function renderAlerts(card: HeizplanCard, data: CardState): TemplateResul
   const offline = Object.keys(data.thermostats_offline);
   const running = runningAbsence(data.absences, now);
   return html`
-    ${card.connectionError ? html`<div class="alert">${card.connectionError}</div>` : nothing}
+    ${renderOffline(card.connectionError)}
     ${
       card.info
         ? closable(

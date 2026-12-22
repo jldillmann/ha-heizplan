@@ -7,6 +7,7 @@
  */
 
 import { html, nothing, type TemplateResult } from "lit";
+import { live } from "lit/directives/live.js";
 import { errorText } from "./api";
 import type { HeizplanCard } from "./card";
 import { icon } from "./components";
@@ -225,7 +226,7 @@ export function renderBackup(card: HeizplanCard, data: CardState, s: Settings): 
               class="paste"
               rows="3"
               placeholder="Export oder Inhalt der Sicherungsdatei"
-              .value=${card.pasteText}
+              .value=${live(card.pasteText)}
               @input=${(e: Event) => {
                 card.pasteText = (e.target as HTMLTextAreaElement).value;
               }}

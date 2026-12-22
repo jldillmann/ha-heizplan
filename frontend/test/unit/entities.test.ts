@@ -13,6 +13,7 @@ import {
   presetTemperatures,
   roomPresetTemperatures,
   slugify,
+  heizplanPlanSwitch,
 } from "../../src/entities";
 import type { HassEntity, HomeAssistant } from "../../src/hass";
 import type { CardState } from "../../src/types";
@@ -111,5 +112,33 @@ describe("entitiesOnActionDevice (notify entity on the phone of the action)", ()
     expect(slugify("Pixel 8 Pro")).toBe("pixel_8_pro");
     expect(slugify("Jo's iPhone (neu)")).toBe("jo_s_iphone_neu");
     expect(slugify("Müller-Straße")).toBe("muller_strasse");
+  });
+});
+
+describe("heizplanPlanSwitch", () => {
+  const plan = (id: string) => ({
+    entity_id: id,
+    platform: "heizplan",
+    translation_key: "plan_enabled",
+    device_id: "d1",
+  });
+  const hass = (switches: string[], state = "on"): HomeAssistant =>
+    ({
+      entities: {
+        "climate.a": { entity_id: "climate.a", device_id: "d1" },
+        ...Object.fromEntries(switches.map((id) => [id, plan(id)])),
+      },
+      states: Object.fromEntries(switches.map((id) => [id, { state }])),
+    }) as unknown as HomeAssistant;
+
+  it("finds the switch on the thermostat's device, if it is the only one and usable", () => {
+    expect(heizplanPlanSwitch(hass(["switch.x"]), "climate.a")).toBe("switch.x");
+    expect(heizplanPlanSwitch(hass([]), "climate.a")).toBeUndefined();
+    expect(heizplanPlanSwitch(hass(["switch.x", "switch.y"]), "climate.a")).toBeUndefined();
+    expect(heizplanPlanSwitch(hass(["switch.x"], "unavailable"), "climate.a")).toBeUndefined();
+    // two thermostats, only the other one has an (enabled) switch
+    const two = hass(["switch.x"]);
+    two.entities["climate.b"] = { entity_id: "climate.b", device_id: "d1" };
+    expect(heizplanPlanSwitch(two, "climate.a")).toBeUndefined();
   });
 });

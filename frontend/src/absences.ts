@@ -1,6 +1,7 @@
 /** Planned absences (holidays): list, editor with per-room temperatures. */
 
 import { html, nothing, type TemplateResult } from "lit";
+import { live } from "lit/directives/live.js";
 import type { HeizplanCard } from "./card";
 import { icon } from "./components";
 import { fmt } from "./format";
@@ -104,7 +105,7 @@ function stampControl(card: HeizplanCard, draft: Absence, field: "start" | "end"
     >
       ${[...dates].sort().map((k) => {
         const d = fromIso(k);
-        return html`<option value=${k} ?selected=${k === day}>
+        return html`<option value=${k} .selected=${live(k === day)}>
           ${DAYS[weekday(d)]} ${dShort(d)}${d.getFullYear()}
         </option>`;
       })}
@@ -115,7 +116,7 @@ function stampControl(card: HeizplanCard, draft: Absence, field: "start" | "end"
         set(day, (e.target as HTMLSelectElement).value, mm);
       }}
     >
-      ${Array.from({ length: 24 }, (_, h) => html`<option ?selected=${pad(h) === hh}>${pad(h)}</option>`)}
+      ${Array.from({ length: 24 }, (_, h) => html`<option .selected=${live(pad(h) === hh)}>${pad(h)}</option>`)}
     </select>
     <span class="colon">:</span>
     <select
@@ -124,7 +125,7 @@ function stampControl(card: HeizplanCard, draft: Absence, field: "start" | "end"
         set(day, hh, (e.target as HTMLSelectElement).value);
       }}
     >
-      ${[...minutes].sort().map((m) => html`<option ?selected=${m === mm}>${m}</option>`)}
+      ${[...minutes].sort().map((m) => html`<option .selected=${live(m === mm)}>${m}</option>`)}
     </select>
     <span class="uhr">Uhr</span>
   </span>`;
@@ -181,7 +182,7 @@ function renderEditor(card: HeizplanCard, draft: Absence & { isNew: boolean }): 
       ><input
         class="utext"
         placeholder="z. B. Weihnachten bei den Eltern"
-        value=${draft.name}
+        .value=${live(draft.name)}
         @input=${(e: Event) => {
           draft.name = (e.target as HTMLInputElement).value;
         }}
@@ -200,7 +201,8 @@ function renderEditor(card: HeizplanCard, draft: Absence & { isNew: boolean }): 
       })}
     </div>
     <div class="sub">Pro Raum abweichend:</div>
-    ${rooms} ${card.absenceError ? html`<div class="alert">${card.absenceError}</div>` : nothing}
+    ${rooms}
+    ${card.absenceError ? html`<div class="alert" role="alert">${card.absenceError}</div>` : nothing}
     <div class="chips">
       <button class="primary" @click=${() => void save(card)}>
         ${draft.isNew ? "Abwesenheit planen" : "Speichern"}

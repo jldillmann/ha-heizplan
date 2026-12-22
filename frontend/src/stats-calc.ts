@@ -1,5 +1,5 @@
 /**
- * Heating statistics: time with `hvac_action = heating` per day of the last
+ * Heating statistics: time spent heating (see `isHeating`) per day of the last
  * 7 days, from the history websocket API (`history/history_during_period`).
  */
 
@@ -68,16 +68,19 @@ export function instantAtWall(dayStartMs: number, minutes: number): number {
   return t;
 }
 
+/** `hvac_action` values of a thermostat that heats now (`engine.HEATING_ACTIONS`). */
+export const isHeating = (action: unknown): boolean =>
+  action === "heating" || action === "preheating";
+
 /** Heating milliseconds per local day between `startMs` and `endMs`. */
 export function heatingPerDay(rows: readonly HistoryRow[], startMs: number, endMs: number): Stats {
   const days: Record<string, number> = {};
   const add = (from: number, to: number): void => {
     let a = Math.max(from, startMs);
     while (a < to) {
-      const wall = toHA(a);
-      const untilMidnight = DAY - msSinceMidnight(wall);
-      const e = Math.min(to, a + Math.max(untilMidnight, 1000));
-      const key = isoDate(wall);
+      // the real length of the day: 23 or 25 h when the clock changes
+      const e = Math.min(to, Math.max(dayEnd(a), a + 1000));
+      const key = isoDate(toHA(a));
       days[key] = (days[key] ?? 0) + (e - a);
       a = e;
     }
@@ -91,7 +94,7 @@ export function heatingPerDay(rows: readonly HistoryRow[], startMs: number, endM
     const attributes = row.a ?? row.attributes;
     if (attributes && "hvac_action" in attributes) action = attributes.hvac_action;
     const state = row.s ?? row.state ?? "";
-    const heating = action === "heating" && !UNAVAILABLE_STATES.includes(state) && state !== "off";
+    const heating = isHeating(action) && !UNAVAILABLE_STATES.includes(state) && state !== "off";
     if (previous !== null && previousHeating) add(previous, t);
     previous = t;
     previousHeating = heating;

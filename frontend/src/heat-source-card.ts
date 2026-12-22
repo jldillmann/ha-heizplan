@@ -35,7 +35,7 @@ import {
   type CurveEntities,
   type Range,
 } from "./heat-source-data";
-import { renderMismatch } from "./notices";
+import { renderMismatch, renderOffline } from "./notices";
 import { HeizplanStoreController } from "./store-controller";
 import { cardStyles } from "./styles";
 import {
@@ -269,13 +269,13 @@ export class HeizplanHeatSourceCard extends LitElement {
     const data = this.data;
     const compatible = !data || isCompatible(data);
     const source = compatible ? data?.heat_source : undefined;
-    const error = this.error ?? this.connectionError;
     return html`<ha-card>
       <div class="top">
         <div class="h1">${this.heading}</div>
         ${source ? this.renderControls(source) : nothing}
       </div>
-      ${error ? html`<div class="alert" role="alert">${error}</div>` : nothing}
+      ${this.error ? html`<div class="alert" role="alert">${this.error}</div>` : nothing}
+      ${renderOffline(this.connectionError)}
       ${source && this.isAdmin ? this.renderForm(source) : nothing}
       ${compatible && this.data ? renderMismatch(this.data) : nothing}
       ${this.renderBody(compatible, source)}
