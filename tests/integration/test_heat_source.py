@@ -57,11 +57,12 @@ SETUP = {
     "collect_time": 20.0,
     "block_min": 20.0,
     "min_burn": 10.0,
-    "hold_flow": 0.0,
     "lower_below": 0.3,
     "lower_max": 15.0,
     "ramp_step": 5.0,
     "ramp_every": 10.0,
+    "fall_step": 1.0,
+    "fall_every": 10.0,
 }
 
 

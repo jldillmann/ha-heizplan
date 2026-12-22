@@ -699,11 +699,12 @@
     "collect_time",
     "block_min",
     "min_burn",
-    "hold_flow",
     "lower_below",
     "lower_max",
     "ramp_step",
     "ramp_every",
+    "fall_step",
+    "fall_every",
     "curve_reference"
   ],
   "heat_source_params_meta": {
@@ -791,13 +792,6 @@
       "step": 1.0,
       "unit": "min"
     },
-    "hold_flow": {
-      "default": 0.0,
-      "minimum": 0.0,
-      "maximum": 30.0,
-      "step": 1.0,
-      "unit": "min"
-    },
     "lower_below": {
       "default": 0.0,
       "minimum": 0.0,
@@ -820,6 +814,20 @@
       "unit": "K"
     },
     "ramp_every": {
+      "default": 10.0,
+      "minimum": 1.0,
+      "maximum": 60.0,
+      "step": 1.0,
+      "unit": "min"
+    },
+    "fall_step": {
+      "default": 1.0,
+      "minimum": 0.0,
+      "maximum": 20.0,
+      "step": 0.5,
+      "unit": "K"
+    },
+    "fall_every": {
       "default": 10.0,
       "minimum": 1.0,
       "maximum": 60.0,

@@ -86,11 +86,12 @@ PARAMS: Final[dict[str, ParamSpec]] = {
     "collect_time": ParamSpec(20.0, 0.0, 120.0, 5.0, "min"),  # then below demand_min too
     "block_min": ParamSpec(20.0, 0.0, 60.0, 5.0, "min"),  # blocked at least after heating
     "min_burn": ParamSpec(10.0, 0.0, 30.0, 1.0, "min"),  # a run is not ended before; 0: off
-    "hold_flow": ParamSpec(0.0, 0.0, 30.0, 1.0, "min"),  # not lowered so early in a run; 0: off
     "lower_below": ParamSpec(0.0, 0.0, 2.0, 0.1, "K"),  # summed demand: minimum flow; 0: off
     "lower_max": ParamSpec(15.0, 0.0, 60.0, 5.0, "min"),  # then the normal flow again
     "ramp_step": ParamSpec(5.0, 0.0, 20.0, 0.5, "K"),  # a raise at most; 0: not limited
     "ramp_every": ParamSpec(10.0, 1.0, 60.0, 1.0, "min"),  # ... and at most this often
+    "fall_step": ParamSpec(1.0, 0.0, 20.0, 0.5, "K"),  # a reduction while burning; 0: at once
+    "fall_every": ParamSpec(10.0, 1.0, 60.0, 1.0, "min"),  # ... and at most this often
 }
 
 
@@ -121,11 +122,12 @@ class FlowParams:
     collect_time: float = PARAMS["collect_time"].default
     block_min: float = PARAMS["block_min"].default
     min_burn: float = PARAMS["min_burn"].default
-    hold_flow: float = PARAMS["hold_flow"].default
     lower_below: float = PARAMS["lower_below"].default
     lower_max: float = PARAMS["lower_max"].default
     ramp_step: float = PARAMS["ramp_step"].default
     ramp_every: float = PARAMS["ramp_every"].default
+    fall_step: float = PARAMS["fall_step"].default
+    fall_every: float = PARAMS["fall_every"].default
     curve_reference: Reference = Reference.HIGHEST
 
     @classmethod

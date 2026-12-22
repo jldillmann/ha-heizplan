@@ -99,7 +99,7 @@ class Command:
     blocked: bool = False
     # what changed the proposed flow: "start" (floor above the measured flow), "ramp"
     # (rise limited), "lockout" (no raise in the boiler's post-run or anti-cycle time),
-    # "burn" (not lowered yet, see ``hold_flow``),
+    # "fall" (lowered slowly while the burner runs),
     # "limit" (half degrees below a cap); ``basis``: the floor, or the flow sent before
     adjusted: str | None = None
     basis: float | None = None
@@ -118,6 +118,7 @@ class WriterState:
     peak: float = 0.0  # highest summed demand of this heating phase
     flow: float | None = None  # last heating flow decided
     raised_at: float | None = None
+    fell_at: float | None = None  # last reduction while the burner ran
     start_floor: float | None = None
     lowered_since: float | None = None  # minimum flow sent since (little demand left)
     lockout_since: float | None = None
@@ -185,6 +186,7 @@ def command(
                 phase_since=now,
                 flow=None,
                 raised_at=None,
+                fell_at=None,
                 start_floor=_start_floor(proposal, inp),
                 peak=0.0,
             )
@@ -280,7 +282,7 @@ def _lowered(
         return None, replace(state, lowered_since=None)
     since = state.phase_since if state.phase_since is not None else now
     if state.lowered_since is None and (  # once lowered, the burner may start anew
-        _young(inp, max(params.min_burn, params.hold_flow))
+        _young(inp, params.min_burn)
         or now - since < LOWER_NOT_BEFORE
         or state.peak < 2 * params.lower_below
     ):
@@ -317,11 +319,11 @@ def _flow(
     last = state.flow
     if last is None:
         return _heat(target, adjusted, basis), replace(state, flow=target, raised_at=now)
-    if target < last and _young(inp, params.hold_flow):
-        # the burner stops at setpoint + 5 K: a lower setpoint would end the young run
-        kept = min(last, _step(cap, down=True))
-        if kept > target:
-            return _heat(kept, "burn", target), replace(state, flow=kept)
+    if target < last:
+        slow, state = _fall(last, target, inp, params, state, now)
+        slow = max(target, min(slow, _step(cap, down=True)))
+        if slow > target:
+            return _heat(slow, "fall", last), replace(state, flow=slow)
     if target <= last:
         return _heat(target, adjusted, basis), replace(state, flow=target)
     locked = (
@@ -338,6 +340,26 @@ def _flow(
     flow = min(target, last + params.ramp_step)
     cmd = _heat(flow, "ramp", last) if flow < target else _heat(flow, adjusted, basis)
     return cmd, replace(state, flow=flow, raised_at=now)
+
+
+def _fall(
+    last: float,
+    target: float,
+    inp: Inputs,
+    params: FlowParams,
+    state: WriterState,
+    now: float,
+) -> tuple[float, WriterState]:
+    """The next lower flow. The burner stops at setpoint + 5 K, a jump down would end the
+    run: while it burns, ``fall_step`` every ``fall_every``, so the boiler can throttle.
+    Without a flame there is nothing to end: at once."""
+    if not inp.flame or params.fall_step <= 0:
+        return target, state
+    if _young(inp, params.fall_every) or (
+        state.fell_at is not None and now - state.fell_at < params.fall_every * 60
+    ):
+        return last, state
+    return last - params.fall_step, replace(state, fell_at=now)
 
 
 def _young(inp: Inputs, minutes: float) -> bool:

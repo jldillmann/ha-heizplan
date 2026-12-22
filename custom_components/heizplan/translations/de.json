@@ -703,10 +703,6 @@
           "name": "Mindest-Brenndauer",
           "description": "Fordert kein Raum mehr an, sperrt Heizplan einen Brennerlauf erst, wenn er so lange gebrannt hat (gegen Kurzläufe). 0: sofort sperren."
         },
-        "hold_flow": {
-          "name": "Vorlauf halten nach Brennerstart",
-          "description": "So lange nach dem Start des Brenners senkt Heizplan den Vorlauf nicht, damit ein Sprung nach unten den Lauf nicht beendet (die Therme schaltet 5 K über der Vorgabe ab). 0 schaltet das aus (Standard)."
-        },
         "lower_below": {
           "name": "Absenken unter Gesamtbedarf",
           "description": "Ist der Bedarf aller Räume zusammen auf höchstens diesen Wert gesunken (und war vorher mindestens doppelt so hoch), schickt Heizplan nur noch den Mindest-Vorlauf. 0 schaltet das aus (Standard)."
@@ -722,6 +718,14 @@
         "ramp_every": {
           "name": "Anstieg höchstens alle",
           "description": "So viele Minuten liegen mindestens zwischen zwei Anhebungen."
+        },
+        "fall_step": {
+          "name": "Absenkung höchstens",
+          "description": "Um so viel Kelvin senkt Heizplan den gesendeten Vorlauf auf einmal höchstens ab, solange der Brenner läuft. So regelt die Therme herunter, statt abzuschalten. Bei ausgeschaltetem Brenner sinkt er sofort. 0: nicht begrenzt."
+        },
+        "fall_every": {
+          "name": "Absenkung höchstens alle",
+          "description": "So viele Minuten liegen mindestens zwischen dem Brennerstart und der ersten Absenkung und zwischen zwei Absenkungen."
         }
       }
     }
@@ -922,11 +926,12 @@
             "collect_time": "Sammelzeit",
             "block_min": "Mindest-Sperrzeit nach dem Heizen",
             "min_burn": "Mindest-Brenndauer",
-            "hold_flow": "Vorlauf halten nach Brennerstart",
             "lower_below": "Absenken unter Gesamtbedarf",
             "lower_max": "Absenken höchstens",
             "ramp_step": "Anstieg höchstens",
-            "ramp_every": "Anstieg höchstens alle"
+            "ramp_every": "Anstieg höchstens alle",
+            "fall_step": "Absenkung höchstens",
+            "fall_every": "Absenkung höchstens alle"
           },
           "data_description": {
             "mqtt_prefix": "Erster Teil der ebusd-Themen, z. B. „ebusd“ für ebusd/bai/FlowTemp.",
@@ -944,11 +949,12 @@
             "collect_time": "Fordert ein Raum so lange Wärme an, gibt Heizplan die Therme auch unter dem Mindestbedarf frei.",
             "block_min": "So lange bleibt die Therme nach einer Heizphase mindestens gesperrt (gegen Takten). Ein geplanter Anstieg darf sie verkürzen.",
             "min_burn": "Fordert kein Raum mehr an, sperrt Heizplan einen Brennerlauf erst, wenn er so lange gebrannt hat (gegen Kurzläufe). 0: sofort sperren.",
-            "hold_flow": "So lange nach dem Start des Brenners senkt Heizplan den Vorlauf nicht, damit ein Sprung nach unten den Lauf nicht beendet (die Therme schaltet 5 K über der Vorgabe ab). 0 schaltet das aus (Standard).",
             "lower_below": "Ist der Bedarf aller Räume zusammen auf höchstens diesen Wert gesunken (und war vorher mindestens doppelt so hoch), schickt Heizplan nur noch den Mindest-Vorlauf. 0 schaltet das aus (Standard).",
             "lower_max": "Haben die Räume ihr Ziel nach dieser Zeit noch nicht erreicht, schickt Heizplan wieder den normalen Vorlauf, damit Better Thermostat das Ziel sicher erreicht.",
             "ramp_step": "Um so viel Kelvin hebt Heizplan den gesendeten Vorlauf auf einmal höchstens an (nur im Modus „Aktiv“). 0: nicht begrenzt.",
-            "ramp_every": "So viele Minuten liegen mindestens zwischen zwei Anhebungen."
+            "ramp_every": "So viele Minuten liegen mindestens zwischen zwei Anhebungen.",
+            "fall_step": "Um so viel Kelvin senkt Heizplan den gesendeten Vorlauf auf einmal höchstens ab, solange der Brenner läuft. So regelt die Therme herunter, statt abzuschalten. Bei ausgeschaltetem Brenner sinkt er sofort. 0: nicht begrenzt.",
+            "fall_every": "So viele Minuten liegen mindestens zwischen dem Brennerstart und der ersten Absenkung und zwischen zwei Absenkungen."
           }
         },
         "reconfigure": {
@@ -971,11 +977,12 @@
             "collect_time": "Sammelzeit",
             "block_min": "Mindest-Sperrzeit nach dem Heizen",
             "min_burn": "Mindest-Brenndauer",
-            "hold_flow": "Vorlauf halten nach Brennerstart",
             "lower_below": "Absenken unter Gesamtbedarf",
             "lower_max": "Absenken höchstens",
             "ramp_step": "Anstieg höchstens",
-            "ramp_every": "Anstieg höchstens alle"
+            "ramp_every": "Anstieg höchstens alle",
+            "fall_step": "Absenkung höchstens",
+            "fall_every": "Absenkung höchstens alle"
           },
           "data_description": {
             "mqtt_prefix": "Erster Teil der ebusd-Themen, z. B. „ebusd“ für ebusd/bai/FlowTemp.",
@@ -993,11 +1000,12 @@
             "collect_time": "Fordert ein Raum so lange Wärme an, gibt Heizplan die Therme auch unter dem Mindestbedarf frei.",
             "block_min": "So lange bleibt die Therme nach einer Heizphase mindestens gesperrt (gegen Takten). Ein geplanter Anstieg darf sie verkürzen.",
             "min_burn": "Fordert kein Raum mehr an, sperrt Heizplan einen Brennerlauf erst, wenn er so lange gebrannt hat (gegen Kurzläufe). 0: sofort sperren.",
-            "hold_flow": "So lange nach dem Start des Brenners senkt Heizplan den Vorlauf nicht, damit ein Sprung nach unten den Lauf nicht beendet (die Therme schaltet 5 K über der Vorgabe ab). 0 schaltet das aus (Standard).",
             "lower_below": "Ist der Bedarf aller Räume zusammen auf höchstens diesen Wert gesunken (und war vorher mindestens doppelt so hoch), schickt Heizplan nur noch den Mindest-Vorlauf. 0 schaltet das aus (Standard).",
             "lower_max": "Haben die Räume ihr Ziel nach dieser Zeit noch nicht erreicht, schickt Heizplan wieder den normalen Vorlauf, damit Better Thermostat das Ziel sicher erreicht.",
             "ramp_step": "Um so viel Kelvin hebt Heizplan den gesendeten Vorlauf auf einmal höchstens an (nur im Modus „Aktiv“). 0: nicht begrenzt.",
-            "ramp_every": "So viele Minuten liegen mindestens zwischen zwei Anhebungen."
+            "ramp_every": "So viele Minuten liegen mindestens zwischen zwei Anhebungen.",
+            "fall_step": "Um so viel Kelvin senkt Heizplan den gesendeten Vorlauf auf einmal höchstens ab, solange der Brenner läuft. So regelt die Therme herunter, statt abzuschalten. Bei ausgeschaltetem Brenner sinkt er sofort. 0: nicht begrenzt.",
+            "fall_every": "So viele Minuten liegen mindestens zwischen dem Brennerstart und der ersten Absenkung und zwischen zwei Absenkungen."
           }
         }
       },
