@@ -7,6 +7,8 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 
 ## [Unreleased]
 
+## [1.3.1] – 2026-12-22
+
 ### Hinzugefügt
 
 - Therme: Probelauf – in „Beobachten“ rechnet die Steuerung mit und zeigt, was sie senden würde, ohne zu senden (Sensor „Steuerung“, neuer Sensor „Vorlauf der Steuerung“).
@@ -655,7 +657,8 @@ Erste Vorabversion zum Testen in einer echten Installation (Neueinrichtung, kein
 - Diagnose-Test fand seinen Snapshot je nach Ladereihenfolge der pytest-Plugins
   nicht.
 
-[Unreleased]: https://github.com/jldillmann/ha-heizplan/compare/v1.3.0...HEAD
+[Unreleased]: https://github.com/jldillmann/ha-heizplan/compare/v1.3.1...HEAD
+[1.3.1]: https://github.com/jldillmann/ha-heizplan/releases/tag/v1.3.1
 [1.3.0]: https://github.com/jldillmann/ha-heizplan/releases/tag/v1.3.0
 [1.2.4]: https://github.com/jldillmann/ha-heizplan/releases/tag/v1.2.4
 [1.2.3]: https://github.com/jldillmann/ha-heizplan/releases/tag/v1.2.3
