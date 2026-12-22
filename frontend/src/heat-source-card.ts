@@ -4,10 +4,8 @@
  * Reads the shared state of the integration; the only write is the mode (select).
  */
 
-import { css, html, LitElement, nothing, svg, type PropertyValues, type TemplateResult } from "lit";
+import { css, html, LitElement, nothing, type PropertyValues, type TemplateResult } from "lit";
 import { errorText, HeizplanApi, isCompatible } from "./api";
-import { yAxis } from "./chart-data";
-import { pathOf } from "./chart-element";
 import { icon, moreInfo } from "./components";
 import { heizplanEntities, roomName } from "./entities";
 import { fmt } from "./format";
@@ -18,11 +16,13 @@ import {
   foreignText,
   heatChartData,
   INFO,
+  missedText,
   MODE_LABELS,
   PARAM_LABELS,
   paramChanges,
   paramDraft,
   proposalText,
+  pumpModeLabel,
   RANGES,
   recommendationText,
   withUnit,
@@ -30,12 +30,10 @@ import {
   type CurveEntities,
   type ParamDraft,
   type Range,
-  type Series,
 } from "./heat-source-data";
 import { renderMismatch } from "./notices";
 import { HeizplanStoreController } from "./store-controller";
 import { cardStyles } from "./styles";
-import { pad, toHA } from "./time";
 import {
   HEAT_SOURCE_ENUMS,
   HEAT_SOURCE_PARAMS_KEYS,
@@ -48,15 +46,6 @@ import {
 } from "./types";
 
 const HOUR = 3600000;
-const PAD = { left: 34, right: 8, top: 8, bottom: 22 };
-const CHART_HEIGHT = 190;
-
-const SERIES: { id: Series; label: string }[] = [
-  { id: "flow", label: "Vorlauf" },
-  { id: "return", label: "Rücklauf" },
-  { id: "proposal", label: "Vorschlag" },
-  { id: "foreign", label: "Raumregler" },
-];
 
 type EntityOf = (domain: string, translationKey: string) => string | undefined;
 
@@ -105,19 +94,6 @@ const styles = css`
     text-align: left;
     font-weight: inherit;
   }
-  .value {
-    text-decoration: underline dotted var(--hp-text-2);
-    text-underline-offset: 3px;
-  }
-  .value:hover {
-    text-decoration-style: solid;
-  }
-  @media (pointer: coarse) {
-    .value {
-      min-height: 44px;
-      margin: 0;
-    }
-  }
   .value:focus-visible {
     outline: 2px solid var(--hp-primary);
   }
@@ -139,43 +115,6 @@ const styles = css`
   ul {
     margin: 0;
     padding-left: 20px;
-  }
-  .csvg path {
-    fill: none;
-    stroke-width: 2;
-  }
-  .hflow {
-    stroke: var(--hp-heat);
-    background: var(--hp-heat);
-  }
-  .hreturn {
-    stroke: var(--hp-primary);
-    background: var(--hp-primary);
-  }
-  .hproposal {
-    stroke: #43a047;
-    background: #43a047;
-    stroke-dasharray: 6 3;
-  }
-  .hforeign {
-    stroke: #8e24aa;
-    background: #8e24aa;
-    stroke-dasharray: 2 3;
-  }
-  .hflame {
-    fill: var(--hp-soll);
-    background: color-mix(in srgb, var(--hp-soll) 35%, transparent);
-    fill-opacity: 0.2;
-  }
-  .legend i {
-    display: inline-block;
-    width: 14px;
-    height: 3px;
-    margin-right: 4px;
-    vertical-align: middle;
-  }
-  .legend i.hflame {
-    height: 10px;
   }
   .info {
     /* a larger target that does not make its label taller */
@@ -604,56 +543,12 @@ export class HeizplanHeatSourceCard extends LitElement {
       to - this.range * HOUR,
       to,
     );
-    const { from } = data;
-    const W = Math.max(260, this.width - 34);
-    const plotW = W - PAD.left - PAD.right;
-    const plotH = CHART_HEIGHT - PAD.top - PAD.bottom;
-    const axis = yAxis(data.min, data.max);
-    // yAxis labels every 1-2 K, too dense for the range of a boiler
-    const step = axis.hi - axis.lo > 24 ? 10 : axis.hi - axis.lo > 8 ? 4 : 2;
-    const ticks = axis.ticks.filter((v) => v % step === 0);
-    const x = (t: number): number => PAD.left + ((t - from) / (to - from)) * plotW;
-    const y = (v: number): number => PAD.top + (1 - (v - axis.lo) / (axis.hi - axis.lo)) * plotH;
-    const hours: number[] = [];
-    for (let t = Math.ceil(from / HOUR) * HOUR; t <= to; t += HOUR)
-      if (toHA(t).getHours() % RANGES[this.range] === 0) hours.push(t);
-    const shown = SERIES.filter((s) => curve[s.id]);
-    const names = [...shown.map((s) => s.label), ...(curve.flame ? ["Brenner"] : [])];
-    return html`${head}
-      <div class="chart">
-        <svg
-          class="csvg"
-          viewBox="0 0 ${W} ${CHART_HEIGHT}"
-          width=${W}
-          height=${CHART_HEIGHT}
-          role="img"
-          aria-label="Verlauf der letzten ${this.range} Stunden: ${names.join(", ")}"
-        >
-          ${data.flame.map(
-            ([a, b]) =>
-              svg`<rect class="hflame" x=${x(a)} y=${PAD.top} width=${x(b) - x(a)} height=${plotH} />`,
-          )}
-          ${hours.map(
-            (t) =>
-              svg`<line class="cg" x1=${x(t)} x2=${x(t)} y1=${PAD.top} y2=${PAD.top + plotH} />
-                <text class="cx" x=${x(t)} y=${CHART_HEIGHT - 6} text-anchor="middle">${pad(toHA(t).getHours())}:00</text>`,
-          )}
-          ${ticks.map(
-            (v) =>
-              svg`<text class="cy" x=${PAD.left - 6} y=${y(v) + 3.5} text-anchor="end">${v}°</text>`,
-          )}
-          ${SERIES.map((s) =>
-            data.lines[s.id].map(
-              (line) =>
-                svg`<path class="h${s.id}" d=${pathOf(line.map((p) => ({ x: x(p.t), y: y(p.v) })))} />`,
-            ),
-          )}
-        </svg>
-        <div class="legend">
-          ${shown.map((s) => html`<span><i class="h${s.id}"></i>${s.label}</span>`)}
-          ${curve.flame ? html`<span><i class="hflame"></i>Brenner an</span>` : nothing}
-        </div>
-      </div>`;
+    return html`${head}<heizplan-heat-chart
+        .data=${data}
+        .curve=${curve}
+        .range=${this.range}
+        .width=${Math.max(260, this.width - 34)}
+      ></heizplan-heat-chart>`;
   }
 }
 
@@ -738,6 +633,7 @@ function renderValues({ values: v, knob }: HeatSource, entityOf: EntityOf): Temp
 
 function renderStats({ stats }: HeatSource, entityOf: EntityOf): TemplateResult {
   const sensor = (key: string): string | undefined => entityOf("sensor", key);
+  const missed = missedText(stats.missed);
   return html`<h3>Statistik</h3>
     ${list([
       ["Brennerstarts (24 h)", num(stats.starts), "starts", sensor("burner_starts")],
@@ -750,6 +646,7 @@ function renderStats({ stats }: HeatSource, entityOf: EntityOf): TemplateResult 
       ["Kurze Läufe (24 h, < 5 min)", num(stats.short)],
       ["Beobachtungsdauer", withUnit(stats.hours_observed, "Std.")],
     ])}
+    ${missed ? html`<div class="sub">${missed}</div>` : nothing}
     ${
       stats.hours_observed < 24
         ? html`<div class="sub">Noch keine 24 Stunden beobachtet.</div>`
@@ -765,7 +662,7 @@ function renderDevice({ device: d }: HeatSource, entityOf: EntityOf): TemplateRe
       ["Teillast d.00", num(d.partload_kw, "kW"), "partload", sensor("boiler_partload")],
       ["Sperrzeit d.02", num(d.block_time, "min"), "block_time", sensor("boiler_block_time")],
       ["Max. Vorlauf d.71", num(d.flowset_max, "°C"), "flowset_max", sensor("boiler_flow_max")],
-      ["Pumpe", d.pump_mode ?? "–", "pump_mode"],
+      ["Pumpe", d.pump_mode === undefined ? "–" : pumpModeLabel(d.pump_mode), "pump_mode"],
       ["Pumpennachlauf", num(d.postrun, "min"), "postrun"],
       ["Brennerstunden", num(d.burner_hours, "h"), undefined, sensor("boiler_burner_hours")],
       ["Brennerstarts gesamt", num(d.starts_total), undefined, sensor("boiler_starts_total")],
