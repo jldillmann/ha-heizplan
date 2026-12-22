@@ -345,7 +345,6 @@
               "no_rooms": "Keine Raumdaten",
               "room_offline": "Raum nicht erreichbar",
               "min_burn": "Mindest-Brenndauer",
-              "hold_flow": "Vorlauf halten nach Brennerstart",
               "lowered": "Abgesenkt (wenig Bedarf)",
               "ending": "Bedarf gerade beendet",
               "wait_rooms": "Raum kurz nicht erreichbar",

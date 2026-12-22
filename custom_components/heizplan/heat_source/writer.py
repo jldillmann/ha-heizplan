@@ -51,11 +51,13 @@ class BoilerWriter:
         coordinator: HeizplanCoordinator,
         reader: BoilerReader,
         on_failure: Callable[[str], None],
+        on_change: Callable[[], None],
     ) -> None:
         self._owner = owner
         self._coordinator = coordinator
         self._reader = reader
         self._on_failure = on_failure
+        self._on_change = on_change  # another command (not: sent again)
         self._timer = owner.timer(lambda _now: self.update())
         self.running = False
         self.sending = False  # False while running: dry run
@@ -115,7 +117,8 @@ class BoilerWriter:
             self._proposal, self._inputs(now, self._params), self._params, self.state, now
         )
         self.command = cmd
-        if before is None or replace(before, send=cmd.send) != cmd:
+        changed = before is None or replace(before, send=cmd.send) != cmd
+        if changed:
             self._note("decide", status=cmd.status, why=cmd.why, flow=cmd.flow)
         if cmd.send:
             # optimistic, so a decision during the publish does not send twice
@@ -126,6 +129,8 @@ class BoilerWriter:
                 self._note("send", flow=flow, blocked=blocked)
                 self._owner.spawn(self._async_send(flow, blocked, now), "heizplan setmode")
         self._timer.after(TICK)
+        if changed:
+            self._on_change()
 
     async def _async_send(self, flow: float, blocked: bool, at: float) -> None:
         if not self.sending:  # stopped meanwhile: send nothing more

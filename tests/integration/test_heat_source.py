@@ -35,6 +35,7 @@ from custom_components.heizplan.const import (
 )
 from custom_components.heizplan.heat_source.ebusd import parse
 from custom_components.heizplan.heat_source.logic import HeatSourceMode, Reason
+from custom_components.heizplan.heat_source.writer import WriteFailure
 from custom_components.heizplan.logbook import describe
 
 from .conftest import DEFAULT_PLAN, WOHNZIMMER, set_climate
@@ -626,10 +627,15 @@ async def test_removing_the_heat_source_clears_its_issue(
 ) -> None:
     entry = await setup_with_heat_source(hass, hass_storage)
     assert ir.async_get(hass).async_get_issue(DOMAIN, ISSUE_HEAT_SOURCE_MQTT) is not None
+    control = entry.runtime_data.heat_source
+    for failure in WriteFailure:
+        control._on_write_failure(failure)
+    issues = (ISSUE_HEAT_SOURCE_MQTT, "heat_source_foreign", "heat_source_no_echo")
+    assert all(ir.async_get(hass).async_get_issue(DOMAIN, i) for i in issues)
     (subentry,) = entry.subentries.values()
     hass.config_entries.async_remove_subentry(entry, subentry.subentry_id)
     await hass.async_block_till_done()
-    assert ir.async_get(hass).async_get_issue(DOMAIN, ISSUE_HEAT_SOURCE_MQTT) is None
+    assert not any(ir.async_get(hass).async_get_issue(DOMAIN, i) for i in issues)
 
 
 @pytest.mark.usefixtures("frozen", "climate_calls")
@@ -1007,13 +1013,19 @@ async def test_observe_runs_dry(
     for topic, value in BASIC_VALUES:
         async_fire_mqtt_message(hass, f"ebusd/bai/{topic}", value)
     await hass.async_block_till_done()
-    status = hass.states.get(sensor_id(hass, "sensor", "heat_source_control"))
+    status_id = sensor_id(hass, "sensor", "heat_source_control")
+    status = hass.states.get(status_id)
     assert status.state == "heating"
     assert status.attributes["dry_run"] is True
     assert float(hass.states.get(sensor_id(hass, "sensor", "control_flow")).state) == 50.0
     shown = control.snapshot().as_dict()["control"]
     assert (shown["dry_run"], shown["flow"]) == (True, 50.0)
     assert not [call for call in published(mqtt_mock) if call[0].endswith("SetMode/set")]
+    # a decision made by the time alone reaches the sensor at once
+    start = control.writer._now()
+    control.writer._now = lambda: start + 700  # the start floor is over
+    control.writer.update()
+    assert float(hass.states.get(sensor_id(hass, "sensor", "control_flow")).state) == 50.0
     # the room controller may send what it likes meanwhile
     for _ in range(3):
         async_fire_mqtt_message(hass, "ebusd/bai/SetMode", "auto;50.0;60.0;-;0;0;1;0;0;0")

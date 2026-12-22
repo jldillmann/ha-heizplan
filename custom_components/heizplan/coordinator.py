@@ -327,6 +327,14 @@ class HeizplanCoordinator(ChangeNotifier):
             self.save()
         return expired
 
+    def _refresh_now(self, kind: ChangeKind, entity_ids: Iterable[str] | None = None) -> None:
+        """Refresh without an evaluation; rooms due right now still get theirs."""
+        now = dt_util.utcnow()
+        due = self.scheduler.due(now)
+        self._refresh(now, kind, entity_ids)
+        if due is None or due:
+            self.async_request_evaluate(due, "schedule")
+
     def _refresh(
         self, now: datetime, kind: ChangeKind, entity_ids: Iterable[str] | None = None
     ) -> None:
@@ -379,12 +387,12 @@ class HeizplanCoordinator(ChangeNotifier):
         if old in self.decisions:
             self.decisions[new] = self.decisions.pop(old)
         self.save()
-        self._refresh(dt_util.utcnow(), ChangeKind.ROOMS | ChangeKind.SETTINGS, (old, new))
+        self._refresh_now(ChangeKind.ROOMS | ChangeKind.SETTINGS, (old, new))
 
     def room_orphaned(self, entity_id: str) -> None:
         """The thermostat of a plan was removed."""
         self.decisions.pop(entity_id, None)
-        self._refresh(dt_util.utcnow(), ChangeKind.ROOMS, (entity_id,))
+        self._refresh_now(ChangeKind.ROOMS, (entity_id,))
 
     # ------------------------------------------------------------------
     # changes requested through actions and entities
@@ -410,7 +418,7 @@ class HeizplanCoordinator(ChangeNotifier):
         if active:
             await self.async_evaluate(reason="active", kind=ChangeKind.STATE)
         else:
-            self._refresh(dt_util.utcnow(), ChangeKind.STATE)
+            self._refresh_now(ChangeKind.STATE)
 
     async def async_set_away(self, away: bool, source: AwaySource = AwaySource.MANUAL) -> None:
         """Away state; every change re-evaluates all rooms.

@@ -147,7 +147,9 @@ class HeatSourceControl(ComponentBase):
         except ValueError:
             self.mode = HeatSourceMode.OFF
         self.reader = BoilerReader(self, data, self._on_values, self._on_missing)
-        self.writer = BoilerWriter(self, coordinator, self.reader, self._on_write_failure)
+        self.writer = BoilerWriter(
+            self, coordinator, self.reader, self._on_write_failure, self._notify
+        )
         self._rise_timer = self.timer(lambda _now: self._recompute())
         self._notify_timer = self.timer(lambda _now: self._notify())
         self._unsub_outdoor: CALLBACK_TYPE | None = None
@@ -291,10 +293,7 @@ class HeatSourceControl(ComponentBase):
             self._link_attempts = LINK_ATTEMPTS if self._link_device() else self._link_attempts + 1
         if limit_changed:
             self._recompute()
-        before = self.writer.command
-        self.writer.update()
-        after = self.writer.command
-        at_once |= (before and before.status) != (after and after.status)
+        self.writer.update()  # tells of a new command itself
         if at_once:
             self._notify()
         elif not self._notify_timer.armed:

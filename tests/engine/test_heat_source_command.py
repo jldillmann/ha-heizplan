@@ -357,3 +357,31 @@ def test_the_flow_is_held_after_the_burner_start_if_wanted() -> None:
     off = Run()  # by default the flow follows at once
     off(replace(DEMAND, flow=50.0), cold)
     assert off(lower, young, after=60).flow == 40.0
+
+
+def test_the_minimum_demand_releases_but_does_not_end_heating() -> None:
+    params = replace(PARAMS, demand_min=1.0)
+    little = replace(DEMAND, total=0.5)
+    collected = Run(params)
+    collected(little)
+    assert collected(little, after=20 * 60).status is Status.HEATING
+    assert collected(NONE, after=15 * 60).why is Why.ENDING
+    assert collected(little, after=5).status is Status.HEATING  # not collected again
+    falling = Run(params)
+    falling(replace(DEMAND, total=1.2))
+    assert falling(little, after=10 * 60).status is Status.HEATING
+    offline = replace(IDLE, uncertain=True)
+    assert falling(little, offline, after=60).status is Status.HEATING
+
+
+def test_lowering_goes_on_when_the_burner_starts_anew() -> None:
+    little = replace(DEMAND, flow=42.0, total=0.3)
+    young = replace(IDLE, flame=True, burning_for=30.0)
+    run = Run(replace(PARAMS, lower_below=0.3))
+    run(replace(DEMAND, total=2.0))
+    assert run(little, after=15 * 60).why is Why.LOWERED
+    assert run(little, young, after=5 * 60).why is Why.LOWERED
+    held = Run(replace(PARAMS, lower_below=0.3, hold_flow=25.0))
+    held(replace(DEMAND, total=2.0))
+    burning = replace(IDLE, flame=True, burning_for=15 * 60.0)
+    assert held(little, burning, after=15 * 60).why is Why.DEMAND

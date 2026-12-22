@@ -110,8 +110,10 @@ async def test_timer_fires_at_next_slot(
     assert climate_calls.all() == [(WOHNZIMMER, "preset", "sleep")]
 
 
+@pytest.mark.parametrize("refresh_only", [False, True])
 async def test_another_evaluation_does_not_swallow_a_switching_time(
     hass: HomeAssistant,
+    refresh_only: bool,
     setup_heizplan: SetupHeizplan,
     climate_calls: ClimateCalls,
     frozen: FrozenDateTimeFactory,
@@ -125,7 +127,10 @@ async def test_another_evaluation_does_not_swallow_a_switching_time(
     )
     climate_calls.clear()
     frozen.move_to("2026-12-10T06:00:00.200000+01:00")
-    await coordinator_of(entry).async_evaluate([BAD], "available")
+    if refresh_only:
+        coordinator_of(entry).room_orphaned("climate.other")
+    else:
+        await coordinator_of(entry).async_evaluate([BAD], "available")
     await hass.async_block_till_done()
     assert (WOHNZIMMER, "temp", 21.0) in climate_calls.all()
 

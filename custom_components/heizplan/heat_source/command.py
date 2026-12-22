@@ -160,7 +160,9 @@ def command(
         or proposal.total >= params.demand_min
         or (demand_since is not None and now - demand_since >= params.collect_time * 60)
     )
-    want = demand and enough and not fault
+    # the minimum demand decides about releasing, not about going on: once heating, Better
+    # Thermostat alone says when a room has enough
+    want = demand and (enough or state.phase == "heat") and not fault
     lockout_since = (
         (state.lockout_since if state.lockout_since is not None else now)
         if inp.state_number in LOCKOUT_STATES
@@ -244,11 +246,11 @@ def _ending(
         return Status.HEATING, Why.DEMAND, True
     if fault:
         return Status.FAULT, Why.BOILER_FAULT, False
-    if state.no_demand_since is not None:
-        if inp.uncertain:  # keep heating; the runtime stops sending if it lasts
-            return Status.HEATING, Why.WAIT_ROOMS, True
-        if now - state.no_demand_since < (RISE_GAP if state.after_rise else DEMAND_GAP):
-            return Status.HEATING, Why.ENDING, True
+    if inp.uncertain:  # keep heating; the runtime stops sending if it lasts
+        return Status.HEATING, Why.WAIT_ROOMS, True
+    ended = state.no_demand_since if state.no_demand_since is not None else now
+    if now - ended < (RISE_GAP if state.after_rise else DEMAND_GAP):
+        return Status.HEATING, Why.ENDING, True
     if _young(inp, params.min_burn):
         return Status.HEATING, Why.MIN_BURN, True
     if held < DWELL:
@@ -277,8 +279,8 @@ def _lowered(
     if params.lower_below <= 0 or proposal.total > params.lower_below:
         return None, replace(state, lowered_since=None)
     since = state.phase_since if state.phase_since is not None else now
-    if (
-        _young(inp, params.min_burn)
+    if state.lowered_since is None and (  # once lowered, the burner may start anew
+        _young(inp, max(params.min_burn, params.hold_flow))
         or now - since < LOWER_NOT_BEFORE
         or state.peak < 2 * params.lower_below
     ):
