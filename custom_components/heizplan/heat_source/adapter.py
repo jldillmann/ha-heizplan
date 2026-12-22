@@ -28,6 +28,11 @@ class HeatSourceAdapter(Protocol):
     def live(self) -> Mapping[str, timedelta]:
         """Live values and how long they hold (others: parameters and counters)."""
 
+    @property
+    def device_hint(self) -> tuple[str, str] | None:
+        """(platform, text contained in its entity ids) of the device of the heat source in
+        Home Assistant, if one exists (e.g. ebusd's MQTT discovery); shown as "via"."""
+
     async def async_subscribe(self) -> CALLBACK_TYPE | None:
         """Start receiving values; None while the transport (MQTT) is not available."""
 

@@ -214,6 +214,10 @@ class BoilerReader:
             found["starts_total"] = int(hundreds + rest)
         return found
 
+    def device_hint(self) -> tuple[str, str] | None:
+        """(platform, text in the entity ids) of the device the adapter reads from."""
+        return self._adapter.device_hint
+
     def connected(self, now: datetime | None = None) -> bool:
         """A message arrived within the last 3 minutes."""
         now = now or dt_util.utcnow()
