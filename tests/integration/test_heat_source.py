@@ -728,6 +728,47 @@ async def test_outdoor_temperature_moves_the_heating_curve(
     assert control.proposal.flow == 50.0  # follows the sensor without other changes
 
 
+@pytest.mark.usefixtures("frozen", "climate_calls")
+async def test_the_curve_starts_from_the_target_of_the_heated_room(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    mqtt_mock: MqttMockHAClient,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    def climate(**attributes: Any) -> None:
+        set_climate(
+            hass, WOHNZIMMER, **{"current_temperature": 16.0, "hvac_action": "heating"} | attributes
+        )
+
+    hass.states.async_set("sensor.aussen", "0.0", {"unit_of_measurement": "°C"})
+    known = {"sleep": 17.0}
+    climate(preset_mode="sleep", temperature=17.0, bt_preset_temperatures=known)
+    entry = await setup_with_heat_source(hass, hass_storage)
+    coordinator = entry.runtime_data
+    control = coordinator.heat_source
+    assert control is not None
+    control.set_params({"curve_reference": "highest"})
+    await hass.services.async_call(
+        DOMAIN, "set_settings", {"values": {"outdoor_sensor": "sensor.aussen"}}, blocking=True
+    )
+
+    async def room() -> float | None:
+        await hass.async_block_till_done()
+        return control.proposal.parts.room if control.proposal.parts else None
+
+    assert await room() == 17.0  # 05:00: the planned preset
+    climate(preset_mode="sleep", temperature=18.0)  # its temperature is unknown: the setpoint
+    assert await room() == 18.0
+    control.set_params({"rise_lead": 30.0})
+    climate(hvac_action="idle", preset_mode="sleep", bt_preset_temperatures=known)
+    freezer.move_to("2026-12-10T05:31:00+01:00")
+    async_fire_time_changed(hass)
+    assert await room() == 21.0  # the target of the rise at 06:00
+    await coordinator.async_set_room_enabled(WOHNZIMMER, False)
+    climate(temperature=19.5)
+    assert await room() == 19.5  # paused: the setpoint
+
+
 async def test_subentry_flow_stores_clean_topic_parts(
     hass: HomeAssistant, mqtt_mock: MqttMockHAClient
 ) -> None:

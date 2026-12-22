@@ -51,6 +51,7 @@ from .writer import BoilerWriter, WriteFailure
 
 if TYPE_CHECKING:
     from ..coordinator import HeizplanCoordinator
+    from ..engine import HeatDemand
 
 SUBENTRY_TYPE: Final = "heat_source"
 # new values are told to the listeners at most this often
@@ -131,6 +132,14 @@ class HeatSourceSnapshot:
             # (it maps over this list); remove in 1.4.
             "history": [],
         }
+
+
+def _target(demand: HeatDemand) -> float | None:
+    """What the room is heated to: its goal, or (a preset of unknown temperature) the
+    setpoint its demand was computed from."""
+    if demand.goal is None and demand.current_temperature is not None and demand.kelvin > 0:
+        return demand.current_temperature + demand.kelvin
+    return demand.goal
 
 
 class HeatSourceControl(ComponentBase):
@@ -314,7 +323,7 @@ class HeatSourceControl(ComponentBase):
             needing = set(coordinator.heat_watch.needing())
             demands = coordinator.heat_watch.demands()
             needs = [
-                RoomNeed(room, demand.kelvin, room in needing, demand.online, demand.goal)
+                RoomNeed(room, demand.kelvin, room in needing, demand.online, _target(demand))
                 for room, demand in demands.items()
             ]
             rise = coordinator.scheduler.next_rise

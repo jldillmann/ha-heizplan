@@ -19,8 +19,11 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 
 ### Geändert
 
-- Die Heizkurve geht von der höchsten Solltemperatur der Räume aus, die gerade Wärme brauchen, statt immer von 20 °C. Wählbar: höchste, mittlere oder feste Raumtemperatur.
-- Heizkurve (mit Außentemperatursensor) ist standardmäßig gekrümmt statt gerade, passend zu Heizkörpern: etwas wärmer bei mildem Wetter. Die neue Einstellung „Krümmung der Heizkurve“ (1,3; 1,0 = Gerade wie bisher) gilt auch für bestehende Einrichtungen. Die Steigung ist jetzt standardmäßig 1,2 statt 1,0; ein selbst geänderter Wert bleibt.
+- Neue Heizkurve (nur mit Außentemperatursensor, auch für bestehende Einrichtungen). **Das Wasser wird damit spürbar wärmer**, bei 10 °C draußen und einem Raum mit 21 °C Soll etwa 42 statt 35 °C:
+  - Sie geht von der höchsten Solltemperatur der Räume aus, die gerade Wärme brauchen, statt immer von 20 °C. Wählbar: höchste, mittlere oder feste Raumtemperatur.
+  - Sie ist gekrümmt, passend zu Heizkörpern (neue Einstellung „Krümmung der Heizkurve“, 1,3).
+  - Die Steigung ist standardmäßig 1,2 statt 1,0; ein selbst geänderter Wert bleibt.
+  - Wie bisher rechnet Heizplan mit fester Raumtemperatur 20 °C, Krümmung 1,0 und Steigung 1,0.
 - „Vorheizen vor geplantem Anstieg“ und „Absenken unter Gesamtbedarf“ sind standardmäßig aus (0). Bestehende Einrichtungen werden umgestellt, wenn dort noch die alten Vorgaben (30 min, 0,3 K) stehen.
 - Startvorlauf höchstens 5 K über dem Vorschlag und nur, wenn das Wasser kälter ist als der Vorschlag.
 - Beim Vorheizen zählt als Bedarf, was dem Raum bis zum neuen Ziel fehlt, nicht die Höhe des Sprungs.

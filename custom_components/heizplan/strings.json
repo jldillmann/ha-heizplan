@@ -669,11 +669,11 @@
         },
         "curve_room": {
           "name": "Feste Raumtemperatur der Heizkurve",
-          "description": "Gilt bei der Auswahl „Feste Raumtemperatur“ und solange keine Solltemperatur bekannt ist."
+          "description": "Wirkt nur mit der Auswahl „Feste Raumtemperatur“ (curve_reference: fixed) oder solange keine Solltemperatur bekannt ist."
         },
         "curve_slope": {
           "name": "Steigung der Heizkurve (mit Außentemperatur)",
-          "description": "Mit Außentemperatur: So viel steigt der Vorlauf je Grad, das es draußen kälter wird. 30 Grad unter der Raumtemperatur: Raumtemperatur + Steigung × 30."
+          "description": "Je größer der Wert, desto wärmer wird das Wasser bei Kälte. Beispiel: Bei 20 °C Raumtemperatur und −10 °C draußen ergibt 1,2 einen Vorlauf von 56 °C (20 + 1,2 × 30), ohne Zuschlag."
         },
         "curve_exponent": {
           "name": "Krümmung der Heizkurve (Heizkörperexponent)",
@@ -936,7 +936,7 @@
             "flow_base": "Vorlauf, auf den der Zuschlag je Kelvin Raumbedarf kommt. Gilt nur, wenn in den Einstellungen keine Außentemperatur gewählt ist.",
             "curve_reference": "Von welcher Raumtemperatur die Heizkurve ausgeht: von der höchsten oder der mittleren Solltemperatur der Räume, die gerade Wärme brauchen (15 bis 25 °C), oder von einer festen Zahl.",
             "curve_room": "Gilt bei der Auswahl „Feste Raumtemperatur“ und solange keine Solltemperatur bekannt ist.",
-            "curve_slope": "Mit Außentemperatur: So viel steigt der Vorlauf je Grad, das es draußen kälter wird. 30 Grad unter der Raumtemperatur: Raumtemperatur + Steigung × 30.",
+            "curve_slope": "Je größer der Wert, desto wärmer wird das Wasser bei Kälte. Beispiel: Bei 20 °C Raumtemperatur und −10 °C draußen ergibt 1,2 einen Vorlauf von 56 °C (20 + 1,2 × 30), ohne Zuschlag.",
             "curve_exponent": "Heizkörper brauchen bei mildem Wetter etwas wärmeres Wasser, als eine Gerade ergibt. 1,3 passt zu Heizkörpern, 1,1 zu Fußbodenheizung, 1,0 ist eine Gerade.",
             "gain": "So viel Kelvin mehr Vorlauf je Kelvin, die der bedürftigste Raum unter seinem Soll liegt.",
             "rise_lead": "So viele Minuten vor einem geplanten Anstieg gibt Heizplan die Therme schon frei, obwohl Better Thermostat noch keine Wärme anfordert. 0 schaltet das aus (Standard).",
@@ -985,7 +985,7 @@
             "flow_base": "Vorlauf, auf den der Zuschlag je Kelvin Raumbedarf kommt. Gilt nur, wenn in den Einstellungen keine Außentemperatur gewählt ist.",
             "curve_reference": "Von welcher Raumtemperatur die Heizkurve ausgeht: von der höchsten oder der mittleren Solltemperatur der Räume, die gerade Wärme brauchen (15 bis 25 °C), oder von einer festen Zahl.",
             "curve_room": "Gilt bei der Auswahl „Feste Raumtemperatur“ und solange keine Solltemperatur bekannt ist.",
-            "curve_slope": "Mit Außentemperatur: So viel steigt der Vorlauf je Grad, das es draußen kälter wird. 30 Grad unter der Raumtemperatur: Raumtemperatur + Steigung × 30.",
+            "curve_slope": "Je größer der Wert, desto wärmer wird das Wasser bei Kälte. Beispiel: Bei 20 °C Raumtemperatur und −10 °C draußen ergibt 1,2 einen Vorlauf von 56 °C (20 + 1,2 × 30), ohne Zuschlag.",
             "curve_exponent": "Heizkörper brauchen bei mildem Wetter etwas wärmeres Wasser, als eine Gerade ergibt. 1,3 passt zu Heizkörpern, 1,1 zu Fußbodenheizung, 1,0 ist eine Gerade.",
             "gain": "So viel Kelvin mehr Vorlauf je Kelvin, die der bedürftigste Raum unter seinem Soll liegt.",
             "rise_lead": "So viele Minuten vor einem geplanten Anstieg gibt Heizplan die Therme schon frei, obwohl Better Thermostat noch keine Wärme anfordert. 0 schaltet das aus (Standard).",
