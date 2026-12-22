@@ -16,7 +16,6 @@ from custom_components.heizplan.heat_source.logic import (
     burner_stats,
     knob_limit,
     mean_spread,
-    missed_starts,
     params_error,
     proposal,
     recommendations,
@@ -155,11 +154,3 @@ def test_rise_of_an_unreachable_room_is_ignored() -> None:
 def test_params_error() -> None:
     assert params_error({"flow_min": 50, "flow_max": 40}) == "flow_range"
     assert params_error({"flow_min": 40, "flow_max": 40}) is None
-
-
-def test_missed_starts_compares_the_boiler_counter() -> None:
-    t0 = datetime(2026, 12, 22, 10, tzinfo=UTC)
-    runs = [BurnerRun(t0 + timedelta(minutes=m)) for m in (-5, 10, 30, 70)]
-    assert missed_starts(runs, (100, t0), (100, t0)) is None
-    assert missed_starts(runs, (100, t0), (104, t0 + timedelta(hours=1))) == 2
-    assert missed_starts(runs, (100, t0), (101, t0 + timedelta(hours=1))) == 0

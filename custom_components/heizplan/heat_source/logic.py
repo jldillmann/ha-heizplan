@@ -224,7 +224,7 @@ class BurnerStats:
     average_minutes: float | None = None  # of the finished runs
     short: int = 0  # finished runs shorter than SHORT_RUN
     hours_observed: float = 0.0  # up to 24
-    missed: int | None = None  # starts the boiler counted but Heizplan did not see
+    missed: int | None = None  # heating starts the boiler counted but Heizplan missed
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -250,18 +250,6 @@ def burner_stats(runs: Iterable[BurnerRun], now: datetime, observed_since: datet
         short=sum(1 for m in minutes if m < SHORT_RUN.total_seconds() / 60),
         hours_observed=observed.total_seconds() / 3600,
     )
-
-
-def missed_starts(
-    runs: Iterable[BurnerRun], first: tuple[int, datetime], latest: tuple[int, datetime]
-) -> int | None:
-    """Starts the boiler counted between two readings of its counter minus the runs seen
-    starting in between (None before the counter was read twice)."""
-    (first_count, first_at), (count, at) = first, latest
-    if at <= first_at:
-        return None
-    seen = sum(1 for run in runs if first_at < run.start <= at)
-    return max(0, count - first_count - seen)
 
 
 def mean_spread(samples: Iterable[tuple[float | None, float | None, bool | None]]) -> float | None:

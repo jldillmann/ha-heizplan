@@ -48,8 +48,8 @@ FIELDS: Final[dict[str, Field]] = {
     "flow": Field("FlowTemp", "temp", FAST),
     "return": Field("ReturnTemp", "temp", FAST),
     # Status01 (flow, return, outdoor, dhw, storage, pumpstate): its last field is
-    # "on" exactly while the burner burns (checked against Flame and the flow on a
-    # BAI00); read every 10 s it catches runs between two Flame reads
+    # "on" ("hwc" for hot water) exactly while the burner burns (checked against Flame
+    # and the flow on a BAI00); read every 10 s it catches runs between two Flame reads
     "burner": Field("Status01", "pumpstate", BURNER, index=5, kind="pumpstate"),
     "flame": Field("Flame", "onoff", FAST, kind="onoff"),  # fallback without Status01
     "state_number": Field("Statenumber", "0", FAST),
@@ -79,11 +79,8 @@ LIVE: Final[dict[str, timedelta]] = {
 SETMODE: Final = "SetMode"  # sent by a controller on the bus (VRT 350)
 _BY_MESSAGE: Final = {f.message: (key, f) for key, f in FIELDS.items()}
 
-# Status01's pumpstate (name or number) -> burner burns
-_BURNING: Final = {
-    "off": False, "0": False, "on": True, "1": True,
-    "overrun": False, "2": False, "hwc": True, "3": True,
-}  # fmt: skip
+# Status01's pumpstate, as name or number: "on" burns for heating, "hwc" for hot water
+PUMPSTATES: Final = ("off", "on", "overrun", "hwc")
 
 type ValueCallback = Callable[[str, Any, datetime], None]
 
@@ -121,7 +118,12 @@ def convert(raw: Any, kind: str) -> Any:
             else None
         )
     if kind == "pumpstate":
-        return _BURNING.get(str(raw).lower())
+        text = str(raw).lower()
+        return (
+            PUMPSTATES[int(text)]
+            if text in ("0", "1", "2", "3")
+            else (text if text in PUMPSTATES else None)
+        )
     if kind == "text":
         return str(raw)
     try:

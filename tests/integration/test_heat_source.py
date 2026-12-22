@@ -127,11 +127,11 @@ def test_parse_json_and_plain_payloads() -> None:
     assert parse("WaterPressure", "1.851") == {"pressure": 1.851}
     assert parse("HcPumpMode", "post_run") == {"pump_mode": "post_run"}
     # Status01: flow, return, outdoor, dhw, storage, pumpstate (burner burns)
-    assert parse("Status01", "45.0;44.0;-;-;-;on") == {"burner": True}
-    assert parse("Status01", "45.0;44.0;-;-;-;overrun") == {"burner": False}
+    assert parse("Status01", "45.0;44.0;-;-;-;on") == {"burner": "on"}
+    assert parse("Status01", "45.0;44.0;-;-;-;2") == {"burner": "overrun"}
     named = {str(i): {"name": "temp1", "value": 45.0} for i in range(5)}
     named["5"] = {"name": "pumpstate", "value": "off"}
-    assert parse("Status01", json.dumps(named)) == {"burner": False}
+    assert parse("Status01", json.dumps(named)) == {"burner": "off"}
     assert parse("Status01", "45.0;44.0") == {}
     assert parse("FlowTemp", "-;err") == {}
     assert parse("FlowTemp", "nan") == {}
@@ -489,13 +489,26 @@ async def test_status01_catches_short_runs_and_counts_missed_starts(
     assert stats.starts == 1
     assert stats.average_minutes == pytest.approx(20 / 60)
     assert stats.missed is None  # counter read only once
-    await send("HcUnderHundredStarts", "33", 0)  # the boiler counted three starts
+    await send("Status01", "60.0;50.0;-;-;-;hwc")  # hot water: not a heating start
+    await send("Status01", "60.0;50.0;-;-;-;off")
+    assert hass.states.get(burner).state == "off"
+    assert control.reader.stats().starts == 2
+    await send("HcUnderHundredStarts", "33", 0)  # the boiler counted three heating starts
     assert control.reader.stats().missed == 2
     assert control.snapshot().as_dict()["stats"]["missed"] == 2
-    freezer.tick(timedelta(seconds=40))  # without Status01, Flame counts again
+    await send("HcUnderHundredStarts", "5")  # counter reset: a new comparison
+    assert control.reader.stats().missed is None
+    await send("HcUnderHundredStarts", "6", 0)
+    assert control.reader.stats().missed == 1
+    freezer.tick(timedelta(hours=25))  # after a day the comparison begins anew
+    await send("HcUnderHundredStarts", "9")
+    assert control.reader.stats().missed == 1  # the last day's result until the next read
+    await send("HcUnderHundredStarts", "9", 0)
+    assert control.reader.stats().missed == 0
+    await send("Flame", "off", 60)  # without Status01, Flame counts again
     await send("Flame", "on", 60)
     await send("Flame", "off", 0)
-    assert control.reader.stats().starts == 2
+    assert control.reader.stats().starts == 1  # the runs of the day before dropped out
 
 
 @pytest.mark.usefixtures("frozen", "climate_calls")

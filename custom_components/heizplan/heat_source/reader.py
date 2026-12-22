@@ -37,6 +37,7 @@ SAMPLE_INTERVAL: Final = timedelta(minutes=2)
 HISTORY_SAMPLES: Final = 120  # 4 hours
 RUNS_KEPT: Final = 500
 SETMODE_MAX_AGE: Final = timedelta(minutes=2)  # a controller sends it every ~10 s
+COUNT_WINDOW: Final = timedelta(hours=24)  # the start counter comparison begins anew
 RETRY_DELAYS: Final = (10, 30, 60, 300)  # s between attempts while MQTT is missing
 
 
@@ -63,7 +64,11 @@ class BoilerReader:
         self._runs: deque[BurnerRun] = deque(maxlen=RUNS_KEPT)
         self.history: deque[Sample] = deque(maxlen=HISTORY_SAMPLES)
         self._observed_since: datetime | None = None
-        self._first_count: tuple[int, datetime] | None = None  # boiler's start counter
+        # the boiler's heating start counter at the start of the comparison window,
+        # heating runs seen since, and the starts it counted that were not seen
+        self._count_since: tuple[int, datetime] | None = None
+        self._heating_seen = 0
+        self._missed: int | None = None
         self._unsubs: list[CALLBACK_TYPE] = []
         self._task: asyncio.Task[None] | None = None
 
@@ -139,7 +144,9 @@ class BoilerReader:
         self._runs.clear()
         self.history.clear()
         self._observed_since = None
-        self._first_count = None
+        self._count_since = None
+        self._heating_seen = 0
+        self._missed = None
 
     # ------------------------------------------------------------------
     # values
@@ -158,22 +165,38 @@ class BoilerReader:
         elif key == "flame" and self.value("burner", at) is not None:
             pass  # Status01 is read every 10 s; Flame counts only while it is missing
         else:
+            hot_water = False
             if key == "burner":
                 self._values["burner"] = (value, at)
-                key = "flame"
-            if key == "flame":
-                self._track_flame(bool(value), at)
+                key, value, hot_water = "flame", value in ("on", "hwc"), value == "hwc"
+            if key == "flame" and self._track_flame(bool(value), at) and not hot_water:
+                self._heating_seen += 1
             previous = self._values.get(key)
             self._values[key] = (value, at)
             limit_changed = key == "flowset_max" and (previous is None or previous[0] != value)
             # burner and pump at once: a run of 20 s must not vanish in the delayed update
             at_once |= key in ("flame", "pump") and (previous is None or previous[0] != value)
-            if self._first_count is None and key.startswith("starts_"):
-                self._first_count = self._start_count()
+            if key.startswith("starts_"):
+                self._compare_count()
         self._on_change(at_once, limit_changed)
 
-    def _track_flame(self, on: bool, at: datetime) -> None:
-        """Count a run only from a seen off->on to a seen on->off (called before storing)."""
+    def _compare_count(self) -> None:
+        """Compare the boiler's heating start counter with the heating runs seen since
+        the window began; a new window every 24 hours or after a counter reset."""
+        count = self._start_count()
+        if count is None:
+            return
+        since = self._count_since
+        if since is None or count[0] < since[0] or count[1] - since[1] > COUNT_WINDOW:
+            self._count_since, self._heating_seen = count, 0
+            self._missed = None if since is None or count[0] < since[0] else self._missed
+            return
+        if count[1] > since[1]:
+            self._missed = max(0, count[0] - since[0] - self._heating_seen)
+
+    def _track_flame(self, on: bool, at: datetime) -> bool:
+        """Count a run only from a seen off->on to a seen on->off (called before storing);
+        True when a run starts."""
         previous = self._values.get("flame")
         running = bool(self._runs) and self._runs[-1].end is None
         if previous is None or at - previous[1] > self._adapter.live["flame"]:
@@ -181,11 +204,13 @@ class BoilerReader:
             # and one burning now has an unknown start
             if running and previous is not None:
                 self._runs[-1] = replace(self._runs[-1], end=previous[1])
-            return
+            return False
         if on and not previous[0] and not running:
             self._runs.append(BurnerRun(at))
-        elif not on and running:
+            return True
+        if not on and running:
             self._runs[-1] = replace(self._runs[-1], end=at)
+        return False
 
     def value(self, key: str, now: datetime | None = None) -> Any:
         """A value read (None: never read, or a live value that is too old)."""
@@ -249,14 +274,11 @@ class BoilerReader:
         return seen if seen is not None and now - seen.at <= SETMODE_MAX_AGE else None
 
     def stats(self, now: datetime | None = None) -> logic.BurnerStats:
-        """Burner runs of the last 24 hours (while reading), with the starts the boiler
-        counted itself since its counter was first read, to show runs that were missed."""
+        """Burner runs of the last 24 hours (while reading), with the heating starts the
+        boiler counted that Heizplan did not see (within the last day)."""
         now = now or dt_util.utcnow()
         stats = logic.burner_stats(self._runs, now, self._observed_since or now)
-        count = self._start_count()
-        if count is None or self._first_count is None:
-            return stats
-        return replace(stats, missed=logic.missed_starts(self._runs, self._first_count, count))
+        return replace(stats, missed=self._missed)
 
     @callback
     def _take_sample(self, now: datetime) -> None:
