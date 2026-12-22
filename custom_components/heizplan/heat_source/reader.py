@@ -193,13 +193,16 @@ class BoilerReader:
         """The live values, without stale ones."""
         now = now or dt_util.utcnow()
         state = self.value("state_number", now)
+        flame = self.value("flame", now)
         return BoilerValues(
             flow=self.value("flow", now),
             return_=self.value("return", now),
-            flame=self.value("flame", now),
+            flame=flame,
             state_number=int(state) if state is not None else None,
             pump=self.value("pump", now),
-            modulation=self.value("modulation", now),
+            # only while the burner burns: with the flame off the boiler reports a
+            # meaningless 100 %
+            modulation=self.value("modulation", now) if flame else None,
             pressure=self.value("pressure", now),
             flow_desired=self.value("flow_desired", now),
             external_min=self.value("external_min", now),
