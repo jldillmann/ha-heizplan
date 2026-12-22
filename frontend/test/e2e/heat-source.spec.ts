@@ -302,3 +302,102 @@ test("pointing at the curve or tapping it shows the values of that time", async 
   else await elsewhere.hover();
   await expect(tip).toHaveCount(0);
 });
+
+test("the steps from the heating curve to the flow, when observing and when active", async ({
+  page,
+}) => {
+  await open(page, "heat-source");
+  const card = page.locator("heizplan-heat-source-card");
+  const names = card.locator(".sname");
+  await expect(card.getByRole("heading", { name: "So entsteht der Vorlauf" })).toBeVisible();
+  await expect(names).toHaveText([/Heizkurve/, /Zuschlag/, /Grenzen/, /Vorschlag/]);
+  await expect(card.getByText("20 + 1,0 × (20 − 9,0)")).toBeVisible();
+  await expect(card.getByText("10 K/K × 1,9 K · Badezimmer")).toBeVisible();
+  await expect(card.getByText("+19,0 K → 50,0 °C")).toBeVisible();
+  await expect(card.getByText("innerhalb – bleibt 50,0 °C")).toBeVisible();
+  await card.getByRole("button", { name: "Erklärung: Heizkurve" }).click();
+  await expect(card.getByText("Je kälter es draußen ist")).toBeVisible();
+
+  await open(page, "heat-source-active");
+  await expect(names).toHaveText([
+    /Heizkurve/,
+    /Zuschlag/,
+    /Grenzen/,
+    /Anstieg begrenzt/,
+    /Gesendet/,
+  ]);
+  await expect(card.getByText("zuletzt 40,0 + 5 K")).toBeVisible();
+  await expect(card.locator('.sbar[data-step="result"]')).toContainText("45,0 °C");
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+    ),
+  ).toBe(true);
+});
+
+test("the parameter form previews the flow with every input", async ({ page }) => {
+  await open(page, "heat-source");
+  const card = page.locator("heizplan-heat-source-card");
+  await card.getByRole("button", { name: "Vorlauf-Parameter ändern" }).click();
+  const form = card.getByRole("form", { name: "Vorlauf-Parameter" });
+  const preview = form.locator(".preview");
+  const curves = preview.locator("path.pcurve");
+  await expect(curves).toHaveCount(3);
+  await expect(preview.locator("path.psaved")).toHaveCount(3);
+  await expect(preview.getByText("jetzt 50,0 °C")).toBeVisible();
+  await expect(form.getByRole("status")).toHaveCount(0);
+  await expect(form.getByLabel("Anstieg höchstens alle")).toHaveValue("10");
+  const before = await curves.last().getAttribute("d");
+
+  const slope = form.getByLabel("Steigung der Heizkurve");
+  await slope.fill("1.3");
+  await expect(curves.last()).not.toHaveAttribute("d", before ?? "");
+  await expect(preview.getByText("jetzt 53,5 °C")).toBeVisible();
+  await expect(preview.getByText("vorher 50,0 °C")).toBeVisible();
+  await expect(form.getByRole("status")).toContainText(
+    /Jetzt: 50,0 → 53,5 °C · bei 1,9 K\s+Bedarf und 9,0 °C außen/,
+  );
+  await expect(form.locator("label.changed")).toContainText("vorher 1");
+  // the box sits between the fields and the buttons
+  await expect(form.getByRole("status")).toHaveCSS("position", "static");
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+    ),
+  ).toBe(true);
+
+  // typing digit by digit keeps an unfinished number
+  await slope.fill("");
+  await slope.pressSequentially("1.5");
+  await expect(slope).toHaveValue("1.5");
+});
+
+for (const { scenario, title, now, then, box } of [
+  {
+    scenario: "heat-source-idle",
+    title: "Vorlauf nach Außentemperatur und Raumbedarf",
+    now: "31,0",
+    then: "34,5",
+    box: /bei 0,0 K\s+Bedarf und 9,0 °C außen/,
+  },
+  {
+    scenario: "heat-source-idle-indoor",
+    title: "Vorlauf nach Raumbedarf",
+    now: "40,0",
+    then: "45,0",
+    box: /bei 0,0 K\s+Bedarf/,
+  },
+]) {
+  test(`without demand the preview shows the current point: ${scenario}`, async ({ page }) => {
+    await open(page, scenario);
+    const card = page.locator("heizplan-heat-source-card");
+    await card.getByRole("button", { name: "Vorlauf-Parameter ändern" }).click();
+    const form = card.getByRole("form", { name: "Vorlauf-Parameter" });
+    await expect(form.getByRole("heading", { name: title })).toBeVisible();
+    await expect(form.getByText(`jetzt ${now} °C`)).toBeVisible();
+    await form.getByLabel("Steigung der Heizkurve").fill("1.3");
+    await form.getByLabel("Grundwert des Vorlaufs").fill("45");
+    await expect(form.getByText(`jetzt ${then} °C`)).toBeVisible();
+    await expect(form.getByRole("status")).toContainText(box);
+  });
+}

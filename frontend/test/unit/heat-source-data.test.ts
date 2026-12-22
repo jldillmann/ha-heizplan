@@ -30,6 +30,7 @@ const proposal = (
   rooms: [],
   kelvin: 0,
   total: 0,
+  parts: null,
 });
 
 describe("texts of the heat source card", () => {
@@ -52,7 +53,7 @@ describe("texts of the heat source card", () => {
 
   it("says what the active control does", () => {
     const text = (status: ControlStatus, why: ControlWhy, flow: number | null = null): string =>
-      controlText({ status, why, flow, blocked: flow === null });
+      controlText({ status, why, flow, blocked: flow === null, adjusted: null, basis: null });
     expect(text("heating", "demand", 45)).toBe("Heizt mit 45,0 °C");
     expect(text("heating", "min_burn", 45)).toBe("Heizt – Mindest-Brenndauer (45,0 °C)");
     expect(text("heating", "lowered", 30)).toBe("Abgesenkt – wenig Bedarf (30,0 °C)");
@@ -78,8 +79,9 @@ describe("texts of the heat source card", () => {
 
   it("words the recommendations with the values read", () => {
     const source = { device: { partload_kw: 15 }, spread: 6 };
-    expect(recommendationText("short_cycling", source)).toContain("(d.00, aktuell 15 kW)");
-    expect(recommendationText("short_cycling", { device: {}, spread: null })).toContain("(d.00)");
+    // a smaller part load does not help against cycling at minimum power
+    expect(recommendationText("short_cycling", source)).toContain("hilft dagegen nicht");
+    expect(recommendationText("short_cycling", source)).toContain("„durchlaufend“ (d.18)");
     expect(recommendationText("low_spread", source)).toContain("(6,0 K)");
     expect(recommendationText("pump_postrun", source)).toContain("(d.18 = 1)");
   });
@@ -249,6 +251,8 @@ describe("flow parameter form", () => {
     min_burn: 10,
     lower_below: 0.3,
     lower_max: 15,
+    ramp_step: 5,
+    ramp_every: 10,
   };
   const change = (draft: Partial<ParamDraft>, current = params): unknown =>
     paramChanges(params, current, { ...paramDraft(params), ...draft });

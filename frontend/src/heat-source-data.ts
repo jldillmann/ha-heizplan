@@ -86,6 +86,8 @@ export const PARAM_LABELS: Record<keyof HeatSourceParams, string> = {
   min_burn: "Mindest-Brenndauer",
   lower_below: "Absenken unter Gesamtbedarf",
   lower_max: "Absenken höchstens",
+  ramp_step: "Anstieg höchstens",
+  ramp_every: "Anstieg höchstens alle",
 };
 
 /** The parameters of the active control, with a short help text each. */
@@ -98,6 +100,9 @@ export const CONTROL_HELP: Partial<Record<keyof HeatSourceParams, string>> = {
   lower_below:
     "Ist der Bedarf aller Räume zusammen höchstens so groß, wird nur der Mindest-Vorlauf geschickt. 0 = aus.",
   lower_max: "Danach gilt wieder der normale Vorlauf, damit die Räume ihr Ziel erreichen.",
+  ramp_step:
+    "Um so viel wird der gesendete Vorlauf auf einmal höchstens angehoben. 0 = unbegrenzt.",
+  ramp_every: "So viel Zeit liegt mindestens zwischen zwei Anhebungen.",
 };
 
 export type ParamDraft = Record<keyof HeatSourceParams, string>;
@@ -143,6 +148,27 @@ export const INFO = {
   proposal: [
     "Vorschlag",
     "Der Vorlauf, den Heizplan aus dem Wärmebedarf der Räume berechnet. Nur im Modus „Aktiv“ wird er an die Therme geschickt, dort mit sanftem Anheben und Absenken.",
+  ],
+  curve: [
+    "Heizkurve",
+    "Je kälter es draußen ist, desto höher ist der Ausgangswert des Vorlaufs; die Steigung legt fest, wie stark.",
+  ],
+  base: ["Grundwert", "Ohne Außentemperatur beginnt die Rechnung mit diesem festen Vorlauf."],
+  bonus: [
+    "Zuschlag",
+    "Je weiter der Raum mit dem größten Bedarf unter seinem Ziel liegt, desto mehr wird aufgeschlagen.",
+  ],
+  limits: [
+    "Grenzen",
+    "Der Vorlauf bleibt zwischen Mindest- und Höchstwert und nie über dem Maximum der Therme (d.71).",
+  ],
+  adjust: [
+    "Anpassung der Steuerung",
+    "Im Modus „Aktiv“ weicht der gesendete Vorlauf hier vom berechneten ab, um die Therme zu schonen.",
+  ],
+  result: [
+    "Ergebnis",
+    "Der Vorlauf, den Heizplan im Modus „Aktiv“ sendet, beim Beobachten nur vorschlägt.",
   ],
   foreign: [
     "Raumregler",
@@ -208,11 +234,8 @@ export function recommendationText(
   source: Pick<HeatSource, "device" | "spread">,
 ): string {
   switch (recommendation) {
-    case "short_cycling": {
-      const kw = source.device.partload_kw;
-      const current = kw === undefined ? "" : `, aktuell ${kw.toLocaleString("de-DE")} kW`;
-      return `Der Brenner taktet: viele kurze Läufe. Die Teillast (d.00${current}) zu senken kann helfen – von Hand oder durch den Heizungsbauer.`;
-    }
+    case "short_cycling":
+      return "Der Brenner taktet: viele kurze Läufe. Meist braucht das Haus gerade weniger, als die Therme mindestens liefert. Helfen können die Pumpe auf „durchlaufend“ (d.18) und im Modus „Aktiv“ Mindest-Sperrzeit und Mindest-Brenndauer. Eine kleinere Teillast (d.00) begrenzt nur die Höchstleistung und hilft dagegen nicht.";
     case "low_spread":
       return `Vor- und Rücklauf liegen nah beieinander (${fmt(source.spread)} K): ein niedrigerer Vorlauf reicht wahrscheinlich.`;
     case "pump_postrun":

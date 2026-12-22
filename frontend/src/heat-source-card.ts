@@ -6,10 +6,13 @@
  */
 
 import { css, html, LitElement, nothing, type PropertyValues, type TemplateResult } from "lit";
+import { live } from "lit/directives/live.js";
 import { errorText, HeizplanApi, isCompatible } from "./api";
 import { confirmAction, icon, moreInfo } from "./components";
 import { heizplanEntities, roomName } from "./entities";
 import { fmt } from "./format";
+import { draftParams, FORMULA_KEYS, flowSteps } from "./heat-flow";
+import { flowStyles, renderNow, renderPreview, renderSteps } from "./heat-flow-view";
 import type { HomeAssistant } from "./hass";
 import { HistoryLoader } from "./history-loader";
 import {
@@ -157,6 +160,7 @@ const styles = css`
     margin-bottom: 4px;
   }
   .params {
+    container-type: inline-size;
     background: var(--hp-surface-2);
     border-radius: var(--hp-r-s);
     padding: 12px;
@@ -179,6 +183,34 @@ const styles = css`
   .params h4 {
     margin: 16px 0 8px;
     font-size: var(--hp-fs-m);
+  }
+  .params .changed > span:first-child {
+    color: var(--hp-text);
+    font-weight: 600;
+  }
+  .params .changed input {
+    border-color: var(--hp-heat);
+    background: color-mix(in srgb, var(--hp-heat) 12%, var(--hp-surface));
+  }
+  .params .was {
+    color: var(--hp-text-2);
+    font-weight: 400;
+  }
+  .pgrid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+    align-items: start;
+    margin-bottom: 8px;
+  }
+  @container (min-width: 640px) {
+    .pgrid {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    }
+    .pgrid .preview {
+      position: sticky;
+      top: 8px;
+    }
   }
   .params .help {
     margin: -4px 0 10px;
@@ -211,7 +243,7 @@ const styles = css`
 `;
 
 export class HeizplanHeatSourceCard extends LitElement {
-  static override styles = [cardStyles, styles];
+  static override styles = [cardStyles, styles, flowStyles];
 
   static override get properties() {
     return {
@@ -348,6 +380,9 @@ export class HeizplanHeatSourceCard extends LitElement {
   private renderForm(source: HeatSource): TemplateResult | typeof nothing {
     const form = this.form;
     if (!form) return nothing;
+    const { params, changed } = draftParams(form.initial, source.params, form.draft);
+    const field = (key: keyof HeatSourceParams): TemplateResult =>
+      this.renderParam(key, changed.includes(key) ? source.params[key] : null);
     return html`<form
       class="params"
       novalidate
@@ -358,9 +393,15 @@ export class HeizplanHeatSourceCard extends LitElement {
       }}
     >
       <h3>Vorlauf-Parameter</h3>
-      ${HEAT_SOURCE_PARAMS_KEYS.filter((key) => !CONTROL_HELP[key]).map((key) => this.renderParam(key))}
-      <h4>Steuerung (nur im Modus Aktiv)</h4>
-      ${HEAT_SOURCE_PARAMS_KEYS.filter((key) => CONTROL_HELP[key]).map((key) => this.renderParam(key))}
+      <div class="pgrid">
+        <div>
+          ${HEAT_SOURCE_PARAMS_KEYS.filter((key) => !CONTROL_HELP[key]).map(field)}
+          <h4>Steuerung (nur im Modus Aktiv)</h4>
+          ${HEAT_SOURCE_PARAMS_KEYS.filter((key) => CONTROL_HELP[key]).map(field)}
+        </div>
+        ${renderPreview(source, params)}
+      </div>
+      ${FORMULA_KEYS.some((key) => changed.includes(key)) ? renderNow(source, params) : nothing}
       ${form.error ? html`<div class="alert" role="alert">${form.error}</div>` : nothing}
       <div class="actions">
         <button
@@ -377,11 +418,18 @@ export class HeizplanHeatSourceCard extends LitElement {
     </form>`;
   }
 
-  private renderParam(key: keyof HeatSourceParams): TemplateResult {
+  private renderParam(key: keyof HeatSourceParams, was: number | null): TemplateResult {
     const { minimum, maximum, step, unit } = HEAT_SOURCE_PARAMS_META[key];
     const help = CONTROL_HELP[key];
-    return html`<label>
-        <span>${PARAM_LABELS[key]}</span>
+    return html`<label class=${was === null ? "" : "changed"}>
+        <span
+          >${PARAM_LABELS[key]}
+          ${
+            was === null
+              ? nothing
+              : html`<span class="was">vorher ${was.toLocaleString("de-DE")}</span>`
+          }</span
+        >
         <input
           type="number"
           inputmode="decimal"
@@ -390,9 +438,12 @@ export class HeizplanHeatSourceCard extends LitElement {
           max=${maximum}
           step=${step}
           aria-describedby=${help ? `help-${key}` : nothing}
-          .value=${this.form?.draft[key] ?? ""}
+          .value=${live(this.form?.draft[key] ?? "")}
           @input=${(e: Event) => {
-            if (this.form) this.form.draft[key] = (e.target as HTMLInputElement).value;
+            if (!this.form) return;
+            this.form.draft[key] = (e.target as HTMLInputElement).value;
+            // the preview follows every input
+            this.requestUpdate();
           }}
         />
         <span class="unit">${unit}</span>
@@ -438,7 +489,7 @@ export class HeizplanHeatSourceCard extends LitElement {
     if (source.mode === "off")
       return html`<div class="sub">Heizplan liest und steuert die Therme nicht.</div>`;
     return html`${this.renderControlStatus(source)}${this.renderProposal(source)}
-    ${renderValues(source, this.entityOf)}
+    ${this.renderFlowSteps(source)}${renderValues(source, this.entityOf)}
     ${this.renderChart()}${renderStats(source, this.entityOf)}${renderDevice(source, this.entityOf)}
     ${
       source.recommendations.length
@@ -542,6 +593,21 @@ export class HeizplanHeatSourceCard extends LitElement {
         ${info("foreign")}
       </div>
     </div>`;
+  }
+
+  private renderFlowSteps(source: HeatSource): TemplateResult | typeof nothing {
+    const { proposal, control } = source;
+    if (!proposal) return nothing;
+    const room = proposal.rooms[0];
+    const steps = flowSteps(source, room && this.hass ? roomName(this.hass, room) : undefined);
+    // without demand a run may still go on (minimum burn time)
+    const heating = source.mode === "active" && control?.status === "heating";
+    return html`<h3>So entsteht der Vorlauf</h3>
+      ${
+        steps
+          ? renderSteps(steps, info)
+          : html`<div class="sub">Kein Bedarf${heating ? "" : " – Therme gesperrt"}</div>`
+      }`;
   }
 
   private renderChart(): TemplateResult {

@@ -45,7 +45,7 @@ class Reason(StrEnum):
 class Recommendation(StrEnum):
     """Advice for settings of the boiler (changed by hand, never by Heizplan)."""
 
-    SHORT_CYCLING = "short_cycling"  # many short burner runs: lower the part load (d.00)
+    SHORT_CYCLING = "short_cycling"  # many short runs: pump d.18, block/burn times
     LOW_SPREAD = "low_spread"  # flow and return close together: a lower flow is enough
     PUMP_POSTRUN = "pump_postrun"  # pump only with the burner (d.18 = 0): set it to run on
 
