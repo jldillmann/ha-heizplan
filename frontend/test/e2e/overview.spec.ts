@@ -156,3 +156,27 @@ test("tapping the boiler opens the flow temperature", async ({ page }) => {
   );
   expect(opened).toEqual(["sensor.therme_vorlauf"]);
 });
+
+test("a fault at the boiler is one short line, a dry run is not shown", async ({ page }) => {
+  await open(page, "overview-fault");
+  const card = page.locator("heizplan-overview-card");
+  await expect(card.getByRole("alert")).toHaveText(
+    "Therme: Wassermangel (S.54) · Wasserdruck niedrig (0,6 bar)",
+  );
+  await expect(card.getByText("Probelauf")).toHaveCount(0);
+  expect(await noHorizontalScroll(page)).toBe(true);
+});
+
+test("the dashes of the pipes move by whole periods", async ({ page }) => {
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    await open(page, "overview");
+    const path = page.locator("heizplan-overview-card path.main").first();
+    const period = await path.evaluate((p) =>
+      getComputedStyle(p)
+        .strokeDasharray.split(/[ ,]+/)
+        .reduce((sum, v) => sum + parseFloat(v), 0),
+    );
+    expect(28 % period).toBe(0);
+  }
+});

@@ -46,7 +46,15 @@ Die Karte liest ihre Daten über die WebSocket-Befehle `heizplan/state` und `hei
 
 ### Übersicht (`custom:heizplan-overview-card`)
 
-Die erste Ansicht des Dashboards „Heizung“ zeigt nur, was gerade passiert: Außentemperatur, Zustand von Heizplan und Therme und den nächsten Wechsel, je Raum mit Plan Ist- und Solltemperatur und Status (heizt, Soll erreicht, Fenster offen, offline …). Mit eingerichteter Therme kommen die Brennerläufe der letzten 12 Stunden (aus dem Verlauf von Home Assistant), Vorlauf, Rücklauf, Modulation und Spreizung sowie die Rohrleitungen zu den Räumen dazu; sie bewegen sich nur, wenn geheizt wird. Ein Tipp auf einen Raum öffnet den Dialog seines Thermostats, ein Tipp auf die Therme den des Vorlaufs. Die Karte lässt sich auch in eigene Dashboards einfügen, am besten in eine Ansicht über die ganze Breite (`type: panel`).
+Die erste Ansicht des Dashboards „Heizung“ zeigt nur, was gerade passiert: Außentemperatur, Zustand von Heizplan und Therme und den nächsten Wechsel, je Raum mit Plan Ist- und Solltemperatur und Status (heizt, Soll erreicht, Fenster offen, offline …). Mit eingerichteter Therme kommen die Brennerläufe der letzten 12 Stunden (aus dem Verlauf von Home Assistant), Vorlauf, Rücklauf, Modulation und Spreizung sowie die Rohrleitungen zu den Räumen dazu; sie bewegen sich nur, wenn geheizt wird. Störungen der Therme und niedriger Wasserdruck stehen in einer Zeile oben. Ein Tipp auf die Therme öffnet den Dialog des Vorlaufs.
+
+Ein Tipp auf einen Raum öffnet einen Dialog mit der [Better-Thermostat-Karte](https://github.com/KartoffelToby/better-thermostat-ui-card) (`better-thermostat-normal-climate-card`), wenn sie installiert ist – mit „Weitere Infos“ geht es weiter zum Dialog von Home Assistant. Ohne die Karte öffnet sich gleich dieser. Soll das immer so sein, die Option der Karte setzen:
+
+```yaml
+type: custom:heizplan-overview-card
+room_dialog: more-info # Standard: auto
+```
+ Die Karte lässt sich auch in eigene Dashboards einfügen, am besten in eine Ansicht über die ganze Breite (`type: panel`).
 
 ## Therme (Beobachten ab 1.2, Steuern ab 1.3)
 
@@ -64,7 +72,7 @@ Heizplan kann die Therme über [ebusd](https://github.com/john30/ebusd) mitlesen
 
 1. **Raumregler vom Bus nehmen.** Ein Raumregler wie der VRT 350 sendet alle paar Sekunden seine eigenen Vorgaben und würde Heizplan überschreiben. Klemme ihn an der Therme ab. Sendet er trotzdem (wieder), geht Heizplan nach der zweiten fremden Vorgabe auf „Beobachten“ zurück, meldet einen Reparaturhinweis und schickt eine Benachrichtigung.
 2. **ebusd schreiben lassen:** In der Konfiguration des ebusd-Add-ons unter `commandline_options` die Zeile `- --accesslevel=*` ergänzen und ebusd neu starten. Ohne diese Option verwirft ebusd die Vorgaben ohne Meldung; Heizplan merkt das am fehlenden Echo, geht auf „Beobachten“ zurück und meldet es. Achtung: Damit darf jeder, der auf deinen MQTT-Broker schreiben kann, auch Einstellungen der Therme ändern – der Broker gehört ins Heimnetz und braucht ein Passwort.
-3. **Drehknopf der Therme** auf den höchsten Vorlauf stellen, den du zulassen willst: Er ist Obergrenze und Rückfall. Nie an den linken Anschlag (Sommerbetrieb, keine Heizung).
+3. **Drehknopf der Therme** so einstellen, dass das Haus warm bleibt, falls Heizplan ausfällt (z. B. auf den normalen Vorlauf). Er ist Rückfall und auch Obergrenze, solange Heizplan sendet: Die Therme nimmt den kleineren der beiden Werte. Nie an den linken Anschlag (Sommerbetrieb, keine Heizung).
 4. **Empfohlen: Pumpe auf „durchlaufend“** (Vaillant d.18 = 1, von Hand oder durch den Heizungsbauer). Dann läuft die Pumpe, solange Heizplan freigibt, statt nur mit dem Brenner – das verlängert die Läufe und verteilt die Wärme.
 5. In der Thermen-Karte auf „Aktiv“ schalten (nur Administratoren).
 
@@ -84,7 +92,7 @@ Heizplan kann die Therme über [ebusd](https://github.com/john30/ebusd) mitlesen
 
 **Vorlauf-Parameter ändern:** Administratoren öffnen mit dem Zahnrad in der Thermen-Karte ein Formular für „Vorlauf mindestens“, „Vorlauf höchstens“, Grundwert, Steigung der Heizkurve, Zuschlag je Kelvin Raumbedarf, Vorlaufzeit vor geplantem Anstieg sowie die Regeln der Steuerung (siehe oben). Gespeichert wird nur, was geändert wurde; die Werte gelten sofort, ohne Neuladen. In Automationen geht dasselbe mit der Aktion `heizplan.set_heat_source_params` (nur Administratoren, alle Felder optional). Die ⓘ-Knöpfe der Karte erklären die Begriffe.
 
-**Anzeige:** Das Dashboard „Heizung“ bekommt die Ansicht „Therme“ (nach dem Einrichten die Seite neu laden). Sie zeigt die Karte `custom:heizplan-heat-source-card`, die sich auch in eigene Dashboards einfügen lässt: Vorschlag neben der Vorgabe des Raumreglers, aktuelle Werte, Verlauf der letzten 4, 12 oder 24 Stunden (aus dem Verlauf von Home Assistant), Brennerstatistik, Einstellungen der Therme (nur gelesen) und Empfehlungen. Ein Tipp auf einen Wert öffnet seine Entität. Die Statistik beginnt nach einem Neustart von Home Assistant neu.
+**Anzeige:** Das Dashboard „Heizung“ bekommt die Ansicht „Therme“ (nach dem Einrichten die Seite neu laden). Sie zeigt die Karte `custom:heizplan-heat-source-card`, die sich auch in eigene Dashboards einfügen lässt: Vorschlag neben der Vorgabe des Raumreglers, aktuelle Werte, Verlauf der letzten 4, 12 oder 24 Stunden (aus dem Verlauf von Home Assistant, mit dem gesendeten bzw. beim Beobachten dem „würde senden“-Vorlauf als Stufenlinie), Brennerstatistik, Einstellungen der Therme (nur gelesen) und Empfehlungen. Beim Beobachten steht darüber, was im Probelauf passieren würde (z. B. „Probelauf: würde mit 45,0 °C heizen“). Wartet oder testet die Therme (S.53, S.54 Wassermangel; S.96, S.98 Fühlertest) oder liegt der Wasserdruck unter 0,8 bar, zeigt die Karte das oben als Hinweis. Ein Tipp auf einen Wert öffnet seine Entität. Die Statistik beginnt nach einem Neustart von Home Assistant neu.
 
 ## Entitäten und Aktionen
 

@@ -217,6 +217,7 @@ function boilerHistory(ids, start, end) {
       rucklauf: String(flow - (flame ? 6 : 3)),
       vorlauf_vorschlag: block ? "unknown" : t < end - 3600000 ? "46" : "50",
       raumregler: t < end - 2 * 3600000 ? "52" : "55",
+      vorlauf_steuerung: block ? "unknown" : t < end - 3600000 ? "40" : "45",
       brenner: flame ? "on" : "off",
     };
   };

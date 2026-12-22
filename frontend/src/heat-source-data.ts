@@ -38,17 +38,41 @@ export const ACTIVE_CONFIRM = [
   "• Der Raumregler (VRT) ist vom Bus abgeklemmt.",
   "• ebusd läuft mit „--accesslevel=*“.",
   "",
-  "Fällt Heizplan aus, folgt die Therme nach 9–16 Minuten ihrem Drehknopf.",
+  "Fällt Heizplan aus, folgt die Therme nach 9–16 Minuten ihrem Drehknopf. Stelle ihn so ein, dass das Haus dann warm bleibt (z. B. auf den normalen Vorlauf).",
+  "Der Drehknopf begrenzt auch, solange Heizplan sendet: Die Therme nimmt den kleineren Wert.",
 ].join("\n");
 
-/** What the active control does, in one line. */
-export function controlText({ status, why, flow }: HeatSourceControl): string {
+/** "Raum nicht erreichbar", with the rooms if they are known. */
+const offlineText = (rooms: readonly string[], separator: (names: string) => string): string =>
+  `${rooms.length > 1 ? "Räume" : "Raum"} nicht erreichbar${rooms.length ? separator(rooms.join(", ")) : ""}`;
+
+/** Why nothing is sent; `rooms`: names of the rooms that are not reachable. */
+function silentReason(
+  why: ControlWhy,
+  rooms: readonly string[],
+  separator: (names: string) => string,
+): string {
+  if (why === "room_offline" || why === "wait_rooms") return offlineText(rooms, separator);
+  return SILENT_REASONS[why] ?? why;
+}
+
+/**
+ * What the active control does, in one line. `rooms`: names of the rooms that are not
+ * reachable (`control.offline`).
+ */
+export function controlText(
+  { status, why, flow }: HeatSourceControl,
+  rooms: readonly string[] = [],
+): string {
   const degrees = withUnit(flow, "°C");
   switch (status) {
     case "heating":
       if (why === "min_burn") return `Heizt – Mindest-Brenndauer (${degrees})`;
       if (why === "ending") return `Heizt weiter – Bedarf endet gerade (${degrees})`;
-      if (why === "wait_rooms") return `Heizt weiter – Raum kurz nicht erreichbar (${degrees})`;
+      if (why === "wait_rooms") {
+        const names = rooms.length ? `${rooms.join(", ")}, ` : "";
+        return `Heizt weiter – Raum kurz nicht erreichbar (${names}${degrees})`;
+      }
       if (why === "lowered") return `Abgesenkt – wenig Bedarf (${degrees})`;
       if (why === "dwell") return `Heizt mit ${degrees} – gerade erst umgeschaltet`;
       return `Heizt mit ${degrees}`;
@@ -59,22 +83,119 @@ export function controlText({ status, why, flow }: HeatSourceControl): string {
       if (why === "block_min") return "Wartet – Mindest-Sperrzeit";
       return "Wartet – gerade erst umgeschaltet";
     case "silent":
-      // the boiler's own frost protection: nothing to say about the knob
+      // the boiler's own frost protection
       if (why === "frost") return "Sendet nichts – Frostschutz der Therme läuft";
-      return `Sendet nichts – Therme folgt dem Drehknopf (${SILENT_REASONS[why] ?? why})`;
+      return `Sendet nichts – ${silentReason(why, rooms, (names) => ` (${names})`)}`;
     case "fault":
       return "Störung der Therme – keine Freigabe";
   }
+}
+
+/** What follows from sending nothing; null while something is sent or for frost. */
+export const silentNote = ({ status, why }: HeatSourceControl): string | null =>
+  status === "silent" && why !== "frost"
+    ? "Therme folgt erst nach 9–16 Minuten wieder ihrem Drehknopf"
+    : null;
+
+/** Mode observe: what the control would do if it were active. */
+export function dryRunText(
+  { status, why, flow }: HeatSourceControl,
+  rooms: readonly string[] = [],
+): string {
+  const degrees = withUnit(flow, "°C");
+  const text = ((): string => {
+    switch (status) {
+      case "heating":
+        if (why === "lowered") return `würde auf ${degrees} absenken – wenig Bedarf`;
+        if (why === "ending") return `würde mit ${degrees} weiterheizen – Bedarf endet gerade`;
+        if (why === "wait_rooms") {
+          const names = rooms.length ? ` (${rooms.join(", ")})` : "";
+          return `würde mit ${degrees} weiterheizen – Raum kurz nicht erreichbar${names}`;
+        }
+        if (why === "min_burn") return `würde mit ${degrees} heizen – Mindest-Brenndauer`;
+        if (why === "dwell") return `würde mit ${degrees} heizen – gerade erst umgeschaltet`;
+        return `würde mit ${degrees} heizen`;
+      case "blocked":
+        return "würde sperren – kein Bedarf";
+      case "waiting":
+        if (why === "collect") return "würde warten – Bedarf wird gesammelt";
+        if (why === "block_min") return "würde warten – Mindest-Sperrzeit";
+        return "würde warten – gerade erst umgeschaltet";
+      case "silent":
+        if (why === "frost") return "würde nichts senden (Frostschutz der Therme läuft)";
+        return `würde nichts senden (${silentReason(why, rooms, (names) => `: ${names}`)})`;
+      case "fault":
+        return "würde nicht freigeben – Störung der Therme";
+    }
+  })();
+  return `Probelauf: ${text}`;
 }
 
 const SILENT_REASONS: Partial<Record<ControlWhy, string>> = {
   disconnected: "keine Verbindung zur Therme",
   stale: "Werte veraltet",
   no_rooms: "keine Raumdaten",
-  room_offline: "Raum nicht erreichbar",
-  wait_rooms: "Raum nicht erreichbar",
   starting: "Home Assistant startet",
 };
+
+/** bar; below this the card asks to refill water. */
+export const LOW_PRESSURE = 0.8;
+
+export interface BoilerAlert {
+  level: "error" | "warn";
+  text: string;
+  /** for the overview */
+  short: string;
+}
+
+/** Vaillant status codes in which the boiler waits or tests (command.FAULT_STATES). */
+const STATE_ALERTS: Partial<Record<number, BoilerAlert>> = {
+  53: {
+    level: "error",
+    text: "S.53 Wartezeit wegen Wassermangel (Vorlauf-Rücklauf-Differenz zu groß)",
+    short: "Wassermangel (S.53)",
+  },
+  54: {
+    level: "error",
+    text: "S.54 Wartezeit wegen Wassermangel (Temperatur steigt zu schnell)",
+    short: "Wassermangel (S.54)",
+  },
+  96: { level: "warn", text: "S.96 Test des Rücklauffühlers läuft", short: "Fühlertest (S.96)" },
+  98: {
+    level: "warn",
+    text: "S.98 Test von Vorlauf- und Rücklauffühler läuft",
+    short: "Fühlertest (S.98)",
+  },
+};
+
+/** What needs attention at the boiler, errors first; nothing while it is not read. */
+export function boilerAlerts({
+  mode,
+  connected,
+  values,
+  control,
+}: Pick<HeatSource, "mode" | "connected" | "values" | "control">): BoilerAlert[] {
+  if (mode === "off" || !connected) return [];
+  const alerts: BoilerAlert[] = [];
+  const state = values.state_number === null ? undefined : STATE_ALERTS[values.state_number];
+  if (state) {
+    const hold = mode === "active" ? ". Heizplan gibt 30 Minuten lang nicht frei." : "";
+    alerts.push({ ...state, text: state.text + hold });
+  } else if (control?.status === "fault" && !control.dry_run) {
+    // the hold after a fault; a dry run is not what happens at the boiler
+    alerts.push({
+      level: "error",
+      text: "Störung der Therme – Heizplan gibt noch nicht frei",
+      short: "Störung",
+    });
+  }
+  const { pressure } = values;
+  if (pressure !== null && pressure < LOW_PRESSURE) {
+    const low = `Wasserdruck niedrig (${withUnit(pressure, "bar")})`;
+    alerts.push({ level: "warn", text: `${low} – Wasser nachfüllen`, short: low });
+  }
+  return alerts.sort((a, b) => Number(a.level === "warn") - Number(b.level === "warn"));
+}
 
 /** Labels of the flow parameters; bounds, step and unit are in HEAT_SOURCE_PARAMS_META. */
 export const PARAM_LABELS: Record<keyof HeatSourceParams, string> = {
@@ -97,6 +218,8 @@ export const PARAM_LABELS: Record<keyof HeatSourceParams, string> = {
 
 /** The parameters of the active control, with a short help text each. */
 export const CONTROL_HELP: Partial<Record<keyof HeatSourceParams, string>> = {
+  rise_lead:
+    "So viele Minuten vor einem geplanten Temperaturanstieg gibt Heizplan die Therme schon frei. 0 = aus.",
   demand_min:
     "Summe der Kelvin aller heizenden Räume, ab der die Therme freigegeben wird. 0: Better Thermostat entscheidet allein.",
   collect_time: "Fordert ein Raum so lange Wärme an, wird auch unter dem Mindestbedarf geheizt.",
@@ -171,11 +294,11 @@ export const INFO = {
   ],
   adjust: [
     "Anpassung der Steuerung",
-    "Im Modus „Aktiv“ weicht der gesendete Vorlauf hier vom berechneten ab, um die Therme zu schonen.",
+    "Die Steuerung weicht hier vom berechneten Vorlauf ab, um die Therme zu schonen. Beim Beobachten nur im Probelauf.",
   ],
   result: [
     "Ergebnis",
-    "Der Vorlauf, den Heizplan im Modus „Aktiv“ sendet, beim Beobachten nur vorschlägt.",
+    "Der Vorlauf, den Heizplan im Modus „Aktiv“ sendet, beim Beobachten senden würde.",
   ],
   foreign: [
     "Raumregler",
@@ -250,15 +373,21 @@ export function recommendationText(
   }
 }
 
-export type Series = "flow" | "return" | "proposal" | "foreign";
+export type Series = "flow" | "return" | "proposal" | "foreign" | "control";
 
-/** The lines of the curve; `smooth`: a measurement, not a setpoint. */
+/**
+ * The lines of the curve; `smooth`: a measurement, not a setpoint. "control" is drawn as
+ * steps, not averaged; in a dry run it is labelled `DRY_RUN_LABEL`.
+ */
 export const SERIES: readonly { id: Series; label: string; smooth: boolean }[] = [
   { id: "flow", label: "Vorlauf", smooth: true },
   { id: "return", label: "Rücklauf", smooth: true },
   { id: "proposal", label: "Vorschlag", smooth: false },
   { id: "foreign", label: "Raumregler", smooth: false },
+  { id: "control", label: "Gesendet", smooth: false },
 ];
+
+export const DRY_RUN_LABEL = "Würde senden";
 
 /** The entities of the curve: translation key on the device "Therme". */
 export const CURVE_ENTITIES = {
@@ -266,6 +395,7 @@ export const CURVE_ENTITIES = {
   return: ["sensor", "boiler_return"],
   proposal: ["sensor", "flow_proposal"],
   foreign: ["sensor", "controller_flow"],
+  control: ["sensor", "control_flow"],
   flame: ["binary_sensor", "burner"],
 } as const satisfies Record<Series | "flame", readonly [string, string]>;
 
@@ -342,6 +472,7 @@ export function heatChartData(
     return: linesOf("return"),
     proposal: linesOf("proposal"),
     foreign: linesOf("foreign"),
+    control: linesOf("control"),
   };
   const burner = entities.flame
     ? burnerSegments(rowsOf(entities.flame), from, to).filter((s) => s.on !== null)
@@ -413,6 +544,21 @@ export function bucketValue(
   for (const line of lines) {
     const point = line.find((p) => p.b === b);
     if (point) return point.v;
+  }
+  return undefined;
+}
+
+/** The value of a step line at `t`; undefined in a gap. */
+export function stepValue(lines: readonly (readonly Point[])[], t: number): number | undefined {
+  for (const line of lines) {
+    const first = line[0];
+    const last = line[line.length - 1];
+    if (!first || !last || t < first.t || t > last.t) continue;
+    // at a step the later point wins
+    for (let i = line.length - 1; i >= 0; i--) {
+      const point = line[i];
+      if (point && point.t <= t) return point.v;
+    }
   }
   return undefined;
 }

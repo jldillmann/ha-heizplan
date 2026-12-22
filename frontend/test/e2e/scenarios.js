@@ -45,6 +45,7 @@ function heatSourceFixture(hass, STATE) {
     ["sensor", "boiler_starts_total", "starts_gesamt", "30567"],
     ["sensor", "flow_proposal", "vorlauf_vorschlag", "50.0"],
     ["sensor", "controller_flow", "raumregler", "55.0"],
+    ["sensor", "control_flow", "vorlauf_steuerung", "45.0"],
     ["sensor", "burner_starts", "brennerstarts", "14"],
     ["sensor", "burner_run_time", "laufzeit", "3.8"],
     ["binary_sensor", "burner", "brenner", "on"],
@@ -237,6 +238,48 @@ export function scenario(s, hass, STATE) {
           basis: 40,
         },
       };
+      break;
+    }
+    case "heat-source-dry":
+    case "heat-source-silent":
+    case "heat-source-fault":
+    case "overview-fault": {
+      if (s === "overview-fault") overviewFixture(hass, STATE);
+      else heatSourceFixture(hass, STATE);
+      const entity_id = "sensor.therme_steuerung";
+      hass.entities[entity_id] = {
+        entity_id,
+        platform: "heizplan",
+        translation_key: "heat_source_control",
+      };
+      const dry = s === "heat-source-dry";
+      const fault = s === "heat-source-fault" || s === "overview-fault";
+      const control = {
+        status: dry ? "heating" : fault ? "fault" : "silent",
+        why: dry ? "demand" : fault ? "boiler_fault" : "room_offline",
+        flow: dry ? 45 : null,
+        blocked: fault,
+        adjusted: dry ? "ramp" : null,
+        basis: dry ? 40 : null,
+        dry_run: dry,
+        offline: s === "heat-source-silent" ? ["climate.bad"] : [],
+      };
+      STATE.heat_source = {
+        ...STATE.heat_source,
+        mode: dry ? "observe" : "active",
+        foreign: dry ? STATE.heat_source.foreign : null,
+        recommendations: [],
+        control,
+      };
+      if (fault) {
+        STATE.heat_source.values = {
+          ...STATE.heat_source.values,
+          state_number: 54,
+          pressure: 0.6,
+          flame: false,
+        };
+        hass.states["sensor.therme_vorlauf_steuerung"].state = "unknown";
+      }
       break;
     }
     case "heat-source-bare":

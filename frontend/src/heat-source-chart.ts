@@ -12,9 +12,11 @@ import {
   bucketLines,
   bucketValue,
   burnerAt,
+  DRY_RUN_LABEL,
   RANGES,
   SERIES,
   smoothPath,
+  stepValue,
   withUnit,
   type BucketPoint,
   type CurveEntities,
@@ -61,6 +63,13 @@ const styles = css`
     background: #8e24aa;
     stroke-dasharray: 2 3;
   }
+  .hcontrol {
+    stroke: var(--hp-text-2);
+    background: var(--hp-text-2);
+  }
+  .csvg path.hcontrol {
+    stroke-width: 1.5;
+  }
   .hflame {
     fill: var(--hp-soll);
     background: color-mix(in srgb, var(--hp-soll) 35%, transparent);
@@ -100,6 +109,7 @@ export class HeizplanHeatChart extends LitElement {
       curve: { attribute: false },
       range: { attribute: false },
       width: { type: Number },
+      dryRun: { attribute: false },
       hover: { state: true },
     };
   }
@@ -108,6 +118,8 @@ export class HeizplanHeatChart extends LitElement {
   curve: CurveEntities = {};
   range: Range = 4;
   width = 300;
+  /** mode observe: the line of the control is what it would send */
+  dryRun = false;
   /** the time pointed at */
   hover: number | null = null;
 
@@ -137,7 +149,10 @@ export class HeizplanHeatChart extends LitElement {
     const data = this.data;
     if (!data || !changed.has("data")) return;
     this.lines = Object.fromEntries(
-      SERIES.map((s) => [s.id, bucketLines(data.lines[s.id], data.from, data.to, this.size)]),
+      SERIES.filter((s) => s.id !== "control").map((s) => [
+        s.id,
+        bucketLines(data.lines[s.id], data.from, data.to, this.size),
+      ]),
     );
   }
 
@@ -158,7 +173,7 @@ export class HeizplanHeatChart extends LitElement {
     for (let t = Math.ceil(from / HOUR) * HOUR; t <= to; t += HOUR)
       if (toHA(t).getHours() % RANGES[this.range] === 0) hours.push(t);
     const shown = SERIES.filter((s) => this.curve[s.id]);
-    const names = [...shown.map((s) => s.label), ...(this.curve.flame ? ["Brenner"] : [])];
+    const names = [...shown.map((s) => this.label(s)), ...(this.curve.flame ? ["Brenner"] : [])];
     // the window moves on while the values are shown
     const hover = this.hover === null || this.hover < from ? null : Math.min(to, this.hover);
     const point = (e: PointerEvent): void => {
@@ -201,7 +216,7 @@ export class HeizplanHeatChart extends LitElement {
               svg`<text class="cy" x=${PAD.left - 6} y=${y(v) + 3.5} text-anchor="end">${v}°</text>`,
           )}
           ${SERIES.map((s) =>
-            (this.lines[s.id] ?? []).map((line) => {
+            (s.id === "control" ? data.lines.control : (this.lines[s.id] ?? [])).map((line) => {
               const points = line.map((p) => ({ x: x(p.t), y: y(p.v) }));
               return svg`<path class="h${s.id}" d=${s.smooth ? smoothPath(points) : pathOf(points)} />`;
             }),
@@ -215,10 +230,14 @@ export class HeizplanHeatChart extends LitElement {
         ${hover === null ? nothing : this.renderTip(data, hover, x(hover) / W)}
       </div>
       <div class="legend">
-        ${shown.map((s) => html`<span><i class="h${s.id}"></i>${s.label}</span>`)}
+        ${shown.map((s) => html`<span><i class="h${s.id}"></i>${this.label(s)}</span>`)}
         ${this.curve.flame ? html`<span><i class="hflame"></i>Brenner an</span>` : nothing}
       </div>
     </div>`;
+  }
+
+  private label({ id, label }: (typeof SERIES)[number]): string {
+    return id === "control" && this.dryRun ? DRY_RUN_LABEL : label;
   }
 
   /** The values at `t`, beside the marker on the side with more room. */
@@ -231,8 +250,13 @@ export class HeizplanHeatChart extends LitElement {
     return html`<div class="htip" role="tooltip" style="${side}; margin: 0 8px">
       <strong>${pad(time.getHours())}:${pad(time.getMinutes())}</strong>
       ${SERIES.map((s) => {
-        const value = bucketValue(this.lines[s.id] ?? [], within, this.size);
-        return value === undefined ? nothing : html`<div>${s.label} ${withUnit(value, "°C")}</div>`;
+        const value =
+          s.id === "control"
+            ? stepValue(data.lines.control, t)
+            : bucketValue(this.lines[s.id] ?? [], within, this.size);
+        return value === undefined
+          ? nothing
+          : html`<div>${this.label(s)} ${withUnit(value, "°C")}</div>`;
       })}
       ${flame === null ? nothing : html`<div>Brenner ${flame ? "an" : "aus"}</div>`}
     </div>`;

@@ -705,6 +705,8 @@ export interface CardConfig {
   max_temp?: number;
   step?: number;
   farbschema?: string;
+  /** overview card: what a tap on a room opens */
+  room_dialog?: "auto" | "more-info";
 }
 
 export interface ResolvedConfig extends CardConfig {
