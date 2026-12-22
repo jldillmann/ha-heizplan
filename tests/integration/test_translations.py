@@ -142,13 +142,22 @@ def _entity_keys(platform: str) -> set[str]:
 
     ``SomeEntity(entry, "key")`` (house-wide) and ``SomeEntity(entry, climate, "key")`` (per room).
     """
+    calls = _calls(f"{platform}.py")
     return {
         key
-        for call in _calls(f"{platform}.py")
+        for call in calls
         if call.args
         and isinstance(call.args[0], ast.Name)
         and call.args[0].id == "entry"
         and (key := _constant(call.args[-1]))
+    } | {
+        # boiler values: BoilerSensorSpec("key", …) and _temperature("key", …)
+        key
+        for call in calls
+        if isinstance(call.func, ast.Name)
+        and call.func.id in ("BoilerSensorSpec", "_temperature")
+        and call.args
+        and (key := _constant(call.args[0]))
     }
 
 
