@@ -320,7 +320,7 @@ def _flow(
     if last is None:
         return _heat(target, adjusted, basis), replace(state, flow=target, raised_at=now)
     if target < last:
-        slow, state = _fall(last, target, inp, params, state, now)
+        slow, state = _fall(last, inp, params, state, now)
         slow = max(target, min(slow, _step(cap, down=True)))
         if slow > target:
             return _heat(slow, "fall", last), replace(state, flow=slow)
@@ -344,17 +344,16 @@ def _flow(
 
 def _fall(
     last: float,
-    target: float,
     inp: Inputs,
     params: FlowParams,
     state: WriterState,
     now: float,
 ) -> tuple[float, WriterState]:
-    """The next lower flow. The burner stops at setpoint + 5 K, a jump down would end the
-    run: while it burns, ``fall_step`` every ``fall_every``, so the boiler can throttle.
-    Without a flame there is nothing to end: at once."""
+    """The lowest flow allowed now after ``last``. The burner stops at setpoint + 5 K, so a
+    jump down would end the run: while it burns, ``fall_step`` every ``fall_every`` gives
+    the boiler time to throttle. Without a flame there is nothing to end: no limit (0)."""
     if not inp.flame or params.fall_step <= 0:
-        return target, state
+        return 0.0, state
     if _young(inp, params.fall_every) or (
         state.fell_at is not None and now - state.fell_at < params.fall_every * 60
     ):
