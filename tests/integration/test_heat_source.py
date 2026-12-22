@@ -47,18 +47,22 @@ SETUP = {
     "flow_min": 30.0,
     "flow_max": 60.0,
     "flow_base": 40.0,
+    "curve_reference": "fixed",
+    "curve_room": 20.0,
     "curve_slope": 1.0,
+    "curve_exponent": 1.0,
     "gain": 10.0,
     "rise_lead": 30.0,
     "demand_min": 0.0,
     "collect_time": 20.0,
     "block_min": 20.0,
     "min_burn": 10.0,
-    "hold_flow": 0.0,
     "lower_below": 0.3,
     "lower_max": 15.0,
     "ramp_step": 5.0,
     "ramp_every": 10.0,
+    "fall_step": 1.0,
+    "fall_every": 10.0,
 }
 
 
@@ -661,10 +665,13 @@ async def test_params_action_applies_at_once(
         await hass.services.async_call(
             DOMAIN, "set_heat_source_params", {"flow_min": 55, "flow_max": 50}, blocking=True
         )
-    with pytest.raises(vol_invalid()):
-        await hass.services.async_call(
-            DOMAIN, "set_heat_source_params", {"gain": 99}, blocking=True
-        )
+    for wrong in ({"gain": 99}, {"curve_reference": "lowest"}):
+        with pytest.raises(vol_invalid()):
+            await hass.services.async_call(DOMAIN, "set_heat_source_params", wrong, blocking=True)
+    await hass.services.async_call(
+        DOMAIN, "set_heat_source_params", {"curve_reference": "average"}, blocking=True
+    )
+    assert control.params.as_dict()["curve_reference"] == "average"
 
 
 async def test_params_action_without_heat_source(hass: HomeAssistant, setup_heizplan: Any) -> None:
@@ -710,6 +717,7 @@ async def test_outdoor_temperature_moves_the_heating_curve(
     entry = await setup_with_heat_source(hass, hass_storage)
     control = entry.runtime_data.heat_source
     assert control is not None
+    control.set_params({"curve_exponent": 1.0, "curve_slope": 1.0})
     await hass.services.async_call(
         DOMAIN, "set_settings", {"values": {"outdoor_sensor": "sensor.aussen"}}, blocking=True
     )
@@ -719,6 +727,49 @@ async def test_outdoor_temperature_moves_the_heating_curve(
     hass.states.async_set("sensor.aussen", "-10.0", {"unit_of_measurement": "°C"})
     await hass.async_block_till_done()
     assert control.proposal.flow == 50.0  # follows the sensor without other changes
+
+
+@pytest.mark.usefixtures("frozen", "climate_calls")
+async def test_the_curve_starts_from_the_target_of_the_heated_room(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    mqtt_mock: MqttMockHAClient,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    def climate(**attributes: Any) -> None:
+        set_climate(
+            hass, WOHNZIMMER, **{"current_temperature": 16.0, "hvac_action": "heating"} | attributes
+        )
+
+    hass.states.async_set("sensor.aussen", "0.0", {"unit_of_measurement": "°C"})
+    known = {"sleep": 17.0}
+    climate(preset_mode="sleep", temperature=17.0, bt_preset_temperatures=known)
+    entry = await setup_with_heat_source(hass, hass_storage)
+    coordinator = entry.runtime_data
+    control = coordinator.heat_source
+    assert control is not None
+    control.set_params({"curve_reference": "highest"})
+    await hass.services.async_call(
+        DOMAIN, "set_settings", {"values": {"outdoor_sensor": "sensor.aussen"}}, blocking=True
+    )
+
+    async def room() -> float | None:
+        await hass.async_block_till_done()
+        return control.proposal.parts.room if control.proposal.parts else None
+
+    assert await room() == 17.0  # 05:00: the planned preset
+    climate(preset_mode="sleep", temperature=18.0)  # its temperature is unknown: the setpoint
+    assert await room() == 18.0
+    climate(preset_mode="sleep", temperature=18.0, current_temperature=18.0)
+    assert await room() == 18.0  # warm enough, still heating
+    control.set_params({"rise_lead": 30.0})
+    climate(hvac_action="idle", preset_mode="sleep", bt_preset_temperatures=known)
+    freezer.move_to("2026-12-10T05:31:00+01:00")
+    async_fire_time_changed(hass)
+    assert await room() == 21.0  # the target of the rise at 06:00
+    await coordinator.async_set_room_enabled(WOHNZIMMER, False)
+    climate(temperature=19.5)
+    assert await room() == 19.5  # paused: the setpoint
 
 
 async def test_subentry_flow_stores_clean_topic_parts(
@@ -1068,7 +1119,8 @@ async def test_old_defaults_are_replaced_once(
     entry = await setup_with_heat_source(hass, hass_storage)
     (subentry,) = entry.subentries.values()
     assert await hass.config_entries.async_unload(entry.entry_id)
-    old = {**subentry.data, "rise_lead": 30.0, "lower_below": 0.5}
+    old = {**subentry.data, "rise_lead": 30.0, "lower_below": 0.5, "curve_slope": 1.0}
+    del old["curve_exponent"]
     hass.config_entries.async_update_subentry(entry, subentry, data=old)
     hass.config_entries.async_update_entry(entry, minor_version=2)
     assert await hass.config_entries.async_setup(entry.entry_id)
@@ -1077,3 +1129,5 @@ async def test_old_defaults_are_replaced_once(
     assert entry.minor_version == 3
     assert subentry.data["rise_lead"] == 0.0  # the old default
     assert subentry.data["lower_below"] == 0.5  # chosen by the user
+    assert subentry.data["curve_slope"] == 1.2
+    assert entry.runtime_data.heat_source.params.curve_exponent == 1.3  # new

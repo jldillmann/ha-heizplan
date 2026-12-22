@@ -32,7 +32,7 @@ def test_demand_is_target_minus_current() -> None:
     demand = heat_demand(
         Target(temperature=21.0), current=19.25, call_for_heat=True, hvac_action="heating"
     )
-    assert demand == HeatDemand(19.25, 21.0, 21.0, 1.8, True)  # rounded to 0.1 K
+    assert demand == HeatDemand(19.25, 21.0, 21.0, 1.8, True, reference=21.0)  # rounded to 0.1 K
     assert demand.as_dict() == {
         "current_temperature": 19.25,
         "target_temperature": 21.0,

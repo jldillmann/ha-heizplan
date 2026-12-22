@@ -19,6 +19,8 @@ import {
   dryRunText,
   silentNote,
   stepValue,
+  followParams,
+  referenceHelp,
 } from "../../src/heat-source-data";
 import {
   HEAT_SOURCE_PARAMS_META,
@@ -262,20 +264,62 @@ describe("flow parameter form", () => {
     flow_max: 60,
     flow_base: 40,
     curve_slope: 1,
+    curve_exponent: 1,
+    curve_room: 20,
+    curve_reference: "highest" as const,
     gain: 10,
     rise_lead: 30,
     demand_min: 0,
     collect_time: 20,
     block_min: 20,
     min_burn: 10,
-    hold_flow: 0,
     lower_below: 0.3,
     lower_max: 15,
     ramp_step: 5,
     ramp_every: 10,
+    fall_step: 1,
+    fall_every: 10,
   };
   const change = (draft: Partial<ParamDraft>, current = params): unknown =>
     paramChanges(params, current, { ...paramDraft(params), ...draft });
+
+  it("sends the chosen room temperature only when it changes", () => {
+    expect(change({ curve_reference: "highest" })).toEqual({ values: {} });
+    expect(change({ curve_reference: "fixed", curve_room: "21,5" })).toEqual({
+      values: { curve_reference: "fixed", curve_room: 21.5 },
+    });
+    // a backend before 1.3.1 has no choice
+    const old = { ...params, curve_reference: undefined, curve_room: undefined };
+    const draft = paramDraft(old as unknown as typeof params);
+    expect(draft).toMatchObject({ curve_reference: "", curve_room: "" });
+    expect(paramChanges(old as unknown as typeof params, params, draft)).toEqual({ values: {} });
+  });
+
+  it("lets untouched inputs follow a change from outside", () => {
+    const form = { initial: params, draft: { ...paramDraft(params), gain: "15" } };
+    const changed = { ...params, gain: 12, curve_slope: 1.5, curve_reference: "fixed" as const };
+    followParams(form, changed);
+    expect(form.draft).toMatchObject({
+      gain: "15",
+      curve_slope: "1.5",
+      curve_reference: "fixed",
+    });
+    expect(paramChanges(form.initial, changed, form.draft)).toEqual({ values: { gain: 15 } });
+  });
+
+  it("says what the room temperature calculates with", () => {
+    expect(referenceHelp("highest", 22, 22)).toBe("Zurzeit 22,0 °C.");
+    expect(referenceHelp("fixed", null, 21)).toBe("Zurzeit 21,0 °C.");
+    expect(referenceHelp("average", null, 20)).toBe(
+      "Zurzeit heizt kein Raum – die Vorschau rechnet mit 20,0 °C.",
+    );
+    expect(referenceHelp("highest", 28, 25)).toBe(
+      "Zurzeit 28,0 °C, gerechnet wird mit höchstens 25,0 °C.",
+    );
+    expect(referenceHelp("highest", 12, 15)).toBe(
+      "Zurzeit 12,0 °C, gerechnet wird mit mindestens 15,0 °C.",
+    );
+  });
 
   it("returns only the changed values, also with a decimal comma", () => {
     expect(change({})).toEqual({ values: {} });
@@ -588,10 +632,10 @@ describe("paramChanges with an older backend", () => {
       Object.entries(HEAT_SOURCE_PARAMS_META).map(([key, meta]) => [key, meta.default]),
     ) as unknown as HeatSourceParams;
     const old: Partial<HeatSourceParams> = { ...all };
-    delete old.hold_flow;
+    delete old.fall_step;
     const params = old as HeatSourceParams;
     const draft = { ...paramDraft(params), min_burn: "12" };
-    expect(draft.hold_flow).toBe("");
+    expect(draft.fall_step).toBe("");
     expect(paramChanges(params, params, draft)).toEqual({ values: { min_burn: 12 } });
   });
 });

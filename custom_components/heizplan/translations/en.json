@@ -663,9 +663,21 @@
           "name": "Grundwert des Vorlaufs (ohne Außentemperatur)",
           "description": "Vorlauf, auf den der Zuschlag je Kelvin Raumbedarf kommt. Gilt nur, wenn in den Einstellungen keine Außentemperatur gewählt ist."
         },
+        "curve_reference": {
+          "name": "Raumtemperatur der Heizkurve",
+          "description": "Von welcher Raumtemperatur die Heizkurve ausgeht: von der höchsten oder der mittleren Solltemperatur der Räume, die gerade Wärme brauchen (15 bis 25 °C), oder von einer festen Zahl."
+        },
+        "curve_room": {
+          "name": "Feste Raumtemperatur der Heizkurve",
+          "description": "Wirkt nur mit der Auswahl „Feste Raumtemperatur“ (curve_reference: fixed) oder solange keine Solltemperatur bekannt ist."
+        },
         "curve_slope": {
           "name": "Steigung der Heizkurve (mit Außentemperatur)",
-          "description": "Mit Außentemperatur: Vorlauf = 20 °C + Steigung × (20 °C − außen)."
+          "description": "Je größer der Wert, desto wärmer wird das Wasser bei Kälte. Beispiel: Bei 20 °C Raumtemperatur und −10 °C draußen ergibt 1,2 einen Vorlauf von 56 °C (20 + 1,2 × 30), ohne Zuschlag."
+        },
+        "curve_exponent": {
+          "name": "Krümmung der Heizkurve (Heizkörperexponent)",
+          "description": "Heizkörper brauchen bei mildem Wetter etwas wärmeres Wasser, als eine Gerade ergibt. 1,3 passt zu Heizkörpern, 1,1 zu Fußbodenheizung, 1,0 ist eine Gerade."
         },
         "gain": {
           "name": "Zuschlag je Kelvin Raumbedarf",
@@ -691,10 +703,6 @@
           "name": "Mindest-Brenndauer",
           "description": "Fordert kein Raum mehr an, sperrt Heizplan einen Brennerlauf erst, wenn er so lange gebrannt hat (gegen Kurzläufe). 0: sofort sperren."
         },
-        "hold_flow": {
-          "name": "Vorlauf halten nach Brennerstart",
-          "description": "So lange nach dem Start des Brenners senkt Heizplan den Vorlauf nicht, damit ein Sprung nach unten den Lauf nicht beendet (die Therme schaltet 5 K über der Vorgabe ab). 0 schaltet das aus (Standard)."
-        },
         "lower_below": {
           "name": "Absenken unter Gesamtbedarf",
           "description": "Ist der Bedarf aller Räume zusammen auf höchstens diesen Wert gesunken (und war vorher mindestens doppelt so hoch), schickt Heizplan nur noch den Mindest-Vorlauf. 0 schaltet das aus (Standard)."
@@ -710,6 +718,14 @@
         "ramp_every": {
           "name": "Anstieg höchstens alle",
           "description": "So viele Minuten liegen mindestens zwischen zwei Anhebungen."
+        },
+        "fall_step": {
+          "name": "Absenkung höchstens",
+          "description": "Um so viel Kelvin senkt Heizplan den gesendeten Vorlauf auf einmal höchstens ab, solange der Brenner läuft. So regelt die Therme herunter, statt abzuschalten. Bei ausgeschaltetem Brenner sinkt er sofort. 0: nicht begrenzt."
+        },
+        "fall_every": {
+          "name": "Absenkung höchstens alle",
+          "description": "So viele Minuten liegen mindestens zwischen dem Brennerstart und der ersten Absenkung und zwischen zwei Absenkungen."
         }
       }
     }
@@ -873,6 +889,13 @@
       "options": {
         "ebusd": "ebusd (MQTT)"
       }
+    },
+    "curve_reference": {
+      "options": {
+        "highest": "Höchste Solltemperatur der heizenden Räume",
+        "average": "Mittlere Solltemperatur der heizenden Räume",
+        "fixed": "Feste Raumtemperatur"
+      }
     }
   },
   "config_subentries": {
@@ -893,18 +916,22 @@
             "flow_min": "Vorlauf mindestens",
             "flow_max": "Vorlauf höchstens",
             "flow_base": "Grundwert des Vorlaufs (ohne Außentemperatur)",
+            "curve_reference": "Raumtemperatur der Heizkurve",
+            "curve_room": "Feste Raumtemperatur der Heizkurve",
             "curve_slope": "Steigung der Heizkurve (mit Außentemperatur)",
+            "curve_exponent": "Krümmung der Heizkurve (Heizkörperexponent)",
             "gain": "Zuschlag je Kelvin Raumbedarf",
             "rise_lead": "Vorheizen vor geplantem Anstieg",
             "demand_min": "Mindestbedarf",
             "collect_time": "Sammelzeit",
             "block_min": "Mindest-Sperrzeit nach dem Heizen",
             "min_burn": "Mindest-Brenndauer",
-            "hold_flow": "Vorlauf halten nach Brennerstart",
             "lower_below": "Absenken unter Gesamtbedarf",
             "lower_max": "Absenken höchstens",
             "ramp_step": "Anstieg höchstens",
-            "ramp_every": "Anstieg höchstens alle"
+            "ramp_every": "Anstieg höchstens alle",
+            "fall_step": "Absenkung höchstens",
+            "fall_every": "Absenkung höchstens alle"
           },
           "data_description": {
             "mqtt_prefix": "Erster Teil der ebusd-Themen, z. B. „ebusd“ für ebusd/bai/FlowTemp.",
@@ -912,18 +939,22 @@
             "flow_min": "Niedrigster Vorlauf, den Heizplan vorschlägt.",
             "flow_max": "Höchster Vorlauf, den Heizplan vorschlägt. Die Grenze der Therme (d.71) gilt zusätzlich.",
             "flow_base": "Vorlauf, auf den der Zuschlag je Kelvin Raumbedarf kommt. Gilt nur, wenn in den Einstellungen keine Außentemperatur gewählt ist.",
-            "curve_slope": "Mit Außentemperatur: Vorlauf = 20 °C + Steigung × (20 °C − außen).",
+            "curve_reference": "Von welcher Raumtemperatur die Heizkurve ausgeht: von der höchsten oder der mittleren Solltemperatur der Räume, die gerade Wärme brauchen (15 bis 25 °C), oder von einer festen Zahl.",
+            "curve_room": "Gilt bei der Auswahl „Feste Raumtemperatur“ und solange keine Solltemperatur bekannt ist.",
+            "curve_slope": "Je größer der Wert, desto wärmer wird das Wasser bei Kälte. Beispiel: Bei 20 °C Raumtemperatur und −10 °C draußen ergibt 1,2 einen Vorlauf von 56 °C (20 + 1,2 × 30), ohne Zuschlag.",
+            "curve_exponent": "Heizkörper brauchen bei mildem Wetter etwas wärmeres Wasser, als eine Gerade ergibt. 1,3 passt zu Heizkörpern, 1,1 zu Fußbodenheizung, 1,0 ist eine Gerade.",
             "gain": "So viel Kelvin mehr Vorlauf je Kelvin, die der bedürftigste Raum unter seinem Soll liegt.",
             "rise_lead": "So viele Minuten vor einem geplanten Anstieg gibt Heizplan die Therme schon frei, obwohl Better Thermostat noch keine Wärme anfordert. 0 schaltet das aus (Standard).",
             "demand_min": "Summe der Kelvin aller Räume, die Better Thermostat gerade heizt, ab der Heizplan die Therme freigibt (nur im Modus „Aktiv“). 0: Better Thermostat entscheidet allein.",
             "collect_time": "Fordert ein Raum so lange Wärme an, gibt Heizplan die Therme auch unter dem Mindestbedarf frei.",
             "block_min": "So lange bleibt die Therme nach einer Heizphase mindestens gesperrt (gegen Takten). Ein geplanter Anstieg darf sie verkürzen.",
             "min_burn": "Fordert kein Raum mehr an, sperrt Heizplan einen Brennerlauf erst, wenn er so lange gebrannt hat (gegen Kurzläufe). 0: sofort sperren.",
-            "hold_flow": "So lange nach dem Start des Brenners senkt Heizplan den Vorlauf nicht, damit ein Sprung nach unten den Lauf nicht beendet (die Therme schaltet 5 K über der Vorgabe ab). 0 schaltet das aus (Standard).",
             "lower_below": "Ist der Bedarf aller Räume zusammen auf höchstens diesen Wert gesunken (und war vorher mindestens doppelt so hoch), schickt Heizplan nur noch den Mindest-Vorlauf. 0 schaltet das aus (Standard).",
             "lower_max": "Haben die Räume ihr Ziel nach dieser Zeit noch nicht erreicht, schickt Heizplan wieder den normalen Vorlauf, damit Better Thermostat das Ziel sicher erreicht.",
             "ramp_step": "Um so viel Kelvin hebt Heizplan den gesendeten Vorlauf auf einmal höchstens an (nur im Modus „Aktiv“). 0: nicht begrenzt.",
-            "ramp_every": "So viele Minuten liegen mindestens zwischen zwei Anhebungen."
+            "ramp_every": "So viele Minuten liegen mindestens zwischen zwei Anhebungen.",
+            "fall_step": "Um so viel Kelvin senkt Heizplan den gesendeten Vorlauf auf einmal höchstens ab, solange der Brenner läuft. So regelt die Therme herunter, statt abzuschalten. Bei ausgeschaltetem Brenner sinkt er sofort. 0: nicht begrenzt.",
+            "fall_every": "So viele Minuten liegen mindestens zwischen dem Brennerstart und der ersten Absenkung und zwischen zwei Absenkungen."
           }
         },
         "reconfigure": {
@@ -936,18 +967,22 @@
             "flow_min": "Vorlauf mindestens",
             "flow_max": "Vorlauf höchstens",
             "flow_base": "Grundwert des Vorlaufs (ohne Außentemperatur)",
+            "curve_reference": "Raumtemperatur der Heizkurve",
+            "curve_room": "Feste Raumtemperatur der Heizkurve",
             "curve_slope": "Steigung der Heizkurve (mit Außentemperatur)",
+            "curve_exponent": "Krümmung der Heizkurve (Heizkörperexponent)",
             "gain": "Zuschlag je Kelvin Raumbedarf",
             "rise_lead": "Vorheizen vor geplantem Anstieg",
             "demand_min": "Mindestbedarf",
             "collect_time": "Sammelzeit",
             "block_min": "Mindest-Sperrzeit nach dem Heizen",
             "min_burn": "Mindest-Brenndauer",
-            "hold_flow": "Vorlauf halten nach Brennerstart",
             "lower_below": "Absenken unter Gesamtbedarf",
             "lower_max": "Absenken höchstens",
             "ramp_step": "Anstieg höchstens",
-            "ramp_every": "Anstieg höchstens alle"
+            "ramp_every": "Anstieg höchstens alle",
+            "fall_step": "Absenkung höchstens",
+            "fall_every": "Absenkung höchstens alle"
           },
           "data_description": {
             "mqtt_prefix": "Erster Teil der ebusd-Themen, z. B. „ebusd“ für ebusd/bai/FlowTemp.",
@@ -955,18 +990,22 @@
             "flow_min": "Niedrigster Vorlauf, den Heizplan vorschlägt.",
             "flow_max": "Höchster Vorlauf, den Heizplan vorschlägt. Die Grenze der Therme (d.71) gilt zusätzlich.",
             "flow_base": "Vorlauf, auf den der Zuschlag je Kelvin Raumbedarf kommt. Gilt nur, wenn in den Einstellungen keine Außentemperatur gewählt ist.",
-            "curve_slope": "Mit Außentemperatur: Vorlauf = 20 °C + Steigung × (20 °C − außen).",
+            "curve_reference": "Von welcher Raumtemperatur die Heizkurve ausgeht: von der höchsten oder der mittleren Solltemperatur der Räume, die gerade Wärme brauchen (15 bis 25 °C), oder von einer festen Zahl.",
+            "curve_room": "Gilt bei der Auswahl „Feste Raumtemperatur“ und solange keine Solltemperatur bekannt ist.",
+            "curve_slope": "Je größer der Wert, desto wärmer wird das Wasser bei Kälte. Beispiel: Bei 20 °C Raumtemperatur und −10 °C draußen ergibt 1,2 einen Vorlauf von 56 °C (20 + 1,2 × 30), ohne Zuschlag.",
+            "curve_exponent": "Heizkörper brauchen bei mildem Wetter etwas wärmeres Wasser, als eine Gerade ergibt. 1,3 passt zu Heizkörpern, 1,1 zu Fußbodenheizung, 1,0 ist eine Gerade.",
             "gain": "So viel Kelvin mehr Vorlauf je Kelvin, die der bedürftigste Raum unter seinem Soll liegt.",
             "rise_lead": "So viele Minuten vor einem geplanten Anstieg gibt Heizplan die Therme schon frei, obwohl Better Thermostat noch keine Wärme anfordert. 0 schaltet das aus (Standard).",
             "demand_min": "Summe der Kelvin aller Räume, die Better Thermostat gerade heizt, ab der Heizplan die Therme freigibt (nur im Modus „Aktiv“). 0: Better Thermostat entscheidet allein.",
             "collect_time": "Fordert ein Raum so lange Wärme an, gibt Heizplan die Therme auch unter dem Mindestbedarf frei.",
             "block_min": "So lange bleibt die Therme nach einer Heizphase mindestens gesperrt (gegen Takten). Ein geplanter Anstieg darf sie verkürzen.",
             "min_burn": "Fordert kein Raum mehr an, sperrt Heizplan einen Brennerlauf erst, wenn er so lange gebrannt hat (gegen Kurzläufe). 0: sofort sperren.",
-            "hold_flow": "So lange nach dem Start des Brenners senkt Heizplan den Vorlauf nicht, damit ein Sprung nach unten den Lauf nicht beendet (die Therme schaltet 5 K über der Vorgabe ab). 0 schaltet das aus (Standard).",
             "lower_below": "Ist der Bedarf aller Räume zusammen auf höchstens diesen Wert gesunken (und war vorher mindestens doppelt so hoch), schickt Heizplan nur noch den Mindest-Vorlauf. 0 schaltet das aus (Standard).",
             "lower_max": "Haben die Räume ihr Ziel nach dieser Zeit noch nicht erreicht, schickt Heizplan wieder den normalen Vorlauf, damit Better Thermostat das Ziel sicher erreicht.",
             "ramp_step": "Um so viel Kelvin hebt Heizplan den gesendeten Vorlauf auf einmal höchstens an (nur im Modus „Aktiv“). 0: nicht begrenzt.",
-            "ramp_every": "So viele Minuten liegen mindestens zwischen zwei Anhebungen."
+            "ramp_every": "So viele Minuten liegen mindestens zwischen zwei Anhebungen.",
+            "fall_step": "Um so viel Kelvin senkt Heizplan den gesendeten Vorlauf auf einmal höchstens ab, solange der Brenner läuft. So regelt die Therme herunter, statt abzuschalten. Bei ausgeschaltetem Brenner sinkt er sofort. 0: nicht begrenzt.",
+            "fall_every": "So viele Minuten liegen mindestens zwischen dem Brennerstart und der ersten Absenkung und zwischen zwei Absenkungen."
           }
         }
       },

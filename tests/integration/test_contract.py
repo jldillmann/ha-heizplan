@@ -36,6 +36,8 @@ from custom_components.heizplan.heat_source.logic import (
     HeatSourceMode,
     Proposal,
     Recommendation,
+    Reference,
+    RoomTargets,
     SetModeSeen,
     flow_parts,
 )
@@ -142,8 +144,26 @@ FLOW_CASES: list[dict[str, Any]] = [
     {"params": {}, "outdoor": None, "kelvin": 0.0, "flowset_max": None},
     {"params": {}, "outdoor": None, "kelvin": 1.2, "flowset_max": None},
     {"params": {}, "outdoor": 3.0, "kelvin": 1.2, "flowset_max": None},
+    {"params": {}, "outdoor": 3.0, "kelvin": 0.0, "flowset_max": None, "targets": (22.0, 20.7)},
+    {
+        "params": {"curve_reference": "average"},
+        "outdoor": 3.0,
+        "kelvin": 0.0,
+        "flowset_max": None,
+        "targets": (22.0, 20.7),
+    },
+    {
+        "params": {"curve_reference": "fixed", "curve_room": 21.5},
+        "outdoor": 3.0,
+        "kelvin": 0.0,
+        "flowset_max": None,
+        "targets": (28.0, 24.0),
+    },
+    {"params": {}, "outdoor": 3.0, "kelvin": 0.0, "flowset_max": None, "targets": (28.0, 24.0)},
     {"params": {"curve_slope": 1.3}, "outdoor": 3.0, "kelvin": 1.2, "flowset_max": None},
     {"params": {"curve_slope": 1.3}, "outdoor": -12.0, "kelvin": 2.0, "flowset_max": None},
+    {"params": {"curve_exponent": 1.0}, "outdoor": 3.0, "kelvin": 0.0, "flowset_max": None},
+    {"params": {"curve_exponent": 1.1}, "outdoor": 12.5, "kelvin": 0.4, "flowset_max": None},
     {"params": {}, "outdoor": 25.0, "kelvin": 0.0, "flowset_max": None},
     {"params": {"gain": 7.5}, "outdoor": 0.0, "kelvin": 0.73, "flowset_max": 49.8},
     {"params": {"flow_min": 50.0}, "outdoor": 10.0, "kelvin": 0.0, "flowset_max": 45.0},
@@ -165,6 +185,7 @@ def _flow_vectors() -> list[dict[str, Any]]:
                 case["outdoor"],
                 case["kelvin"],
                 case["flowset_max"],
+                RoomTargets(*case.get("targets", (None, None))),
             ).as_dict(),
         }
         for case in FLOW_CASES
@@ -202,6 +223,7 @@ def _heat_source_contract() -> dict[str, Any]:
         "heat_source_params_meta": {k: v._asdict() for k, v in PARAMS.items()},
         "heat_source_enums": {
             "mode": [m.value for m in HeatSourceMode],
+            "curve_reference": [r.value for r in Reference],
             "reason": [r.value for r in HsReason],
             "recommendation": [r.value for r in Recommendation],
         },

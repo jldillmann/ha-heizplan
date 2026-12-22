@@ -7,6 +7,7 @@
 import { css, html, LitElement, nothing, svg, type PropertyValues, type TemplateResult } from "lit";
 import { yAxis } from "./chart-data";
 import { pathOf } from "./chart-element";
+import { PlotHover, tipSide, tipStyles } from "./plot-hover";
 import {
   BUCKET_MINUTES,
   bucketLines,
@@ -34,9 +35,6 @@ const HEIGHT = 190;
 const styles = css`
   :host {
     display: block;
-  }
-  .plot {
-    position: relative;
   }
   .csvg path {
     fill: none;
@@ -84,23 +82,10 @@ const styles = css`
   .legend i.hflame {
     height: 10px;
   }
-  .htip {
-    position: absolute;
-    top: 0;
-    padding: 6px 8px;
-    border: 1px solid var(--hp-divider);
-    border-radius: var(--hp-r-s);
-    background: var(--hp-surface);
-    color: var(--hp-text);
-    font-size: var(--hp-fs-s);
-    white-space: nowrap;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
-    pointer-events: none;
-  }
 `;
 
 export class HeizplanHeatChart extends LitElement {
-  static override styles = [cardStyles, styles];
+  static override styles = [cardStyles, styles, tipStyles];
 
   static override get properties() {
     return {
@@ -108,7 +93,6 @@ export class HeizplanHeatChart extends LitElement {
       curve: { attribute: false },
       range: { attribute: false },
       width: { type: Number },
-      hover: { state: true },
     };
   }
 
@@ -117,25 +101,9 @@ export class HeizplanHeatChart extends LitElement {
   range: Range = 4;
   width = 300;
   /** the time pointed at */
-  hover: number | null = null;
+  private readonly pointed = new PlotHover(this);
 
   private lines: Partial<Record<Series, BucketPoint[][]>> = {};
-
-  /** a tap elsewhere closes the values (a finger that is lifted does not) */
-  private readonly outside = (e: Event): void => {
-    const plot = this.renderRoot.querySelector("svg");
-    if (plot && !e.composedPath().includes(plot)) this.hover = null;
-  };
-
-  override connectedCallback(): void {
-    super.connectedCallback();
-    window.addEventListener("pointerdown", this.outside);
-  }
-
-  override disconnectedCallback(): void {
-    super.disconnectedCallback();
-    window.removeEventListener("pointerdown", this.outside);
-  }
 
   private get size(): number {
     return BUCKET_MINUTES[this.range] * MINUTE;
@@ -171,13 +139,12 @@ export class HeizplanHeatChart extends LitElement {
     const shown = SERIES.filter((s) => this.curve[s.id]);
     const names = [...shown.map((s) => s.label), ...(this.curve.flame ? ["Brenner"] : [])];
     // the window moves on while the values are shown
-    const hover = this.hover === null || this.hover < from ? null : Math.min(to, this.hover);
-    const point = (e: PointerEvent): void => {
-      const box = (e.currentTarget as SVGElement).getBoundingClientRect();
-      const px = ((e.clientX - box.left) / box.width) * W;
-      const t = from + ((px - PAD.left) / plotW) * (to - from);
-      this.hover = Math.max(from, Math.min(to, t));
-    };
+    const at = this.pointed.value;
+    const hover = at === null || at < from ? null : Math.min(to, at);
+    const point = this.pointed.pointer((share) => {
+      const t = from + ((share * W - PAD.left) / plotW) * (to - from);
+      return Math.max(from, Math.min(to, t));
+    });
     return html`<div class="chart">
       <div class="plot">
         <svg
@@ -189,14 +156,8 @@ export class HeizplanHeatChart extends LitElement {
           aria-label="Verlauf der letzten ${this.range} Stunden: ${names.join(", ")}"
           @pointerdown=${point}
           @pointermove=${point}
-          @pointerleave=${(e: PointerEvent) => {
-            // a lifted finger "leaves" too: the values stay
-            if (e.pointerType !== "touch") this.hover = null;
-          }}
-          @pointercancel=${() => {
-            // the finger scrolls the page
-            this.hover = null;
-          }}
+          @pointerleave=${this.pointed.leave}
+          @pointercancel=${this.pointed.cancel}
         >
           ${data.flame.map(
             ([a, b]) =>
@@ -238,8 +199,7 @@ export class HeizplanHeatChart extends LitElement {
     const within = Math.min(t, data.to - 1);
     const flame = burnerAt(data.burner, t);
     const time = toHA(t);
-    const side = at > 0.5 ? `right: ${(1 - at) * 100}%` : `left: ${at * 100}%`;
-    return html`<div class="htip" role="tooltip" style="${side}; margin: 0 8px">
+    return html`<div class="htip" role="tooltip" style=${tipSide(at)}>
       <strong>${pad(time.getHours())}:${pad(time.getMinutes())}</strong>
       ${SERIES.map((s) => {
         const value =

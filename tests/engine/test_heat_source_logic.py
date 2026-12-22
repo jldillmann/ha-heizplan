@@ -13,6 +13,7 @@ from custom_components.heizplan.heat_source.logic import (
     Recommendation,
     RoomNeed,
     UpcomingRise,
+    base_flow,
     burner_stats,
     knob_limit,
     mean_spread,
@@ -73,10 +74,38 @@ def test_limits(kelvin: float, flowset: float | None, expected: float) -> None:
 
 def test_outdoor_heating_curve() -> None:
     needs = [RoomNeed("climate.bad", 0.0, True)]
-    assert propose(needs, outdoor=0.0).flow == 40.0  # 20 + 1.0 * 20
-    assert propose(needs, outdoor=15.0).flow == 30.0  # 25, raised to flow_min
-    steep = FlowParams.from_dict({"curve_slope": 1.5})
-    assert propose(needs, outdoor=-5.0, params=steep).flow == 57.5
+    straight = FlowParams.from_dict({"curve_slope": 1.0, "curve_exponent": 1.0})
+    assert propose(needs, outdoor=0.0, params=straight).flow == 40.0  # 20 + 1.0 * 20
+    assert propose(needs, outdoor=15.0, params=straight).flow == 30.0  # 25, raised to flow_min
+    bent = FlowParams.from_dict({"curve_slope": 1.0})  # exponent 1.3 by default
+    flows = [propose(needs, outdoor=t, params=bent).flow for t in (-10.0, 0.0, 10.0)]
+    assert flows == [50.0, 42.0, 33.0]  # straight: 50, 40, 30
+    assert base_flow(bent, 20.0, 20.0) == base_flow(bent, 25.0, 20.0) == 20.0  # not below the room
+    assert base_flow(bent, -20.0, 20.0) < base_flow(straight, -20.0, 20.0)  # flatter in the cold
+
+
+def test_room_temperature_of_the_heating_curve() -> None:
+    needs = [
+        RoomNeed("climate.bad", 0.0, True, target=23.0),
+        RoomNeed("climate.flur", 0.0, True, target=20.0),
+        RoomNeed("climate.warm", 0.0, False, target=24.0),  # needs no heat: does not count
+        RoomNeed("climate.weg", 0.0, True, online=False, target=25.0),
+    ]
+
+    def result(needs: list[RoomNeed], rise: UpcomingRise | None = None, **values: object):
+        params = FlowParams.from_dict({"curve_slope": 1.0, "curve_exponent": 1.0, **values})
+        found = propose(needs, rise, outdoor=0.0, params=params)
+        assert found.parts is not None
+        return found.parts.room, found.flow
+
+    assert result(needs) == (23.0, 46.0)  # the highest by default: 23 + 1.0 * 23
+    assert result(needs, curve_reference="average") == (21.5, 43.0)
+    assert result(needs, curve_reference="fixed", curve_room=21.0) == (21.0, 42.0)
+    assert result(needs, curve_reference="nonsense") == (23.0, 46.0)
+    assert result([RoomNeed("climate.bad", 0.0, True, target=30.0)])[0] == 25.0  # held
+    assert result([RoomNeed("climate.bad", 0.0, True)], curve_room=19.0)[0] == 19.0  # unknown
+    rise = UpcomingRise(NOW + timedelta(minutes=10), "climate.flur", 0.5, target=24.0)
+    assert result(needs[1:2], rise, rise_lead=30)[0] == 24.0  # the coming target
 
 
 def test_rise_within_lead_counts_as_demand() -> None:
@@ -109,7 +138,7 @@ def test_params_from_dict_defaults_and_clamps() -> None:
     assert params.flow_min == 25.0
     assert params.flow_max == 80.0
     assert params.gain == 10.0
-    assert params.curve_slope == 1.0
+    assert params.curve_slope == 1.2
     assert FlowParams.from_dict({}).as_dict() == PARAMS.as_dict()
 
 
