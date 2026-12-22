@@ -323,14 +323,6 @@
     "gain",
     "rise_lead"
   ],
-  "heat_source_sample": [
-    "at",
-    "flow",
-    "return",
-    "flame",
-    "proposal",
-    "foreign"
-  ],
   "heat_source_params_meta": {
     "flow_min": {
       "default": 30.0,

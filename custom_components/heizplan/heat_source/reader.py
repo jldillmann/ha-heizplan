@@ -49,17 +49,14 @@ class BoilerReader:
         data: Mapping[str, Any],
         on_change: Callable[[bool, bool], None],
         on_missing: Callable[[bool], None],
-        sample: Callable[[datetime], Sample],
     ) -> None:
         """``on_change(at_once, limit_changed)`` after new values or a new history point
         (at once: tell now, e.g. after a gap, else may be delayed); ``on_missing(bool)``
-        when the transport goes missing or comes back; ``sample(now)`` builds a history
-        point (it needs the proposal of the owner)."""
+        when the transport goes missing or comes back."""
         self._owner = owner
         self._adapter = create_adapter(owner.hass, data, self._on_value)
         self._on_change = on_change
         self._on_missing = on_missing
-        self._sample = sample
         self._values: dict[str, tuple[Any, datetime]] = {}
         self._last_message: datetime | None = None
         self._foreign: SetModeSeen | None = None
@@ -239,5 +236,6 @@ class BoilerReader:
 
     @callback
     def _take_sample(self, now: datetime) -> None:
-        self.history.append(self._sample(now))
+        values = self.values(now)
+        self.history.append(Sample(now, values.flow, values.return_, values.flame))
         self._on_change(True, False)

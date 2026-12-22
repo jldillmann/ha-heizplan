@@ -5,10 +5,12 @@
 
 import { css, html, LitElement, nothing, svg, type PropertyValues, type TemplateResult } from "lit";
 import { isCompatible } from "./api";
+import { moreInfo } from "./components";
 import { heizplanEntity, plannedRooms, roomName, roomPresetTemperatures } from "./entities";
 import { fmt, slotLabel } from "./format";
 import type { HomeAssistant } from "./hass";
 import { MODE_LABELS, withUnit } from "./heat-source-data";
+import { HistoryLoader } from "./history-loader";
 import { renderMismatch } from "./notices";
 import {
   BURNER_WINDOW_MS,
@@ -23,14 +25,11 @@ import {
   type Pipes,
   type Rect,
 } from "./overview-data";
-import type { HistoryRow } from "./stats-calc";
 import { targetSlot } from "./status";
 import { HeizplanStoreController } from "./store-controller";
 import { cardStyles } from "./styles";
 import { hhmmOf, isoDate, DAYS, toHA, weekday } from "./time";
 import type { CardConfig, CardState, HeatSource } from "./types";
-
-const HISTORY_REFRESH_MS = 5 * 60000;
 
 const styles = css`
   :host {
@@ -209,6 +208,11 @@ const styles = css`
     display: flex;
     flex-direction: column;
     gap: 12px;
+    text-align: left;
+  }
+  .boiler:focus-visible {
+    outline: 2px solid var(--hp-primary);
+    outline-offset: 2px;
   }
   .boiler.burning,
   .tile.heat {
@@ -223,6 +227,11 @@ const styles = css`
     gap: 12px;
     font-size: var(--hp-fs-l);
     font-weight: 700;
+  }
+  .bname > span,
+  .temps2 > span,
+  .bfacts {
+    display: block;
   }
   .bname small {
     display: block;
@@ -433,7 +442,6 @@ export class HeizplanOverviewCard extends LitElement {
       hass: { attribute: false },
       data: { state: true },
       connectionError: { state: true },
-      history: { state: true },
       pipes: { state: true },
     };
   }
@@ -441,8 +449,6 @@ export class HeizplanOverviewCard extends LitElement {
   hass?: HomeAssistant;
   data?: CardState;
   connectionError: string | null = null;
-  /** history of the burner sensor (null rows: could not be read) */
-  history?: { rows: HistoryRow[] | null };
   pipes: Pipes | null = null;
 
   private readonly store = new HeizplanStoreController(this, {
@@ -460,9 +466,13 @@ export class HeizplanOverviewCard extends LitElement {
   /** boiler and tiles the pipes were last measured for */
   private layout = "";
   private signature: unknown[] = [];
-  private cache?: { keys: unknown[]; burner: string | undefined; rooms: string[] };
-  /** burner state and time of the last history request */
-  private fetched: { state: string | undefined; at: number } | null = null;
+  private cache?: {
+    keys: unknown[];
+    burner: string | undefined;
+    flow: string | undefined;
+    rooms: string[];
+  };
+  private readonly history = new HistoryLoader(this);
 
   setConfig(config: CardConfig): void {
     if (typeof config !== "object") throw new Error("Ungültige Konfiguration");
@@ -487,19 +497,26 @@ export class HeizplanOverviewCard extends LitElement {
   }
 
   /**
-   * The burner sensor and the planned rooms. Searching the registry and sorting is
+   * The burner and flow sensors and the planned rooms. Searching the registry and sorting is
    * too much for every state change: kept until the registries or the data change.
    */
-  private get lookup(): { burner: string | undefined; rooms: string[] } {
+  private get lookup(): {
+    burner: string | undefined;
+    flow: string | undefined;
+    rooms: string[];
+  } {
     const hass = this.hass;
     const data = this.data;
-    if (!hass || !data) return { burner: undefined, rooms: [] };
+    if (!hass || !data) return { burner: undefined, flow: undefined, rooms: [] };
     const keys = [data, hass.entities, hass.areas, hass.devices];
     if (!this.cache || keys.some((key, i) => key !== this.cache?.keys[i])) {
       this.cache = {
         keys,
         burner: data.heat_source
           ? heizplanEntity(Object.values(hass.entities), "binary_sensor", "burner")
+          : undefined,
+        flow: data.heat_source
+          ? heizplanEntity(Object.values(hass.entities), "sensor", "boiler_flow")
           : undefined,
         rooms: plannedRooms(
           data,
@@ -539,12 +556,8 @@ export class HeizplanOverviewCard extends LitElement {
   protected override updated(): void {
     this.signature = this.currentSignature();
     const entity = this.burnerEntity;
-    if (entity) {
-      const state = this.hass?.states[entity]?.state;
-      const last = this.fetched;
-      if (!last || last.state !== state || Date.now() - last.at >= HISTORY_REFRESH_MS)
-        void this.loadHistory(entity, state);
-    }
+    if (this.hass && entity)
+      this.history.ensure(this.hass, [entity], BURNER_WINDOW_MS, this.hass.states[entity]?.state);
     this.followLayout();
   }
 
@@ -558,27 +571,6 @@ export class HeizplanOverviewCard extends LitElement {
     // the boiler can change its height without the card changing its own
     if (boiler) this.store.observe(boiler);
     this.measure();
-  }
-
-  private async loadHistory(entity: string, state: string | undefined): Promise<void> {
-    const request = { state, at: Date.now() };
-    this.fetched = request;
-    let rows: HistoryRow[] | null = null;
-    try {
-      const result = await this.hass?.callWS<Record<string, HistoryRow[] | undefined>>({
-        type: "history/history_during_period",
-        start_time: new Date(request.at - BURNER_WINDOW_MS).toISOString(),
-        end_time: new Date(request.at).toISOString(),
-        entity_ids: [entity],
-        minimal_response: true,
-        no_attributes: true,
-      });
-      rows = result?.[entity] ?? [];
-    } catch (err) {
-      console.warn("Heizplan: burner history not available", err);
-    }
-    // an older answer must not replace a newer one
-    if (this.fetched === request) this.history = { rows };
   }
 
   /** Draw the pipes between the places the boiler and the tiles really have. */
@@ -651,14 +643,13 @@ export class HeizplanOverviewCard extends LitElement {
   }
 
   private renderBurner(): TemplateResult {
-    const history = this.history;
+    const history = this.history.data;
     const to = Date.now();
     const from = to - BURNER_WINDOW_MS;
     const entity = this.burnerEntity;
     const live = entity ? this.hass?.states[entity] : undefined;
-    const segments = history?.rows
-      ? burnerSegments(withLiveState(history.rows, live), from, to)
-      : null;
+    const rows = history?.rows && entity ? (history.rows[entity] ?? []) : null;
+    const segments = rows ? burnerSegments(withLiveState(rows, live), from, to) : null;
     const percent = (t: number): string => `${(((t - from) / (to - from)) * 100).toFixed(2)}%`;
     const summary = segments
       ? burnerStatsText(segments)
@@ -696,7 +687,7 @@ export class HeizplanOverviewCard extends LitElement {
     const heating = rooms.map((e) => data.heat[e]?.heating === true);
     return html`<section class="plant ${source ? "piped" : ""}">
       ${source ? this.renderPipes(source, heating) : nothing}
-      ${source ? renderBoiler(source) : nothing}
+      ${source ? renderBoiler(source, this.lookup.flow) : nothing}
       <div class="rooms">${rooms.map((e) => this.renderRoom(data, e))}</div>
       ${rooms.length ? nothing : html`<div class="dim-text">Noch kein Raum mit Heizplan.</div>`}
       ${
@@ -765,13 +756,7 @@ export class HeizplanOverviewCard extends LitElement {
       class="tile ${line.tone}"
       data-room=${entityId}
       @click=${() => {
-        this.dispatchEvent(
-          new CustomEvent("hass-more-info", {
-            detail: { entityId },
-            bubbles: true,
-            composed: true,
-          }),
-        );
+        moreInfo(this, entityId);
       }}
     >
       ${data.windows_open[entityId] ? windowFrame : radiator}
@@ -787,7 +772,10 @@ export class HeizplanOverviewCard extends LitElement {
   }
 }
 
-function renderBoiler({ mode, connected, values: v }: HeatSource): TemplateResult {
+function renderBoiler(
+  { mode, connected, values: v }: HeatSource,
+  entity: string | undefined,
+): TemplateResult {
   const off = mode === "off";
   const lost = !off && !connected;
   const burning = !off && !lost && v.flame === true;
@@ -799,26 +787,35 @@ function renderBoiler({ mode, connected, values: v }: HeatSource): TemplateResul
       : v.flame === null
         ? "Brenner unbekannt"
         : `Brenner ${v.flame ? "an" : "aus"}`;
-  return html`<div class="boiler ${burning ? "burning" : ""} ${off || lost ? "lost" : ""}">
-    <div class="bname">
+  const content = html`<span class="bname">
       ${flame}
-      <div>Therme<small>${status}</small></div>
-    </div>
+      <span>Therme<small>${status}</small></span>
+    </span>
     ${
       off || lost
         ? nothing
-        : html`<div class="temps2">
-              <div>
+        : html`<span class="temps2">
+              <span>
                 Vorlauf<b class="supply-text">${v.flow === null ? "–" : `${fmt(v.flow)}°`}</b>
-              </div>
-              <div>
+              </span>
+              <span>
                 Rücklauf<b class="return-text">${v.return === null ? "–" : `${fmt(v.return)}°`}</b>
-              </div>
-            </div>
-            <div class="bfacts">
+              </span>
+            </span>
+            <span class="bfacts">
               ${burning && v.modulation !== null ? `Modulation ${Math.round(v.modulation)} % · ` : ""}Spreizung
               ${withUnit(spread, "K")}
-            </div>`
-    }
-  </div>`;
+            </span>`
+    }`;
+  const cls = `boiler ${burning ? "burning" : ""} ${off || lost ? "lost" : ""}`;
+  if (!entity) return html`<div class=${cls}>${content}</div>`;
+  return html`<button
+    type="button"
+    class=${cls}
+    @click=${(e: Event) => {
+      moreInfo(e.currentTarget as Element, entity);
+    }}
+  >
+    ${content}
+  </button>`;
 }

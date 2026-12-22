@@ -7,6 +7,14 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 
 ## [Unreleased]
 
+### Hinzugefügt
+
+- Werte der Thermen-Karte und die Therme in der Übersicht öffnen per Tipp ihre Entität.
+
+### Geändert
+
+- Thermen-Karte: Verlauf aus dem Home-Assistant-Verlauf der Thermen-Sensoren (übersteht Neustarts, 4/12/24 h wählbar).
+
 ### Behoben
 
 - Thermen-Karte: Die Modulation zeigt bei ausgeschalteter Flamme „–“ statt der bedeutungslosen 100 %.

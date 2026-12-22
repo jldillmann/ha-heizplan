@@ -35,7 +35,6 @@ from custom_components.heizplan.heat_source.logic import (
     HeatSourceMode,
     Proposal,
     Recommendation,
-    Sample,
     SetModeSeen,
 )
 from custom_components.heizplan.heat_source.logic import Reason as HsReason
@@ -140,7 +139,6 @@ def _preset_vectors() -> list[dict[str, Any]]:
 def _heat_source_contract() -> dict[str, Any]:
     """Keys of the heat source block (``CardState.heat_source``) and its parts."""
     proposal = Proposal(HsReason.DEMAND, 45.0, (WOHNZIMMER,), 1.0)
-    sample = Sample(NOW, 45.0, 40.0, True, 45.0, 50.0)
     snapshot = HeatSourceSnapshot(
         mode=HeatSourceMode.OBSERVE,
         connected=True,
@@ -153,7 +151,6 @@ def _heat_source_contract() -> dict[str, Any]:
         recommendations=(),
         spread=None,
         params=FlowParams(),
-        history=(sample,),
     ).as_dict()
     return {
         "heat_source": _keys(snapshot),
@@ -162,7 +159,6 @@ def _heat_source_contract() -> dict[str, Any]:
         "heat_source_foreign": _keys(snapshot["foreign"]),
         "heat_source_stats": _keys(snapshot["stats"]),
         "heat_source_params": _keys(snapshot["params"]),
-        "heat_source_sample": _keys(snapshot["history"][0]),
         "heat_source_params_meta": {k: v._asdict() for k, v in PARAMS.items()},
         "heat_source_enums": {
             "mode": [m.value for m in HeatSourceMode],

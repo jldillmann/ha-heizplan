@@ -1,6 +1,9 @@
 /** German texts and chart data of the heat source card. Pure, no DOM. */
 
 import { fmt } from "./format";
+import type { HassEntity } from "./hass";
+import { burnerSegments, withLiveState } from "./overview-data";
+import type { HistoryRow } from "./stats-calc";
 import {
   HEAT_SOURCE_PARAMS_KEYS,
   HEAT_SOURCE_PARAMS_META,
@@ -9,12 +12,12 @@ import {
   type HeatSourceMode,
   type HeatSourceParams,
   type HeatSourceProposal,
-  type HeatSourceSample,
   type Recommendation,
 } from "./types";
 
-export const HISTORY_MS = 4 * 3600000;
-const SAMPLE_MS = 2 * 60000;
+/** Ranges of the curve in hours, with the distance of the hour labels. */
+export const RANGES = { 4: 1, 12: 2, 24: 4 } as const;
+export type Range = keyof typeof RANGES;
 
 export const MODE_LABELS: Record<HeatSourceMode, string> = {
   off: "Aus",
@@ -152,6 +155,18 @@ export function recommendationText(
 
 export type Series = "flow" | "return" | "proposal" | "foreign";
 
+/** The entities of the curve: translation key on the device "Therme". */
+export const CURVE_ENTITIES = {
+  flow: ["sensor", "boiler_flow"],
+  return: ["sensor", "boiler_return"],
+  proposal: ["sensor", "flow_proposal"],
+  foreign: ["sensor", "controller_flow"],
+  flame: ["binary_sensor", "burner"],
+} as const satisfies Record<Series | "flame", readonly [string, string]>;
+
+/** Entity ids of the curve; a disabled or missing entity is left out. */
+export type CurveEntities = Partial<Record<Series | "flame", string>>;
+
 export interface Point {
   t: number;
   v: number;
@@ -168,26 +183,51 @@ export interface HeatChartData {
   max: number;
 }
 
-/** The last 4 hours of the history. A blocking controller sends flow 0: drawn as a gap. */
-export function heatChartData(history: readonly HeatSourceSample[], now: number): HeatChartData {
-  const from = now - HISTORY_MS;
-  const samples = history
-    .map((s) => ({ ...s, t: Date.parse(s.at), foreign: s.foreign === 0 ? null : s.foreign }))
-    .filter((s) => s.t >= from && s.t <= now);
+/** The temperature units of Home Assistant the curve understands. */
+const TO_CELSIUS: Record<string, (value: number) => number> = {
+  "°C": (value) => value,
+  "°F": (value) => ((value - 32) * 5) / 9,
+};
+
+/**
+ * The curve between `from` and `to` from the history rows of the entities, completed
+ * by their live states. A value holds until the next change. "unknown" (a blocking
+ * proposal) and the flow 0 of a blocking room controller are gaps. The recorder has the
+ * states in the unit of the entity: converted to °C, a line in another unit is left out.
+ */
+export function heatChartData(
+  entities: CurveEntities,
+  history: Record<string, readonly HistoryRow[] | undefined>,
+  states: Record<string, HassEntity | undefined>,
+  from: number,
+  to: number,
+): HeatChartData {
+  const rowsOf = (entity: string): readonly HistoryRow[] =>
+    withLiveState(history[entity] ?? [], states[entity]);
   const values: number[] = [];
   const linesOf = (key: Series): Point[][] => {
+    const entity = entities[key];
+    const unit = entity ? states[entity]?.attributes.unit_of_measurement : undefined;
+    // an unavailable entity has no unit: as the integration sends it
+    const toCelsius = TO_CELSIUS[unit ?? "°C"];
     const lines: Point[][] = [];
     let open: Point[] | null = null;
-    for (const s of samples) {
-      const v = s[key];
-      if (v === null) {
+    let held = 0;
+    for (const row of entity && toCelsius ? rowsOf(entity) : []) {
+      const t = Math.min(to, Math.max(from, (row.lu ?? 0) * 1000));
+      open?.push({ t, v: held });
+      // parseFloat: "unknown", "unavailable" and "" are all no number
+      const v = toCelsius?.(Number.parseFloat(row.s ?? "")) ?? NaN;
+      if (!Number.isFinite(v) || (key === "foreign" && v === 0)) {
         open = null;
         continue;
       }
       values.push(v);
       if (!open) lines.push((open = []));
-      open.push({ t: s.t, v });
+      open.push({ t, v });
+      held = v;
     }
+    open?.push({ t: to, v: held });
     return lines;
   };
   const lines = {
@@ -196,18 +236,14 @@ export function heatChartData(history: readonly HeatSourceSample[], now: number)
     proposal: linesOf("proposal"),
     foreign: linesOf("foreign"),
   };
-  const flame: [number, number][] = [];
-  for (const s of samples) {
-    if (!s.flame) continue;
-    const end = Math.min(now, s.t + SAMPLE_MS);
-    const last = flame[flame.length - 1];
-    // samples are not exactly 2 minutes apart
-    if (last && s.t - last[1] < SAMPLE_MS / 2) last[1] = end;
-    else flame.push([s.t, end]);
-  }
+  const flame = entities.flame
+    ? burnerSegments(rowsOf(entities.flame), from, to)
+        .filter((s) => s.on)
+        .map((s): [number, number] => [s.from, s.to])
+    : [];
   return {
     from,
-    to: now,
+    to,
     lines,
     flame,
     min: values.length ? Math.min(...values) : 30,
