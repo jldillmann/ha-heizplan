@@ -260,8 +260,8 @@ def _flow(
     ):
         target, adjusted, basis = state.start_floor, "start", state.start_floor
     target = min(_step(min(cap, max(low, target))), _step(cap, down=True))
-    if adjusted is None and target < proposed:
-        adjusted = "limit"
+    if target < proposed:  # a cap won, even over the start floor
+        adjusted, basis = "limit", None
     last = state.flow
     if last is None:
         return _heat(target, adjusted, basis), replace(state, flow=target, raised_at=now)

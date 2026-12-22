@@ -172,6 +172,12 @@ export function flowSteps(source: HeatSource, room: string | undefined): Steps |
   return { rows, lo, hi };
 }
 
+/** Instead of the steps: only the active control really blocks the boiler. */
+export function noDemandText({ mode, control }: HeatSource): string {
+  const blocked = mode === "active" && control?.status === "blocked";
+  return `Kein Bedarf${blocked ? " – Therme gesperrt" : ""}`;
+}
+
 /* ---------- preview ---------- */
 
 /** The flow parameters that change the formula. */

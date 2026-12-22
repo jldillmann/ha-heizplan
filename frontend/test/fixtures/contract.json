@@ -444,6 +444,66 @@
         "high": 45.0,
         "flow": 45.0
       }
+    },
+    {
+      "params": {
+        "flow_base": 45.25
+      },
+      "outdoor": null,
+      "kelvin": 0.0,
+      "flowset_max": null,
+      "expected": {
+        "base": 45.25,
+        "outdoor": null,
+        "bonus": 0.0,
+        "low": 30.0,
+        "high": 60.0,
+        "flow": 45.0
+      }
+    },
+    {
+      "params": {
+        "flow_base": 45.75
+      },
+      "outdoor": null,
+      "kelvin": 0.0,
+      "flowset_max": null,
+      "expected": {
+        "base": 45.75,
+        "outdoor": null,
+        "bonus": 0.0,
+        "low": 30.0,
+        "high": 60.0,
+        "flow": 46.0
+      }
+    },
+    {
+      "params": {},
+      "outdoor": null,
+      "kelvin": -1.0,
+      "flowset_max": null,
+      "expected": {
+        "base": 40.0,
+        "outdoor": null,
+        "bonus": 0.0,
+        "low": 30.0,
+        "high": 60.0,
+        "flow": 40.0
+      }
+    },
+    {
+      "params": {},
+      "outdoor": null,
+      "kelvin": 5.0,
+      "flowset_max": 62.3,
+      "expected": {
+        "base": 40.0,
+        "outdoor": null,
+        "bonus": 50.0,
+        "low": 30.0,
+        "high": 60.0,
+        "flow": 60.0
+      }
     }
   ],
   "heat_source_foreign": [

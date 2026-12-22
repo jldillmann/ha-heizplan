@@ -147,6 +147,11 @@ FLOW_CASES: list[dict[str, Any]] = [
     {"params": {}, "outdoor": 25.0, "kelvin": 0.0, "flowset_max": None},
     {"params": {"gain": 7.5}, "outdoor": 0.0, "kelvin": 0.73, "flowset_max": 49.8},
     {"params": {"flow_min": 50.0}, "outdoor": 10.0, "kelvin": 0.0, "flowset_max": 45.0},
+    # ties after doubling: Python rounds them to even
+    {"params": {"flow_base": 45.25}, "outdoor": None, "kelvin": 0.0, "flowset_max": None},
+    {"params": {"flow_base": 45.75}, "outdoor": None, "kelvin": 0.0, "flowset_max": None},
+    {"params": {}, "outdoor": None, "kelvin": -1.0, "flowset_max": None},
+    {"params": {}, "outdoor": None, "kelvin": 5.0, "flowset_max": 62.3},
 ]
 
 

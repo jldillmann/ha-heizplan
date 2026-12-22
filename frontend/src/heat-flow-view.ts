@@ -150,7 +150,7 @@ export const flowStyles = css`
     height: 10px;
     background: color-mix(in srgb, var(--hp-primary) 25%, transparent);
   }
-  .flownow {
+  .flownow.on {
     margin: 0 0 8px;
     padding: 8px 12px;
     border: 1px solid var(--hp-heat);
@@ -253,7 +253,13 @@ export function renderPreview(source: HeatSource, edited: HeatSourceParams): Tem
   const title = axis === "outdoor" ? "Außentemperatur und Raumbedarf" : "Raumbedarf";
   return html`<div class="preview">
     <h4>Vorlauf nach ${title}</h4>
-    <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Vorschau: Vorlauf nach ${title}">
+    <svg
+      viewBox="0 0 ${W} ${H}"
+      role="img"
+      aria-label="Vorschau: Vorlauf nach ${title}. jetzt ${fmt(after.flow)} °C${
+        moved ? `, vorher ${fmt(before.flow)} °C` : ""
+      }"
+    >
       <rect
         class="pband"
         x=${PAD.left}
@@ -300,13 +306,15 @@ export function renderPreview(source: HeatSource, edited: HeatSourceParams): Tem
   </div>`;
 }
 
-/** "Jetzt: 49,0 → 54,0 °C · …" */
-export function renderNow(source: HeatSource, edited: HeatSourceParams) {
+/** "Jetzt: 49,0 → 54,0 °C · …"; the status is always there, so that its first text is announced. */
+export function renderNow(source: HeatSource, edited: HeatSourceParams, changed: boolean) {
   const { flowsetMax, outdoor, kelvin } = moment(source);
   const before = flowParts(source.params, outdoor, kelvin, flowsetMax).flow;
   const after = flowParts(edited, outdoor, kelvin, flowsetMax).flow;
-  return html`<div class="flownow" role="status">
-    Jetzt: ${fmt(before)} → ${fmt(after)} °C · bei ${fmt(kelvin)} K
-    Bedarf${outdoor === null ? "" : ` und ${fmt(outdoor)} °C außen`}
+  const text = `Jetzt: ${fmt(before)} → ${fmt(after)} °C · bei ${fmt(kelvin)} K Bedarf${
+    outdoor === null ? "" : ` und ${fmt(outdoor)} °C außen`
+  }`;
+  return html`<div class="flownow ${changed ? "on" : ""}" role="status">
+    ${changed ? text : nothing}
   </div>`;
 }

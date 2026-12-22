@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { draftParams, flowCurve, flowParts, flowSteps } from "../../src/heat-flow";
+import { draftParams, flowCurve, flowParts, flowSteps, noDemandText } from "../../src/heat-flow";
 import { paramDraft } from "../../src/heat-source-data";
 import {
   HEAT_SOURCE_PARAMS_META,
@@ -125,5 +125,17 @@ describe("preview", () => {
     const result = draftParams(DEFAULTS, DEFAULTS, draft);
     expect(result.changed).toEqual(["curve_slope"]);
     expect(result.params).toEqual({ ...DEFAULTS, curve_slope: 1.3 });
+  });
+});
+
+describe("noDemandText", () => {
+  it.each([
+    ["observe", null, "Kein Bedarf"],
+    ["active", "blocked", "Kein Bedarf – Therme gesperrt"],
+    ["active", "silent", "Kein Bedarf"],
+    ["active", "heating", "Kein Bedarf"],
+  ] as const)("%s, control %s", (mode, status, text) => {
+    const control = status && { status };
+    expect(noDemandText({ mode, control } as unknown as HeatSource)).toBe(text);
   });
 });

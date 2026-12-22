@@ -6,18 +6,17 @@
  */
 
 import { css, html, LitElement, nothing, type PropertyValues, type TemplateResult } from "lit";
-import { live } from "lit/directives/live.js";
 import { errorText, HeizplanApi, isCompatible } from "./api";
 import { confirmAction, icon, moreInfo } from "./components";
 import { heizplanEntities, roomName } from "./entities";
+import type { FlowForm } from "./flow-form";
 import { fmt } from "./format";
-import { draftParams, FORMULA_KEYS, flowSteps } from "./heat-flow";
-import { flowStyles, renderNow, renderPreview, renderSteps } from "./heat-flow-view";
+import { flowSteps, noDemandText } from "./heat-flow";
+import { flowStyles, renderSteps } from "./heat-flow-view";
 import type { HomeAssistant } from "./hass";
 import { HistoryLoader } from "./history-loader";
 import {
   ACTIVE_CONFIRM,
-  CONTROL_HELP,
   controlText,
   CURVE_ENTITIES,
   foreignText,
@@ -25,7 +24,6 @@ import {
   INFO,
   missedText,
   MODE_LABELS,
-  PARAM_LABELS,
   paramChanges,
   paramDraft,
   proposalText,
@@ -35,7 +33,6 @@ import {
   withUnit,
   type InfoKey,
   type CurveEntities,
-  type ParamDraft,
   type Range,
 } from "./heat-source-data";
 import { renderMismatch } from "./notices";
@@ -43,8 +40,6 @@ import { HeizplanStoreController } from "./store-controller";
 import { cardStyles } from "./styles";
 import {
   HEAT_SOURCE_ENUMS,
-  HEAT_SOURCE_PARAMS_KEYS,
-  HEAT_SOURCE_PARAMS_META,
   type CardConfig,
   type CardState,
   type HeatSource,
@@ -159,87 +154,6 @@ const styles = css`
     display: block;
     margin-bottom: 4px;
   }
-  .params {
-    container-type: inline-size;
-    background: var(--hp-surface-2);
-    border-radius: var(--hp-r-s);
-    padding: 12px;
-    margin-bottom: 10px;
-  }
-  .params h3 {
-    margin-top: 0;
-  }
-  .params label {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    margin-bottom: 8px;
-    font-size: var(--hp-fs-m);
-  }
-  .params label > span:first-child {
-    flex: 1;
-  }
-  .params h4 {
-    margin: 16px 0 8px;
-    font-size: var(--hp-fs-m);
-  }
-  .params .changed > span:first-child {
-    color: var(--hp-text);
-    font-weight: 600;
-  }
-  .params .changed input {
-    border-color: var(--hp-heat);
-    background: color-mix(in srgb, var(--hp-heat) 12%, var(--hp-surface));
-  }
-  .params .was {
-    color: var(--hp-text-2);
-    font-weight: 400;
-  }
-  .pgrid {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 12px;
-    align-items: start;
-    margin-bottom: 8px;
-  }
-  @container (min-width: 640px) {
-    .pgrid {
-      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    }
-    .pgrid .preview {
-      position: sticky;
-      top: 8px;
-    }
-  }
-  .params .help {
-    margin: -4px 0 10px;
-    color: var(--hp-text-2);
-    font-size: var(--hp-fs-s);
-  }
-  .params input {
-    width: 84px;
-    min-height: var(--hp-touch);
-    box-sizing: border-box;
-    padding: 6px 8px;
-    font: inherit;
-    color: var(--hp-text);
-    background: var(--hp-surface);
-    border: 1px solid var(--hp-divider);
-    border-radius: var(--hp-r-s);
-  }
-  .params .unit {
-    width: 34px;
-    color: var(--hp-text-2);
-  }
-  .params .alert {
-    margin: 0 0 8px;
-  }
-  .params .actions {
-    display: flex;
-    justify-content: flex-end;
-    gap: 8px;
-  }
 `;
 
 export class HeizplanHeatSourceCard extends LitElement {
@@ -269,12 +183,7 @@ export class HeizplanHeatSourceCard extends LitElement {
   private readonly history = new HistoryLoader(this);
   private signature: unknown[] = [];
   /** the open form of the flow parameters: the values it was opened with and the inputs */
-  form: {
-    initial: HeatSourceParams;
-    draft: ParamDraft;
-    error: string | null;
-    saving: boolean;
-  } | null = null;
+  form: FlowForm | null = null;
 
   private readonly api = new HeizplanApi(() => this.hass as HomeAssistant);
   private readonly store = new HeizplanStoreController(this, {
@@ -380,75 +289,14 @@ export class HeizplanHeatSourceCard extends LitElement {
   private renderForm(source: HeatSource): TemplateResult | typeof nothing {
     const form = this.form;
     if (!form) return nothing;
-    const { params, changed } = draftParams(form.initial, source.params, form.draft);
-    const field = (key: keyof HeatSourceParams): TemplateResult =>
-      this.renderParam(key, changed.includes(key) ? source.params[key] : null);
-    return html`<form
-      class="params"
-      novalidate
-      aria-label="Vorlauf-Parameter"
-      @submit=${(e: Event) => {
-        e.preventDefault();
-        void this.saveParams(source.params);
+    return html`<heizplan-flow-form
+      .source=${source}
+      .form=${form}
+      .onSave=${() => void this.saveParams(source.params)}
+      .onCancel=${() => {
+        this.form = null;
       }}
-    >
-      <h3>Vorlauf-Parameter</h3>
-      <div class="pgrid">
-        <div>
-          ${HEAT_SOURCE_PARAMS_KEYS.filter((key) => !CONTROL_HELP[key]).map(field)}
-          <h4>Steuerung (nur im Modus Aktiv)</h4>
-          ${HEAT_SOURCE_PARAMS_KEYS.filter((key) => CONTROL_HELP[key]).map(field)}
-        </div>
-        ${renderPreview(source, params)}
-      </div>
-      ${FORMULA_KEYS.some((key) => changed.includes(key)) ? renderNow(source, params) : nothing}
-      ${form.error ? html`<div class="alert" role="alert">${form.error}</div>` : nothing}
-      <div class="actions">
-        <button
-          type="button"
-          class="btn"
-          @click=${() => {
-            this.form = null;
-          }}
-        >
-          Abbrechen
-        </button>
-        <button type="submit" class="btn primary" ?disabled=${form.saving}>Speichern</button>
-      </div>
-    </form>`;
-  }
-
-  private renderParam(key: keyof HeatSourceParams, was: number | null): TemplateResult {
-    const { minimum, maximum, step, unit } = HEAT_SOURCE_PARAMS_META[key];
-    const help = CONTROL_HELP[key];
-    return html`<label class=${was === null ? "" : "changed"}>
-        <span
-          >${PARAM_LABELS[key]}
-          ${
-            was === null
-              ? nothing
-              : html`<span class="was">vorher ${was.toLocaleString("de-DE")}</span>`
-          }</span
-        >
-        <input
-          type="number"
-          inputmode="decimal"
-          name=${key}
-          min=${minimum}
-          max=${maximum}
-          step=${step}
-          aria-describedby=${help ? `help-${key}` : nothing}
-          .value=${live(this.form?.draft[key] ?? "")}
-          @input=${(e: Event) => {
-            if (!this.form) return;
-            this.form.draft[key] = (e.target as HTMLInputElement).value;
-            // the preview follows every input
-            this.requestUpdate();
-          }}
-        />
-        <span class="unit">${unit}</span>
-      </label>
-      ${help ? html`<div class="help" id="help-${key}">${help}</div>` : nothing}`;
+    ></heizplan-flow-form>`;
   }
 
   private async saveParams(current: HeatSourceParams): Promise<void> {
@@ -596,18 +444,12 @@ export class HeizplanHeatSourceCard extends LitElement {
   }
 
   private renderFlowSteps(source: HeatSource): TemplateResult | typeof nothing {
-    const { proposal, control } = source;
+    const { proposal } = source;
     if (!proposal) return nothing;
     const room = proposal.rooms[0];
     const steps = flowSteps(source, room && this.hass ? roomName(this.hass, room) : undefined);
-    // without demand a run may still go on (minimum burn time)
-    const heating = source.mode === "active" && control?.status === "heating";
     return html`<h3>So entsteht der Vorlauf</h3>
-      ${
-        steps
-          ? renderSteps(steps, info)
-          : html`<div class="sub">Kein Bedarf${heating ? "" : " – Therme gesperrt"}</div>`
-      }`;
+      ${steps ? renderSteps(steps, info) : html`<div class="sub">${noDemandText(source)}</div>`}`;
   }
 
   private renderChart(): TemplateResult {

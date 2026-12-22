@@ -345,9 +345,22 @@ test("the parameter form previews the flow with every input", async ({ page }) =
   await expect(curves).toHaveCount(3);
   await expect(preview.locator("path.psaved")).toHaveCount(3);
   await expect(preview.getByText("jetzt 50,0 °C")).toBeVisible();
-  await expect(form.getByRole("status")).toHaveCount(0);
+  await expect(form.getByRole("status")).toHaveText("");
   await expect(form.getByLabel("Anstieg höchstens alle")).toHaveValue("10");
   const before = await curves.last().getAttribute("d");
+  // typing redraws the form, not the card and its curve
+  await page.evaluate(() => {
+    const host = document.querySelector("heizplan-heat-source-card") as unknown as {
+      render: () => unknown;
+      renders: number;
+    };
+    const render = host.render.bind(host);
+    host.renders = 0;
+    host.render = () => {
+      host.renders++;
+      return render();
+    };
+  });
 
   const slope = form.getByLabel("Steigung der Heizkurve");
   await slope.fill("1.3");
@@ -357,6 +370,7 @@ test("the parameter form previews the flow with every input", async ({ page }) =
   await expect(form.getByRole("status")).toContainText(
     /Jetzt: 50,0 → 53,5 °C · bei 1,9 K\s+Bedarf und 9,0 °C außen/,
   );
+  await expect(preview.getByRole("img")).toHaveAccessibleName(/jetzt 53,5 °C, vorher 50,0 °C/);
   await expect(form.locator("label.changed")).toContainText("vorher 1");
   // the box sits between the fields and the buttons
   await expect(form.getByRole("status")).toHaveCSS("position", "static");
@@ -365,6 +379,14 @@ test("the parameter form previews the flow with every input", async ({ page }) =
       () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
     ),
   ).toBe(true);
+
+  expect(
+    await page.evaluate(
+      () =>
+        (document.querySelector("heizplan-heat-source-card") as unknown as { renders: number })
+          .renders,
+    ),
+  ).toBe(0);
 
   // typing digit by digit keeps an unfinished number
   await slope.fill("");
