@@ -7,6 +7,10 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 
 ## [Unreleased]
 
+### Behoben
+
+- Thermen-Karte: Die Modulation zeigt bei ausgeschalteter Flamme „–“ statt der bedeutungslosen 100 %.
+
 ## [1.2.2] – 2026-12-22
 
 ### Hinzugefügt

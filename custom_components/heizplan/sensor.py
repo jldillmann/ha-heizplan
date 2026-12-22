@@ -341,12 +341,6 @@ class BoilerSensorSpec:
     diagnostic: bool = False
 
 
-def _modulation(reader: BoilerReader) -> Any:
-    """Only while the burner burns: with the flame off the boiler reports a meaningless 100 %."""
-    values = reader.values()
-    return values.modulation if values.flame else None
-
-
 def _spread(reader: BoilerReader) -> float | None:
     values = reader.values()
     if values.flow is None or values.return_ is None:
@@ -388,7 +382,9 @@ BOILER_SENSORS: tuple[BoilerSensorSpec, ...] = (
         UnitOfTemperature.KELVIN,
         precision=1,
     ),
-    BoilerSensorSpec("boiler_modulation", _modulation, None, PERCENTAGE, precision=0),
+    BoilerSensorSpec(
+        "boiler_modulation", lambda r: r.values().modulation, None, PERCENTAGE, precision=0
+    ),
     BoilerSensorSpec(
         "boiler_pressure",
         lambda r: r.values().pressure,
