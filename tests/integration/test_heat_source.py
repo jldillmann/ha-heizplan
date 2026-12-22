@@ -760,6 +760,8 @@ async def test_the_curve_starts_from_the_target_of_the_heated_room(
     assert await room() == 17.0  # 05:00: the planned preset
     climate(preset_mode="sleep", temperature=18.0)  # its temperature is unknown: the setpoint
     assert await room() == 18.0
+    climate(preset_mode="sleep", temperature=18.0, current_temperature=18.0)
+    assert await room() == 18.0  # warm enough, still heating
     control.set_params({"rise_lead": 30.0})
     climate(hvac_action="idle", preset_mode="sleep", bt_preset_temperatures=known)
     freezer.move_to("2026-12-10T05:31:00+01:00")

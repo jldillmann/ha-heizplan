@@ -351,7 +351,7 @@ def test_the_flow_falls_slowly_while_the_burner_runs() -> None:
     lower = replace(DEMAND, flow=40.0)
 
     def burns(minutes: float) -> Inputs:
-        return replace(cold, flow=48.0, flame=True, burning_for=minutes * 60)
+        return replace(cold, flow=50.0, flame=True, burning_for=minutes * 60)
 
     cmd = run(lower, burns(9), after=60)  # 40 + 5 K is below the water: it would stop
     assert (cmd.flow, cmd.adjusted, cmd.basis) == (50.0, "fall", 50.0)
@@ -389,3 +389,35 @@ def test_lowering_goes_on_when_the_burner_starts_anew() -> None:
     run(replace(DEMAND, total=2.0))
     assert run(little, after=15 * 60).why is Why.LOWERED
     assert run(little, young, after=5 * 60).why is Why.LOWERED
+
+
+def test_the_flow_falls_at_once_down_to_the_water() -> None:
+    run = Run()
+    run(replace(DEMAND, flow=60.0), replace(IDLE, flow=60.0))
+    burning = replace(IDLE, flow=42.0, flame=True, burning_for=60.0)
+    # colder water: the burner goes on with the new setpoint, no need to heat to the old one
+    assert run(replace(DEMAND, flow=45.0), burning, after=60).flow == 45.0
+    cmd = run(replace(DEMAND, flow=35.0), burning, after=60)
+    assert (cmd.flow, cmd.adjusted) == (42.0, "fall")  # down to the water
+
+
+def test_control_that_begins_in_a_burner_run_does_not_end_it() -> None:
+    burning = replace(IDLE, flow=53.0, flame=True, burning_for=None)
+    assert Run()(replace(DEMAND, flow=45.0), burning).flow == 53.0
+    assert Run()(replace(DEMAND, flow=45.0), replace(burning, flow_cap=48.0)).flow == 48.0
+
+
+def test_lowering_lets_the_boiler_throttle() -> None:
+    run = Run(replace(PARAMS, lower_below=0.3))
+    run(replace(DEMAND, flow=50.0, total=2.0), replace(IDLE, flow=48.0))
+    burning = replace(IDLE, flow=48.0, flame=True, burning_for=30 * 60.0)
+    cmd = run(replace(DEMAND, flow=42.0, total=0.3), burning, after=15 * 60)
+    assert (cmd.why, cmd.flow) == (Why.LOWERED, 48.0)  # not 30: that would end the run
+
+
+def test_a_limit_is_named_when_it_decides() -> None:
+    run = Run()
+    run(replace(DEMAND, flow=60.0), replace(IDLE, flow=58.0))
+    burning = replace(IDLE, flow=58.0, flame=True, burning_for=60.0, flow_cap=52.3)
+    cmd = run(replace(DEMAND, flow=45.0), burning, after=60)
+    assert (cmd.flow, cmd.adjusted) == (52.0, "limit")

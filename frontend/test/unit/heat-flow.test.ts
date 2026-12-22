@@ -125,6 +125,7 @@ describe("flowSteps", () => {
       "Absenkung begrenzt | hält 50,0 °C · höchstens alle 10 min",
     ],
     [{ adjusted: "fall", basis: 50, flow: 49 }, "Absenkung begrenzt | zuletzt 50,0 − 1 K"],
+    [{ adjusted: "fall", basis: 60, flow: 42 }, "Absenkung begrenzt | bis zur Wassertemperatur"],
     [{ adjusted: "limit", flow: 48.5 }, "Grenze der Therme |"],
     [{ why: "lowered", flow: 30 }, "Abgesenkt – wenig Bedarf |"],
   ] as const)("shows what the control changed: %o", (control, text) => {

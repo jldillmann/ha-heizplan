@@ -678,6 +678,8 @@ class HeatDemand:
     online: bool = True  # the thermostat is reachable
     # temperatures of the thermostat's presets (lower case -> °C), as far as it tells them
     preset_temperatures: Mapping[str, float] = field(default_factory=dict)
+    # what ``kelvin`` is measured from: the goal, else the setpoint
+    reference: float | None = None
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -800,6 +802,7 @@ def heat_demand(
             summer=summer,
         ),
         preset_temperatures=presets,
+        reference=reference,
     )
 
 
