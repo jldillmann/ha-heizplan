@@ -275,6 +275,8 @@ export interface HeatSourceParams {
   flow_max: number;
   flow_base: number;
   curve_slope: number;
+  /** radiator exponent; missing in a backend before 1.3.1 (straight line) */
+  curve_exponent: number;
   gain: number;
   rise_lead: number;
   demand_min: number;
@@ -293,7 +295,7 @@ export interface HeatSourceParamMeta {
   minimum: number;
   maximum: number;
   step: number;
-  unit: "°C" | "K/K" | "K" | "min";
+  unit: "°C" | "K/K" | "K" | "min" | "";
 }
 
 /** `logic.PARAMS`: what the integration accepts per flow parameter */
@@ -301,7 +303,8 @@ export const HEAT_SOURCE_PARAMS_META = {
   flow_min: { default: 30, minimum: 20, maximum: 60, step: 0.5, unit: "°C" },
   flow_max: { default: 60, minimum: 30, maximum: 80, step: 0.5, unit: "°C" },
   flow_base: { default: 40, minimum: 20, maximum: 70, step: 0.5, unit: "°C" },
-  curve_slope: { default: 1, minimum: 0.2, maximum: 3, step: 0.1, unit: "K/K" },
+  curve_slope: { default: 1.2, minimum: 0.2, maximum: 3, step: 0.1, unit: "K/K" },
+  curve_exponent: { default: 1.3, minimum: 1, maximum: 1.6, step: 0.05, unit: "" },
   gain: { default: 10, minimum: 0, maximum: 30, step: 0.5, unit: "K/K" },
   rise_lead: { default: 0, minimum: 0, maximum: 180, step: 5, unit: "min" },
   demand_min: { default: 0, minimum: 0, maximum: 3, step: 0.1, unit: "K" },
@@ -617,6 +620,7 @@ export const HEAT_SOURCE_PARAMS_KEYS = [
   "flow_max",
   "flow_base",
   "curve_slope",
+  "curve_exponent",
   "gain",
   "rise_lead",
   "demand_min",

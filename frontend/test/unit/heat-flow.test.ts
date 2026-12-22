@@ -19,6 +19,8 @@ import contract from "../fixtures/contract.json";
 const DEFAULTS = Object.fromEntries(
   Object.entries(HEAT_SOURCE_PARAMS_META).map(([key, meta]) => [key, meta.default]),
 ) as unknown as HeatSourceParams;
+/** easy to calculate by hand: flow = 20 + (20 - outdoor) */
+const STRAIGHT = { ...DEFAULTS, curve_slope: 1, curve_exponent: 1 };
 
 // as Python rounds in `FlowParts.as_dict`
 const r2 = (v: number): number => Number(v.toFixed(2));
@@ -42,9 +44,9 @@ const source = (
 ): HeatSource =>
   ({
     mode: control ? "active" : "observe",
-    params: DEFAULTS,
+    params: STRAIGHT,
     device: { flowset_max: 75 },
-    proposal: { kelvin, rooms: ["climate.bad"], parts: flowParts(DEFAULTS, outdoor, kelvin, 75) },
+    proposal: { kelvin, rooms: ["climate.bad"], parts: flowParts(STRAIGHT, outdoor, kelvin, 75) },
     control: control && {
       status: "heating",
       why: "demand",
@@ -109,47 +111,56 @@ describe("flowSteps", () => {
 describe("preview", () => {
   it("samples the curve and holds it at the limits", () => {
     // 20 + (20 - x): 50 at -10, 30 from 10 on
-    const curve = flowCurve(DEFAULTS, "outdoor", 0, [-10, 20]);
+    const curve = flowCurve(STRAIGHT, "outdoor", 0, [-10, 20]);
     expect(curve).toHaveLength(121);
     expect([curve[0], curve[80], curve[120]]).toEqual([
       { x: -10, y: 50 },
       { x: 10, y: 30 },
       { x: 20, y: 30 },
     ]);
-    const demand = flowCurve(DEFAULTS, "kelvin", 0, [0, 3], 55);
+    const demand = flowCurve(STRAIGHT, "kelvin", 0, [0, 3], 55);
     expect([demand[0]?.y, demand[60]?.y, demand[120]?.y]).toEqual([40, 55, 55]);
   });
 
+  it("bends the curve with the radiator exponent", () => {
+    const bent = { ...STRAIGHT, curve_exponent: 1.3 };
+    const flows = [-10, 0, 10].map((x) => previewValues(bent, "outdoor", x)[0]?.flow);
+    expect(flows).toEqual([50, 42, 33]); // straight: 50, 40, 30
+    // a backend before 1.3.1 has no exponent and draws a straight line
+    const old = { ...STRAIGHT, curve_exponent: undefined } as unknown as HeatSourceParams;
+    expect(previewValues(old, "outdoor", 0)[0]?.flow).toBe(40);
+  });
+
   it("gives the values at a point with the formula of the curves", () => {
-    expect(previewValues(DEFAULTS, "outdoor", 5)).toEqual([
+    expect(previewValues(STRAIGHT, "outdoor", 5)).toEqual([
       { kelvin: 0, y: 35, flow: 35, capped: false },
       { kelvin: 1, y: 45, flow: 45, capped: false },
       { kelvin: 2, y: 55, flow: 55, capped: false },
     ]);
     // below the minimum, above d.71; exactly at a limit is not capped
-    expect(previewValues(DEFAULTS, "outdoor", 15)[0]).toMatchObject({ y: 30, capped: true });
-    expect(previewValues(DEFAULTS, "outdoor", 5, 50)[2]).toMatchObject({ y: 50, capped: true });
-    expect(previewValues(DEFAULTS, "outdoor", 10)[0]).toMatchObject({ y: 30, capped: false });
-    expect(previewValues(DEFAULTS, "kelvin", 0.5)).toEqual([
+    expect(previewValues(STRAIGHT, "outdoor", 15)[0]).toMatchObject({ y: 30, capped: true });
+    expect(previewValues(STRAIGHT, "outdoor", 5, 50)[2]).toMatchObject({ y: 50, capped: true });
+    expect(previewValues(STRAIGHT, "outdoor", 10)[0]).toMatchObject({ y: 30, capped: false });
+    expect(previewValues(STRAIGHT, "kelvin", 0.5)).toEqual([
       { kelvin: 0.5, y: 45, flow: 45, capped: false },
     ]);
     // half degrees as the boiler gets them, the point stays on the curve
-    expect(previewValues({ ...DEFAULTS, curve_slope: 1.3 }, "outdoor", 3)[0]).toMatchObject({
+    expect(previewValues({ ...STRAIGHT, curve_slope: 1.3 }, "outdoor", 3)[0]).toMatchObject({
       y: expect.closeTo(42.1) as number,
       flow: 42,
     });
     for (const x of [-7, 0, 12]) {
-      const [value] = previewValues(DEFAULTS, "outdoor", x);
-      const point = flowCurve(DEFAULTS, "outdoor", 0, [x, x + 1])[0];
+      const [value] = previewValues(STRAIGHT, "outdoor", x);
+      const point = flowCurve(STRAIGHT, "outdoor", 0, [x, x + 1])[0];
       expect(value?.y).toBe(point?.y);
     }
   });
 
   it("takes only values that could be saved", () => {
-    const draft = { ...paramDraft(DEFAULTS), curve_slope: "1,3", gain: "", flow_max: "999" };
-    const result = draftParams(DEFAULTS, DEFAULTS, draft);
+    const draft = { ...paramDraft(STRAIGHT), curve_slope: "1,3", gain: "", flow_max: "999" };
+    const result = draftParams(STRAIGHT, STRAIGHT, draft);
     expect(result.changed).toEqual(["curve_slope"]);
-    expect(result.params).toEqual({ ...DEFAULTS, curve_slope: 1.3 });
+    expect(result.params).toEqual({ ...STRAIGHT, curve_slope: 1.3 });
   });
 });
 

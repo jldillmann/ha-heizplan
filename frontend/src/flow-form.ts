@@ -8,7 +8,7 @@ import { css, html, LitElement, nothing, type TemplateResult } from "lit";
 import { live } from "lit/directives/live.js";
 import { draftParams, FORMULA_KEYS } from "./heat-flow";
 import { flowStyles, renderNow } from "./heat-flow-view";
-import { CONTROL_HELP, PARAM_LABELS, type ParamDraft } from "./heat-source-data";
+import { CONTROL_HELP, FORMULA_HELP, PARAM_LABELS, type ParamDraft } from "./heat-source-data";
 import { cardStyles } from "./styles";
 import {
   HEAT_SOURCE_PARAMS_KEYS,
@@ -174,7 +174,7 @@ export class HeizplanFlowForm extends LitElement {
 
   private renderParam(key: keyof HeatSourceParams, was: number | null): TemplateResult {
     const { minimum, maximum, step, unit } = HEAT_SOURCE_PARAMS_META[key];
-    const help = CONTROL_HELP[key];
+    const help = CONTROL_HELP[key] ?? FORMULA_HELP[key];
     return html`<label class=${was === null ? "" : "changed"}>
         <span
           >${PARAM_LABELS[key]}

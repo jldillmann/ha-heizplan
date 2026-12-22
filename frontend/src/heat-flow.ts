@@ -25,10 +25,16 @@ function limits(params: HeatSourceParams, flowsetMax?: number | null): [number, 
   return [Math.min(params.flow_min, high), high];
 }
 
+/** `logic.base_flow`: a radiator exponent of 1 (or none, before 1.3.1) is a straight line. */
+function baseFlow(params: HeatSourceParams, outdoor: number | null): number {
+  if (outdoor === null) return params.flow_base;
+  const exponent = (params.curve_exponent as number | undefined) ?? 1;
+  return 20 + params.curve_slope * 30 * (Math.max(0, 20 - outdoor) / 30) ** (1 / exponent);
+}
+
 /** Base or heating curve plus gain x demand of the neediest room, before the limits. */
 function rawFlow(params: HeatSourceParams, outdoor: number | null, kelvin: number): number {
-  const base = outdoor === null ? params.flow_base : 20 + params.curve_slope * (20 - outdoor);
-  return base + params.gain * Math.max(0, kelvin);
+  return baseFlow(params, outdoor) + params.gain * Math.max(0, kelvin);
 }
 
 /**
@@ -128,6 +134,12 @@ function adjustStep(source: HeatSource, proposed: number): Step | null {
   }
 }
 
+function curveFormula({ curve_slope, curve_exponent }: HeatSourceParams, outdoor: number): string {
+  if (((curve_exponent as number | undefined) ?? 1) === 1)
+    return `20 + ${fmt(curve_slope)} × (20 − ${operand(outdoor)})`;
+  return `außen ${fmt(outdoor)} °C · Steigung ${short(curve_slope)} · Krümmung ${curve_exponent.toLocaleString("de-DE")}`;
+}
+
 /** The steps from the heating curve to the flow; null without demand. */
 export function flowSteps(source: HeatSource, room: string | undefined): Steps | null {
   const { proposal, params, device, control } = source;
@@ -156,7 +168,7 @@ export function flowSteps(source: HeatSource, room: string | undefined): Steps |
         : {
             id: "curve",
             name: "Heizkurve",
-            formula: `20 + ${fmt(params.curve_slope)} × (20 − ${operand(outdoor)})`,
+            formula: curveFormula(params, outdoor),
           }),
       value: degrees(base),
       from: lo,
@@ -203,7 +215,14 @@ export function noDemandText({ mode, control }: HeatSource): string {
 /* ---------- preview ---------- */
 
 /** The flow parameters that change the formula. */
-export const FORMULA_KEYS = ["flow_min", "flow_max", "flow_base", "curve_slope", "gain"] as const;
+export const FORMULA_KEYS = [
+  "flow_min",
+  "flow_max",
+  "flow_base",
+  "curve_slope",
+  "curve_exponent",
+  "gain",
+] as const;
 
 /** `saved` with what is typed into the form, as far as it can be saved. */
 export function draftParams(

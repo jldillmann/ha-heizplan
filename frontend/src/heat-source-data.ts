@@ -205,6 +205,7 @@ export const PARAM_LABELS: Record<keyof HeatSourceParams, string> = {
   flow_max: "Vorlauf höchstens",
   flow_base: "Grundwert des Vorlaufs (ohne Außentemperatur)",
   curve_slope: "Steigung der Heizkurve (mit Außentemperatur)",
+  curve_exponent: "Krümmung der Heizkurve",
   gain: "Zuschlag je Kelvin Raumbedarf",
   rise_lead: "Vorheizen vor geplantem Anstieg",
   demand_min: "Mindestbedarf",
@@ -216,6 +217,11 @@ export const PARAM_LABELS: Record<keyof HeatSourceParams, string> = {
   lower_max: "Absenken höchstens",
   ramp_step: "Anstieg höchstens",
   ramp_every: "Anstieg höchstens alle",
+};
+
+/** Help texts of the parameters of the formula. */
+export const FORMULA_HELP: Partial<Record<keyof HeatSourceParams, string>> = {
+  curve_exponent: "1,3 für Heizkörper, 1,1 für Fußbodenheizung, 1,0 = Gerade.",
 };
 
 /** The parameters of the active control, with a short help text each. */
@@ -285,7 +291,7 @@ export const INFO = {
   ],
   curve: [
     "Heizkurve",
-    "Je kälter es draußen ist, desto höher ist der Ausgangswert des Vorlaufs; die Steigung legt fest, wie stark.",
+    "Je kälter es draußen ist, desto höher ist der Ausgangswert des Vorlaufs; die Steigung legt fest, wie stark. Heizkörper brauchen bei mildem Wetter etwas mehr, als eine Gerade ergibt; dafür sorgt die Krümmung.",
   ],
   base: ["Grundwert", "Ohne Außentemperatur beginnt die Rechnung mit diesem festen Vorlauf."],
   bonus: [

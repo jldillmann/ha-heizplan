@@ -104,6 +104,7 @@ function heatSourceFixture(hass, STATE) {
       flow_max: 60,
       flow_base: 40,
       curve_slope: 1,
+      curve_exponent: 1,
       gain: 10,
       rise_lead: 0,
       demand_min: 0,
