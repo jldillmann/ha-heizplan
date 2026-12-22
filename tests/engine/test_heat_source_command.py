@@ -213,3 +213,41 @@ def test_echo_is_matched_once_and_misses_count() -> None:
 def test_payload(flow: float | None) -> None:
     cmd = Command(Status.HEATING, Why.DEMAND, flow=flow, blocked=flow is None)
     assert payload(cmd) == ((0.0, True) if flow is None else (45.0, False))
+
+
+def test_ramp_is_configurable_and_the_command_says_what_changed_the_flow() -> None:
+    run = Run()
+    cold = replace(IDLE, flow=30.0)
+    cmd = run(replace(DEMAND, flow=40.0), cold)
+    assert (cmd.flow, cmd.adjusted) == (40.0, None)
+    cmd = run(replace(DEMAND, flow=49.0), cold, after=10 * 60)
+    assert (cmd.flow, cmd.adjusted, cmd.basis) == (45.0, "ramp", 40.0)
+    run2 = Run()
+    cmd = run2(replace(DEMAND, flow=42.0), replace(IDLE, flow=41.3))
+    assert (cmd.flow, cmd.adjusted, cmd.basis) == (51.5, "start", 51.3)
+    free = Run(replace(PARAMS, ramp_step=0.0))
+    free(replace(DEMAND, flow=40.0), cold)
+    assert free(replace(DEMAND, flow=60.0), cold, after=1).flow == 60.0  # not limited
+    slow = Run(replace(PARAMS, ramp_step=2.0, ramp_every=5.0))
+    slow(replace(DEMAND, flow=40.0), cold)
+    assert slow(replace(DEMAND, flow=60.0), cold, after=4 * 60).flow == 40.0
+    assert slow(replace(DEMAND, flow=60.0), cold, after=60).flow == 42.0
+
+
+def test_adjusted_names_the_lockout_the_cap_and_the_held_ramp() -> None:
+    run = Run()
+    cold = replace(IDLE, flow=30.0)
+    run(replace(DEMAND, flow=40.0), cold)
+    cmd = run(replace(DEMAND, flow=50.0), replace(cold, state_number=7), after=10 * 60)
+    assert (cmd.flow, cmd.adjusted, cmd.basis) == (40.0, "lockout", 40.0)
+    cmd = run(replace(DEMAND, flow=50.0), cold, after=1)
+    assert (cmd.flow, cmd.adjusted, cmd.basis) == (45.0, "ramp", 40.0)
+    cmd = run(replace(DEMAND, flow=50.0), cold, after=60)  # held until the next raise
+    assert (cmd.flow, cmd.adjusted, cmd.basis) == (45.0, "ramp", 45.0)
+    capped = Run()
+    cmd = capped(replace(DEMAND, flow=62.5), replace(IDLE, flow=55.0, flow_cap=62.3))
+    assert (cmd.flow, cmd.adjusted, cmd.basis) == (62.0, "limit", None)  # not "start"
+    free = Run(replace(PARAMS, ramp_step=0.0))
+    free(replace(DEMAND, flow=40.0), cold)
+    cmd = free(replace(DEMAND, flow=60.0), replace(cold, state_number=8), after=1)
+    assert cmd.adjusted == "lockout"  # no ramp limit, but still not into the lockout

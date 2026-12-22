@@ -92,6 +92,7 @@ function heatSourceFixture(hass, STATE) {
       rooms: ["climate.bad", "climate.wohnzimmer"],
       kelvin: 1.9,
       total: 2.6,
+      parts: { base: 31, outdoor: 9, bonus: 19, low: 30, high: 60, flow: 50 },
     },
     foreign: { at: new Date(now - 10000).toISOString(), flow: 55, blocked: false },
     stats: { starts: 14, average_minutes: 3.8, short: 9, hours_observed: 5.5, missed: 2 },
@@ -110,7 +111,10 @@ function heatSourceFixture(hass, STATE) {
       min_burn: 10,
       lower_below: 0.3,
       lower_max: 15,
+      ramp_step: 5,
+      ramp_every: 10,
     },
+    outdoor: 9,
     control: null,
     history: [],
   };
@@ -221,7 +225,14 @@ export function scenario(s, hass, STATE) {
         mode: "active",
         foreign: null,
         recommendations: ["pump_postrun"],
-        control: { status: "heating", why: "demand", flow: 45, blocked: false },
+        control: {
+          status: "heating",
+          why: "demand",
+          flow: 45,
+          blocked: false,
+          adjusted: "ramp",
+          basis: 40,
+        },
       };
       break;
     }
@@ -230,6 +241,24 @@ export function scenario(s, hass, STATE) {
       heatSourceFixture(hass, STATE);
       for (const id of Object.keys(hass.entities))
         if (/^(binary_)?sensor\.therme_/.test(id)) delete hass.entities[id];
+      break;
+    case "heat-source-idle":
+    case "heat-source-idle-indoor":
+      // no room asks for heat; "indoor": no outdoor sensor
+      heatSourceFixture(hass, STATE);
+      STATE.heat_source = {
+        ...STATE.heat_source,
+        outdoor: s === "heat-source-idle" ? 9 : null,
+        proposal: {
+          reason: "no_demand",
+          request: false,
+          flow: null,
+          rooms: [],
+          kelvin: 0,
+          total: 0,
+          parts: null,
+        },
+      };
       break;
     case "heat-source":
       heatSourceFixture(hass, STATE);

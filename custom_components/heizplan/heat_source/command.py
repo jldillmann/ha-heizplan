@@ -24,8 +24,6 @@ from .logic import FlowParams, Proposal, Reason
 
 REPEAT: Final = 120.0  # s; without a repeat the boiler returns to its knob after 9-16 min
 DWELL: Final = 300.0  # s between heating and blocking at least
-RAMP_STEP: Final = 5.0  # K more than last sent at most ...
-RAMP_EVERY: Final = 600.0  # ... and a raise at most this often (s)
 PAUSE_RESET: Final = 300.0  # s silent: the boiler may sit at its knob, the ramp starts anew
 START_MARGIN: Final = 10.0  # K above the measured flow when a heating phase starts ...
 START_FLOOR_FOR: Final = 600.0  # ... for this long, so the first run has room to burn
@@ -90,6 +88,11 @@ class Command:
     send: bool = False
     flow: float | None = None
     blocked: bool = False
+    # what changed the proposed flow: "start" (floor above the measured flow), "ramp"
+    # (rise limited), "lockout" (no raise in the boiler's post-run or anti-cycle time),
+    # "limit" (half degrees below a cap); ``basis``: the floor, or the flow sent before
+    adjusted: str | None = None
+    basis: float | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -158,8 +161,8 @@ def command(
         )
         if lowered is not None:
             return _due(Command(status, Why.LOWERED, flow=lowered), state, now)
-        flow, state = _flow(proposal, inp, params, state, now)
-        return _due(Command(status, why, flow=flow), state, now)
+        cmd, state = _flow(proposal, inp, params, state, now)
+        return _due(replace(cmd, status=status, why=why), state, now)
     if state.phase == "heat":  # minimum block time and dwell only after heating
         state = replace(state, phase="block", phase_since=now, flow=None, lowered_since=None)
     elif state.phase is None:
@@ -241,33 +244,47 @@ def _lowered(
 
 def _flow(
     proposal: Proposal, inp: Inputs, params: FlowParams, state: WriterState, now: float
-) -> tuple[float, WriterState]:
-    """The flow to send while heating: the proposal, with the start floor, limited rises
-    and no raise during the boiler's post-run or anti-cycle time."""
+) -> tuple[Command, WriterState]:
+    """The flow to send while heating (status and reason are the caller's): the proposal,
+    with the start floor, limited rises and no raise during the boiler's post-run or
+    anti-cycle time."""
     cap = inp.flow_cap if inp.flow_cap is not None else params.flow_max
     low = min(params.flow_min, cap)
-    target = proposal.flow if proposal.flow is not None else (state.flow or low)
+    proposed = proposal.flow if proposal.flow is not None else (state.flow or low)
+    target, adjusted, basis = proposed, None, None
     if (
         state.start_floor is not None
         and state.phase_since is not None
         and now - state.phase_since < START_FLOOR_FOR
+        and state.start_floor > target
     ):
-        target = max(target, state.start_floor)
+        target, adjusted, basis = state.start_floor, "start", state.start_floor
     target = min(_step(min(cap, max(low, target))), _step(cap, down=True))
+    if target < proposed:  # a cap won, even over the start floor
+        adjusted, basis = "limit", None
     last = state.flow
     if last is None:
-        return target, replace(state, flow=target, raised_at=now)
+        return _heat(target, adjusted, basis), replace(state, flow=target, raised_at=now)
     if target <= last:
-        return target, replace(state, flow=target)
+        return _heat(target, adjusted, basis), replace(state, flow=target)
     locked = (
         state.lockout_since is not None
         and now - state.lockout_since < LOCKOUT_HOLD_MAX
         and not (inp.flame or False)
     )
-    if locked or (state.raised_at is not None and now - state.raised_at < RAMP_EVERY):
-        return last, state
-    flow = min(target, last + RAMP_STEP)
-    return flow, replace(state, flow=flow, raised_at=now)
+    if locked:
+        return _heat(last, "lockout", last), state
+    if params.ramp_step <= 0:
+        return _heat(target, adjusted, basis), replace(state, flow=target, raised_at=now)
+    if state.raised_at is not None and now - state.raised_at < params.ramp_every * 60:
+        return _heat(last, "ramp", last), state
+    flow = min(target, last + params.ramp_step)
+    cmd = _heat(flow, "ramp", last) if flow < target else _heat(flow, adjusted, basis)
+    return cmd, replace(state, flow=flow, raised_at=now)
+
+
+def _heat(flow: float, adjusted: str | None, basis: float | None) -> Command:
+    return Command(Status.HEATING, Why.DEMAND, flow=flow, adjusted=adjusted, basis=basis)
 
 
 def _step(flow: float, *, down: bool = False) -> float:

@@ -86,6 +86,7 @@ class HeatSourceSnapshot:
     spread: float | None
     params: FlowParams
     command: Command | None = None  # what the active control does now
+    outdoor: float | None = None  # outdoor temperature of the settings, if one is chosen
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -108,12 +109,15 @@ class HeatSourceSnapshot:
             "recommendations": [str(r) for r in self.recommendations],
             "spread": round(self.spread, 1) if self.spread is not None else None,
             "params": self.params.as_dict(),
+            "outdoor": self.outdoor,
             "control": (
                 {
                     "status": str(self.command.status),
                     "why": str(self.command.why),
                     "flow": self.command.flow,
                     "blocked": self.command.blocked,
+                    "adjusted": self.command.adjusted,
+                    "basis": self.command.basis,
                 }
                 if self.command
                 else None
@@ -384,6 +388,7 @@ class HeatSourceControl(ComponentBase):
             spread=spread,
             params=self.params,
             command=self.writer.command,
+            outdoor=outdoor_temperature(self.hass, self.coordinator.data.settings),
         )
 
 

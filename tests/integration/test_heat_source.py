@@ -55,6 +55,8 @@ SETUP = {
     "min_burn": 10.0,
     "lower_below": 0.3,
     "lower_max": 15.0,
+    "ramp_step": 5.0,
+    "ramp_every": 10.0,
 }
 
 

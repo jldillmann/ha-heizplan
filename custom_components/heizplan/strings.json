@@ -685,6 +685,14 @@
         "lower_max": {
           "name": "Absenken höchstens",
           "description": "Haben die Räume ihr Ziel nach dieser Zeit noch nicht erreicht, schickt Heizplan wieder den normalen Vorlauf, damit Better Thermostat das Ziel sicher erreicht."
+        },
+        "ramp_step": {
+          "name": "Anstieg höchstens",
+          "description": "Um so viel Kelvin hebt Heizplan den gesendeten Vorlauf auf einmal höchstens an (nur im Modus „Aktiv“). 0: nicht begrenzt."
+        },
+        "ramp_every": {
+          "name": "Anstieg höchstens alle",
+          "description": "So viele Minuten liegen mindestens zwischen zwei Anhebungen."
         }
       }
     }
@@ -876,7 +884,9 @@
             "block_min": "Mindest-Sperrzeit nach dem Heizen",
             "min_burn": "Mindest-Brenndauer",
             "lower_below": "Absenken unter Gesamtbedarf",
-            "lower_max": "Absenken höchstens"
+            "lower_max": "Absenken höchstens",
+            "ramp_step": "Anstieg höchstens",
+            "ramp_every": "Anstieg höchstens alle"
           },
           "data_description": {
             "mqtt_prefix": "Erster Teil der ebusd-Themen, z. B. „ebusd“ für ebusd/bai/FlowTemp.",
@@ -892,7 +902,9 @@
             "block_min": "So lange bleibt die Therme nach einer Heizphase mindestens gesperrt (gegen Takten). Ein geplanter Anstieg darf sie verkürzen.",
             "min_burn": "Fordert kein Raum mehr an, sperrt Heizplan einen Brennerlauf erst, wenn er so lange gebrannt hat (gegen Kurzläufe). 0: sofort sperren.",
             "lower_below": "Ist der Bedarf aller Räume zusammen höchstens so groß, schickt Heizplan nur noch den Mindest-Vorlauf: Die Therme regelt herunter, bevor die Räume ihr Ziel erreichen. 0: nicht absenken.",
-            "lower_max": "Haben die Räume ihr Ziel nach dieser Zeit noch nicht erreicht, schickt Heizplan wieder den normalen Vorlauf, damit Better Thermostat das Ziel sicher erreicht."
+            "lower_max": "Haben die Räume ihr Ziel nach dieser Zeit noch nicht erreicht, schickt Heizplan wieder den normalen Vorlauf, damit Better Thermostat das Ziel sicher erreicht.",
+            "ramp_step": "Um so viel Kelvin hebt Heizplan den gesendeten Vorlauf auf einmal höchstens an (nur im Modus „Aktiv“). 0: nicht begrenzt.",
+            "ramp_every": "So viele Minuten liegen mindestens zwischen zwei Anhebungen."
           }
         },
         "reconfigure": {
@@ -913,7 +925,9 @@
             "block_min": "Mindest-Sperrzeit nach dem Heizen",
             "min_burn": "Mindest-Brenndauer",
             "lower_below": "Absenken unter Gesamtbedarf",
-            "lower_max": "Absenken höchstens"
+            "lower_max": "Absenken höchstens",
+            "ramp_step": "Anstieg höchstens",
+            "ramp_every": "Anstieg höchstens alle"
           },
           "data_description": {
             "mqtt_prefix": "Erster Teil der ebusd-Themen, z. B. „ebusd“ für ebusd/bai/FlowTemp.",
@@ -929,7 +943,9 @@
             "block_min": "So lange bleibt die Therme nach einer Heizphase mindestens gesperrt (gegen Takten). Ein geplanter Anstieg darf sie verkürzen.",
             "min_burn": "Fordert kein Raum mehr an, sperrt Heizplan einen Brennerlauf erst, wenn er so lange gebrannt hat (gegen Kurzläufe). 0: sofort sperren.",
             "lower_below": "Ist der Bedarf aller Räume zusammen höchstens so groß, schickt Heizplan nur noch den Mindest-Vorlauf: Die Therme regelt herunter, bevor die Räume ihr Ziel erreichen. 0: nicht absenken.",
-            "lower_max": "Haben die Räume ihr Ziel nach dieser Zeit noch nicht erreicht, schickt Heizplan wieder den normalen Vorlauf, damit Better Thermostat das Ziel sicher erreicht."
+            "lower_max": "Haben die Räume ihr Ziel nach dieser Zeit noch nicht erreicht, schickt Heizplan wieder den normalen Vorlauf, damit Better Thermostat das Ziel sicher erreicht.",
+            "ramp_step": "Um so viel Kelvin hebt Heizplan den gesendeten Vorlauf auf einmal höchstens an (nur im Modus „Aktiv“). 0: nicht begrenzt.",
+            "ramp_every": "So viele Minuten liegen mindestens zwischen zwei Anhebungen."
           }
         }
       },
