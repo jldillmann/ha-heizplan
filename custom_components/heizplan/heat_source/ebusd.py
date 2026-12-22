@@ -24,7 +24,8 @@ from homeassistant.util import dt as dt_util
 _LOGGER = logging.getLogger(__name__)
 
 
-FAST: Final = 60  # s
+BURNER: Final = 10  # s; short runs last only 20-30 s
+FAST: Final = 60
 MEDIUM: Final = 300
 SLOW: Final = 3600
 STALE_INTERVALS: Final = 3  # a value older than this many poll intervals is unknown
@@ -39,14 +40,18 @@ class Field:
     name: str
     poll: int
     index: int = 0
-    kind: str = "number"  # number, onoff, text
+    kind: str = "number"  # number, onoff, text, pumpstate
 
 
 # key -> field; the keys are what the rest of Heizplan uses
 FIELDS: Final[dict[str, Field]] = {
     "flow": Field("FlowTemp", "temp", FAST),
     "return": Field("ReturnTemp", "temp", FAST),
-    "flame": Field("Flame", "onoff", FAST, kind="onoff"),
+    # Status01 (flow, return, outdoor, dhw, storage, pumpstate): its last field is
+    # "on" ("hwc" for hot water) exactly while the burner burns (checked against Flame
+    # and the flow on a BAI00); read every 10 s it catches runs between two Flame reads
+    "burner": Field("Status01", "pumpstate", BURNER, index=5, kind="pumpstate"),
+    "flame": Field("Flame", "onoff", FAST, kind="onoff"),  # fallback without Status01
     "state_number": Field("Statenumber", "0", FAST),
     "pump": Field("WP", "onoff", FAST, kind="onoff"),  # d.10, the internal heating pump
     "modulation": Field("ModulationDesired", "0", MEDIUM),
@@ -65,7 +70,7 @@ FIELDS: Final[dict[str, Field]] = {
 # messages read on our own, by interval
 POLL: Final[dict[timedelta, tuple[str, ...]]] = {
     timedelta(seconds=seconds): tuple(f.message for f in FIELDS.values() if f.poll == seconds)
-    for seconds in (FAST, MEDIUM, SLOW)
+    for seconds in (BURNER, FAST, MEDIUM, SLOW)
 }
 # live values (not device parameters and counters, read hourly) and how long they hold
 LIVE: Final[dict[str, timedelta]] = {
@@ -73,6 +78,9 @@ LIVE: Final[dict[str, timedelta]] = {
 }
 SETMODE: Final = "SetMode"  # sent by a controller on the bus (VRT 350)
 _BY_MESSAGE: Final = {f.message: (key, f) for key, f in FIELDS.items()}
+
+# Status01's pumpstate, as name or number: "on" burns for heating, "hwc" for hot water
+PUMPSTATES: Final = ("off", "on", "overrun", "hwc")
 
 type ValueCallback = Callable[[str, Any, datetime], None]
 
@@ -108,6 +116,13 @@ def convert(raw: Any, kind: str) -> Any:
             else False
             if text in ("off", "0", "false")
             else None
+        )
+    if kind == "pumpstate":
+        text = str(raw).lower()
+        return (
+            PUMPSTATES[int(text)]
+            if text in ("0", "1", "2", "3")
+            else (text if text in PUMPSTATES else None)
         )
     if kind == "text":
         return str(raw)

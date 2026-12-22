@@ -126,6 +126,13 @@ def test_parse_json_and_plain_payloads() -> None:
     }
     assert parse("WaterPressure", "1.851") == {"pressure": 1.851}
     assert parse("HcPumpMode", "post_run") == {"pump_mode": "post_run"}
+    # Status01: flow, return, outdoor, dhw, storage, pumpstate (burner burns)
+    assert parse("Status01", "45.0;44.0;-;-;-;on") == {"burner": "on"}
+    assert parse("Status01", "45.0;44.0;-;-;-;2") == {"burner": "overrun"}
+    named = {str(i): {"name": "temp1", "value": 45.0} for i in range(5)}
+    named["5"] = {"name": "pumpstate", "value": "off"}
+    assert parse("Status01", json.dumps(named)) == {"burner": "off"}
+    assert parse("Status01", "45.0;44.0") == {}
     assert parse("FlowTemp", "-;err") == {}
     assert parse("FlowTemp", "nan") == {}
     assert parse("Unknown", "1") == {}
@@ -449,6 +456,59 @@ async def test_burner_runs_need_both_edges(
     await flame("on")  # after "off" seen a minute ago: a new run
     await flame("off", minutes=0)
     assert control.reader.stats().starts == 2
+
+
+async def test_status01_catches_short_runs_and_counts_missed_starts(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    mqtt_mock: MqttMockHAClient,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    entry = await setup_with_heat_source(hass, hass_storage)
+    control = entry.runtime_data.heat_source
+    assert control is not None
+    burner = sensor_id(hass, "binary_sensor", "burner")
+
+    async def send(topic: str, value: str, seconds: float = 10) -> None:
+        async_fire_mqtt_message(hass, f"ebusd/bai/{topic}", value)
+        await hass.async_block_till_done()
+        freezer.tick(timedelta(seconds=seconds))
+
+    await send("HcStarts", "88700", 0)
+    await send("HcUnderHundredStarts", "30")
+    await send("Status01", "45.0;44.0;-;-;-;off")
+    await send("Flame", "off", 0)
+    await send("Status01", "45.0;44.0;-;-;-;on")
+    assert hass.states.get(burner).state == "on"  # within the 30 s throttle: at once
+    await send("Flame", "on", 0)  # a slower Flame read changes nothing while Status01 runs
+    await send("Status01", "56.0;50.0;-;-;-;on")
+    await send("Flame", "off", 0)  # a Flame read between does not end the run early
+    await send("Status01", "56.0;52.0;-;-;-;off")
+    assert hass.states.get(burner).state == "off"
+    stats = control.reader.stats()
+    assert stats.starts == 1
+    assert stats.average_minutes == pytest.approx(20 / 60)
+    assert stats.missed is None  # counter read only once
+    await send("Status01", "60.0;50.0;-;-;-;hwc")  # hot water: not a heating start
+    await send("Status01", "60.0;50.0;-;-;-;off")
+    assert hass.states.get(burner).state == "off"
+    assert control.reader.stats().starts == 2
+    await send("HcUnderHundredStarts", "33", 0)  # the boiler counted three heating starts
+    assert control.reader.stats().missed == 2
+    assert control.snapshot().as_dict()["stats"]["missed"] == 2
+    await send("HcUnderHundredStarts", "5")  # counter reset: a new comparison
+    assert control.reader.stats().missed is None
+    await send("HcUnderHundredStarts", "6", 0)
+    assert control.reader.stats().missed == 1
+    freezer.tick(timedelta(hours=25))  # after a day the comparison begins anew
+    await send("HcUnderHundredStarts", "9")
+    assert control.reader.stats().missed == 1  # the last day's result until the next read
+    await send("HcUnderHundredStarts", "9", 0)
+    assert control.reader.stats().missed == 0
+    await send("Flame", "off", 60)  # without Status01, Flame counts again
+    await send("Flame", "on", 60)
+    await send("Flame", "off", 0)
+    assert control.reader.stats().starts == 1  # the runs of the day before dropped out
 
 
 @pytest.mark.usefixtures("frozen", "climate_calls")

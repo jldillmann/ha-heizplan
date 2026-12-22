@@ -7,6 +7,20 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 
 ## [Unreleased]
 
+### Hinzugefügt
+
+- Thermen-Karte: Überfahren oder Antippen des Verlaufs zeigt die Werte zu diesem Zeitpunkt.
+- Thermen-Karte: Hinweis, wenn die Therme mehr Brennerstarts zählt, als Heizplan sieht.
+
+### Geändert
+
+- Thermen-Karte: glattere Kurven im Verlauf.
+- Thermen-Karte: Werte ohne Unterstreichung; die Pumpen-Einstellung steht auf Deutsch („Nachlauf“ statt „post_run“).
+
+### Behoben
+
+- Therme: Kurze Brennerläufe (20–30 s) wurden oft nicht erkannt. Heizplan liest den Brennerzustand jetzt alle 10 s aus `Status01` (geht auch ohne Raumregler; ohne `Status01` wie bisher minütlich aus `Flame`), und der Brenner-Sensor schaltet sofort statt bis zu 30 s verzögert.
+
 ## [1.2.3] – 2026-12-22
 
 ### Hinzugefügt
