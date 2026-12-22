@@ -63,6 +63,7 @@ class BoilerReader:
         self._runs: deque[BurnerRun] = deque(maxlen=RUNS_KEPT)
         self.history: deque[Sample] = deque(maxlen=HISTORY_SAMPLES)
         self._observed_since: datetime | None = None
+        self._first_count: tuple[int, datetime] | None = None  # boiler's start counter
         self._unsubs: list[CALLBACK_TYPE] = []
         self._task: asyncio.Task[None] | None = None
 
@@ -138,6 +139,7 @@ class BoilerReader:
         self._runs.clear()
         self.history.clear()
         self._observed_since = None
+        self._first_count = None
 
     # ------------------------------------------------------------------
     # values
@@ -147,19 +149,28 @@ class BoilerReader:
     def _on_value(self, key: str, value: Any, at: datetime) -> None:
         if not self._unsubs:
             return
-        reconnected = not self.connected(at)
+        at_once = not self.connected(at)  # after a gap
         self._last_message = at
         limit_changed = False
         if key == "setmode":
             flow, blocked = value
             self._foreign = SetModeSeen(at, flow, blocked)
+        elif key == "flame" and self.value("burner", at) is not None:
+            pass  # Status01 is read every 10 s; Flame counts only while it is missing
         else:
+            if key == "burner":
+                self._values["burner"] = (value, at)
+                key = "flame"
             if key == "flame":
                 self._track_flame(bool(value), at)
             previous = self._values.get(key)
             self._values[key] = (value, at)
             limit_changed = key == "flowset_max" and (previous is None or previous[0] != value)
-        self._on_change(reconnected, limit_changed)
+            # burner and pump at once: a run of 20 s must not vanish in the delayed update
+            at_once |= key in ("flame", "pump") and (previous is None or previous[0] != value)
+            if self._first_count is None and key.startswith("starts_"):
+                self._first_count = self._start_count()
+        self._on_change(at_once, limit_changed)
 
     def _track_flame(self, on: bool, at: datetime) -> None:
         """Count a run only from a seen off->on to a seen on->off (called before storing)."""
@@ -209,10 +220,18 @@ class BoilerReader:
         """Device parameters and counters (read hourly, never written)."""
         live = self._adapter.live
         found = {k: v[0] for k, v in self._values.items() if k not in live}
-        hundreds, rest = found.pop("starts_hundreds", None), found.pop("starts_rest", None)
-        if hundreds is not None and rest is not None:
-            found["starts_total"] = int(hundreds + rest)
+        found.pop("starts_hundreds", None)
+        found.pop("starts_rest", None)
+        if (count := self._start_count()) is not None:
+            found["starts_total"] = count[0]
         return found
+
+    def _start_count(self) -> tuple[int, datetime] | None:
+        """The boiler's own start counter and when it was read (both parts)."""
+        hundreds, rest = self._values.get("starts_hundreds"), self._values.get("starts_rest")
+        if hundreds is None or rest is None:
+            return None
+        return int(hundreds[0] + rest[0]), max(hundreds[1], rest[1])
 
     def device_hint(self) -> tuple[str, str] | None:
         """(platform, text in the entity ids) of the device the adapter reads from."""
@@ -230,9 +249,14 @@ class BoilerReader:
         return seen if seen is not None and now - seen.at <= SETMODE_MAX_AGE else None
 
     def stats(self, now: datetime | None = None) -> logic.BurnerStats:
-        """Burner runs of the last 24 hours (while reading)."""
+        """Burner runs of the last 24 hours (while reading), with the starts the boiler
+        counted itself since its counter was first read, to show runs that were missed."""
         now = now or dt_util.utcnow()
-        return logic.burner_stats(self._runs, now, self._observed_since or now)
+        stats = logic.burner_stats(self._runs, now, self._observed_since or now)
+        count = self._start_count()
+        if count is None or self._first_count is None:
+            return stats
+        return replace(stats, missed=logic.missed_starts(self._runs, self._first_count, count))
 
     @callback
     def _take_sample(self, now: datetime) -> None:
