@@ -53,8 +53,10 @@ for (const theme of ["light", "dark"] as const) {
       "Soll erreicht",
       "Fenster offen · seit 6 min",
     ]);
-    // three heating rooms and the main pipes move, supply and return each
-    await expect(card.locator("path.branch.flows")).toHaveCount(6);
+    // the pump runs: water moves in every branch and the main pipes, supply and return
+    // each; the colour stays with the three heating rooms
+    await expect(card.locator("path.branch.flows")).toHaveCount(10);
+    await expect(card.locator("path.branch.supply")).toHaveCount(3);
     await expect(card.locator("path.main.flows")).toHaveCount(2);
     await expect(card.locator(".rotor.spin")).toHaveCount(1);
     await expect.poll(() => branchesMeetTiles(page)).toBe(true);
