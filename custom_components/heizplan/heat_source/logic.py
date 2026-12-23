@@ -299,7 +299,7 @@ def base_flow(params: FlowParams, outdoor: float | None, room: float) -> float:
 
 def proposal(
     needs: Iterable[RoomNeed],
-    rise: UpcomingRise | None,
+    rises: Iterable[UpcomingRise],
     now: datetime,
     *,
     active: bool,
@@ -314,17 +314,14 @@ def proposal(
     driving = {n.entity_id: max(0.0, n.kelvin) for n in needs if n.needed and n.online}
     targets = {n.entity_id: n.target for n in needs}
     offline = {n.entity_id for n in needs if not n.online}
-    reason = Reason.DEMAND
-    if (
-        active
-        and rise is not None
-        and params.rise_lead > 0
-        and rise.kelvin > 0
-        and rise.entity_id not in offline
-        and timedelta(0) <= rise.at - now <= timedelta(minutes=params.rise_lead)
-    ):
-        if not driving:
-            reason = Reason.RISE
+    reason = Reason.DEMAND if driving else Reason.RISE
+    for rise in rises if active and params.rise_lead > 0 else ():
+        if (
+            rise.kelvin <= 0
+            or rise.entity_id in offline
+            or not timedelta(0) <= rise.at - now <= timedelta(minutes=params.rise_lead)
+        ):
+            continue
         driving[rise.entity_id] = max(driving.get(rise.entity_id, 0.0), rise.kelvin)
         if rise.target is not None:
             targets[rise.entity_id] = rise.target

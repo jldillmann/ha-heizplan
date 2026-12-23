@@ -217,7 +217,7 @@ def _deciding_vectors() -> list[dict[str, Any]]:
         ]
         found = logic_proposal(
             needs,
-            None,
+            (),
             NOW,
             active=True,
             outdoor=case["outdoor"],

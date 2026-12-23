@@ -348,16 +348,16 @@ class HeatSourceControl(ComponentBase):
                 for room, demand in demands.items()
             ]
             rise = coordinator.scheduler.next_rise
-            upcoming = None
-            if rise is not None:
-                room = demands.get(rise.entity_id)
+            upcoming = []
+            for one in (rise, *rise.others) if rise is not None else ():
+                room = demands.get(one.entity_id)
                 current = room.current_temperature if room is not None else None
                 # what the room will lack then; the size of the step says nothing about it
-                lacks = rise.delta if current is None else rise.temperature - current
-                upcoming = UpcomingRise(rise.at, rise.entity_id, lacks, rise.temperature)
+                lacks = one.delta if current is None else one.temperature - current
+                upcoming.append(UpcomingRise(one.at, one.entity_id, lacks, one.temperature))
             flowset = self.reader.value("flowset_max")
-            # only a rise that is carried out and that the room does not have already
-            coming = upcoming is not None and upcoming.kelvin > 0 and coordinator.data.active
+            # only a rise that is carried out and that not every room has already
+            coming = coordinator.data.active and any(one.kelvin > 0 for one in upcoming)
             self._note_rise(rise.at if rise and coming else None, now)
             # the proposal changes when the rise enters its lead time: recompute then
             lead_start = rise.at - timedelta(minutes=self.params.rise_lead) if rise else None

@@ -64,7 +64,12 @@ def test_the_earliest_room_wins_and_the_room_order_breaks_ties() -> None:
         local(FRI, "05:30"), OTHER, 20.0, 3.0
     )
     same = HeizplanData(rooms={ROOM: early, OTHER: early}, order=[OTHER, ROOM])
-    assert rise_of(same) == Rise(local(FRI, "05:30"), OTHER, 20.0, 3.0)
+    at = local(FRI, "05:30")
+    assert rise_of(same) == Rise(at, OTHER, 20.0, 3.0, (Rise(at, ROOM, 20.0, 3.0),))
+    # an earlier room found later drops the ones found before
+    third = "climate.flur"
+    rooms = {ROOM: late, OTHER: late, third: early}
+    assert rise_of(HeizplanData(rooms=rooms)) == Rise(at, third, 20.0, 3.0)
 
 
 def test_paused_plans_and_equal_temperatures_do_not_count() -> None:

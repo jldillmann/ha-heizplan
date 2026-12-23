@@ -39,7 +39,7 @@ from custom_components.heizplan.heat_source.logic import HeatSourceMode, Reason
 from custom_components.heizplan.heat_source.writer import WriteFailure
 from custom_components.heizplan.logbook import describe
 
-from .conftest import DEFAULT_PLAN, WOHNZIMMER, set_climate
+from .conftest import BAD, DEFAULT_PLAN, WOHNZIMMER, set_climate
 
 SETUP = {
     "adapter": "ebusd",
@@ -90,13 +90,16 @@ def sensor_id(hass: HomeAssistant, domain: str, key: str) -> str:
 
 
 async def setup_with_heat_source(
-    hass: HomeAssistant, hass_storage: dict[str, Any], mode: str = "observe"
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    mode: str = "observe",
+    rooms: tuple[str, ...] = (WOHNZIMMER,),
 ) -> MockConfigEntry:
     hass_storage[STORAGE_KEY] = {
         "version": STORAGE_VERSION,
         "minor_version": STORAGE_MINOR_VERSION,
         "key": STORAGE_KEY,
-        "data": {"rooms": {WOHNZIMMER: DEFAULT_PLAN}, "order": []},
+        "data": {"rooms": dict.fromkeys(rooms, DEFAULT_PLAN), "order": list(rooms)},
     }
     entry = MockConfigEntry(
         domain=DOMAIN,
@@ -574,10 +577,17 @@ async def test_a_rise_that_brings_no_demand_is_not_noted(
     why: str,
 ) -> None:
     warm = why == "warm enough"
-    set_climate(hass, WOHNZIMMER, current_temperature=22.0 if warm else 18.0, hvac_action="idle")
+    set_climate(
+        hass,
+        WOHNZIMMER,
+        current_temperature=22.0 if warm else 18.0,
+        hvac_action="idle",
+        bt_preset_temperatures={"sleep": 17.0},
+    )
     entry = await setup_with_heat_source(hass, hass_storage)
     control = entry.runtime_data.heat_source
     assert control is not None
+    assert entry.runtime_data.scheduler.next_rise is not None
     if not warm:
         await entry.runtime_data.async_set_active(False)
         await hass.async_block_till_done()
@@ -585,6 +595,38 @@ async def test_a_rise_that_brings_no_demand_is_not_noted(
     async_fire_time_changed(hass)
     await hass.async_block_till_done()
     assert control.writer._rose_at is None
+
+
+@pytest.mark.parametrize("rooms", [(WOHNZIMMER, BAD), (BAD, WOHNZIMMER)])
+@pytest.mark.usefixtures("frozen", "climate_calls")
+async def test_a_warm_room_does_not_hide_another_that_rises_at_the_same_time(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    mqtt_mock: MqttMockHAClient,
+    freezer: FrozenDateTimeFactory,
+    rooms: tuple[str, ...],
+) -> None:
+    set_climate(
+        hass,
+        WOHNZIMMER,
+        current_temperature=22.0,
+        hvac_action="idle",
+        bt_preset_temperatures={"sleep": 17.0},
+    )
+    set_climate(
+        hass,
+        BAD,
+        current_temperature=18.0,
+        hvac_action="idle",
+        bt_preset_temperatures={"sleep": 17.0},
+    )
+    entry = await setup_with_heat_source(hass, hass_storage, rooms=rooms)
+    control = entry.runtime_data.heat_source
+    assert control is not None
+    freezer.move_to("2026-12-10T06:00:01+01:00")
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert control.writer._rose_at is not None
 
 
 def gated_subscribe(control: Any) -> tuple[asyncio.Event, Any]:

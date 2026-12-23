@@ -511,6 +511,7 @@ class Rise:
     entity_id: str
     temperature: float  # target from ``at`` on
     delta: float  # K above the temperature before ``at``
+    others: tuple[Rise, ...] = ()  # of further rooms at the same instant
 
     def as_dict(self) -> dict[str, str | float]:
         return {
@@ -540,7 +541,7 @@ def next_rise(
     - The away state stays as it is now: while away there is no rise (presence and
       preheat switching it off are not foreseen).
     - Absence bounds beyond the holiday window are judged without holidays.
-    - On the same instant the first room in the room order wins.
+    - On the same instant the first room in the room order wins, the rest are its ``others``.
     """
     inputs = DecisionInputs(data, holidays)
     now_utc = now.astimezone(UTC)
@@ -552,7 +553,7 @@ def next_rise(
     absence_bounds = [
         instant for a in data.absences for instant in _absence_bounds(a, tz) if instant > now_utc
     ]
-    best: Rise | None = None
+    first: list[Rise] = []  # the earliest ones, all at the same instant
     for entity_id in data.ordered(data.rooms):
         if not data.rooms[entity_id].enabled:
             continue
@@ -566,16 +567,19 @@ def next_rise(
             instants.append(override.until.astimezone(UTC))
         before = _temperature_at(entity_id, inputs, now_utc, tz, traits)
         for instant in sorted(set(instants)):
-            if best is not None and instant >= best.at:
+            if first and instant > first[0].at:
                 break
             if instant > horizon:
                 before = _temperature_at(entity_id, inputs, instant - _JUST_BEFORE, tz, traits)
             after = _temperature_at(entity_id, inputs, instant, tz, traits)
             if after is not None and before is not None and after - before > TEMPERATURE_TOLERANCE:
-                best = Rise(instant.astimezone(tz), entity_id, after, round(after - before, 1))
+                if first and instant < first[0].at:
+                    first = []
+                delta = round(after - before, 1)
+                first.append(Rise(instant.astimezone(tz), entity_id, after, delta))
                 break
             before = after
-    return best
+    return replace(first[0], others=tuple(first[1:])) if first else None
 
 
 def quick_exception(
