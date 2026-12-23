@@ -294,6 +294,13 @@ test.describe("states", () => {
     await expect(page.locator("heizplan-card .alert")).toHaveCount(0);
   });
 
+  test("a thermostat that is not at the target of the plan says so", async ({ page }) => {
+    await open(page, "deviation");
+    const badge = page.locator(".badge", { hasText: "Thermostat weicht ab" });
+    await expect(badge).toHaveCount(1);
+    await expect(page.locator('[data-room="climate.wohnzimmer"]')).toContainText("weicht ab");
+  });
+
   test("paused rooms get no absence overlay or marker (the integration does not lower them)", async ({
     page,
   }) => {

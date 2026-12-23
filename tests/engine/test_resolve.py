@@ -549,7 +549,12 @@ def test_boost_target(preset_modes: list[str], temperature: float | None, expect
             id="clear-preset-first",
         ),
         pytest.param(
-            Target(21.0), "eco", 21.0, ALL_PRESETS, [SetPreset("none")], id="clear-preset-only"
+            Target(21.0),
+            "eco",
+            21.0,  # the preset's; "none" restores the one from before
+            ALL_PRESETS,
+            [SetPreset("none"), SetTemperature(21.0)],
+            id="clear-preset-same-temp",
         ),
         pytest.param(
             Target(21.0), "eco", 20.0, ["eco"], [SetTemperature(21.0)], id="no-none-preset"
