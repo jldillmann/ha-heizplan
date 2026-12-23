@@ -633,7 +633,9 @@ def apply_steps(
 
     A target preset is set only if it differs and the thermostat offers it.
     For a temperature, a preset other than "none" is cleared first (if "none"
-    is offered), then the temperature is set if it differs by more than 0.05 K.
+    is offered), then the temperature is set. Without a preset to clear only if it differs
+    by more than 0.05 K; after one always: Better Thermostat then restores the temperature
+    from before the preset, whatever it shows now.
     """
     preset_now = (current_preset or PRESET_NONE).lower()
     if target.preset is not None:
@@ -645,7 +647,8 @@ def apply_steps(
     if preset_now != PRESET_NONE and PRESET_NONE in preset_modes:
         actions.append(SetPreset(PRESET_NONE))
     if (
-        current_temperature is None
+        actions
+        or current_temperature is None
         or abs(current_temperature - target.temperature) > TEMPERATURE_TOLERANCE
     ):
         actions.append(SetTemperature(target.temperature))

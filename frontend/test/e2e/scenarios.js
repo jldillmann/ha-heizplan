@@ -386,6 +386,17 @@ export function scenario(s, hass, STATE) {
       STATE.overrides = {};
       hass.states["climate.bad"].attributes.preset_mode = "none";
       break;
+    case "deviation":
+      STATE.deviations = {
+        "climate.wohnzimmer": {
+          entity_id: "climate.wohnzimmer",
+          target: 16,
+          preset_mode: "none",
+          temperature: 17.5,
+          since: "2026-12-10T06:10:00+00:00",
+        },
+      };
+      break;
     case "window":
       hass.states["climate.wohnzimmer"].attributes.window_open = true;
       STATE.windows_open = { "climate.wohnzimmer": "2026-12-10T09:20:00+00:00" };

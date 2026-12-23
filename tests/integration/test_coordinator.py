@@ -582,6 +582,21 @@ async def test_climate_call_timeout(
 # ---------------------------------------------------------------------------
 
 
+async def test_the_temperature_is_set_after_a_preset_with_the_same_one(
+    hass: HomeAssistant,
+    setup_heizplan: SetupHeizplan,
+    climate_calls: ClimateCalls,
+    frozen: FrozenDateTimeFactory,
+) -> None:
+    """Coming home at night: the preset "away" has the temperature of the plan, but Better
+    Thermostat restores the one from before when the preset is cleared."""
+    set_climate(hass, WOHNZIMMER, preset_mode="away", temperature=16.0)
+    await setup_heizplan(
+        {WOHNZIMMER: room({"t": "08:00", "temp": 17.5}, {"t": "20:00", "temp": 16.0})}
+    )
+    assert climate_calls.all() == [(WOHNZIMMER, "preset", "none"), (WOHNZIMMER, "temp", 16.0)]
+
+
 async def test_deviations(
     hass: HomeAssistant,
     setup_heizplan: SetupHeizplan,

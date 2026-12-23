@@ -7,6 +7,14 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 
 ## [Unreleased]
 
+### Hinzugefügt
+
+- Die Karte zeigt „Thermostat weicht ab“, wenn ein Thermostat länger als 3 Minuten nicht auf der Vorgabe des Plans steht.
+
+### Behoben
+
+- Nach „Abwesend“ oder einem anderen Preset konnte ein Raum auf einer alten Temperatur stehen bleiben: Hatte das Preset zufällig dieselbe Temperatur wie der Plan, setzte Heizplan nur das Preset zurück, und Better Thermostat stellte die Temperatur von davor wieder her. Heizplan setzt jetzt immer auch die Temperatur.
+
 ## [1.3.1] – 2026-12-22
 
 ### Hinzugefügt
