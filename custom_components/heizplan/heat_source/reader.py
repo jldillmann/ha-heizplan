@@ -59,6 +59,8 @@ class BoilerReader:
         self._on_change = on_change
         self._on_missing = on_missing
         self._values: dict[str, tuple[Any, datetime]] = {}
+        # a modulation read while the burner burnt, until the next message says it still does
+        self._modulation: tuple[Any, datetime] | None = None
         self._last_message: datetime | None = None
         self._foreign: SetModeSeen | None = None
         self._runs: deque[BurnerRun] = deque(maxlen=RUNS_KEPT)
@@ -143,6 +145,7 @@ class BoilerReader:
             unsub()
         self._unsubs.clear()
         self._values.clear()
+        self._modulation = None
         self._last_message = None
         self._foreign = None
         self._runs.clear()
@@ -167,10 +170,11 @@ class BoilerReader:
         limit_changed = False
         if key == "setmode":
             flow, blocked = value
-            if self.own_setmode is None or not self.own_setmode(flow, blocked):
-                self._foreign = SetModeSeen(at, flow, blocked)
+            self._seen_setmode(flow, blocked, at)
         elif key == "flame" and self.value("burner", at) is not None:
             pass  # Status01 is read every 10 s; Flame counts only while it is missing
+        elif key == "modulation":
+            self._modulation = (value, at) if self.value("flame", at) else None
         else:
             hot_water = False
             if key == "burner":
@@ -179,6 +183,8 @@ class BoilerReader:
             if key == "flame" and self._track_flame(bool(value), at) and not hot_water:
                 self._heating_seen += 1
             previous = self._values.get(key)
+            if key == "flame":
+                at_once |= self._confirm_modulation(bool(value), at)
             self._values[key] = (value, at)
             limit_changed = key == "flowset_max" and (previous is None or previous[0] != value)
             # burner and pump at once: a run of 20 s must not vanish in the delayed update
@@ -186,6 +192,30 @@ class BoilerReader:
             if key.startswith("starts_"):
                 self._compare_count()
         self._on_change(at_once, limit_changed)
+
+    def _seen_setmode(self, flow: float | None, blocked: bool, at: datetime) -> None:
+        if self.own_setmode is None or not self.own_setmode(flow, blocked):
+            self._foreign = SetModeSeen(at, flow, blocked)
+
+    def _confirm_modulation(self, on: bool, at: datetime) -> bool:
+        """Take over the modulation read since the last flame message (called before the
+        flame is stored); True when it changes.
+
+        With the burner off the boiler reports a meaningless 100 %, and it goes off up to
+        one reading before Heizplan knows: only a value between two messages of a burning
+        burner counts. At the start of a run it is asked for at once."""
+        was_on, read = bool(self.value("flame", at)), self._modulation
+        self._modulation = None
+        if not (on and was_on):
+            self._values.pop("modulation", None)
+            if on:
+                self._request(self._adapter.at_start)
+            return False
+        if read is None:
+            return False
+        previous = self._values.get("modulation")
+        self._values["modulation"] = read
+        return previous is None or previous[0] != read[0]
 
     def _compare_count(self) -> None:
         """Compare the boiler's heating start counter with the heating runs seen since
@@ -240,8 +270,7 @@ class BoilerReader:
             flame=flame,
             state_number=int(state) if state is not None else None,
             pump=self.value("pump", now),
-            # only while the burner burns: with the flame off the boiler reports a
-            # meaningless 100 %
+            # only while the burner burns, see _confirm_modulation
             modulation=self.value("modulation", now) if flame else None,
             pressure=self.value("pressure", now),
             flow_desired=self.value("flow_desired", now),

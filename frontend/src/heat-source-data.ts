@@ -408,7 +408,7 @@ export const INFO = {
   ],
   adjust: [
     "Anpassung der Steuerung",
-    "Die Steuerung weicht hier vom berechneten Vorlauf ab, um die Therme zu schonen. Beim Beobachten nur im Probelauf.",
+    "Die Steuerung weicht hier vom berechneten Vorlauf ab, um die Therme zu schonen. „Anheben wartet“: Nach einem Lauf macht der Brenner eine Pause. Ein höherer Vorlauf könnte sie abbrechen und einen weiteren kurzen Lauf auslösen, deshalb gilt so lange der bisherige Wert, höchstens 30 Minuten. Beim Beobachten nur im Probelauf.",
   ],
   result: [
     "Ergebnis",
@@ -420,7 +420,7 @@ export const INFO = {
   ],
   modulation: [
     "Modulation",
-    "Angeforderte Brennerleistung in Prozent; 100 % ist die volle Heizleistung bis d.00. Bei ausgeschalteter Flamme ohne Bedeutung.",
+    "Angeforderte Brennerleistung in Prozent; 100 % ist die volle Heizleistung bis d.00. Unbekannt (–) bei ausgeschaltetem Brenner und bis zum ersten sicheren Wert kurz nach dem Start.",
   ],
   spread: [
     "Spreizung",

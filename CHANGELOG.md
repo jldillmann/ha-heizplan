@@ -7,6 +7,14 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 
 ## [Unreleased]
 
+### Behoben
+
+- Modulation: Kurz nach dem Start und beim Ausgehen des Brenners zeigte Heizplan oft fälschlich 100 %, weil die Therme diesen Wert bei ausgeschaltetem Brenner meldet. Jetzt zählt nur noch ein Wert, vor und nach dem der Brenner gemeldet brannte. Bis dahin ist die Modulation unbekannt. Außerdem liest Heizplan sie gleich nach dem Start und danach jede Minute statt alle 5 Minuten.
+
+### Geändert
+
+- „So entsteht der Vorlauf“: Statt „Sperrzeit der Therme – hält 39,0 °C“ steht jetzt „Anheben wartet – Brennerpause · bleibt bei 39,0 °C“, mit einer Erklärung.
+
 ## [1.3.3] – 2026-12-23
 
 ### Geändert
