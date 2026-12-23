@@ -7,6 +7,8 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 
 ## [Unreleased]
 
+## [1.3.2] – 2026-12-23
+
 ### Hinzugefügt
 
 - Die Karte zeigt „Thermostat weicht ab“, wenn ein Thermostat länger als 3 Minuten nicht auf der Vorgabe des Plans steht.
@@ -665,7 +667,8 @@ Erste Vorabversion zum Testen in einer echten Installation (Neueinrichtung, kein
 - Diagnose-Test fand seinen Snapshot je nach Ladereihenfolge der pytest-Plugins
   nicht.
 
-[Unreleased]: https://github.com/jldillmann/ha-heizplan/compare/v1.3.1...HEAD
+[Unreleased]: https://github.com/jldillmann/ha-heizplan/compare/v1.3.2...HEAD
+[1.3.2]: https://github.com/jldillmann/ha-heizplan/releases/tag/v1.3.2
 [1.3.1]: https://github.com/jldillmann/ha-heizplan/releases/tag/v1.3.1
 [1.3.0]: https://github.com/jldillmann/ha-heizplan/releases/tag/v1.3.0
 [1.2.4]: https://github.com/jldillmann/ha-heizplan/releases/tag/v1.2.4
