@@ -151,7 +151,7 @@ export function renderRoom(
     card.data.deviations[entityId] && !offline
       ? html`<span
           class="badge warn"
-          title="Das Thermostat steht nicht auf der Vorgabe des Plans. Heizplan setzt sie erneut."
+          title="Das Thermostat steht nicht auf der Vorgabe des Plans. Plan aus- und wieder einschalten setzt sie erneut."
           >Thermostat weicht ab</span
         >`
       : nothing

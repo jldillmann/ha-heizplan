@@ -109,8 +109,6 @@ def _set(hass: HomeAssistant, room: str, data: Mapping[str, Any]) -> str:
         why = SOURCES_OF_TARGET.get(str(data.get("source")), SOURCES_OF_TARGET["plan"])
     else:
         why = REASONS.get(reason, "")
-    if data.get("trigger") == "realign":
-        why = f"{why} (erneut gesetzt, das Thermostat war abgewichen)"
     return f"{room} → {_target(data.get('target'))} {why}".rstrip()
 
 
