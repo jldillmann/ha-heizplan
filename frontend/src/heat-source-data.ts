@@ -240,10 +240,11 @@ export function referenceHelp(
   reference: CurveReference,
   target: number | null,
   room: number,
+  heats: boolean,
 ): string {
   const degrees = withUnit(room, "°C");
   if (reference !== "fixed" && target === null)
-    return `Zurzeit heizt kein Raum – die Vorschau rechnet mit ${degrees}.`;
+    return `Zurzeit ${heats ? "keine Solltemperatur bekannt" : "heizt kein Raum"} – die Vorschau rechnet mit ${degrees}.`;
   if (target === null || target === room) return `Zurzeit ${degrees}.`;
   const bound = target > room ? "höchstens" : "mindestens";
   return `Zurzeit ${withUnit(target, "°C")}, gerechnet wird mit ${bound} ${degrees}.`;

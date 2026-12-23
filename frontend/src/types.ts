@@ -222,6 +222,8 @@ export interface HeatSourceProposal {
   total: number;
   /** null without demand */
   parts: HeatSourceFlowParts | null;
+  /** [target, demand in K] of each of `rooms`; missing before 1.3.3 */
+  needs: [number | null, number][];
 }
 
 /** `logic.FlowParts`: how the flow comes about */
@@ -601,6 +603,7 @@ export const HEAT_SOURCE_PROPOSAL_KEYS = [
   "kelvin",
   "total",
   "parts",
+  "needs",
 ] as const satisfies readonly (keyof HeatSourceProposal)[];
 export const HEAT_SOURCE_PARTS_KEYS = [
   "base",

@@ -564,6 +564,29 @@ async def test_rise_enters_the_lead_time_on_its_own(
     assert control.writer._rose_at == pytest.approx(hass.loop.time() - 1, abs=1)
 
 
+@pytest.mark.parametrize("why", ["warm enough", "master switch off"])
+@pytest.mark.usefixtures("frozen", "climate_calls")
+async def test_a_rise_that_brings_no_demand_is_not_noted(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    mqtt_mock: MqttMockHAClient,
+    freezer: FrozenDateTimeFactory,
+    why: str,
+) -> None:
+    warm = why == "warm enough"
+    set_climate(hass, WOHNZIMMER, current_temperature=22.0 if warm else 18.0, hvac_action="idle")
+    entry = await setup_with_heat_source(hass, hass_storage)
+    control = entry.runtime_data.heat_source
+    assert control is not None
+    if not warm:
+        await entry.runtime_data.async_set_active(False)
+        await hass.async_block_till_done()
+    freezer.move_to("2026-12-10T06:00:01+01:00")
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert control.writer._rose_at is None
+
+
 def gated_subscribe(control: Any) -> tuple[asyncio.Event, Any]:
     """Make the adapter's subscribe wait for the returned event."""
     gate = asyncio.Event()

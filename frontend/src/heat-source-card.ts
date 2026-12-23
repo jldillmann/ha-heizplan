@@ -451,7 +451,7 @@ export class HeizplanHeatSourceCard extends LitElement {
       ${
         rooms.length
           ? html`<div class="sub">
-              Bedarf: ${rooms.join(", ")} · größter Bedarf ${fmt(proposal?.kelvin)} K
+              Bedarf: ${rooms.join(", ")} · maßgeblich ${rooms[0]} (${fmt(proposal?.kelvin)} K)
             </div>`
           : nothing
       }

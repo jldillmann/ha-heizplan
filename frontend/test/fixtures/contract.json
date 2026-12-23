@@ -306,7 +306,8 @@
     "rooms",
     "kelvin",
     "total",
-    "parts"
+    "parts",
+    "needs"
   ],
   "heat_source_parts": [
     "base",
@@ -671,6 +672,1232 @@
         "room": 20.0,
         "highest": null,
         "average": null
+      }
+    }
+  ],
+  "deciding_vectors": [
+    {
+      "params": {
+        "gain": 0.0
+      },
+      "outdoor": null,
+      "needs": [
+        [
+          22.0,
+          0.3
+        ],
+        [
+          17.0,
+          2.0
+        ]
+      ],
+      "average": 19.5,
+      "expected": {
+        "kelvin": 2.0,
+        "room": 17.0,
+        "flow": 40.0
+      }
+    },
+    {
+      "params": {
+        "gain": 0.0
+      },
+      "outdoor": null,
+      "needs": [
+        [
+          22.0,
+          1.2
+        ],
+        [
+          17.0,
+          2.0
+        ]
+      ],
+      "average": 19.5,
+      "expected": {
+        "kelvin": 2.0,
+        "room": 17.0,
+        "flow": 40.0
+      }
+    },
+    {
+      "params": {
+        "gain": 0.0
+      },
+      "outdoor": null,
+      "needs": [
+        [
+          null,
+          0.5
+        ],
+        [
+          28.0,
+          0.1
+        ]
+      ],
+      "average": 28.0,
+      "expected": {
+        "kelvin": 0.5,
+        "room": 20.0,
+        "flow": 40.0
+      }
+    },
+    {
+      "params": {
+        "gain": 0.0
+      },
+      "outdoor": 5.0,
+      "needs": [
+        [
+          22.0,
+          0.3
+        ],
+        [
+          17.0,
+          2.0
+        ]
+      ],
+      "average": 19.5,
+      "expected": {
+        "kelvin": 0.3,
+        "room": 22.0,
+        "flow": 45.5
+      }
+    },
+    {
+      "params": {
+        "gain": 0.0
+      },
+      "outdoor": 5.0,
+      "needs": [
+        [
+          22.0,
+          1.2
+        ],
+        [
+          17.0,
+          2.0
+        ]
+      ],
+      "average": 19.5,
+      "expected": {
+        "kelvin": 1.2,
+        "room": 22.0,
+        "flow": 45.5
+      }
+    },
+    {
+      "params": {
+        "gain": 0.0
+      },
+      "outdoor": 5.0,
+      "needs": [
+        [
+          null,
+          0.5
+        ],
+        [
+          28.0,
+          0.1
+        ]
+      ],
+      "average": 28.0,
+      "expected": {
+        "kelvin": 0.1,
+        "room": 25.0,
+        "flow": 51.5
+      }
+    },
+    {
+      "params": {
+        "gain": 5.0
+      },
+      "outdoor": null,
+      "needs": [
+        [
+          22.0,
+          0.3
+        ],
+        [
+          17.0,
+          2.0
+        ]
+      ],
+      "average": 19.5,
+      "expected": {
+        "kelvin": 2.0,
+        "room": 17.0,
+        "flow": 50.0
+      }
+    },
+    {
+      "params": {
+        "gain": 5.0
+      },
+      "outdoor": null,
+      "needs": [
+        [
+          22.0,
+          1.2
+        ],
+        [
+          17.0,
+          2.0
+        ]
+      ],
+      "average": 19.5,
+      "expected": {
+        "kelvin": 2.0,
+        "room": 17.0,
+        "flow": 50.0
+      }
+    },
+    {
+      "params": {
+        "gain": 5.0
+      },
+      "outdoor": null,
+      "needs": [
+        [
+          null,
+          0.5
+        ],
+        [
+          28.0,
+          0.1
+        ]
+      ],
+      "average": 28.0,
+      "expected": {
+        "kelvin": 0.5,
+        "room": 20.0,
+        "flow": 42.5
+      }
+    },
+    {
+      "params": {
+        "gain": 5.0
+      },
+      "outdoor": 5.0,
+      "needs": [
+        [
+          22.0,
+          0.3
+        ],
+        [
+          17.0,
+          2.0
+        ]
+      ],
+      "average": 19.5,
+      "expected": {
+        "kelvin": 0.3,
+        "room": 22.0,
+        "flow": 47.0
+      }
+    },
+    {
+      "params": {
+        "gain": 5.0
+      },
+      "outdoor": 5.0,
+      "needs": [
+        [
+          22.0,
+          1.2
+        ],
+        [
+          17.0,
+          2.0
+        ]
+      ],
+      "average": 19.5,
+      "expected": {
+        "kelvin": 1.2,
+        "room": 22.0,
+        "flow": 51.5
+      }
+    },
+    {
+      "params": {
+        "gain": 5.0
+      },
+      "outdoor": 5.0,
+      "needs": [
+        [
+          null,
+          0.5
+        ],
+        [
+          28.0,
+          0.1
+        ]
+      ],
+      "average": 28.0,
+      "expected": {
+        "kelvin": 0.1,
+        "room": 25.0,
+        "flow": 52.0
+      }
+    },
+    {
+      "params": {
+        "gain": 10.0
+      },
+      "outdoor": null,
+      "needs": [
+        [
+          22.0,
+          0.3
+        ],
+        [
+          17.0,
+          2.0
+        ]
+      ],
+      "average": 19.5,
+      "expected": {
+        "kelvin": 2.0,
+        "room": 17.0,
+        "flow": 60.0
+      }
+    },
+    {
+      "params": {
+        "gain": 10.0
+      },
+      "outdoor": null,
+      "needs": [
+        [
+          22.0,
+          1.2
+        ],
+        [
+          17.0,
+          2.0
+        ]
+      ],
+      "average": 19.5,
+      "expected": {
+        "kelvin": 2.0,
+        "room": 17.0,
+        "flow": 60.0
+      }
+    },
+    {
+      "params": {
+        "gain": 10.0
+      },
+      "outdoor": null,
+      "needs": [
+        [
+          null,
+          0.5
+        ],
+        [
+          28.0,
+          0.1
+        ]
+      ],
+      "average": 28.0,
+      "expected": {
+        "kelvin": 0.5,
+        "room": 20.0,
+        "flow": 45.0
+      }
+    },
+    {
+      "params": {
+        "gain": 10.0
+      },
+      "outdoor": 5.0,
+      "needs": [
+        [
+          22.0,
+          0.3
+        ],
+        [
+          17.0,
+          2.0
+        ]
+      ],
+      "average": 19.5,
+      "expected": {
+        "kelvin": 2.0,
+        "room": 17.0,
+        "flow": 55.0
+      }
+    },
+    {
+      "params": {
+        "gain": 10.0
+      },
+      "outdoor": 5.0,
+      "needs": [
+        [
+          22.0,
+          1.2
+        ],
+        [
+          17.0,
+          2.0
+        ]
+      ],
+      "average": 19.5,
+      "expected": {
+        "kelvin": 1.2,
+        "room": 22.0,
+        "flow": 57.5
+      }
+    },
+    {
+      "params": {
+        "gain": 10.0
+      },
+      "outdoor": 5.0,
+      "needs": [
+        [
+          null,
+          0.5
+        ],
+        [
+          28.0,
+          0.1
+        ]
+      ],
+      "average": 28.0,
+      "expected": {
+        "kelvin": 0.1,
+        "room": 25.0,
+        "flow": 52.5
+      }
+    },
+    {
+      "params": {
+        "curve_reference": "average",
+        "gain": 0.0
+      },
+      "outdoor": null,
+      "needs": [
+        [
+          22.0,
+          0.3
+        ],
+        [
+          17.0,
+          2.0
+        ]
+      ],
+      "average": 19.5,
+      "expected": {
+        "kelvin": 2.0,
+        "room": 19.5,
+        "flow": 40.0
+      }
+    },
+    {
+      "params": {
+        "curve_reference": "average",
+        "gain": 0.0
+      },
+      "outdoor": null,
+      "needs": [
+        [
+          22.0,
+          1.2
+        ],
+        [
+          17.0,
+          2.0
+        ]
+      ],
+      "average": 19.5,
+      "expected": {
+        "kelvin": 2.0,
+        "room": 19.5,
+        "flow": 40.0
+      }
+    },
+    {
+      "params": {
+        "curve_reference": "average",
+        "gain": 0.0
+      },
+      "outdoor": null,
+      "needs": [
+        [
+          null,
+          0.5
+        ],
+        [
+          28.0,
+          0.1
+        ]
+      ],
+      "average": 28.0,
+      "expected": {
+        "kelvin": 0.5,
+        "room": 25.0,
+        "flow": 40.0
+      }
+    },
+    {
+      "params": {
+        "curve_reference": "average",
+        "gain": 0.0
+      },
+      "outdoor": 5.0,
+      "needs": [
+        [
+          22.0,
+          0.3
+        ],
+        [
+          17.0,
+          2.0
+        ]
+      ],
+      "average": 19.5,
+      "expected": {
+        "kelvin": 2.0,
+        "room": 19.5,
+        "flow": 40.0
+      }
+    },
+    {
+      "params": {
+        "curve_reference": "average",
+        "gain": 0.0
+      },
+      "outdoor": 5.0,
+      "needs": [
+        [
+          22.0,
+          1.2
+        ],
+        [
+          17.0,
+          2.0
+        ]
+      ],
+      "average": 19.5,
+      "expected": {
+        "kelvin": 2.0,
+        "room": 19.5,
+        "flow": 40.0
+      }
+    },
+    {
+      "params": {
+        "curve_reference": "average",
+        "gain": 0.0
+      },
+      "outdoor": 5.0,
+      "needs": [
+        [
+          null,
+          0.5
+        ],
+        [
+          28.0,
+          0.1
+        ]
+      ],
+      "average": 28.0,
+      "expected": {
+        "kelvin": 0.5,
+        "room": 25.0,
+        "flow": 51.5
+      }
+    },
+    {
+      "params": {
+        "curve_reference": "average",
+        "gain": 5.0
+      },
+      "outdoor": null,
+      "needs": [
+        [
+          22.0,
+          0.3
+        ],
+        [
+          17.0,
+          2.0
+        ]
+      ],
+      "average": 19.5,
+      "expected": {
+        "kelvin": 2.0,
+        "room": 19.5,
+        "flow": 50.0
+      }
+    },
+    {
+      "params": {
+        "curve_reference": "average",
+        "gain": 5.0
+      },
+      "outdoor": null,
+      "needs": [
+        [
+          22.0,
+          1.2
+        ],
+        [
+          17.0,
+          2.0
+        ]
+      ],
+      "average": 19.5,
+      "expected": {
+        "kelvin": 2.0,
+        "room": 19.5,
+        "flow": 50.0
+      }
+    },
+    {
+      "params": {
+        "curve_reference": "average",
+        "gain": 5.0
+      },
+      "outdoor": null,
+      "needs": [
+        [
+          null,
+          0.5
+        ],
+        [
+          28.0,
+          0.1
+        ]
+      ],
+      "average": 28.0,
+      "expected": {
+        "kelvin": 0.5,
+        "room": 25.0,
+        "flow": 42.5
+      }
+    },
+    {
+      "params": {
+        "curve_reference": "average",
+        "gain": 5.0
+      },
+      "outdoor": 5.0,
+      "needs": [
+        [
+          22.0,
+          0.3
+        ],
+        [
+          17.0,
+          2.0
+        ]
+      ],
+      "average": 19.5,
+      "expected": {
+        "kelvin": 2.0,
+        "room": 19.5,
+        "flow": 50.0
+      }
+    },
+    {
+      "params": {
+        "curve_reference": "average",
+        "gain": 5.0
+      },
+      "outdoor": 5.0,
+      "needs": [
+        [
+          22.0,
+          1.2
+        ],
+        [
+          17.0,
+          2.0
+        ]
+      ],
+      "average": 19.5,
+      "expected": {
+        "kelvin": 2.0,
+        "room": 19.5,
+        "flow": 50.0
+      }
+    },
+    {
+      "params": {
+        "curve_reference": "average",
+        "gain": 5.0
+      },
+      "outdoor": 5.0,
+      "needs": [
+        [
+          null,
+          0.5
+        ],
+        [
+          28.0,
+          0.1
+        ]
+      ],
+      "average": 28.0,
+      "expected": {
+        "kelvin": 0.5,
+        "room": 25.0,
+        "flow": 54.0
+      }
+    },
+    {
+      "params": {
+        "curve_reference": "average",
+        "gain": 10.0
+      },
+      "outdoor": null,
+      "needs": [
+        [
+          22.0,
+          0.3
+        ],
+        [
+          17.0,
+          2.0
+        ]
+      ],
+      "average": 19.5,
+      "expected": {
+        "kelvin": 2.0,
+        "room": 19.5,
+        "flow": 60.0
+      }
+    },
+    {
+      "params": {
+        "curve_reference": "average",
+        "gain": 10.0
+      },
+      "outdoor": null,
+      "needs": [
+        [
+          22.0,
+          1.2
+        ],
+        [
+          17.0,
+          2.0
+        ]
+      ],
+      "average": 19.5,
+      "expected": {
+        "kelvin": 2.0,
+        "room": 19.5,
+        "flow": 60.0
+      }
+    },
+    {
+      "params": {
+        "curve_reference": "average",
+        "gain": 10.0
+      },
+      "outdoor": null,
+      "needs": [
+        [
+          null,
+          0.5
+        ],
+        [
+          28.0,
+          0.1
+        ]
+      ],
+      "average": 28.0,
+      "expected": {
+        "kelvin": 0.5,
+        "room": 25.0,
+        "flow": 45.0
+      }
+    },
+    {
+      "params": {
+        "curve_reference": "average",
+        "gain": 10.0
+      },
+      "outdoor": 5.0,
+      "needs": [
+        [
+          22.0,
+          0.3
+        ],
+        [
+          17.0,
+          2.0
+        ]
+      ],
+      "average": 19.5,
+      "expected": {
+        "kelvin": 2.0,
+        "room": 19.5,
+        "flow": 60.0
+      }
+    },
+    {
+      "params": {
+        "curve_reference": "average",
+        "gain": 10.0
+      },
+      "outdoor": 5.0,
+      "needs": [
+        [
+          22.0,
+          1.2
+        ],
+        [
+          17.0,
+          2.0
+        ]
+      ],
+      "average": 19.5,
+      "expected": {
+        "kelvin": 2.0,
+        "room": 19.5,
+        "flow": 60.0
+      }
+    },
+    {
+      "params": {
+        "curve_reference": "average",
+        "gain": 10.0
+      },
+      "outdoor": 5.0,
+      "needs": [
+        [
+          null,
+          0.5
+        ],
+        [
+          28.0,
+          0.1
+        ]
+      ],
+      "average": 28.0,
+      "expected": {
+        "kelvin": 0.5,
+        "room": 25.0,
+        "flow": 56.5
+      }
+    },
+    {
+      "params": {
+        "curve_reference": "fixed",
+        "gain": 0.0
+      },
+      "outdoor": null,
+      "needs": [
+        [
+          22.0,
+          0.3
+        ],
+        [
+          17.0,
+          2.0
+        ]
+      ],
+      "average": 19.5,
+      "expected": {
+        "kelvin": 2.0,
+        "room": 20.0,
+        "flow": 40.0
+      }
+    },
+    {
+      "params": {
+        "curve_reference": "fixed",
+        "gain": 0.0
+      },
+      "outdoor": null,
+      "needs": [
+        [
+          22.0,
+          1.2
+        ],
+        [
+          17.0,
+          2.0
+        ]
+      ],
+      "average": 19.5,
+      "expected": {
+        "kelvin": 2.0,
+        "room": 20.0,
+        "flow": 40.0
+      }
+    },
+    {
+      "params": {
+        "curve_reference": "fixed",
+        "gain": 0.0
+      },
+      "outdoor": null,
+      "needs": [
+        [
+          null,
+          0.5
+        ],
+        [
+          28.0,
+          0.1
+        ]
+      ],
+      "average": 28.0,
+      "expected": {
+        "kelvin": 0.5,
+        "room": 20.0,
+        "flow": 40.0
+      }
+    },
+    {
+      "params": {
+        "curve_reference": "fixed",
+        "gain": 0.0
+      },
+      "outdoor": 5.0,
+      "needs": [
+        [
+          22.0,
+          0.3
+        ],
+        [
+          17.0,
+          2.0
+        ]
+      ],
+      "average": 19.5,
+      "expected": {
+        "kelvin": 2.0,
+        "room": 20.0,
+        "flow": 41.0
+      }
+    },
+    {
+      "params": {
+        "curve_reference": "fixed",
+        "gain": 0.0
+      },
+      "outdoor": 5.0,
+      "needs": [
+        [
+          22.0,
+          1.2
+        ],
+        [
+          17.0,
+          2.0
+        ]
+      ],
+      "average": 19.5,
+      "expected": {
+        "kelvin": 2.0,
+        "room": 20.0,
+        "flow": 41.0
+      }
+    },
+    {
+      "params": {
+        "curve_reference": "fixed",
+        "gain": 0.0
+      },
+      "outdoor": 5.0,
+      "needs": [
+        [
+          null,
+          0.5
+        ],
+        [
+          28.0,
+          0.1
+        ]
+      ],
+      "average": 28.0,
+      "expected": {
+        "kelvin": 0.5,
+        "room": 20.0,
+        "flow": 41.0
+      }
+    },
+    {
+      "params": {
+        "curve_reference": "fixed",
+        "gain": 5.0
+      },
+      "outdoor": null,
+      "needs": [
+        [
+          22.0,
+          0.3
+        ],
+        [
+          17.0,
+          2.0
+        ]
+      ],
+      "average": 19.5,
+      "expected": {
+        "kelvin": 2.0,
+        "room": 20.0,
+        "flow": 50.0
+      }
+    },
+    {
+      "params": {
+        "curve_reference": "fixed",
+        "gain": 5.0
+      },
+      "outdoor": null,
+      "needs": [
+        [
+          22.0,
+          1.2
+        ],
+        [
+          17.0,
+          2.0
+        ]
+      ],
+      "average": 19.5,
+      "expected": {
+        "kelvin": 2.0,
+        "room": 20.0,
+        "flow": 50.0
+      }
+    },
+    {
+      "params": {
+        "curve_reference": "fixed",
+        "gain": 5.0
+      },
+      "outdoor": null,
+      "needs": [
+        [
+          null,
+          0.5
+        ],
+        [
+          28.0,
+          0.1
+        ]
+      ],
+      "average": 28.0,
+      "expected": {
+        "kelvin": 0.5,
+        "room": 20.0,
+        "flow": 42.5
+      }
+    },
+    {
+      "params": {
+        "curve_reference": "fixed",
+        "gain": 5.0
+      },
+      "outdoor": 5.0,
+      "needs": [
+        [
+          22.0,
+          0.3
+        ],
+        [
+          17.0,
+          2.0
+        ]
+      ],
+      "average": 19.5,
+      "expected": {
+        "kelvin": 2.0,
+        "room": 20.0,
+        "flow": 51.0
+      }
+    },
+    {
+      "params": {
+        "curve_reference": "fixed",
+        "gain": 5.0
+      },
+      "outdoor": 5.0,
+      "needs": [
+        [
+          22.0,
+          1.2
+        ],
+        [
+          17.0,
+          2.0
+        ]
+      ],
+      "average": 19.5,
+      "expected": {
+        "kelvin": 2.0,
+        "room": 20.0,
+        "flow": 51.0
+      }
+    },
+    {
+      "params": {
+        "curve_reference": "fixed",
+        "gain": 5.0
+      },
+      "outdoor": 5.0,
+      "needs": [
+        [
+          null,
+          0.5
+        ],
+        [
+          28.0,
+          0.1
+        ]
+      ],
+      "average": 28.0,
+      "expected": {
+        "kelvin": 0.5,
+        "room": 20.0,
+        "flow": 43.5
+      }
+    },
+    {
+      "params": {
+        "curve_reference": "fixed",
+        "gain": 10.0
+      },
+      "outdoor": null,
+      "needs": [
+        [
+          22.0,
+          0.3
+        ],
+        [
+          17.0,
+          2.0
+        ]
+      ],
+      "average": 19.5,
+      "expected": {
+        "kelvin": 2.0,
+        "room": 20.0,
+        "flow": 60.0
+      }
+    },
+    {
+      "params": {
+        "curve_reference": "fixed",
+        "gain": 10.0
+      },
+      "outdoor": null,
+      "needs": [
+        [
+          22.0,
+          1.2
+        ],
+        [
+          17.0,
+          2.0
+        ]
+      ],
+      "average": 19.5,
+      "expected": {
+        "kelvin": 2.0,
+        "room": 20.0,
+        "flow": 60.0
+      }
+    },
+    {
+      "params": {
+        "curve_reference": "fixed",
+        "gain": 10.0
+      },
+      "outdoor": null,
+      "needs": [
+        [
+          null,
+          0.5
+        ],
+        [
+          28.0,
+          0.1
+        ]
+      ],
+      "average": 28.0,
+      "expected": {
+        "kelvin": 0.5,
+        "room": 20.0,
+        "flow": 45.0
+      }
+    },
+    {
+      "params": {
+        "curve_reference": "fixed",
+        "gain": 10.0
+      },
+      "outdoor": 5.0,
+      "needs": [
+        [
+          22.0,
+          0.3
+        ],
+        [
+          17.0,
+          2.0
+        ]
+      ],
+      "average": 19.5,
+      "expected": {
+        "kelvin": 2.0,
+        "room": 20.0,
+        "flow": 60.0
+      }
+    },
+    {
+      "params": {
+        "curve_reference": "fixed",
+        "gain": 10.0
+      },
+      "outdoor": 5.0,
+      "needs": [
+        [
+          22.0,
+          1.2
+        ],
+        [
+          17.0,
+          2.0
+        ]
+      ],
+      "average": 19.5,
+      "expected": {
+        "kelvin": 2.0,
+        "room": 20.0,
+        "flow": 60.0
+      }
+    },
+    {
+      "params": {
+        "curve_reference": "fixed",
+        "gain": 10.0
+      },
+      "outdoor": 5.0,
+      "needs": [
+        [
+          null,
+          0.5
+        ],
+        [
+          28.0,
+          0.1
+        ]
+      ],
+      "average": 28.0,
+      "expected": {
+        "kelvin": 0.5,
+        "room": 20.0,
+        "flow": 46.0
       }
     }
   ],

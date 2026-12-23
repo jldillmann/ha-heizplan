@@ -104,6 +104,10 @@ function heatSourceFixture(hass, STATE) {
         highest: 20,
         average: 19.5,
       },
+      needs: [
+        [20, 1.9],
+        [19, 0.7],
+      ],
     },
     foreign: { at: new Date(now - 10000).toISOString(), flow: 55, blocked: false },
     stats: { starts: 14, average_minutes: 3.8, short: 9, hours_observed: 5.5, missed: 2 },
@@ -305,8 +309,11 @@ export function scenario(s, hass, STATE) {
       delete params.curve_exponent;
       delete params.curve_reference;
       delete params.curve_room;
+      const proposal = { ...STATE.heat_source.proposal };
+      delete proposal.needs;
       STATE.heat_source = {
         ...STATE.heat_source,
+        proposal,
         mode: "active",
         foreign: null,
         params,
@@ -328,7 +335,7 @@ export function scenario(s, hass, STATE) {
       STATE.heat_source = {
         ...source,
         device: { ...source.device, flowset_max: 50 },
-        proposal: { ...source.proposal, kelvin: 4, flow: 50 },
+        proposal: { ...source.proposal, kelvin: 4, flow: 50, needs: [[20, 4]] },
       };
       break;
     }
@@ -353,6 +360,7 @@ export function scenario(s, hass, STATE) {
           kelvin: 0,
           total: 0,
           parts: null,
+          needs: [],
         },
       };
       break;

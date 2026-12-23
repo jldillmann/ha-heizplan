@@ -79,7 +79,7 @@ PARAMS: Final[dict[str, ParamSpec]] = {
     "curve_slope": ParamSpec(1.2, 0.2, 3.0, 0.1, "K/K"),  # K flow per K outdoor below the room
     # radiator exponent: bends the curve; 1: straight, ~1.1 floor heating, 1.3 radiators
     "curve_exponent": ParamSpec(1.3, 1.0, 1.6, 0.05, ""),
-    "gain": ParamSpec(10.0, 0.0, 30.0, 0.5, "K/K"),  # K flow per K demand of the neediest room
+    "gain": ParamSpec(10.0, 0.0, 30.0, 0.5, "K/K"),  # K flow per K demand of the deciding room
     "rise_lead": ParamSpec(0.0, 0.0, 180.0, 5.0, "min"),  # before a planned rise; 0: off
     # active control (see .command): when heating is released and how long it stays
     "demand_min": ParamSpec(0.0, 0.0, 3.0, 0.1, "K"),  # summed demand; 0: Better Thermostat
@@ -241,6 +241,8 @@ class Proposal:
     kelvin: float = 0.0  # demand of the deciding room
     total: float = 0.0  # summed demand of the driving rooms
     parts: FlowParts | None = None
+    # target and demand of each of ``rooms``: with other parameters another room may decide
+    needs: tuple[tuple[float | None, float], ...] = ()
 
     @property
     def request(self) -> bool:
@@ -256,6 +258,7 @@ class Proposal:
             "kelvin": round(self.kelvin, 2),
             "total": round(self.total, 2),
             "parts": self.parts.as_dict() if self.parts else None,
+            "needs": [[target, round(kelvin, 2)] for target, kelvin in self.needs],
         }
 
 
@@ -332,7 +335,8 @@ def proposal(
     known = [target for room in rooms if (target := targets.get(room)) is not None]
     of = RoomTargets(targets.get(rooms[0]), round(fmean(known), 1) if known else None)
     parts = flow_parts(params, outdoor, kelvin, flowset_max, of)
-    return Proposal(reason, parts.flow, rooms, kelvin, sum(driving.values()), parts)
+    pairs = tuple((targets.get(room), driving[room]) for room in rooms)
+    return Proposal(reason, parts.flow, rooms, kelvin, sum(driving.values()), parts, pairs)
 
 
 def _by_flow(

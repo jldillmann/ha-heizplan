@@ -436,6 +436,10 @@ def test_a_planned_rise_that_came_shortens_the_block() -> None:
     risen = replace(IDLE, rose_at=since + 60)
     assert run(DEMAND, risen, after=DWELL - 1).why is Why.DWELL
     assert run(DEMAND, risen, after=1).status is Status.HEATING
+    # Better Thermostat reports the demand late: the rise may be just before the block
     run, since = blocked()
-    earlier = replace(IDLE, rose_at=since - 60)  # that rise was heated already
+    just_before = replace(IDLE, rose_at=since - DEMAND_GAP / 2)
+    assert run(DEMAND, just_before, after=DWELL).status is Status.HEATING
+    run, since = blocked()
+    earlier = replace(IDLE, rose_at=since - DEMAND_GAP - 60)  # that rise was heated already
     assert run(DEMAND, earlier, after=DWELL).why is Why.BLOCK_MIN

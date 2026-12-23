@@ -213,7 +213,7 @@ class BoilerWriter:
             return None if value is None else round(now - value, 1)
 
         state = asdict(self.state)
-        times = ("raised_at", "fell_at", "silent_since", "sent_at", "fault_until")
+        times = ("raised_at", "fell_at", "ended_at", "silent_since", "sent_at", "fault_until")
         for key in state:
             if key in times or key.endswith("_since"):
                 state[key] = ago(state[key])

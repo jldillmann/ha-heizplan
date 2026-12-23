@@ -115,6 +115,7 @@ class WriterState:
     phase_since: float | None = None
     demand_since: float | None = None
     no_demand_since: float | None = None
+    ended_at: float | None = None  # when the demand of the last heating phase ended
     after_rise: bool = False  # the last demand was a planned rise
     peak: float = 0.0  # highest summed demand of this heating phase
     flow: float | None = None  # last heating flow decided
@@ -200,7 +201,14 @@ def command(
         cmd, state = _flow(proposal, inp, params, state, now)
         return _due(replace(cmd, status=status, why=why), state, now)
     if state.phase == "heat":  # minimum block time and dwell only after heating
-        state = replace(state, phase="block", phase_since=now, flow=None, lowered_since=None)
+        state = replace(
+            state,
+            phase="block",
+            phase_since=now,
+            ended_at=no_demand_since if no_demand_since is not None else now,
+            flow=None,
+            lowered_since=None,
+        )
     elif state.phase is None:
         state = replace(state, phase="idle", phase_since=now)
     return _due(Command(status, why, flow=None, blocked=True), state, now)
@@ -228,8 +236,10 @@ def _phase(
         return Status.BLOCKED, Why.NO_DEMAND, False
     if state.phase == "block":
         held = now - since
-        # a planned rise, still to come or since the block began, shortens the block
-        rise = proposal.reason is Reason.RISE or (inp.rose_at is not None and inp.rose_at >= since)
+        # a planned rise, still to come or since the demand ended, shortens the block
+        rise = proposal.reason is Reason.RISE or (
+            inp.rose_at is not None and state.ended_at is not None and inp.rose_at >= state.ended_at
+        )
         wait = DWELL if rise else max(DWELL, params.block_min * 60)
         if held < wait:
             return Status.WAITING, (Why.DWELL if held < DWELL else Why.BLOCK_MIN), False
