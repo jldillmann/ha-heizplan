@@ -57,7 +57,8 @@ FIELDS: Final[dict[str, Field]] = {
     "flame": Field("Flame", "onoff", FAST, kind="onoff"),  # fallback without Status01
     "state_number": Field("Statenumber", "0", FAST),
     "pump": Field("WP", "onoff", FAST, kind="onoff"),  # d.10, the internal heating pump
-    "modulation": Field("ModulationDesired", "0", MEDIUM),
+    # 100 % with the burner off; asked for at its start as well (AT_START)
+    "modulation": Field("ModulationDesired", "0", FAST),
     "pressure": Field("WaterPressure", "press", MEDIUM),
     "flow_desired": Field("FlowTempDesired", "temp", MEDIUM),
     "external_min": Field("ExtFlowTempDesiredMin", "temp", MEDIUM),
@@ -75,6 +76,7 @@ POLL: Final[dict[timedelta, tuple[str, ...]]] = {
     timedelta(seconds=seconds): tuple(f.message for f in FIELDS.values() if f.poll == seconds)
     for seconds in (BURNER, FAST, MEDIUM, SLOW)
 }
+AT_START: Final = (FIELDS["modulation"].message,)
 # live values (not device parameters and counters, read hourly) and how long they hold
 LIVE: Final[dict[str, timedelta]] = {
     key: timedelta(seconds=f.poll * STALE_INTERVALS) for key, f in FIELDS.items() if f.poll < SLOW
@@ -159,6 +161,7 @@ class EbusdAdapter:
     """
 
     poll = POLL
+    at_start = AT_START
     live = LIVE
 
     def __init__(self, hass: HomeAssistant, data: Mapping[str, Any], on_value: ValueCallback):

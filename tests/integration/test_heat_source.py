@@ -961,6 +961,7 @@ async def test_boiler_values_as_sensors_and_link_to_ebusd(
     async_fire_mqtt_message(hass, "ebusd/bai/FlowTemp", "52.5")
     async_fire_mqtt_message(hass, "ebusd/bai/ReturnTemp", "45.0")
     async_fire_mqtt_message(hass, "ebusd/bai/ModulationDesired", '{"0": {"value": 62.0}}')
+    async_fire_mqtt_message(hass, "ebusd/bai/Flame", "on")  # still burning
     async_fire_mqtt_message(hass, "ebusd/bai/HcHours", "2928")
     await hass.async_block_till_done()
     control = entry.runtime_data.heat_source
@@ -991,6 +992,54 @@ async def test_boiler_values_as_sensors_and_link_to_ebusd(
         config_entry_id=entry.entry_id,
     )
     assert ours.via_device_id == ebusd_device.id
+
+
+@pytest.mark.usefixtures("frozen", "climate_calls")
+async def test_modulation_counts_only_between_two_burning_messages(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    mqtt_mock: MqttMockHAClient,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """With the burner off the boiler reports 100 %."""
+    entry = await setup_with_heat_source(hass, hass_storage)
+    control = entry.runtime_data.heat_source
+    assert control is not None
+    # what is asked for at the start only (the minute poll asks for a whole group)
+    asked: list[tuple[str, ...]] = []
+    request = control.reader._request
+    control.reader._request = lambda messages: asked.append(messages) or request(messages)
+
+    def at_start() -> int:
+        return asked.count(("ModulationDesired",))
+
+    async def seen(message: str, payload: str) -> float | None:
+        freezer.tick(5)
+        async_fire_mqtt_message(hass, f"ebusd/bai/{message}", payload)
+        await hass.async_block_till_done()
+        value = control.reader.values().modulation
+        found = hass.states.get(sensor_id(hass, "sensor", "boiler_modulation"))
+        assert found is not None
+        # the entity (its history) never shows anything else
+        assert found.state == ("unknown" if value is None else str(value))
+        return value
+
+    burning, off = "46.0;42.0;-;-;-;on", "46.0;42.0;-;-;-;off"
+    await seen("Status01", off)
+    assert await seen("ModulationDesired", "100.0") is None
+    assert at_start() == 0
+    assert await seen("Status01", burning) is None  # not the 100 % from before
+    assert at_start() == 1  # asked for at once
+    assert await seen("Status01", burning) is None
+    assert await seen("ModulationDesired", "50.0") is None  # is it still burning?
+    assert await seen("Status01", burning) == 50.0
+    assert at_start() == 1
+    # the burner has gone off, Heizplan does not know yet
+    assert await seen("ModulationDesired", "100.0") == 50.0
+    assert await seen("Status01", off) is None
+    assert await seen("Status01", burning) is None  # the next run starts empty
+    assert await seen("Status01", burning) is None
+    assert at_start() == 2
 
 
 @pytest.mark.usefixtures("frozen", "climate_calls")

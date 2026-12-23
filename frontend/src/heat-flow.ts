@@ -198,7 +198,7 @@ function adjustStep(source: HeatSource, proposed: number): Step | null {
     case "start":
       return step("Startvorlauf", "gemessen + 10 K");
     case "lockout":
-      return step("Sperrzeit der Therme", `hält ${degrees(flow)}`);
+      return step("Anheben wartet", `Brennerpause · bleibt bei ${degrees(flow)}`);
     case "fall":
       return step(
         "Absenkung begrenzt",
