@@ -169,7 +169,8 @@ class BoilerReader:
             self.on_message()
         limit_changed = False
         if key == "setmode":
-            self._seen_setmode(*value, at)
+            flow, blocked = value
+            self._seen_setmode(flow, blocked, at)
         elif key == "flame" and self.value("burner", at) is not None:
             pass  # Status01 is read every 10 s; Flame counts only while it is missing
         elif key == "modulation":
