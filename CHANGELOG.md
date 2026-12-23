@@ -7,6 +7,8 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 
 ## [Unreleased]
 
+## [1.3.3] – 2026-12-23
+
 ### Geändert
 
 - Heizkurve: Heizplan rechnet jeden Raum mit seiner eigenen Solltemperatur und seinem eigenen Bedarf und nimmt den höchsten Vorlauf. Bisher konnten das höchste Soll (zum Beispiel Bad) und der größte Bedarf (zum Beispiel Schlafzimmer) aus zwei Räumen zusammenkommen, der Vorlauf war dann zu hoch.
@@ -16,7 +18,7 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 
 - Fällt der Außentemperatursensor aus, rechnet Heizplan noch 6 Stunden mit dem letzten Wert. Bisher sprang der Vorlauf sofort auf den Grundwert, bei Frost viel zu niedrig.
 - Ein geplanter Anstieg verkürzt die Mindest-Sperrzeit auch ohne eingeschaltetes Vorheizen. Morgens konnte es sonst bis zu 20 Minuten dauern, bis die Therme heizte.
-- Steigen mehrere Räume zur selben Zeit, berücksichtigt das Vorheizen alle diese Räume. Bisher zählte nur der erste, war er schon warm, entfiel das Vorheizen.
+- Steigen mehrere Räume zur selben Zeit, berücksichtigt das Vorheizen alle diese Räume. Bisher zählte nur der erste; war er schon warm, entfiel das Vorheizen.
 
 ## [1.3.2] – 2026-12-23
 
@@ -678,7 +680,8 @@ Erste Vorabversion zum Testen in einer echten Installation (Neueinrichtung, kein
 - Diagnose-Test fand seinen Snapshot je nach Ladereihenfolge der pytest-Plugins
   nicht.
 
-[Unreleased]: https://github.com/jldillmann/ha-heizplan/compare/v1.3.2...HEAD
+[Unreleased]: https://github.com/jldillmann/ha-heizplan/compare/v1.3.3...HEAD
+[1.3.3]: https://github.com/jldillmann/ha-heizplan/releases/tag/v1.3.3
 [1.3.2]: https://github.com/jldillmann/ha-heizplan/releases/tag/v1.3.2
 [1.3.1]: https://github.com/jldillmann/ha-heizplan/releases/tag/v1.3.1
 [1.3.0]: https://github.com/jldillmann/ha-heizplan/releases/tag/v1.3.0
