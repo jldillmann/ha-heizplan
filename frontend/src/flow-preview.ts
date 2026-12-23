@@ -9,11 +9,10 @@ import { css, html, LitElement, nothing, svg, type TemplateResult } from "lit";
 import { fmt } from "./format";
 import {
   comparisonDemands,
-  currentDemand,
   curveNames,
   EXAMPLE_DEMAND,
-  flowContext,
   flowCurve,
+  flowNow,
   flowParts,
   listedDemands,
   previewStatus,
@@ -239,17 +238,18 @@ export class HeizplanFlowPreview extends LitElement {
   private renderChart(source: HeatSource, edited: HeatSourceParams): TemplateResult {
     const saved = source.params;
     const { outdoor } = source;
-    const context = flowContext(source);
+    const context = flowNow(source, edited);
+    const was = flowNow(source, saved);
     const flowsetMax = context.flowsetMax;
     const axis = outdoor === null ? "kelvin" : "outdoor";
-    const demand = currentDemand(source);
+    const demand = context.demand;
     const highlighted = demand ?? EXAMPLE_DEMAND;
     const current = outdoor ?? highlighted;
     const range: [number, number] =
       axis === "kelvin"
         ? [0, Math.max(3, Math.ceil(demand ?? 0))]
         : [Math.min(-10, Math.floor(current)), Math.max(20, Math.ceil(current))];
-    const before = flowParts(saved, outdoor, demand ?? 0, context);
+    const before = flowParts(saved, outdoor, was.demand ?? 0, was);
     const after = flowParts(edited, outdoor, demand ?? 0, context);
     const top = Math.max(70, Math.ceil(Math.max(before.high, after.high) / 10) * 10);
     const { width: W, height: H } = this.size;
@@ -260,12 +260,11 @@ export class HeizplanFlowPreview extends LitElement {
       PAD.top + (1 - (v - 20) / (top - 20)) * (H - PAD.top - PAD.bottom);
     const path = (points: CurvePoint[]): string =>
       points.map((p, i) => `${i ? "L" : "M"}${x(p.x).toFixed(1)},${y(p.y).toFixed(1)}`).join(" ");
-    const curve = (params: HeatSourceParams, k: number): CurvePoint[] =>
-      flowCurve(params, axis, k, range, context);
+    const curve = (k: number): CurvePoint[] => flowCurve(edited, axis, k, range, context);
 
     const others = axis === "outdoor" ? comparisonDemands(highlighted) : [];
-    const mine = curve(edited, highlighted);
-    const old = curve(saved, highlighted);
+    const mine = curve(highlighted);
+    const old = flowCurve(saved, axis, was.demand ?? EXAMPLE_DEMAND, range, was);
     const differs = path(mine) !== path(old);
     const names =
       axis === "kelvin"
@@ -273,7 +272,7 @@ export class HeizplanFlowPreview extends LitElement {
         : curveNames(
             [...others, highlighted].map((k) => ({
               kelvin: k,
-              y: y(curve(edited, k).at(-1)?.y ?? 0),
+              y: y(curve(k).at(-1)?.y ?? 0),
               highlighted: k === highlighted,
             })),
           );
@@ -397,7 +396,7 @@ export class HeizplanFlowPreview extends LitElement {
             ${axis === "outdoor" ? "Außentemperatur in °C" : "Raumbedarf in K"}
           </text>
           ${now === null ? nothing : vertical("pnow", current)}
-          ${others.map((k) => svg`<path class="pother" d=${path(curve(edited, k))} />`)}
+          ${others.map((k) => svg`<path class="pother" d=${path(curve(k))} />`)}
           <path class="pcurve" d=${path(mine)} />
           ${differs ? svg`<path class="psaved" d=${path(old)} />` : nothing}
           ${names.map(
@@ -454,7 +453,7 @@ export class HeizplanFlowPreview extends LitElement {
       <div class="status ${this.problem ? "problem" : ""}" role="status">
         ${this.problem ?? previewStatus(source, edited, this.changed)}
       </div>
-      <div class="note">K = so viel Grad fehlen dem Raum mit dem größten Bedarf.</div>`;
+      <div class="note">K = so viel Grad fehlen dem maßgeblichen Raum bis zum Ziel.</div>`;
   }
 
   /** The values of the tooltip: each demand, then the saved one for the current demand. */
@@ -466,7 +465,7 @@ export class HeizplanFlowPreview extends LitElement {
     differs: boolean,
   ): Row[] {
     const source = this.source as HeatSource;
-    const context = flowContext(source);
+    const context = flowNow(source, edited);
     const highlighted = demand ?? EXAMPLE_DEMAND;
     const others = comparisonDemands(highlighted);
     const rows: Row[] = previewValues(edited, axis, at, context, listedDemands(demand)).map((v) => {
@@ -483,7 +482,8 @@ export class HeizplanFlowPreview extends LitElement {
       };
     });
     if (differs) {
-      const [old] = previewValues(source.params, axis, at, context, [highlighted]);
+      const was = flowNow(source, source.params);
+      const [old] = previewValues(source.params, axis, at, was, [was.demand ?? EXAMPLE_DEMAND]);
       if (old) rows.push({ ...old, kind: "old", label: "bisher", drawn: true });
     }
     return rows;

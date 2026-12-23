@@ -42,16 +42,37 @@ export interface FlowContext {
   targets?: RoomTargets;
 }
 
-export const flowContext = ({
-  device,
-  proposal,
-}: Pick<HeatSource, "device" | "proposal">): FlowContext => ({
-  flowsetMax: device.flowset_max,
-  targets: {
-    highest: proposal?.parts?.highest ?? null,
-    average: proposal?.parts?.average ?? null,
-  },
-});
+/** The context at the moment, with the demand of the room that decides (null: none). */
+export interface FlowNow extends FlowContext {
+  demand: number | null;
+}
+
+/**
+ * What `params` would compute with now. As `logic.proposal`: with each room's own target the
+ * one with the highest flow decides, else the neediest; so it depends on the parameters.
+ */
+export function flowNow(
+  source: Pick<HeatSource, "device" | "proposal" | "outdoor">,
+  params: HeatSourceParams,
+): FlowNow {
+  const { device, proposal } = source;
+  const average = proposal?.parts?.average ?? null;
+  const saved = { target: proposal?.parts?.highest ?? null, kelvin: proposal?.kelvin ?? 0 };
+  const needs = proposal?.needs ?? []; // missing before 1.3.3
+  const flow = ({ target, kelvin }: typeof saved): number =>
+    params.curve_reference === "highest"
+      ? rawFlow(params, source.outdoor, kelvin, { targets: { highest: target, average } })
+      : kelvin;
+  const first =
+    needs
+      .map(([target, kelvin]) => ({ target, kelvin }))
+      .sort((a, b) => flow(b) - flow(a) || b.kelvin - a.kelvin)[0] ?? saved;
+  return {
+    flowsetMax: device.flowset_max,
+    targets: { highest: first.target, average },
+    demand: proposal && proposal.flow !== null ? first.kelvin : null,
+  };
+}
 
 /** `logic.room_reference`: the room temperature the heating curve starts from. */
 export function roomReference(params: HeatSourceParams, { targets }: FlowContext = {}): number {
@@ -71,7 +92,7 @@ function baseFlow(params: HeatSourceParams, outdoor: number | null, context: Flo
   return room + params.curve_slope * 30 * (Math.max(0, room - outdoor) / 30) ** (1 / exponent);
 }
 
-/** Base or heating curve plus gain x demand of the neediest room, before the limits. */
+/** Base or heating curve plus gain x demand of the deciding room, before the limits. */
 function rawFlow(
   params: HeatSourceParams,
   outdoor: number | null,
@@ -382,10 +403,6 @@ export function curveNames(
   });
 }
 
-/** What the boiler would get now; null without demand. */
-export const currentDemand = ({ proposal }: Pick<HeatSource, "proposal">): number | null =>
-  proposal && proposal.flow !== null ? proposal.kelvin : null;
-
 /**
  * The line under the preview: what the edited parameters change now, and if nothing,
  * which limit holds it.
@@ -395,13 +412,14 @@ export function previewStatus(
   edited: HeatSourceParams,
   changed: boolean,
 ): string {
-  const kelvin = currentDemand(source);
+  const context = flowNow(source, edited);
+  const kelvin = context.demand;
   if (kelvin === null) return "Zurzeit kein Bedarf";
   if (!changed) return "";
   const { outdoor } = source;
-  const context = flowContext(source);
   const flowset = context.flowsetMax;
-  const before = flowParts(source.params, outdoor, kelvin, context).flow;
+  const was = flowNow(source, source.params);
+  const before = flowParts(source.params, outdoor, was.demand ?? 0, was).flow;
   const after = flowParts(edited, outdoor, kelvin, context);
   if (before !== after.flow) return `Jetzt: ${fmt(before)} → ${fmt(after.flow)} °C`;
   const { y, capped } = flowAt(edited, outdoor, kelvin, context);

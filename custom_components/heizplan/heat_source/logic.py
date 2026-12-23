@@ -54,7 +54,7 @@ class Reference(StrEnum):
     """Which room temperature the heating curve starts from."""
 
     FIXED = "fixed"  # the parameter ``curve_room``
-    HIGHEST = "highest"  # the highest target of the rooms that need heat
+    HIGHEST = "highest"  # each room its own target; the room with the highest flow decides
     AVERAGE = "average"  # the mean target of the rooms that need heat
 
 
@@ -79,7 +79,7 @@ PARAMS: Final[dict[str, ParamSpec]] = {
     "curve_slope": ParamSpec(1.2, 0.2, 3.0, 0.1, "K/K"),  # K flow per K outdoor below the room
     # radiator exponent: bends the curve; 1: straight, ~1.1 floor heating, 1.3 radiators
     "curve_exponent": ParamSpec(1.3, 1.0, 1.6, 0.05, ""),
-    "gain": ParamSpec(10.0, 0.0, 30.0, 0.5, "K/K"),  # K flow per K demand of the neediest room
+    "gain": ParamSpec(10.0, 0.0, 30.0, 0.5, "K/K"),  # K flow per K demand of the deciding room
     "rise_lead": ParamSpec(0.0, 0.0, 180.0, 5.0, "min"),  # before a planned rise; 0: off
     # active control (see .command): when heating is released and how long it stays
     "demand_min": ParamSpec(0.0, 0.0, 3.0, 0.1, "K"),  # summed demand; 0: Better Thermostat
@@ -180,13 +180,8 @@ class UpcomingRise:
 class RoomTargets:
     """Targets of the rooms that need heat, for the heating curve (None: unknown)."""
 
-    highest: float | None = None
+    highest: float | None = None  # of the room that decides, see :func:`_by_flow`
     average: float | None = None
-
-    @classmethod
-    def of(cls, targets: Iterable[float | None]) -> RoomTargets:
-        known = [target for target in targets if target is not None]
-        return cls(max(known), round(fmean(known), 1)) if known else cls()
 
 
 @dataclass(frozen=True, slots=True)
@@ -195,7 +190,7 @@ class FlowParts:
 
     base: float  # heating curve with an outdoor temperature, else the base value
     outdoor: float | None
-    bonus: float  # gain x demand of the neediest room
+    bonus: float  # gain x demand of the deciding room
     low: float  # limits applied
     high: float
     flow: float  # within the limits, rounded to half degrees
@@ -223,7 +218,7 @@ def flow_parts(
     flowset_max: float | None = None,
     targets: RoomTargets = RoomTargets(),
 ) -> FlowParts:
-    """The flow for a demand (K of the neediest room): base or heating curve plus gain x
+    """The flow for a demand (K of the deciding room): base or heating curve plus gain x
     demand, within [flow_min, min(flow_max, d.71)], rounded to half degrees. The card
     computes its preview with the same formula (vectors in the contract file)."""
     # d.71 wins over flow_min: never propose more than the boiler allows
@@ -242,10 +237,12 @@ class Proposal:
 
     reason: Reason
     flow: float | None = None  # °C; None: block heating (or no proposal)
-    rooms: tuple[str, ...] = ()  # driving rooms, neediest first
-    kelvin: float = 0.0  # demand of the neediest room
+    rooms: tuple[str, ...] = ()  # driving rooms, the deciding one first
+    kelvin: float = 0.0  # demand of the deciding room
     total: float = 0.0  # summed demand of the driving rooms
     parts: FlowParts | None = None
+    # target and demand of each of ``rooms``: with other parameters another room may decide
+    needs: tuple[tuple[float | None, float], ...] = ()
 
     @property
     def request(self) -> bool:
@@ -261,6 +258,7 @@ class Proposal:
             "kelvin": round(self.kelvin, 2),
             "total": round(self.total, 2),
             "parts": self.parts.as_dict() if self.parts else None,
+            "needs": [[target, round(kelvin, 2)] for target, kelvin in self.needs],
         }
 
 
@@ -301,7 +299,7 @@ def base_flow(params: FlowParams, outdoor: float | None, room: float) -> float:
 
 def proposal(
     needs: Iterable[RoomNeed],
-    rise: UpcomingRise | None,
+    rises: Iterable[UpcomingRise],
     now: datetime,
     *,
     active: bool,
@@ -316,27 +314,44 @@ def proposal(
     driving = {n.entity_id: max(0.0, n.kelvin) for n in needs if n.needed and n.online}
     targets = {n.entity_id: n.target for n in needs}
     offline = {n.entity_id for n in needs if not n.online}
-    reason = Reason.DEMAND
-    if (
-        active
-        and rise is not None
-        and params.rise_lead > 0
-        and rise.kelvin > 0
-        and rise.entity_id not in offline
-        and timedelta(0) <= rise.at - now <= timedelta(minutes=params.rise_lead)
-    ):
-        if not driving:
-            reason = Reason.RISE
+    reason = Reason.DEMAND if driving else Reason.RISE
+    for rise in rises if active and params.rise_lead > 0 else ():
+        if (
+            rise.kelvin <= 0
+            or rise.entity_id in offline
+            or not timedelta(0) <= rise.at - now <= timedelta(minutes=params.rise_lead)
+        ):
+            continue
         driving[rise.entity_id] = max(driving.get(rise.entity_id, 0.0), rise.kelvin)
         if rise.target is not None:
             targets[rise.entity_id] = rise.target
     if not driving:
         return Proposal(Reason.NO_DEMAND)
-    rooms = tuple(sorted(driving, key=lambda room: (-driving[room], room)))
+    rooms = _by_flow(driving, targets, outdoor, params)
     kelvin = driving[rooms[0]]
-    of = RoomTargets.of(targets.get(room) for room in rooms)
+    known = [target for room in rooms if (target := targets.get(room)) is not None]
+    of = RoomTargets(targets.get(rooms[0]), round(fmean(known), 1) if known else None)
     parts = flow_parts(params, outdoor, kelvin, flowset_max, of)
-    return Proposal(reason, parts.flow, rooms, kelvin, sum(driving.values()), parts)
+    pairs = tuple((targets.get(room), driving[room]) for room in rooms)
+    return Proposal(reason, parts.flow, rooms, kelvin, sum(driving.values()), parts, pairs)
+
+
+def _by_flow(
+    driving: Mapping[str, float],
+    targets: Mapping[str, float | None],
+    outdoor: float | None,
+    params: FlowParams,
+) -> tuple[str, ...]:
+    """The driving rooms by the flow each needs (before the limits), highest first. With one
+    room temperature for all of them (fixed, average) that is the order of the demand."""
+
+    def flow(room: str) -> float:
+        if params.curve_reference is not Reference.HIGHEST:
+            return driving[room]
+        reference = room_reference(params, RoomTargets(highest=targets.get(room)))
+        return base_flow(params, outdoor, reference) + params.gain * driving[room]
+
+    return tuple(sorted(driving, key=lambda room: (-flow(room), -driving[room], room)))
 
 
 def knob_limit(flow_desired: float | None, external_min: float | None) -> float | None:

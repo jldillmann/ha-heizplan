@@ -6,7 +6,7 @@
 
 import { css, html, LitElement, nothing, type PropertyValues, type TemplateResult } from "lit";
 import { live } from "lit/directives/live.js";
-import { draftParams, flowContext, FORMULA_KEYS, roomReference } from "./heat-flow";
+import { draftParams, flowNow, FORMULA_KEYS, roomReference } from "./heat-flow";
 import {
   CONTROL_HELP,
   draftProblem,
@@ -261,11 +261,13 @@ export class HeizplanFlowForm extends LitElement {
     source: HeatSource,
     edited: HeatSourceParams,
   ): TemplateResult {
-    const context = flowContext(source);
+    const params = { ...edited, curve_reference: reference };
+    const context = flowNow(source, params);
     const target = reference === "fixed" ? null : (context.targets?.[reference] ?? null);
-    const room = roomReference({ ...edited, curve_reference: reference }, context);
+    const room = roomReference(params, context);
     const help =
-      inactiveHelp("curve_reference", source.outdoor) ?? referenceHelp(reference, target, room);
+      inactiveHelp("curve_reference", source.outdoor) ??
+      referenceHelp(reference, target, room, context.demand !== null);
     const saved = source.params.curve_reference;
     const was = reference === saved ? null : REFERENCE_LABELS[saved];
     return html`<label class="choice ${was === null ? "" : "changed"}">

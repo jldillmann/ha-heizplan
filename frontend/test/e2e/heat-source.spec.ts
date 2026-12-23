@@ -465,7 +465,7 @@ test("the room temperature of the heating curve is chosen", async ({ page }) => 
   await choice.selectOption("average");
   await expect(form.getByText("Zurzeit 19,5 °C.")).toBeVisible();
   await expect(form.locator("label.changed")).toContainText(
-    "bisher Höchste Solltemperatur der heizenden Räume",
+    "bisher Solltemperatur jedes Raums für sich",
   );
   await expect(preview.locator("path.psaved")).toHaveCount(1);
   await expect(form.getByRole("status")).toHaveText("Jetzt: 50,0 → 49,0 °C");

@@ -421,3 +421,25 @@ def test_a_limit_is_named_when_it_decides() -> None:
     burning = replace(IDLE, flow=58.0, flame=True, burning_for=60.0, flow_cap=52.3)
     cmd = run(replace(DEMAND, flow=45.0), burning, after=60)
     assert (cmd.flow, cmd.adjusted) == (52.0, "limit")
+
+
+def test_a_planned_rise_that_came_shortens_the_block() -> None:
+    """Without early heating the demand comes after the rise, as normal demand."""
+
+    def blocked() -> tuple[Run, float]:
+        run = Run()
+        run(DEMAND)
+        run.ends(after=30 * 60)
+        return run, run.now
+
+    run, since = blocked()
+    risen = replace(IDLE, rose_at=since + 60)
+    assert run(DEMAND, risen, after=DWELL - 1).why is Why.DWELL
+    assert run(DEMAND, risen, after=1).status is Status.HEATING
+    # Better Thermostat reports the demand late: the rise may be just before the block
+    run, since = blocked()
+    just_before = replace(IDLE, rose_at=since - DEMAND_GAP / 2)
+    assert run(DEMAND, just_before, after=DWELL).status is Status.HEATING
+    run, since = blocked()
+    earlier = replace(IDLE, rose_at=since - DEMAND_GAP - 60)  # that rise was heated already
+    assert run(DEMAND, earlier, after=DWELL).why is Why.BLOCK_MIN

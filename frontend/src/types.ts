@@ -214,14 +214,16 @@ export interface HeatSourceProposal {
   reason: ProposalReason;
   request: boolean;
   flow: number | null;
-  /** driving rooms (climate entity ids), neediest first */
+  /** driving rooms (climate entity ids), the deciding one first */
   rooms: string[];
-  /** demand of the neediest room in K */
+  /** demand of the deciding room in K */
   kelvin: number;
   /** summed demand of all heated rooms in K */
   total: number;
   /** null without demand */
   parts: HeatSourceFlowParts | null;
+  /** [target, demand in K] of each of `rooms`; missing before 1.3.3 */
+  needs: [number | null, number][];
 }
 
 /** `logic.FlowParts`: how the flow comes about */
@@ -229,14 +231,14 @@ export interface HeatSourceFlowParts {
   /** heating curve with an outdoor temperature, else the base value */
   base: number;
   outdoor: number | null;
-  /** gain x demand of the neediest room */
+  /** gain x demand of the deciding room */
   bonus: number;
   low: number;
   high: number;
   flow: number;
   /** room temperature the heating curve starts from; missing before 1.3.1 (20 °C) */
   room: number;
-  /** target of the rooms that need heat: highest and mean; null: unknown */
+  /** target of the deciding room and mean of the rooms that need heat; null: unknown */
   highest: number | null;
   average: number | null;
 }
@@ -601,6 +603,7 @@ export const HEAT_SOURCE_PROPOSAL_KEYS = [
   "kelvin",
   "total",
   "parts",
+  "needs",
 ] as const satisfies readonly (keyof HeatSourceProposal)[];
 export const HEAT_SOURCE_PARTS_KEYS = [
   "base",
