@@ -7,6 +7,8 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 
 ## [Unreleased]
 
+## [1.3.4] – 2026-12-23
+
 ### Behoben
 
 - Modulation: Kurz nach dem Start und beim Ausgehen des Brenners zeigte Heizplan oft fälschlich 100 %, weil die Therme diesen Wert bei ausgeschaltetem Brenner meldet. Jetzt zählt nur noch ein Wert, vor und nach dem der Brenner gemeldet brannte. Bis dahin ist die Modulation unbekannt. Außerdem liest Heizplan sie gleich nach dem Start und danach jede Minute statt alle 5 Minuten.
@@ -688,7 +690,8 @@ Erste Vorabversion zum Testen in einer echten Installation (Neueinrichtung, kein
 - Diagnose-Test fand seinen Snapshot je nach Ladereihenfolge der pytest-Plugins
   nicht.
 
-[Unreleased]: https://github.com/jldillmann/ha-heizplan/compare/v1.3.3...HEAD
+[Unreleased]: https://github.com/jldillmann/ha-heizplan/compare/v1.3.4...HEAD
+[1.3.4]: https://github.com/jldillmann/ha-heizplan/releases/tag/v1.3.4
 [1.3.3]: https://github.com/jldillmann/ha-heizplan/releases/tag/v1.3.3
 [1.3.2]: https://github.com/jldillmann/ha-heizplan/releases/tag/v1.3.2
 [1.3.1]: https://github.com/jldillmann/ha-heizplan/releases/tag/v1.3.1
