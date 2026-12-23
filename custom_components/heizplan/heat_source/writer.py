@@ -67,10 +67,15 @@ class BoilerWriter:
         self._proposal: Proposal | None = None
         self._params: FlowParams | None = None
         self._offline_since: dict[str, float] = {}
+        self._rose_at: float | None = None  # last planned rise
         self._heard_at: float | None = None  # last value from the heat source
         self._log: deque[dict[str, Any]] = deque(maxlen=LOG_KEPT)
         reader.own_setmode = self._own_setmode
         reader.on_message = self.heard
+
+    def rose(self, ago: timedelta) -> None:
+        """A planned rise of a target temperature came ``ago``."""
+        self._rose_at = self._now() - ago.total_seconds()
 
     def _now(self) -> float:
         return self._owner.hass.loop.time()
@@ -155,6 +160,7 @@ class BoilerWriter:
             burning_for=reader.burning_for(),
             flow_cap=flow_limit(params, float(flowset) if flowset is not None else None),
             uncertain=bool(self._offline_since),
+            rose_at=self._rose_at,
         )
 
     def _hold(
@@ -207,7 +213,7 @@ class BoilerWriter:
             return None if value is None else round(now - value, 1)
 
         state = asdict(self.state)
-        times = ("raised_at", "fell_at", "silent_since", "sent_at", "fault_until")
+        times = ("raised_at", "fell_at", "ended_at", "silent_since", "sent_at", "fault_until")
         for key in state:
             if key in times or key.endswith("_since"):
                 state[key] = ago(state[key])

@@ -37,11 +37,13 @@ from custom_components.heizplan.heat_source.logic import (
     Proposal,
     Recommendation,
     Reference,
+    RoomNeed,
     RoomTargets,
     SetModeSeen,
     flow_parts,
 )
 from custom_components.heizplan.heat_source.logic import Reason as HsReason
+from custom_components.heizplan.heat_source.logic import proposal as logic_proposal
 from custom_components.heizplan.models import (
     Absence,
     AwaySource,
@@ -192,6 +194,41 @@ def _flow_vectors() -> list[dict[str, Any]]:
     ]
 
 
+DECIDING_CASES: list[dict[str, Any]] = [
+    {"params": {**params, "gain": gain}, "outdoor": outdoor, "needs": needs}
+    for params in ({}, {"curve_reference": "average"}, {"curve_reference": "fixed"})
+    for gain in (0.0, 5.0, 10.0)
+    for outdoor in (None, 5.0)
+    for needs in (
+        [[22.0, 0.3], [17.0, 2.0]],
+        [[22.0, 1.2], [17.0, 2.0]],
+        [[None, 0.5], [28.0, 0.1]],
+    )
+]
+
+
+def _deciding_vectors() -> list[dict[str, Any]]:
+    """Which room decides, and the flow (``logic.proposal``): the card's preview must agree."""
+    vectors = []
+    for case in DECIDING_CASES:
+        needs = [
+            RoomNeed(f"climate.{i}", kelvin, True, target=target)
+            for i, (target, kelvin) in enumerate(case["needs"])
+        ]
+        found = logic_proposal(
+            needs,
+            (),
+            NOW,
+            active=True,
+            outdoor=case["outdoor"],
+            params=FlowParams.from_dict(case["params"]),
+        )
+        assert found.parts is not None
+        expected = {"kelvin": found.kelvin, "room": found.parts.room, "flow": found.flow}
+        vectors.append({**case, "average": found.parts.targets.average, "expected": expected})
+    return vectors
+
+
 def _heat_source_contract() -> dict[str, Any]:
     """Keys of the heat source block (``CardState.heat_source``) and its parts."""
     parts = flow_parts(FlowParams(), 3.0, 1.0)
@@ -217,6 +254,7 @@ def _heat_source_contract() -> dict[str, Any]:
         "heat_source_parts": _keys(snapshot["proposal"]["parts"]),
         "heat_source_control": _keys(snapshot["control"]),
         "flow_vectors": _flow_vectors(),
+        "deciding_vectors": _deciding_vectors(),
         "heat_source_foreign": _keys(snapshot["foreign"]),
         "heat_source_stats": _keys(snapshot["stats"]),
         "heat_source_params": _keys(snapshot["params"]),

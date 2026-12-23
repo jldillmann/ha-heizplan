@@ -227,7 +227,7 @@ export const PARAM_LABELS: Record<keyof HeatSourceParams, string> = {
 
 /** The choices of the room temperature, in the order offered. */
 export const REFERENCE_LABELS: Record<CurveReference, string> = {
-  highest: "Höchste Solltemperatur der heizenden Räume",
+  highest: "Solltemperatur jedes Raums für sich",
   average: "Mittlere Solltemperatur der heizenden Räume",
   fixed: "Feste Raumtemperatur",
 };
@@ -240,10 +240,11 @@ export function referenceHelp(
   reference: CurveReference,
   target: number | null,
   room: number,
+  heats: boolean,
 ): string {
   const degrees = withUnit(room, "°C");
   if (reference !== "fixed" && target === null)
-    return `Zurzeit heizt kein Raum – die Vorschau rechnet mit ${degrees}.`;
+    return `Zurzeit ${heats ? "keine Solltemperatur bekannt" : "heizt kein Raum"} – die Vorschau rechnet mit ${degrees}.`;
   if (target === null || target === room) return `Zurzeit ${degrees}.`;
   const bound = target > room ? "höchstens" : "mindestens";
   return `Zurzeit ${withUnit(target, "°C")}, gerechnet wird mit ${bound} ${degrees}.`;
@@ -251,6 +252,8 @@ export function referenceHelp(
 
 /** Help texts of the parameters of the formula. */
 export const FORMULA_HELP: Partial<Record<keyof HeatSourceParams, string>> = {
+  curve_slope:
+    "Richtwerte zum Start: gut gedämmt 0,8 bis 1,0, teilsaniert 1,2, unsaniert 1,4 bis 1,5.",
   curve_exponent: "1,3 für Heizkörper, 1,1 für Fußbodenheizung, 1,0 = Gerade.",
 };
 
@@ -392,12 +395,12 @@ export const INFO = {
   ],
   curve: [
     "Heizkurve",
-    "Je kälter es draußen ist, desto höher ist der Ausgangswert des Vorlaufs; die Steigung legt fest, wie stark. Gerechnet wird ab der Raumtemperatur: der höchsten oder mittleren Solltemperatur der heizenden Räume oder einer festen (wählbar in den Vorlauf-Parametern). Heizkörper brauchen bei mildem Wetter etwas mehr, als eine Gerade ergibt; dafür sorgt die Krümmung.",
+    "Je kälter es draußen ist, desto höher ist der Ausgangswert des Vorlaufs; die Steigung legt fest, wie stark. Gerechnet wird ab der Raumtemperatur: der Solltemperatur des Raums, der den höchsten Vorlauf braucht, der mittleren aller heizenden Räume oder einer festen (wählbar in den Vorlauf-Parametern). Heizkörper brauchen bei mildem Wetter etwas mehr, als eine Gerade ergibt; dafür sorgt die Krümmung.",
   ],
   base: ["Grundwert", "Ohne Außentemperatur beginnt die Rechnung mit diesem festen Vorlauf."],
   bonus: [
     "Zuschlag",
-    "Je weiter der Raum mit dem größten Bedarf unter seinem Ziel liegt, desto mehr wird aufgeschlagen.",
+    "Je weiter der maßgebliche Raum unter seinem Ziel liegt, desto mehr wird aufgeschlagen.",
   ],
   limits: [
     "Grenzen",

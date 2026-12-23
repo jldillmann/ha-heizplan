@@ -6,6 +6,7 @@ import {
   flowCurve,
   flowParts,
   flowSteps,
+  flowNow,
   listedDemands,
   noDemandText,
   previewStatus,
@@ -41,6 +42,20 @@ describe("flowParts", () => {
       targets: { highest: highest ?? null, average: average ?? null },
     });
     expect({ ...parts, base: r2(parts.base), bonus: r2(parts.bonus) }).toEqual(v.expected);
+  });
+
+  it.each(contract.deciding_vectors.map((v, i) => [i, v] as const))("deciding room %i", (_, v) => {
+    const params = { ...DEFAULTS, ...(v.params as Partial<HeatSourceParams>) };
+    const now = flowNow(
+      {
+        device: {},
+        outdoor: v.outdoor,
+        proposal: { flow: 1, needs: v.needs, parts: { average: v.average } },
+      } as unknown as HeatSource,
+      params,
+    );
+    const { room, flow } = flowParts(params, v.outdoor, now.demand ?? 0, now);
+    expect({ kelvin: now.demand, room, flow }).toEqual(v.expected);
   });
 
   it("takes the room temperature as chosen, within its bounds", () => {
@@ -250,6 +265,32 @@ describe("preview curves and texts", () => {
       "Jetzt unverändert 50,0 °C – begrenzt durch die Therme (d.71)",
     );
     expect(status({ flow_base: 45, gain: 0, flow_min: 55 })).toBe("Jetzt: 50,0 → 55,0 °C");
+  });
+
+  it("lets another room decide when the parameters change", () => {
+    // 5 °C outside: the bedroom lacks 2 K, the bathroom 0.3 K at a higher target
+    const two = {
+      outdoor: 5,
+      device: {},
+      params: { ...DEFAULTS },
+      proposal: {
+        flow: 55,
+        kelvin: 2,
+        parts: { highest: 17, average: 19.5 },
+        needs: [
+          [17, 2],
+          [22, 0.3],
+        ],
+      },
+    } as unknown as HeatSource;
+    expect(flowNow(two, two.params)).toMatchObject({ demand: 2, targets: { highest: 17 } });
+    const flat = { ...DEFAULTS, gain: 0 };
+    expect(flowNow(two, flat)).toMatchObject({ demand: 0.3, targets: { highest: 22 } });
+    expect(previewStatus(two, flat, true)).toBe("Jetzt: 55,0 → 45,5 °C");
+    // a backend before 1.3.3 knows the deciding room only
+    const known = { ...two.proposal, needs: undefined };
+    const old = { ...two, proposal: known } as unknown as HeatSource;
+    expect(flowNow(old, flat)).toMatchObject({ demand: 2, targets: { highest: 17 } });
   });
 
   it("is silent without a change and names missing demand", () => {

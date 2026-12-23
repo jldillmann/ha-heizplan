@@ -40,6 +40,7 @@ const proposal = (
   flow,
   request: flow !== null,
   rooms: [],
+  needs: [],
   kelvin: 0,
   total: 0,
   parts: null,
@@ -308,15 +309,18 @@ describe("flow parameter form", () => {
   });
 
   it("says what the room temperature calculates with", () => {
-    expect(referenceHelp("highest", 22, 22)).toBe("Zurzeit 22,0 °C.");
-    expect(referenceHelp("fixed", null, 21)).toBe("Zurzeit 21,0 °C.");
-    expect(referenceHelp("average", null, 20)).toBe(
+    expect(referenceHelp("highest", 22, 22, true)).toBe("Zurzeit 22,0 °C.");
+    expect(referenceHelp("fixed", null, 21, true)).toBe("Zurzeit 21,0 °C.");
+    expect(referenceHelp("average", null, 20, false)).toBe(
       "Zurzeit heizt kein Raum – die Vorschau rechnet mit 20,0 °C.",
     );
-    expect(referenceHelp("highest", 28, 25)).toBe(
+    expect(referenceHelp("average", null, 20, true)).toBe(
+      "Zurzeit keine Solltemperatur bekannt – die Vorschau rechnet mit 20,0 °C.",
+    );
+    expect(referenceHelp("highest", 28, 25, true)).toBe(
       "Zurzeit 28,0 °C, gerechnet wird mit höchstens 25,0 °C.",
     );
-    expect(referenceHelp("highest", 12, 15)).toBe(
+    expect(referenceHelp("highest", 12, 15, true)).toBe(
       "Zurzeit 12,0 °C, gerechnet wird mit mindestens 15,0 °C.",
     );
   });

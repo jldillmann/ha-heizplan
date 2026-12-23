@@ -33,12 +33,13 @@ from custom_components.heizplan.const import (
     STORAGE_MINOR_VERSION,
     STORAGE_VERSION,
 )
+from custom_components.heizplan.heat_source.control import OUTDOOR_KEPT
 from custom_components.heizplan.heat_source.ebusd import parse
 from custom_components.heizplan.heat_source.logic import HeatSourceMode, Reason
 from custom_components.heizplan.heat_source.writer import WriteFailure
 from custom_components.heizplan.logbook import describe
 
-from .conftest import DEFAULT_PLAN, WOHNZIMMER, set_climate
+from .conftest import BAD, DEFAULT_PLAN, WOHNZIMMER, set_climate
 
 SETUP = {
     "adapter": "ebusd",
@@ -89,13 +90,16 @@ def sensor_id(hass: HomeAssistant, domain: str, key: str) -> str:
 
 
 async def setup_with_heat_source(
-    hass: HomeAssistant, hass_storage: dict[str, Any], mode: str = "observe"
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    mode: str = "observe",
+    rooms: tuple[str, ...] = (WOHNZIMMER,),
 ) -> MockConfigEntry:
     hass_storage[STORAGE_KEY] = {
         "version": STORAGE_VERSION,
         "minor_version": STORAGE_MINOR_VERSION,
         "key": STORAGE_KEY,
-        "data": {"rooms": {WOHNZIMMER: DEFAULT_PLAN}, "order": []},
+        "data": {"rooms": dict.fromkeys(rooms, DEFAULT_PLAN), "order": list(rooms)},
     }
     entry = MockConfigEntry(
         domain=DOMAIN,
@@ -555,6 +559,74 @@ async def test_rise_enters_the_lead_time_on_its_own(
     assert control.proposal.rooms == (WOHNZIMMER,)
     # what the room lacks (21 - 20.5 °C), not the size of the step (17 -> 21 °C)
     assert control.proposal.kelvin == pytest.approx(0.5)
+    # and when it has come, the control knows (it shortens the block time)
+    assert control.writer._rose_at is None
+    freezer.move_to("2026-12-10T06:00:01+01:00")
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert control.writer._rose_at == pytest.approx(hass.loop.time() - 1, abs=1)
+
+
+@pytest.mark.parametrize("why", ["warm enough", "master switch off"])
+@pytest.mark.usefixtures("frozen", "climate_calls")
+async def test_a_rise_that_brings_no_demand_is_not_noted(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    mqtt_mock: MqttMockHAClient,
+    freezer: FrozenDateTimeFactory,
+    why: str,
+) -> None:
+    warm = why == "warm enough"
+    set_climate(
+        hass,
+        WOHNZIMMER,
+        current_temperature=22.0 if warm else 18.0,
+        hvac_action="idle",
+        bt_preset_temperatures={"sleep": 17.0},
+    )
+    entry = await setup_with_heat_source(hass, hass_storage)
+    control = entry.runtime_data.heat_source
+    assert control is not None
+    assert entry.runtime_data.scheduler.next_rise is not None
+    if not warm:
+        await entry.runtime_data.async_set_active(False)
+        await hass.async_block_till_done()
+    freezer.move_to("2026-12-10T06:00:01+01:00")
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert control.writer._rose_at is None
+
+
+@pytest.mark.parametrize("rooms", [(WOHNZIMMER, BAD), (BAD, WOHNZIMMER)])
+@pytest.mark.usefixtures("frozen", "climate_calls")
+async def test_a_warm_room_does_not_hide_another_that_rises_at_the_same_time(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    mqtt_mock: MqttMockHAClient,
+    freezer: FrozenDateTimeFactory,
+    rooms: tuple[str, ...],
+) -> None:
+    set_climate(
+        hass,
+        WOHNZIMMER,
+        current_temperature=22.0,
+        hvac_action="idle",
+        bt_preset_temperatures={"sleep": 17.0},
+    )
+    set_climate(
+        hass,
+        BAD,
+        current_temperature=18.0,
+        hvac_action="idle",
+        bt_preset_temperatures={"sleep": 17.0},
+    )
+    entry = await setup_with_heat_source(hass, hass_storage, rooms=rooms)
+    control = entry.runtime_data.heat_source
+    assert control is not None
+    freezer.move_to("2026-12-10T06:00:01+01:00")
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert control.writer._rose_at is not None
 
 
 def gated_subscribe(control: Any) -> tuple[asyncio.Event, Any]:
@@ -727,6 +799,47 @@ async def test_outdoor_temperature_moves_the_heating_curve(
     hass.states.async_set("sensor.aussen", "-10.0", {"unit_of_measurement": "°C"})
     await hass.async_block_till_done()
     assert control.proposal.flow == 50.0  # follows the sensor without other changes
+
+
+@pytest.mark.usefixtures("frozen", "climate_calls")
+async def test_a_failing_outdoor_sensor_keeps_the_last_value_for_hours(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    mqtt_mock: MqttMockHAClient,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    hass.states.async_set("sensor.aussen", "-10.0", {"unit_of_measurement": "°C"})
+    set_climate(hass, WOHNZIMMER, current_temperature=20.0, hvac_action="heating")
+    entry = await setup_with_heat_source(hass, hass_storage)
+    control = entry.runtime_data.heat_source
+    assert control is not None
+    await hass.services.async_call(
+        DOMAIN, "set_settings", {"values": {"outdoor_sensor": "sensor.aussen"}}, blocking=True
+    )
+    await hass.async_block_till_done()
+
+    def outdoor() -> float | None:
+        assert control.proposal is not None
+        assert control.proposal.parts is not None
+        assert control.snapshot().outdoor == control.proposal.parts.outdoor
+        return control.proposal.parts.outdoor
+
+    assert outdoor() == -10.0
+    hass.states.async_set("sensor.aussen", "unavailable")
+    await hass.async_block_till_done()
+    assert outdoor() == -10.0
+    freezer.tick(OUTDOOR_KEPT)
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert outdoor() is None  # too old: the base value, without waiting for another change
+    hass.states.async_set("sensor.aussen", "-8.0", {"unit_of_measurement": "°C"})
+    await hass.async_block_till_done()
+    assert outdoor() == -8.0
+    await hass.services.async_call(
+        DOMAIN, "set_settings", {"values": {"outdoor_sensor": ""}}, blocking=True
+    )
+    await hass.async_block_till_done()
+    assert outdoor() is None  # not wanted any more: at once
 
 
 @pytest.mark.usefixtures("frozen", "climate_calls")

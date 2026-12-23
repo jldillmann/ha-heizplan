@@ -7,6 +7,17 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 
 ## [Unreleased]
 
+### Geändert
+
+- Heizkurve: Heizplan rechnet jeden Raum mit seiner eigenen Solltemperatur und seinem eigenen Bedarf und nimmt den höchsten Vorlauf. Bisher konnten das höchste Soll (zum Beispiel Bad) und der größte Bedarf (zum Beispiel Schlafzimmer) aus zwei Räumen zusammenkommen, der Vorlauf war dann zu hoch.
+- Die Karte nennt Richtwerte für die Steigung.
+
+### Behoben
+
+- Fällt der Außentemperatursensor aus, rechnet Heizplan noch 6 Stunden mit dem letzten Wert. Bisher sprang der Vorlauf sofort auf den Grundwert, bei Frost viel zu niedrig.
+- Ein geplanter Anstieg verkürzt die Mindest-Sperrzeit auch ohne eingeschaltetes Vorheizen. Morgens konnte es sonst bis zu 20 Minuten dauern, bis die Therme heizte.
+- Steigen mehrere Räume zur selben Zeit, berücksichtigt das Vorheizen alle diese Räume. Bisher zählte nur der erste, war er schon warm, entfiel das Vorheizen.
+
 ## [1.3.2] – 2026-12-23
 
 ### Hinzugefügt
