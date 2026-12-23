@@ -7,6 +7,10 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 
 ## [Unreleased]
 
+### Behoben
+
+- Modulation: Kurz nach dem Start und beim Ausgehen des Brenners zeigte Heizplan oft fälschlich 100 %, weil die Therme diesen Wert bei ausgeschaltetem Brenner meldet. Jetzt zählt nur noch ein Wert, der sicher bei brennendem Brenner gelesen wurde. Bis dahin ist die Modulation unbekannt. Außerdem liest Heizplan sie gleich nach dem Start und danach jede Minute statt alle 5 Minuten.
+
 ## [1.3.3] – 2026-12-23
 
 ### Geändert

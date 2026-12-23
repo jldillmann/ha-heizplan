@@ -25,6 +25,10 @@ class HeatSourceAdapter(Protocol):
         """What to ask for how often."""
 
     @property
+    def at_start(self) -> tuple[str, ...]:
+        """What to ask for right when the burner starts (values that mean nothing before)."""
+
+    @property
     def live(self) -> Mapping[str, timedelta]:
         """Live values and how long they hold (others: parameters and counters)."""
 
