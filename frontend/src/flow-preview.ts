@@ -454,7 +454,7 @@ export class HeizplanFlowPreview extends LitElement {
       <div class="status ${this.problem ? "problem" : ""}" role="status">
         ${this.problem ?? previewStatus(source, edited, this.changed)}
       </div>
-      <div class="note">K = so viel Grad fehlen dem Raum mit dem größten Bedarf.</div>`;
+      <div class="note">K = so viel Grad fehlen dem maßgeblichen Raum bis zum Ziel.</div>`;
   }
 
   /** The values of the tooltip: each demand, then the saved one for the current demand. */

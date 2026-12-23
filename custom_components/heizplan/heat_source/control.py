@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import datetime, timedelta
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, Final
 
@@ -55,6 +55,8 @@ if TYPE_CHECKING:
 SUBENTRY_TYPE: Final = "heat_source"
 # new values are told to the listeners at most this often
 NOTIFY_DELAY: Final = timedelta(seconds=30)
+# how long the last outdoor temperature counts when its source fails
+OUTDOOR_KEPT: Final = timedelta(hours=6)
 # looking for the adapter's device (MQTT discovery may come later): at most this often,
 # once per history sample (every 2 min)
 LINK_ATTEMPTS: Final = 10
@@ -154,6 +156,9 @@ class HeatSourceControl(ComponentBase):
         self._notify_timer = self.timer(lambda _now: self._notify())
         self._unsub_outdoor: CALLBACK_TYPE | None = None
         self._outdoor_sensor = ""
+        self._outdoor: tuple[float, datetime] | None = None  # last value and when
+        self._outdoor_timer = self.timer(lambda _now: self._recompute())
+        self._planned_rise: datetime | None = None
         self.proposal: Proposal | None = None
         self.mqtt_missing = False
         self._link_attempts = 0  # LINK_ATTEMPTS: linked, or given up
@@ -195,10 +200,31 @@ class HeatSourceControl(ComponentBase):
             self._unsub_outdoor()
             self._unsub_outdoor = None
         self._outdoor_sensor = sensor
+        self._outdoor = None
         if sensor:
             self._unsub_outdoor = async_track_state_change_event(
                 self.hass, sensor, self._on_outdoor_changed
             )
+
+    def _read_outdoor(self, now: datetime) -> float | None:
+        """Outdoor temperature. If its source fails, the last value for ``OUTDOOR_KEPT``:
+        falling back to the base value at once would mean cool water in the cold."""
+        value = outdoor_temperature(self.hass, self.coordinator.data.settings)
+        self._outdoor_timer.cancel()
+        if value is not None:
+            self._outdoor = (value, now)
+        elif self._outdoor is not None:
+            if now < (until := self._outdoor[1] + OUTDOOR_KEPT):
+                self._outdoor_timer.at(until)
+            else:
+                self._outdoor = None
+        return self._outdoor[0] if self._outdoor is not None else None
+
+    def _note_rise(self, planned: datetime | None, now: datetime) -> None:
+        """Tell the writer when a planned rise has come: it shortens the block time."""
+        if (before := self._planned_rise) is not None and before != planned and before <= now:
+            self.writer.rose(now - before)
+        self._planned_rise = planned
 
     @callback
     def _on_outdoor_changed(self, _event: Event[EventStateChangedData]) -> None:
@@ -306,6 +332,8 @@ class HeatSourceControl(ComponentBase):
         self._recompute()
 
     def _recompute(self) -> None:
+        now = dt_util.utcnow()
+        outdoor = self._read_outdoor(now)
         if self.mode is HeatSourceMode.OFF:
             proposal = None
             self._rise_timer.cancel()
@@ -326,7 +354,7 @@ class HeatSourceControl(ComponentBase):
                 lacks = rise.delta if current is None else rise.temperature - current
                 upcoming = UpcomingRise(rise.at, rise.entity_id, lacks, rise.temperature)
             flowset = self.reader.value("flowset_max")
-            now = dt_util.utcnow()
+            self._note_rise(rise.at if rise else None, now)
             # the proposal changes when the rise enters its lead time: recompute then
             lead_start = rise.at - timedelta(minutes=self.params.rise_lead) if rise else None
             if lead_start is not None and lead_start > now:
@@ -338,7 +366,7 @@ class HeatSourceControl(ComponentBase):
                 upcoming,
                 now,
                 active=coordinator.data.active,
-                outdoor=outdoor_temperature(self.hass, coordinator.data.settings),
+                outdoor=outdoor,
                 params=self.params,
                 flowset_max=float(flowset) if flowset is not None else None,
             )
@@ -407,7 +435,7 @@ class HeatSourceControl(ComponentBase):
             command=self.writer.command,
             sending=self.writer.sending,
             offline=tuple(self.writer.offline),
-            outdoor=outdoor_temperature(self.hass, self.coordinator.data.settings),
+            outdoor=self._outdoor[0] if self._outdoor is not None else None,
         )
 
 

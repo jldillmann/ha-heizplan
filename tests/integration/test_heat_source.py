@@ -33,6 +33,7 @@ from custom_components.heizplan.const import (
     STORAGE_MINOR_VERSION,
     STORAGE_VERSION,
 )
+from custom_components.heizplan.heat_source.control import OUTDOOR_KEPT
 from custom_components.heizplan.heat_source.ebusd import parse
 from custom_components.heizplan.heat_source.logic import HeatSourceMode, Reason
 from custom_components.heizplan.heat_source.writer import WriteFailure
@@ -555,6 +556,12 @@ async def test_rise_enters_the_lead_time_on_its_own(
     assert control.proposal.rooms == (WOHNZIMMER,)
     # what the room lacks (21 - 20.5 °C), not the size of the step (17 -> 21 °C)
     assert control.proposal.kelvin == pytest.approx(0.5)
+    # and when it has come, the control knows (it shortens the block time)
+    assert control.writer._rose_at is None
+    freezer.move_to("2026-12-10T06:00:01+01:00")
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert control.writer._rose_at == pytest.approx(hass.loop.time() - 1, abs=1)
 
 
 def gated_subscribe(control: Any) -> tuple[asyncio.Event, Any]:
@@ -727,6 +734,47 @@ async def test_outdoor_temperature_moves_the_heating_curve(
     hass.states.async_set("sensor.aussen", "-10.0", {"unit_of_measurement": "°C"})
     await hass.async_block_till_done()
     assert control.proposal.flow == 50.0  # follows the sensor without other changes
+
+
+@pytest.mark.usefixtures("frozen", "climate_calls")
+async def test_a_failing_outdoor_sensor_keeps_the_last_value_for_hours(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    mqtt_mock: MqttMockHAClient,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    hass.states.async_set("sensor.aussen", "-10.0", {"unit_of_measurement": "°C"})
+    set_climate(hass, WOHNZIMMER, current_temperature=20.0, hvac_action="heating")
+    entry = await setup_with_heat_source(hass, hass_storage)
+    control = entry.runtime_data.heat_source
+    assert control is not None
+    await hass.services.async_call(
+        DOMAIN, "set_settings", {"values": {"outdoor_sensor": "sensor.aussen"}}, blocking=True
+    )
+    await hass.async_block_till_done()
+
+    def outdoor() -> float | None:
+        assert control.proposal is not None
+        assert control.proposal.parts is not None
+        assert control.snapshot().outdoor == control.proposal.parts.outdoor
+        return control.proposal.parts.outdoor
+
+    assert outdoor() == -10.0
+    hass.states.async_set("sensor.aussen", "unavailable")
+    await hass.async_block_till_done()
+    assert outdoor() == -10.0
+    freezer.tick(OUTDOOR_KEPT)
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert outdoor() is None  # too old: the base value, without waiting for another change
+    hass.states.async_set("sensor.aussen", "-8.0", {"unit_of_measurement": "°C"})
+    await hass.async_block_till_done()
+    assert outdoor() == -8.0
+    await hass.services.async_call(
+        DOMAIN, "set_settings", {"values": {"outdoor_sensor": ""}}, blocking=True
+    )
+    await hass.async_block_till_done()
+    assert outdoor() is None  # not wanted any more: at once
 
 
 @pytest.mark.usefixtures("frozen", "climate_calls")

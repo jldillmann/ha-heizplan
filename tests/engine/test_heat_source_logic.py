@@ -108,6 +108,28 @@ def test_room_temperature_of_the_heating_curve() -> None:
     assert result(needs[1:2], rise, rise_lead=30)[0] == 24.0  # the coming target
 
 
+def test_the_room_with_the_highest_flow_decides() -> None:
+    """Target and demand of one room, not the highest of each from two rooms."""
+    needs = [
+        RoomNeed("climate.bad", 0.3, True, target=22.0),
+        RoomNeed("climate.schlafen", 2.0, True, target=17.0),
+    ]
+    found = propose(needs, outdoor=5.0)
+    assert found.parts is not None
+    assert (found.rooms[0], found.kelvin, found.parts.room) == ("climate.schlafen", 2.0, 17.0)
+    alone = propose(needs[1:], outdoor=5.0)
+    assert found.flow == alone.flow  # the bathroom needs less: it changes nothing
+    # a little more demand in the bathroom and its higher target decides
+    needs[0] = RoomNeed("climate.bad", 1.2, True, target=22.0)
+    found = propose(needs, outdoor=5.0)
+    assert found.parts is not None
+    assert (found.rooms[0], found.kelvin, found.parts.room) == ("climate.bad", 1.2, 22.0)
+    assert found.total == 3.2
+    # with one room temperature for all the neediest room decides
+    fixed = propose(needs, outdoor=5.0, params=FlowParams.from_dict({"curve_reference": "fixed"}))
+    assert fixed.rooms[0] == "climate.schlafen"
+
+
 def test_rise_within_lead_counts_as_demand() -> None:
     lead = FlowParams.from_dict({"rise_lead": 30})
     soon = UpcomingRise(NOW + timedelta(minutes=20), "climate.bad", 2.0)

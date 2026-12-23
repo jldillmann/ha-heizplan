@@ -85,6 +85,7 @@ class Inputs:
     burning_for: float | None = None  # s the current burner run lasts (None: no flame)
     flow_cap: float | None = None  # highest flow to send (flow_max, d.71)
     uncertain: bool = False  # a room is not reachable: "no demand" may be wrong
+    rose_at: float | None = None  # last planned rise of a target (monotonic seconds)
 
 
 @dataclass(frozen=True, slots=True)
@@ -227,7 +228,9 @@ def _phase(
         return Status.BLOCKED, Why.NO_DEMAND, False
     if state.phase == "block":
         held = now - since
-        wait = DWELL if proposal.reason is Reason.RISE else max(DWELL, params.block_min * 60)
+        # a planned rise, still to come or since the block began, shortens the block
+        rise = proposal.reason is Reason.RISE or (inp.rose_at is not None and inp.rose_at >= since)
+        wait = DWELL if rise else max(DWELL, params.block_min * 60)
         if held < wait:
             return Status.WAITING, (Why.DWELL if held < DWELL else Why.BLOCK_MIN), False
     return Status.HEATING, Why.DEMAND, True

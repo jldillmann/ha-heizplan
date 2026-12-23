@@ -71,7 +71,7 @@ function baseFlow(params: HeatSourceParams, outdoor: number | null, context: Flo
   return room + params.curve_slope * 30 * (Math.max(0, room - outdoor) / 30) ** (1 / exponent);
 }
 
-/** Base or heating curve plus gain x demand of the neediest room, before the limits. */
+/** Base or heating curve plus gain x demand of the deciding room, before the limits. */
 function rawFlow(
   params: HeatSourceParams,
   outdoor: number | null,

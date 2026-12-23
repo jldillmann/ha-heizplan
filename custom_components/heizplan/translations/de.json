@@ -665,7 +665,7 @@
         },
         "curve_reference": {
           "name": "Raumtemperatur der Heizkurve",
-          "description": "Von welcher Raumtemperatur die Heizkurve ausgeht: von der höchsten oder der mittleren Solltemperatur der Räume, die gerade Wärme brauchen (15 bis 25 °C), oder von einer festen Zahl."
+          "description": "Von welcher Raumtemperatur die Heizkurve ausgeht: von der Solltemperatur jedes Raums, der gerade Wärme braucht (der Raum mit dem höchsten Vorlauf entscheidet), von der mittleren dieser Räume oder von einer festen Zahl. Es zählen 15 bis 25 °C."
         },
         "curve_room": {
           "name": "Feste Raumtemperatur der Heizkurve",
@@ -892,7 +892,7 @@
     },
     "curve_reference": {
       "options": {
-        "highest": "Höchste Solltemperatur der heizenden Räume",
+        "highest": "Solltemperatur jedes Raums für sich",
         "average": "Mittlere Solltemperatur der heizenden Räume",
         "fixed": "Feste Raumtemperatur"
       }
@@ -939,7 +939,7 @@
             "flow_min": "Niedrigster Vorlauf, den Heizplan vorschlägt.",
             "flow_max": "Höchster Vorlauf, den Heizplan vorschlägt. Die Grenze der Therme (d.71) gilt zusätzlich.",
             "flow_base": "Vorlauf, auf den der Zuschlag je Kelvin Raumbedarf kommt. Gilt nur, wenn in den Einstellungen keine Außentemperatur gewählt ist.",
-            "curve_reference": "Von welcher Raumtemperatur die Heizkurve ausgeht: von der höchsten oder der mittleren Solltemperatur der Räume, die gerade Wärme brauchen (15 bis 25 °C), oder von einer festen Zahl.",
+            "curve_reference": "Von welcher Raumtemperatur die Heizkurve ausgeht: von der Solltemperatur jedes Raums, der gerade Wärme braucht (der Raum mit dem höchsten Vorlauf entscheidet), von der mittleren dieser Räume oder von einer festen Zahl. Es zählen 15 bis 25 °C.",
             "curve_room": "Gilt bei der Auswahl „Feste Raumtemperatur“ und solange keine Solltemperatur bekannt ist.",
             "curve_slope": "Je größer der Wert, desto wärmer wird das Wasser bei Kälte. Beispiel: Bei 20 °C Raumtemperatur und −10 °C draußen ergibt 1,2 einen Vorlauf von 56 °C (20 + 1,2 × 30), ohne Zuschlag.",
             "curve_exponent": "Heizkörper brauchen bei mildem Wetter etwas wärmeres Wasser, als eine Gerade ergibt. 1,3 passt zu Heizkörpern, 1,1 zu Fußbodenheizung, 1,0 ist eine Gerade.",
@@ -990,7 +990,7 @@
             "flow_min": "Niedrigster Vorlauf, den Heizplan vorschlägt.",
             "flow_max": "Höchster Vorlauf, den Heizplan vorschlägt. Die Grenze der Therme (d.71) gilt zusätzlich.",
             "flow_base": "Vorlauf, auf den der Zuschlag je Kelvin Raumbedarf kommt. Gilt nur, wenn in den Einstellungen keine Außentemperatur gewählt ist.",
-            "curve_reference": "Von welcher Raumtemperatur die Heizkurve ausgeht: von der höchsten oder der mittleren Solltemperatur der Räume, die gerade Wärme brauchen (15 bis 25 °C), oder von einer festen Zahl.",
+            "curve_reference": "Von welcher Raumtemperatur die Heizkurve ausgeht: von der Solltemperatur jedes Raums, der gerade Wärme braucht (der Raum mit dem höchsten Vorlauf entscheidet), von der mittleren dieser Räume oder von einer festen Zahl. Es zählen 15 bis 25 °C.",
             "curve_room": "Gilt bei der Auswahl „Feste Raumtemperatur“ und solange keine Solltemperatur bekannt ist.",
             "curve_slope": "Je größer der Wert, desto wärmer wird das Wasser bei Kälte. Beispiel: Bei 20 °C Raumtemperatur und −10 °C draußen ergibt 1,2 einen Vorlauf von 56 °C (20 + 1,2 × 30), ohne Zuschlag.",
             "curve_exponent": "Heizkörper brauchen bei mildem Wetter etwas wärmeres Wasser, als eine Gerade ergibt. 1,3 passt zu Heizkörpern, 1,1 zu Fußbodenheizung, 1,0 ist eine Gerade.",
