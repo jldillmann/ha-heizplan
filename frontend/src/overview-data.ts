@@ -166,14 +166,29 @@ export interface Pipes {
   stacked: boolean;
   main: Pipe;
   /**
-   * One per room. All start at the bus, the return too (its dashes run backwards): so
-   * the dashes of branches that share a part of the bus lie on each other.
+   * One per room: the way along the bus to its height, and the branch from there to its
+   * tile. All start at the boiler's end, the return too (its dashes run backwards): so
+   * the dashes of rooms that share a part of the bus lie on each other.
    */
-  branches: Pipe[];
+  rooms: { bus: Pipe; branch: Pipe }[];
   pump: { x: number; y: number };
   /** where the temperatures are written (side by side layout only) */
   labels: { x: number; supplyY: number; returnY: number } | null;
 }
+
+/** Bus and branch to a room, from where the pipes of the boiler meet the bus. */
+const busTo =
+  (from: { supplyX: number; supplyY: number; returnX: number; returnY: number }) =>
+  (room: Rect, supplyY: number, returnY: number): Pipes["rooms"][number] => ({
+    bus: {
+      supply: `M${from.supplyX} ${from.supplyY}V${supplyY}`,
+      ret: `M${from.returnX} ${from.returnY}V${returnY}`,
+    },
+    branch: {
+      supply: `M${from.supplyX} ${supplyY}H${room.left}`,
+      ret: `M${from.returnX} ${returnY}H${room.left}`,
+    },
+  });
 
 /** Paths of supply and return between the boiler and the room tiles, from their positions. */
 export function pipeGeometry(boiler: Rect, rooms: readonly Rect[]): Pipes | null {
@@ -186,16 +201,14 @@ export function pipeGeometry(boiler: Rect, rooms: readonly Rect[]): Pipes | null
     const [supplyX, returnX] = [boiler.left + 14, boiler.left + 28];
     const supplyY = at(first, 0.38);
     const returnY = at(first, 0.62);
+    const pipesTo = busTo({ supplyX, supplyY, returnX, returnY });
     return {
       stacked,
       main: {
         supply: `M${supplyX} ${bottom}V${supplyY}`,
         ret: `M${returnX} ${bottom}V${returnY}`,
       },
-      branches: rooms.map((r) => ({
-        supply: `M${supplyX} ${supplyY}V${at(r, 0.38)}H${r.left}`,
-        ret: `M${returnX} ${returnY}V${at(r, 0.62)}H${r.left}`,
-      })),
+      rooms: rooms.map((r) => pipesTo(r, at(r, 0.38), at(r, 0.62))),
       pump: { x: supplyX, y: bottom + 16 },
       labels: null,
     };
@@ -206,16 +219,14 @@ export function pipeGeometry(boiler: Rect, rooms: readonly Rect[]): Pipes | null
   const returnX = Math.round(start + gap * 0.86);
   const supplyY = Math.round(boiler.top + boiler.height * 0.35);
   const returnY = Math.round(boiler.top + boiler.height - 30);
+  const pipesTo = busTo({ supplyX, supplyY, returnX, returnY });
   return {
     stacked,
     main: {
       supply: `M${start} ${supplyY}H${supplyX}`,
       ret: `M${start} ${returnY}H${returnX}`,
     },
-    branches: rooms.map((r) => ({
-      supply: `M${supplyX} ${supplyY}V${at(r, 0.38)}H${r.left}`,
-      ret: `M${returnX} ${returnY}V${at(r, 0.66)}H${r.left}`,
-    })),
+    rooms: rooms.map((r) => pipesTo(r, at(r, 0.38), at(r, 0.66))),
     pump: { x: Math.round(start + gap * 0.4), y: supplyY },
     labels: { x: start + 10, supplyY: supplyY - 22, returnY: returnY + 10 },
   };

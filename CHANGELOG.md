@@ -14,6 +14,7 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 
 ### Geändert
 
+- Übersicht: Die kurzen Leitungen zu den Räumen bewegen sich nur noch, wenn die Pumpe läuft und das Thermostat des Raums heizt. Die langen Leitungen bewegen sich weiter, solange die Pumpe läuft.
 - Während der Brenner läuft, senkt Heizplan den Vorlauf nicht mehr. Bei ausgeschaltetem Brenner gilt der neue Wert sofort.
 - Empfehlungen der Karte: längerer Pumpennachlauf (d.01) statt „durchlaufend“, wärmerer Vorlauf mit Brennerpause gegen Takten, und bei kleiner Spreizung ein Hinweis auf das Überströmventil.
 

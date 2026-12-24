@@ -792,9 +792,15 @@ export class HeizplanOverviewCard extends LitElement {
     const values = source.values;
     return html`<svg class="pipes" width="1" height="1" aria-hidden="true">
         ${order.map((i) => {
-          const branch = pipes.branches[i];
+          const room = pipes.rooms[i];
+          if (!room) return nothing;
           const lit = !!heating[i];
-          return branch ? draw(branch, lit, waterFlows(lit, source), "branch") : nothing;
+          const flows = waterFlows(lit, source);
+          // the valve of a room that does not heat is closed
+          return [
+            draw(room.bus, lit, flows, "bus"),
+            draw(room.branch, lit, lit && flows, "branch"),
+          ];
         })}
         ${draw(pipes.main, any, waterFlows(any, source), "main")}
         <g transform="translate(${pump.x} ${pump.y})">

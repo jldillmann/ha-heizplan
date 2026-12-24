@@ -210,9 +210,15 @@ describe("pipes", () => {
     const pipes = pipeGeometry(boiler, [tile(500, 0), tile(500, 300)]);
     expect(pipes?.stacked).toBe(false);
     expect(pipes?.main).toEqual({ supply: "M200 170H422", ret: "M200 270H458" });
-    expect(pipes?.branches).toEqual([
-      { supply: "M422 170V38H500", ret: "M458 270V66H500" },
-      { supply: "M422 170V338H500", ret: "M458 270V366H500" },
+    expect(pipes?.rooms).toEqual([
+      {
+        bus: { supply: "M422 170V38", ret: "M458 270V66" },
+        branch: { supply: "M422 38H500", ret: "M458 66H500" },
+      },
+      {
+        bus: { supply: "M422 170V338", ret: "M458 270V366" },
+        branch: { supply: "M422 338H500", ret: "M458 366H500" },
+      },
     ]);
   });
 
@@ -222,7 +228,10 @@ describe("pipes", () => {
     expect(pipes?.stacked).toBe(true);
     expect(pipes?.labels).toBeNull();
     expect(pipes?.main).toEqual({ supply: "M24 140V204", ret: "M38 140V228" });
-    expect(pipes?.branches[1]).toEqual({ supply: "M24 204V314H56", ret: "M38 228V338H56" });
+    expect(pipes?.rooms[1]).toEqual({
+      bus: { supply: "M24 204V314", ret: "M38 228V338" },
+      branch: { supply: "M24 314H56", ret: "M38 338H56" },
+    });
   });
 
   it("are left out without rooms", () => {
