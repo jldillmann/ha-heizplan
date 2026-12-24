@@ -71,7 +71,7 @@ class BoilerReader:
         self._count_since: tuple[int, datetime] | None = None
         self._heating_seen = 0
         self._missed: int | None = None
-        # told for every message of the heat source
+        # told for every message of the heat source, after its value is stored
         self.on_message: Callable[[], None] | None = None
         # asked first for every SetMode on the bus: True when it is our own echo
         self.own_setmode: Callable[[float | None, bool], bool] | None = None
@@ -165,8 +165,6 @@ class BoilerReader:
             return
         at_once = not self.connected(at)  # after a gap
         self._last_message = at
-        if self.on_message is not None and key != "setmode":  # an echo proves no reading
-            self.on_message()
         limit_changed = False
         if key == "setmode":
             flow, blocked = value
@@ -191,6 +189,8 @@ class BoilerReader:
             at_once |= key in ("flame", "pump") and (previous is None or previous[0] != value)
             if key.startswith("starts_"):
                 self._compare_count()
+        if self.on_message is not None and key != "setmode":  # an echo proves no reading
+            self.on_message()
         self._on_change(at_once, limit_changed)
 
     def _seen_setmode(self, flow: float | None, blocked: bool, at: datetime) -> None:

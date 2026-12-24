@@ -76,7 +76,6 @@ export function controlText(
         const names = rooms.length ? `${rooms.join(", ")}, ` : "";
         return `Heizt weiter – Raum kurz nicht erreichbar (${names}${degrees})`;
       }
-      if (why === "lowered") return `Abgesenkt – wenig Bedarf (${degrees})`;
       if (why === "dwell") return `Heizt mit ${degrees} – gerade erst umgeschaltet`;
       return `Heizt mit ${degrees}`;
     case "blocked":
@@ -84,6 +83,7 @@ export function controlText(
     case "waiting":
       if (why === "collect") return "Wartet – Bedarf wird gesammelt";
       if (why === "block_min") return "Wartet – Mindest-Sperrzeit";
+      if (why === "run_pause") return "Brennerpause – die Heizkörper sind noch warm";
       return "Wartet – gerade erst umgeschaltet";
     case "silent":
       // the boiler's own frost protection
@@ -109,7 +109,6 @@ export function dryRunText(
   const text = ((): string => {
     switch (status) {
       case "heating":
-        if (why === "lowered") return `würde auf ${degrees} absenken – wenig Bedarf`;
         if (why === "ending") return `würde mit ${degrees} weiterheizen – Bedarf endet gerade`;
         if (why === "wait_rooms") {
           const names = rooms.length ? ` (${rooms.join(", ")})` : "";
@@ -123,6 +122,7 @@ export function dryRunText(
       case "waiting":
         if (why === "collect") return "würde warten – Bedarf wird gesammelt";
         if (why === "block_min") return "würde warten – Mindest-Sperrzeit";
+        if (why === "run_pause") return "würde warten – Brennerpause nach einem Lauf";
         return "würde warten – gerade erst umgeschaltet";
       case "silent":
         if (why === "frost") return "würde nichts senden (Frostschutz der Therme läuft)";
@@ -217,12 +217,9 @@ export const PARAM_LABELS: Record<keyof HeatSourceParams, string> = {
   collect_time: "Sammelzeit",
   block_min: "Mindest-Sperrzeit nach dem Heizen",
   min_burn: "Mindest-Brenndauer",
-  lower_below: "Absenken unter Gesamtbedarf",
-  lower_max: "Absenken höchstens",
-  ramp_step: "Anstieg höchstens",
-  ramp_every: "Anstieg höchstens alle",
-  fall_step: "Absenkung höchstens",
-  fall_every: "Absenkung höchstens alle",
+  soft_start: "Sanfter Start: Vorgabe über dem Wasser",
+  run_pause: "Brennerpause nach einem Lauf",
+  pause_below: "Keine Brennerpause ab Bedarf",
 };
 
 /** The choices of the room temperature, in the order offered. */
@@ -275,16 +272,12 @@ export const CONTROL_HELP: Partial<Record<keyof HeatSourceParams, string>> = {
   collect_time: "Fordert ein Raum so lange Wärme an, wird auch unter dem Mindestbedarf geheizt.",
   block_min: "So lange bleibt die Therme nach dem Heizen mindestens gesperrt (gegen Takten).",
   min_burn: "So lange darf ein Brennerlauf mindestens dauern, bevor gesperrt wird. 0 = aus.",
-  lower_below:
-    "Ist der Bedarf aller Räume zusammen höchstens so groß, wird nur der Mindest-Vorlauf geschickt. 0 = aus.",
-  lower_max: "Danach gilt wieder der normale Vorlauf, damit die Räume ihr Ziel erreichen.",
-  ramp_step:
-    "Um so viel wird der gesendete Vorlauf auf einmal höchstens angehoben. 0 = unbegrenzt.",
-  ramp_every: "So viel Zeit liegt mindestens zwischen zwei Anhebungen.",
-  fall_step:
-    "Um so viel sinkt der gesendete Vorlauf bei laufendem Brenner auf einmal höchstens, damit die Therme herunterregelt statt abzuschalten. 0 = unbegrenzt.",
-  fall_every:
-    "So viel Zeit liegt mindestens zwischen Brennerstart und erster Absenkung und zwischen zwei Absenkungen.",
+  soft_start:
+    "Ein Lauf beginnt so viel über dem Wasser, danach steigt die Vorgabe mit dem Wasser. So heizt die Therme mit kleiner Leistung und länger am Stück. Unter 12 K kann sie zu früh abschalten. 0 = aus.",
+  run_pause:
+    "So lange bleibt der Brenner nach einem Lauf aus, auch wenn ein Raum noch Wärme anfordert (gegen Takten): höchstens viermal so lang wie der Lauf. Sinnvoll nur mit warmem Vorlauf, z. B. 45 min bei mindestens 50 °C. 0 = aus.",
+  pause_below:
+    "Liegt ein Raum mindestens so weit unter seinem Soll, entfällt die Brennerpause. Ein geplanter Anstieg beendet sie auch.",
 };
 
 /** The inputs: the numbers as typed, and the chosen room temperature. */
@@ -408,7 +401,7 @@ export const INFO = {
   ],
   adjust: [
     "Anpassung der Steuerung",
-    "Die Steuerung weicht hier vom berechneten Vorlauf ab, um die Therme zu schonen. „Anheben wartet“: Nach einem Lauf macht der Brenner eine Pause. Ein höherer Vorlauf könnte sie abbrechen und einen weiteren kurzen Lauf auslösen, deshalb gilt so lange der bisherige Wert, höchstens 30 Minuten. Beim Beobachten nur im Probelauf.",
+    "Die Steuerung weicht hier vom berechneten Vorlauf ab, um die Therme zu schonen. „Sanfter Start“: Die Vorgabe steigt mit dem Wasser, so bleibt die Leistung klein und der Lauf wird länger. „Vorlauf bleibt“: Bei brennendem Brenner wird nicht gesenkt, sonst ginge er aus. „Anheben wartet“: Nach einem Lauf macht der Brenner eine Pause. Ein höherer Vorlauf könnte sie abbrechen und einen weiteren kurzen Lauf auslösen, deshalb gilt so lange der bisherige Wert, höchstens 30 Minuten. Beim Beobachten nur im Probelauf.",
   ],
   result: [
     "Ergebnis",
@@ -479,11 +472,11 @@ export function recommendationText(
 ): string {
   switch (recommendation) {
     case "short_cycling":
-      return "Der Brenner taktet: viele kurze Läufe. Meist braucht das Haus gerade weniger, als die Therme mindestens liefert. Helfen können die Pumpe auf „durchlaufend“ (d.18) und im Modus „Aktiv“ Mindest-Sperrzeit und Mindest-Brenndauer. Eine kleinere Teillast (d.00) begrenzt nur die Höchstleistung und hilft dagegen nicht.";
+      return "Der Brenner taktet: viele kurze Läufe. Meist braucht das Haus gerade weniger, als die Therme mindestens liefert. Im Modus „Aktiv“ helfen ein höherer Mindest-Vorlauf (z. B. 50 °C bei Heizkörpern) und eine Brennerpause nach jedem Lauf. Eine kleinere Teillast (d.00) begrenzt nur die Höchstleistung und hilft dagegen nicht.";
     case "low_spread":
-      return `Vor- und Rücklauf liegen nah beieinander (${fmt(source.spread)} K): ein niedrigerer Vorlauf reicht wahrscheinlich.`;
+      return `Vor- und Rücklauf liegen nah beieinander (${fmt(source.spread)} K): Vielleicht fließt warmes Wasser über ein Überströmventil gleich zurück, oder die Heizkörper nehmen gerade wenig Wärme ab. Beim nächsten Termin den Heizungsbauer fragen.`;
     case "pump_postrun":
-      return "Die Pumpe läuft nur mit dem Brenner (d.18 = Nachlauf). Auf „durchlaufend“ (d.18 = 1) gestellt, läuft sie, solange Heizplan freigibt – das hält Läufe länger und verteilt die Wärme. Umstellen von Hand oder durch den Heizungsbauer.";
+      return "Die Pumpe läuft nach dem Brenner nur kurz nach. Mit einem längeren Nachlauf (d.01, 15 bis 20 Minuten) kommt mehr Restwärme aus Therme und Rohren in die Heizkörper. Umstellen von Hand oder durch den Heizungsbauer.";
   }
 }
 

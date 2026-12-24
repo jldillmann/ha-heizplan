@@ -31,7 +31,7 @@ import probatio
 from .const import CLIMATE_DOMAIN, DOMAIN
 from .coordinator import HeizplanCoordinator, loaded_coordinator
 from .engine import Target
-from .heat_source.logic import PARAMS, REFERENCE_KEY, Reference, params_error
+from .heat_source.logic import PARAMS, REFERENCE_KEY, RETIRED_PARAMS, Reference, params_error
 from .models import DEFAULT_ABSENCE_TEMPERATURE, Absence, RoomPlan, Slot
 from .preheat import check_preheat_settings
 from .runtime import ClimateState, service_error
@@ -132,7 +132,13 @@ HEAT_SOURCE_PARAMS_SCHEMA = probatio.Schema(
         )
         for key, (_default, low, high, _step, _unit) in PARAMS.items()
     }
-).extend({probatio.Optional(REFERENCE_KEY): probatio.In([str(r) for r in Reference])})
+).extend(
+    {
+        probatio.Optional(REFERENCE_KEY): probatio.In([str(r) for r in Reference]),
+        # automations written for 1.3 go on working
+        **{probatio.Optional(key): probatio.Coerce(float) for key in RETIRED_PARAMS},
+    }
+)
 IMPORT_SCHEMA = probatio.Schema(
     {
         probatio.Required(ATTR_DATA): dict,
@@ -348,7 +354,7 @@ async def _set_heat_source_params(call: ServiceCall) -> None:
     source = loaded_coordinator(call.hass).heat_source
     if source is None:
         raise service_error("no_heat_source")
-    values = dict(call.data)
+    values = {k: v for k, v in call.data.items() if k not in RETIRED_PARAMS}
     merged = {**source.params.as_dict(), **values}
     if params_error(merged):
         raise service_error("heat_source_flow_range")

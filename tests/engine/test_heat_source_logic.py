@@ -205,6 +205,8 @@ def test_spread() -> None:
     assert recommendations(stats, 5.0) == (Recommendation.LOW_SPREAD,)
     assert recommendations(stats, 12.0) == ()
     assert recommendations(stats, 12.0, "post_run") == (Recommendation.PUMP_POSTRUN,)
+    assert recommendations(stats, 12.0, "post_run", 5.0) == (Recommendation.PUMP_POSTRUN,)
+    assert recommendations(stats, 12.0, "post_run", 15.0) == ()  # runs on long enough
     assert recommendations(stats, 12.0, "permanent") == ()
 
 

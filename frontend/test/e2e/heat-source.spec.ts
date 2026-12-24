@@ -319,13 +319,7 @@ test("the steps from the heating curve to the flow, when observing and when acti
   await expect(card.getByText("Je kälter es draußen ist")).toBeVisible();
 
   await open(page, "heat-source-active");
-  await expect(names).toHaveText([
-    /Heizkurve/,
-    /Zuschlag/,
-    /Grenzen/,
-    /Anstieg begrenzt/,
-    /Gesendet/,
-  ]);
+  await expect(names).toHaveText([/Heizkurve/, /Zuschlag/, /Grenzen/, /Sanfter Start/, /Gesendet/]);
   await expect(card.getByText("zuletzt 40,0 + 5 K")).toBeVisible();
   await expect(card.locator('.sbar[data-step="result"]')).toContainText("45,0 °C");
   expect(
@@ -586,7 +580,7 @@ test("observe mode says what the dry run would do", async ({ page }) => {
   await open(page, "heat-source-dry");
   const card = page.locator("heizplan-heat-source-card");
   await expect(card.getByText("Probelauf: würde mit 45,0 °C heizen")).toBeVisible();
-  await expect(card.locator('.sname[data-step="adjust"]')).toContainText("Anstieg begrenzt");
+  await expect(card.locator('.sname[data-step="adjust"]')).toContainText("Sanfter Start");
   await expect(card.locator('.sname[data-step="result"]')).toContainText("Würde senden");
   await expect(card.locator(".legend").getByText("Vorlauf der Steuerung")).toBeVisible();
   // steps with a gap while nothing would be sent

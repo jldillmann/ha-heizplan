@@ -175,9 +175,9 @@ const operand = (value: number): string => (value < 0 ? `(−${fmt(-value)})` : 
 
 /** What the control (in observe: its dry run) made of the proposed flow; null: nothing. */
 function adjustStep(source: HeatSource, proposed: number): Step | null {
-  const { control, params } = source;
+  const { control } = source;
   if (control?.flow == null) return null;
-  const { flow, why, adjusted, basis } = control;
+  const { flow, adjusted } = control;
   const step = (name: string, formula: string): Step => ({
     id: "adjust",
     name,
@@ -186,28 +186,13 @@ function adjustStep(source: HeatSource, proposed: number): Step | null {
     from: Math.min(proposed, flow),
     to: Math.max(proposed, flow),
   });
-  if (why === "lowered") return step("Abgesenkt – wenig Bedarf", "Mindest-Vorlauf");
   switch (adjusted) {
-    case "ramp":
-      return step(
-        "Anstieg begrenzt",
-        flow === basis
-          ? `hält ${fmt(basis)} °C · höchstens alle ${short(params.ramp_every)} min`
-          : `zuletzt ${fmt(basis)} + ${short(params.ramp_step)} K`,
-      );
-    case "start":
-      return step("Startvorlauf", "gemessen + 10 K");
+    case "soft":
+      return step("Sanfter Start", "steigt mit dem Wasser");
+    case "hold":
+      return step("Vorlauf bleibt", "bis der Brenner ausgeht");
     case "lockout":
       return step("Anheben wartet", `Brennerpause · bleibt bei ${degrees(flow)}`);
-    case "fall":
-      return step(
-        "Absenkung begrenzt",
-        flow === basis
-          ? `hält ${fmt(basis)} °C · höchstens alle ${short(params.fall_every)} min`
-          : (basis ?? flow) - flow > Math.max(0.5, params.fall_step)
-            ? "bis zur Wassertemperatur, dann langsam"
-            : `zuletzt ${fmt(basis)} − ${short(params.fall_step)} K`,
-      );
     case "limit":
       return step("Grenze der Therme", "halbe Grad unter der Grenze");
     default:

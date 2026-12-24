@@ -1926,12 +1926,9 @@
     "collect_time",
     "block_min",
     "min_burn",
-    "lower_below",
-    "lower_max",
-    "ramp_step",
-    "ramp_every",
-    "fall_step",
-    "fall_every",
+    "soft_start",
+    "run_pause",
+    "pause_below",
     "curve_reference"
   ],
   "heat_source_params_meta": {
@@ -2019,47 +2016,26 @@
       "step": 1.0,
       "unit": "min"
     },
-    "lower_below": {
-      "default": 0.0,
-      "minimum": 0.0,
-      "maximum": 2.0,
-      "step": 0.1,
-      "unit": "K"
-    },
-    "lower_max": {
+    "soft_start": {
       "default": 15.0,
       "minimum": 0.0,
-      "maximum": 60.0,
+      "maximum": 30.0,
+      "step": 1.0,
+      "unit": "K"
+    },
+    "run_pause": {
+      "default": 0.0,
+      "minimum": 0.0,
+      "maximum": 120.0,
       "step": 5.0,
       "unit": "min"
     },
-    "ramp_step": {
-      "default": 5.0,
-      "minimum": 0.0,
-      "maximum": 20.0,
-      "step": 0.5,
-      "unit": "K"
-    },
-    "ramp_every": {
-      "default": 10.0,
-      "minimum": 1.0,
-      "maximum": 60.0,
-      "step": 1.0,
-      "unit": "min"
-    },
-    "fall_step": {
+    "pause_below": {
       "default": 1.0,
-      "minimum": 0.0,
-      "maximum": 20.0,
-      "step": 0.5,
+      "minimum": 0.1,
+      "maximum": 5.0,
+      "step": 0.1,
       "unit": "K"
-    },
-    "fall_every": {
-      "default": 10.0,
-      "minimum": 1.0,
-      "maximum": 60.0,
-      "step": 1.0,
-      "unit": "min"
     }
   },
   "heat_source_enums": {

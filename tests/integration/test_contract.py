@@ -245,7 +245,7 @@ def _heat_source_contract() -> dict[str, Any]:
         recommendations=(),
         spread=None,
         params=FlowParams(),
-        command=Command(Status.HEATING, Why.DEMAND, flow=45.0, adjusted="ramp", basis=40.0),
+        command=Command(Status.HEATING, Why.DEMAND, flow=45.0, adjusted="soft"),
     ).as_dict()
     return {
         "heat_source": _keys(snapshot),

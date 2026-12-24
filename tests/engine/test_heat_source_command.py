@@ -15,8 +15,10 @@ from custom_components.heizplan.heat_source.command import (
     ECHO_WINDOW,
     FAULT_HOLD,
     LATE_ECHO,
+    PAUSE_PER_RUN,
     REPEAT,
     RISE_GAP,
+    SOFT_MAX,
     Command,
     Echo,
     Heard,
@@ -30,7 +32,7 @@ from custom_components.heizplan.heat_source.command import (
 )
 from custom_components.heizplan.heat_source.logic import FlowParams, Proposal, Reason
 
-PARAMS = FlowParams()  # block_min 20, min_burn 10, demand_min 0, not lowered, no early rise
+PARAMS = FlowParams()  # block_min 20, min_burn 10, soft_start 15, no pause after a run
 DEMAND = Proposal(Reason.DEMAND, 45.0, ("climate.a",), 0.5, 0.5)
 NONE = Proposal(Reason.NO_DEMAND)
 IDLE = Inputs(flame=False, state_number=0, flow=40.0, flow_cap=75.0)
@@ -69,16 +71,7 @@ def test_heats_at_once_when_nothing_was_decided_yet() -> None:
     run = Run()
     cmd = run(DEMAND)
     assert cmd.status is Status.HEATING
-    # the first phase starts at least 10 K above the measured flow (40 + 10)
-    assert payload(cmd) == (50.0, False)
-
-
-def test_start_floor_only_pushes_cold_water_and_not_far() -> None:
-    mild = replace(DEMAND, flow=32.0)
-    cmd = Run()(mild, replace(IDLE, flow=55.0))  # still hot from the last run: no push
-    assert (cmd.flow, cmd.adjusted) == (32.0, None)
-    cmd = Run()(mild, replace(IDLE, flow=30.0))
-    assert (cmd.flow, cmd.adjusted) == (37.0, "start")  # not 40: at most 5 K above
+    assert payload(cmd) == (45.0, False)  # as proposed: the water (40) is warm enough
 
 
 def test_minimum_block_time_after_heating_and_rise_skips_it() -> None:
@@ -121,31 +114,6 @@ def test_a_young_run_burns_its_minimum_and_demand_may_come_back() -> None:
     assert off.ends(young, after=DWELL).status is Status.BLOCKED
 
 
-def test_little_demand_left_lowers_the_flow_for_a_while() -> None:
-    params = replace(PARAMS, lower_below=0.3)  # lower_max 15 min, min_burn 10 min
-    run = Run(params)
-    run(replace(DEMAND, total=0.6))  # 50 (floor 40 + 10)
-    little = Proposal(Reason.DEMAND, 42.0, ("climate.a", "climate.b"), 0.2, 0.3)
-    cmd = run(little, after=5 * 60)
-    assert cmd.why is Why.DEMAND  # not in the first 10 minutes of a phase
-    young = replace(IDLE, flame=True, burning_for=60.0)
-    assert run(little, young, after=5 * 60).why is Why.DEMAND  # would end a young run
-    cmd = run(little)
-    assert (cmd.why, cmd.flow) == (Why.LOWERED, PARAMS.flow_min)
-    cmd = run(little, after=15 * 60)  # still not at the target: the normal flow again
-    assert cmd.why is Why.DEMAND
-    assert cmd.flow == PARAMS.flow_min + 5  # raised as any rise: 5 K per 10 minutes
-    more = Proposal(Reason.DEMAND, 45.0, ("climate.a",), 0.5, 0.5)
-    assert run(more, after=60).why is Why.DEMAND
-    assert run(little, after=60).why is Why.LOWERED  # lowered again after more demand
-    small = Run(params)  # little demand from the start is the normal case, not the end
-    small(replace(DEMAND, total=0.5))
-    assert small(little, after=20 * 60).why is Why.DEMAND
-    off = Run()  # default: off
-    off(replace(DEMAND, total=5.0))
-    assert off(little, after=20 * 60).why is Why.DEMAND
-
-
 def test_minimum_demand_collects_until_enough_or_long_enough() -> None:
     run = Run(replace(PARAMS, demand_min=1.0, collect_time=20.0))
     small = Proposal(Reason.DEMAND, 42.0, ("climate.a",), 0.3, 0.3)
@@ -159,27 +127,13 @@ def test_minimum_demand_collects_until_enough_or_long_enough() -> None:
     assert run2(small, after=1).status is Status.HEATING  # waited long enough
 
 
-def test_rises_are_limited_and_held_during_the_boilers_anti_cycle_time() -> None:
-    run = Run()
-    cold = replace(IDLE, flow=30.0)
-    run(replace(DEMAND, flow=40.0), cold)  # 40 (floor 30 + 10)
-    assert run.state.flow == 40.0
-    hot = replace(DEMAND, flow=60.0)
-    assert run(hot, cold, after=60).flow == 40.0  # a raise at most every 10 minutes
-    assert run(hot, cold, after=10 * 60).flow == 45.0  # by 5 K
-    anti_cycle = replace(cold, state_number=8)
-    assert run(hot, anti_cycle, after=10 * 60).flow == 45.0  # not into S.8
-    assert run(hot, replace(cold, state_number=1), after=1).flow == 50.0
-    assert run(replace(DEMAND, flow=35.0), cold, after=1).flow == 35.0  # lower at once
-
-
 def test_sent_flows_are_half_degrees_and_below_a_fractional_cap() -> None:
     run = Run()
-    assert run(DEMAND, replace(IDLE, flow=39.3)).flow == 49.5  # 39.3 + 10, rounded
+    assert run(DEMAND, replace(IDLE, flow=20.3)).flow == 35.5  # 20.3 + 15, rounded
     capped = Run()
     assert capped(replace(DEMAND, flow=60.0), replace(IDLE, flow_cap=49.8)).flow == 49.5
     near = Run()
-    assert near(replace(DEMAND, flow=47.26), replace(IDLE, flow=30.0, flow_cap=47.3)).flow == 47.0
+    assert near(replace(DEMAND, flow=47.26), replace(IDLE, flow_cap=47.3)).flow == 47.0
 
 
 def test_flow_stays_within_the_cap_and_the_minimum() -> None:
@@ -287,7 +241,7 @@ def test_unreachable_rooms_do_not_end_or_forbid_heating() -> None:
     run = Run()
     run(DEMAND)
     cmd = run(NONE, lost, after=9 * 60)
-    assert (cmd.status, cmd.why, cmd.flow) == (Status.HEATING, Why.WAIT_ROOMS, 50.0)
+    assert (cmd.status, cmd.why, cmd.flow) == (Status.HEATING, Why.WAIT_ROOMS, 45.0)
     assert run(DEMAND, after=20).why is Why.DEMAND
     # after a restart nothing is known yet: do not block, send nothing
     fresh = Run()
@@ -306,67 +260,6 @@ def test_payload(flow: float | None) -> None:
     assert payload(cmd) == ((0.0, True) if flow is None else (45.0, False))
 
 
-def test_ramp_is_configurable_and_the_command_says_what_changed_the_flow() -> None:
-    run = Run()
-    cold = replace(IDLE, flow=30.0)
-    cmd = run(replace(DEMAND, flow=40.0), cold)
-    assert (cmd.flow, cmd.adjusted) == (40.0, None)
-    cmd = run(replace(DEMAND, flow=49.0), cold, after=10 * 60)
-    assert (cmd.flow, cmd.adjusted, cmd.basis) == (45.0, "ramp", 40.0)
-    run2 = Run()
-    cmd = run2(replace(DEMAND, flow=47.0), replace(IDLE, flow=41.3))
-    assert (cmd.flow, cmd.adjusted, cmd.basis) == (51.5, "start", 51.3)
-    free = Run(replace(PARAMS, ramp_step=0.0))
-    free(replace(DEMAND, flow=40.0), cold)
-    assert free(replace(DEMAND, flow=60.0), cold, after=1).flow == 60.0  # not limited
-    slow = Run(replace(PARAMS, ramp_step=2.0, ramp_every=5.0))
-    slow(replace(DEMAND, flow=40.0), cold)
-    assert slow(replace(DEMAND, flow=60.0), cold, after=4 * 60).flow == 40.0
-    assert slow(replace(DEMAND, flow=60.0), cold, after=60).flow == 42.0
-
-
-def test_adjusted_names_the_lockout_the_cap_and_the_held_ramp() -> None:
-    run = Run()
-    cold = replace(IDLE, flow=30.0)
-    run(replace(DEMAND, flow=40.0), cold)
-    cmd = run(replace(DEMAND, flow=50.0), replace(cold, state_number=7), after=10 * 60)
-    assert (cmd.flow, cmd.adjusted, cmd.basis) == (40.0, "lockout", 40.0)
-    cmd = run(replace(DEMAND, flow=50.0), cold, after=1)
-    assert (cmd.flow, cmd.adjusted, cmd.basis) == (45.0, "ramp", 40.0)
-    cmd = run(replace(DEMAND, flow=50.0), cold, after=60)  # held until the next raise
-    assert (cmd.flow, cmd.adjusted, cmd.basis) == (45.0, "ramp", 45.0)
-    capped = Run()
-    cmd = capped(replace(DEMAND, flow=62.5), replace(IDLE, flow=55.0, flow_cap=62.3))
-    assert (cmd.flow, cmd.adjusted, cmd.basis) == (62.0, "limit", None)  # not "start"
-    free = Run(replace(PARAMS, ramp_step=0.0))
-    free(replace(DEMAND, flow=40.0), cold)
-    cmd = free(replace(DEMAND, flow=60.0), replace(cold, state_number=8), after=1)
-    assert cmd.adjusted == "lockout"  # no ramp limit, but still not into the lockout
-
-
-def test_the_flow_falls_slowly_while_the_burner_runs() -> None:
-    run = Run()  # 1 K every 10 min
-    cold = replace(IDLE, flow=30.0)
-    run(replace(DEMAND, flow=50.0), cold)
-    lower = replace(DEMAND, flow=40.0)
-
-    def burns(minutes: float) -> Inputs:
-        return replace(cold, flow=50.0, flame=True, burning_for=minutes * 60)
-
-    cmd = run(lower, burns(9), after=60)  # 40 + 5 K is below the water: it would stop
-    assert (cmd.flow, cmd.adjusted, cmd.basis) == (50.0, "fall", 50.0)
-    cmd = run(lower, burns(10), after=60)
-    assert (cmd.flow, cmd.adjusted, cmd.basis) == (49.0, "fall", 50.0)
-    assert run(lower, burns(19), after=9 * 60).flow == 49.0
-    assert run(lower, burns(20), after=60).flow == 48.0
-    assert run(replace(DEMAND, flow=47.5), burns(30), after=600).flow == 47.5  # not below
-    assert run(lower, replace(burns(31), flow_cap=45.0), after=60).flow == 45.0  # caps win
-    assert run(lower, cold, after=60).flow == 40.0  # no flame, nothing to end: at once
-    free = Run(replace(PARAMS, fall_step=0.0))
-    free(replace(DEMAND, flow=50.0), cold)
-    assert free(lower, burns(1), after=60).flow == 40.0
-
-
 def test_the_minimum_demand_releases_but_does_not_end_heating() -> None:
     params = replace(PARAMS, demand_min=1.0)
     little = replace(DEMAND, total=0.5)
@@ -382,45 +275,10 @@ def test_the_minimum_demand_releases_but_does_not_end_heating() -> None:
     assert falling(little, offline, after=60).status is Status.HEATING
 
 
-def test_lowering_goes_on_when_the_burner_starts_anew() -> None:
-    little = replace(DEMAND, flow=42.0, total=0.3)
-    young = replace(IDLE, flame=True, burning_for=30.0)
-    run = Run(replace(PARAMS, lower_below=0.3))
-    run(replace(DEMAND, total=2.0))
-    assert run(little, after=15 * 60).why is Why.LOWERED
-    assert run(little, young, after=5 * 60).why is Why.LOWERED
-
-
-def test_the_flow_falls_at_once_down_to_the_water() -> None:
-    run = Run()
-    run(replace(DEMAND, flow=60.0), replace(IDLE, flow=60.0))
-    burning = replace(IDLE, flow=42.0, flame=True, burning_for=60.0)
-    # colder water: the burner goes on with the new setpoint, no need to heat to the old one
-    assert run(replace(DEMAND, flow=45.0), burning, after=60).flow == 45.0
-    cmd = run(replace(DEMAND, flow=35.0), burning, after=60)
-    assert (cmd.flow, cmd.adjusted) == (42.0, "fall")  # down to the water
-
-
 def test_control_that_begins_in_a_burner_run_does_not_end_it() -> None:
     burning = replace(IDLE, flow=53.0, flame=True, burning_for=None)
     assert Run()(replace(DEMAND, flow=45.0), burning).flow == 53.0
     assert Run()(replace(DEMAND, flow=45.0), replace(burning, flow_cap=48.0)).flow == 48.0
-
-
-def test_lowering_lets_the_boiler_throttle() -> None:
-    run = Run(replace(PARAMS, lower_below=0.3))
-    run(replace(DEMAND, flow=50.0, total=2.0), replace(IDLE, flow=48.0))
-    burning = replace(IDLE, flow=48.0, flame=True, burning_for=30 * 60.0)
-    cmd = run(replace(DEMAND, flow=42.0, total=0.3), burning, after=15 * 60)
-    assert (cmd.why, cmd.flow) == (Why.LOWERED, 48.0)  # not 30: that would end the run
-
-
-def test_a_limit_is_named_when_it_decides() -> None:
-    run = Run()
-    run(replace(DEMAND, flow=60.0), replace(IDLE, flow=58.0))
-    burning = replace(IDLE, flow=58.0, flame=True, burning_for=60.0, flow_cap=52.3)
-    cmd = run(replace(DEMAND, flow=45.0), burning, after=60)
-    assert (cmd.flow, cmd.adjusted) == (52.0, "limit")
 
 
 def test_a_planned_rise_that_came_shortens_the_block() -> None:
@@ -443,3 +301,132 @@ def test_a_planned_rise_that_came_shortens_the_block() -> None:
     run, since = blocked()
     earlier = replace(IDLE, rose_at=since - DEMAND_GAP - 60)  # that rise was heated already
     assert run(DEMAND, earlier, after=DWELL).why is Why.BLOCK_MIN
+
+
+def burning(water: float, minutes: float = 1.0, **changes: object) -> Inputs:
+    """The burner has burnt for ``minutes`` and the water is ``water``."""
+    base = Inputs(flame=True, state_number=4, flow=water, flow_now=water, flow_cap=75.0)
+    return replace(base, burning_for=minutes * 60, **changes)
+
+
+def test_a_run_starts_softly_and_follows_the_water() -> None:
+    run = Run()
+    hot = replace(DEMAND, flow=50.0)
+    cmd = run(hot, replace(IDLE, flow=20.0))
+    assert (cmd.flow, cmd.adjusted) == (35.0, "soft")  # 15 K above the water
+    assert run(hot, replace(IDLE, flow=18.0), after=60).flow == 35.0  # chosen once per run
+    assert run(hot, burning(30.0), after=60).flow == 35.0
+    cmd = run(hot, burning(38.7), after=60)
+    assert (cmd.flow, cmd.adjusted) == (37.5, "soft")  # 1 K below the water, half degrees
+    assert run(hot, burning(36.0), after=60).flow == 37.5  # never back
+    cmd = run(hot, burning(54.0), after=60)
+    assert (cmd.flow, cmd.adjusted) == (50.0, None)  # there: the boiler stops at 55
+    warm = Run()
+    assert warm(hot, replace(IDLE, flow=36.0)).flow == 50.0  # warm water needs no soft start
+    off = Run(replace(PARAMS, soft_start=0.0))
+    assert off(hot, replace(IDLE, flow=20.0)).flow == 50.0
+
+
+def test_a_soft_start_ends_without_readings_and_after_a_while() -> None:
+    hot = replace(DEMAND, flow=50.0)
+    blind = Run()
+    blind(hot, replace(IDLE, flow=20.0))
+    # nothing to follow: the run must not end at 35 + 5
+    assert blind(hot, burning(30.0, flow_now=None), after=60).flow == 50.0
+    slow = Run()
+    slow(hot, replace(IDLE, flow=20.0))
+    slow(hot, burning(33.0, 1), after=60)
+    assert slow(hot, burning(36.0, 30), after=SOFT_MAX - 61).flow == 35.0
+    assert slow(hot, burning(36.0, 31), after=60).flow == 50.0  # the boiler may give more
+
+
+def test_the_flow_is_never_lowered_while_the_burner_burns() -> None:
+    run = Run()
+    run(replace(DEMAND, flow=55.0), replace(IDLE, flow=45.0))
+    less = replace(DEMAND, flow=48.0)
+    cmd = run(less, burning(52.0), after=60)
+    assert (cmd.flow, cmd.adjusted, cmd.basis) == (55.0, "hold", 55.0)
+    assert run(less, burning(52.0, flow_cap=50.0), after=60).flow == 50.0  # caps win
+    cmd = run(less, replace(IDLE, flow=52.0, state_number=7), after=60)
+    assert (cmd.flow, cmd.adjusted) == (48.0, None)  # burner off: at once
+
+
+def test_no_raise_during_the_boilers_anti_cycle_time() -> None:
+    run = Run()
+    run(replace(DEMAND, flow=40.0), replace(IDLE, flow=35.0))
+    run(replace(DEMAND, flow=40.0), burning(42.0), after=60)
+    more = replace(DEMAND, flow=50.0)
+    cmd = run(more, replace(IDLE, state_number=8), after=60)
+    assert (cmd.flow, cmd.adjusted, cmd.basis) == (40.0, "lockout", 40.0)
+    assert run(more, replace(IDLE, state_number=0), after=60).flow == 50.0
+    capped = Run()
+    cmd = capped(replace(DEMAND, flow=62.5), replace(IDLE, flow=55.0, flow_cap=62.3))
+    assert (cmd.flow, cmd.adjusted) == (62.0, "limit")
+
+
+PAUSE = replace(PARAMS, run_pause=45.0)  # rooms below 1 K do not wait
+WARM = replace(IDLE, state_number=8, flow=45.0)
+
+
+def paused(params: FlowParams = PAUSE, minutes: float = 15.0) -> tuple[Run, Command]:
+    """A run of ``minutes`` has just ended while a room still needs heat."""
+    run = Run(params)
+    run(DEMAND)
+    run(DEMAND, burning(42.0, 0), after=60)
+    run(DEMAND, burning(50.0, minutes), after=minutes * 60)
+    return run, run(DEMAND, WARM, after=5)
+
+
+def test_the_burner_pauses_after_a_run_although_rooms_need_heat() -> None:
+    run, cmd = paused()
+    assert (cmd.status, cmd.why, payload(cmd)) == (Status.WAITING, Why.RUN_PAUSE, (0.0, True))
+    assert run(DEMAND, after=45 * 60 - 1).why is Why.RUN_PAUSE
+    cmd = run(DEMAND, replace(IDLE, flow=25.0), after=1)
+    assert (cmd.status, cmd.flow, cmd.adjusted) == (Status.HEATING, 40.0, "soft")  # a new run
+    # off, or the run was too short to warm the radiators
+    assert paused(PARAMS)[1].status is Status.HEATING
+    assert paused(minutes=4)[1].status is Status.HEATING
+    # a short run brings little heat: a shorter pause
+    short, cmd = paused(minutes=6)
+    assert cmd.why is Why.RUN_PAUSE
+    assert short(DEMAND, after=PAUSE_PER_RUN * 6 * 60 + 60).status is Status.HEATING
+
+
+def test_rooms_that_lack_much_and_planned_rises_do_not_wait() -> None:
+    much = replace(DEMAND, kelvin=0.3, needs=((22.0, 0.3), (18.0, 1.0)))  # not the deciding one
+    run, _ = paused()
+    assert run(much, after=60).why is Why.RUN_PAUSE  # still the five minutes
+    assert run(much, after=DWELL).status is Status.HEATING
+    run, _ = paused()
+    risen = replace(IDLE, rose_at=run.now + 600)
+    assert run(DEMAND, risen, after=600).status is Status.HEATING
+    run, _ = paused()
+    before = replace(IDLE, rose_at=run.now - 60)  # that rise had its run already
+    assert run(DEMAND, before, after=600).why is Why.RUN_PAUSE
+    run = Run(PAUSE)
+    run(much)
+    run(much, burning(42.0, 0), after=60)
+    run(much, burning(50.0, 15), after=15 * 60)
+    assert run(much, WARM, after=5).status is Status.HEATING  # no pause at all
+
+
+def test_the_end_of_the_demand_ends_the_pause_too() -> None:
+    run, _ = paused()
+    assert run(NONE, after=10 * 60).why is Why.RUN_PAUSE  # perhaps only a gap
+    cmd = run(NONE, after=DEMAND_GAP)
+    assert (cmd.status, cmd.why, cmd.blocked) == (Status.BLOCKED, Why.NO_DEMAND, True)
+    # the block after heating counts from the end of the run
+    assert run(DEMAND, after=7 * 60).why is Why.BLOCK_MIN
+    assert run(DEMAND, after=2 * 60).status is Status.HEATING
+    run, _ = paused()
+    assert run(NONE, replace(IDLE, uncertain=True), after=600).why is Why.RUN_PAUSE
+    run, _ = paused()
+    assert run(DEMAND, replace(IDLE, state_number=54), after=60).status is Status.FAULT
+
+
+def test_a_burner_that_ignores_the_pause_does_not_prolong_it() -> None:
+    """In the dry run another controller goes on heating."""
+    run, _ = paused()
+    assert run(DEMAND, burning(45.0, 0), after=10 * 60).why is Why.RUN_PAUSE
+    assert run(DEMAND, WARM, after=10 * 60).why is Why.RUN_PAUSE
+    assert run(DEMAND, after=25 * 60).status is Status.HEATING

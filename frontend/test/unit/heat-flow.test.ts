@@ -131,21 +131,13 @@ describe("flowSteps", () => {
   });
 
   it.each([
-    [{ adjusted: "ramp", basis: 42, flow: 47 }, "Anstieg begrenzt | zuletzt 42,0 + 5 K"],
-    [{ adjusted: "ramp", basis: 42, flow: 42 }, "Anstieg begrenzt | hält 42,0 °C · höchstens"],
-    [{ adjusted: "start", basis: 55, flow: 55 }, "Startvorlauf | gemessen + 10 K"],
+    [{ adjusted: "soft", flow: 37 }, "Sanfter Start | steigt mit dem Wasser"],
+    [{ adjusted: "hold", basis: 55, flow: 55 }, "Vorlauf bleibt | bis der Brenner ausgeht"],
     [
       { adjusted: "lockout", basis: 42, flow: 42 },
       "Anheben wartet | Brennerpause · bleibt bei 42,0 °C",
     ],
-    [
-      { adjusted: "fall", basis: 50, flow: 50 },
-      "Absenkung begrenzt | hält 50,0 °C · höchstens alle 10 min",
-    ],
-    [{ adjusted: "fall", basis: 50, flow: 49 }, "Absenkung begrenzt | zuletzt 50,0 − 1 K"],
-    [{ adjusted: "fall", basis: 60, flow: 42 }, "Absenkung begrenzt | bis zur Wassertemperatur"],
     [{ adjusted: "limit", flow: 48.5 }, "Grenze der Therme |"],
-    [{ why: "lowered", flow: 30 }, "Abgesenkt – wenig Bedarf |"],
   ] as const)("shows what the control changed: %o", (control, text) => {
     const rows = texts(source(control));
     expect(rows[3]).toContain(text);
