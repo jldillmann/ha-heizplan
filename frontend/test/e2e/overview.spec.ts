@@ -53,9 +53,12 @@ for (const theme of ["light", "dark"] as const) {
       "Soll erreicht",
       "Fenster offen · seit 6 min",
     ]);
-    // the pump runs: water moves in every branch and the main pipes, supply and return
-    // each; the colour stays with the three heating rooms
-    await expect(card.locator("path.branch.flows")).toHaveCount(10);
+    // the pump runs: water moves in the bus and the main pipes, supply and return each,
+    // but only in the branches of the three heating rooms
+    await expect(card.locator("path.bus.flows")).toHaveCount(10);
+    await expect(card.locator("path.branch")).toHaveCount(10);
+    await expect(card.locator("path.branch.flows")).toHaveCount(6);
+    await expect(card.locator("path.branch.flows:not(.supply, .return)")).toHaveCount(0);
     await expect(card.locator("path.branch.supply")).toHaveCount(3);
     await expect(card.locator("path.main.flows")).toHaveCount(2);
     await expect(card.locator(".rotor.spin")).toHaveCount(1);
