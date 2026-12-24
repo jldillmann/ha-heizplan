@@ -17,6 +17,10 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 - Während der Brenner läuft, senkt Heizplan den Vorlauf nicht mehr. Bei ausgeschaltetem Brenner gilt der neue Wert sofort.
 - Empfehlungen der Karte: längerer Pumpennachlauf (d.01) statt „durchlaufend“, wärmerer Vorlauf mit Brennerpause gegen Takten, und bei kleiner Spreizung ein Hinweis auf das Überströmventil.
 
+### Behoben
+
+- Übersicht: Die Rücklaufleitung sah zwischen den Räumen stellenweise wie eine durchgezogene Linie aus, weil sich die Striche mehrerer Räume überlagerten.
+
 ### Entfernt
 
 - „Absenken unter Gesamtbedarf“, „Absenken höchstens“, „Anstieg höchstens (alle)“ und „Absenkung höchstens (alle)“. Der sanfte Start und das Halten im Lauf ersetzen sie. Automationen, die diese Werte noch setzen, laufen ohne Fehler weiter, die Werte haben aber keine Wirkung.

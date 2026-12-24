@@ -507,3 +507,13 @@ def test_hot_water_is_no_run_for_the_rooms() -> None:
 def test_beginning_in_a_run_uses_the_warmest_reading() -> None:
     late = burning(56.0, flow=45.0)  # FlowTemp is read once a minute only
     assert Run()(replace(DEMAND, flow=50.0), late).flow == 56.0
+
+
+def test_a_pause_that_is_over_does_not_come_back() -> None:
+    run, _ = paused(replace(PARAMS, run_pause=120.0), minutes=30)
+    much = replace(DEMAND, needs=((20.0, 1.5),))
+    assert run(much, after=45 * 60).status is Status.HEATING  # cancelled
+    run(NONE, after=10 * 60)
+    assert run(NONE, after=DEMAND_GAP).status is Status.BLOCKED
+    assert run(DEMAND, after=20 * 60 - 1).why is Why.BLOCK_MIN
+    assert run(DEMAND, after=1).status is Status.HEATING

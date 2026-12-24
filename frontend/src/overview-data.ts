@@ -165,7 +165,10 @@ export interface Pipes {
   /** rooms below the boiler (narrow card), else right of it */
   stacked: boolean;
   main: Pipe;
-  /** one per room, supply drawn towards the room, return away from it */
+  /**
+   * One per room. All start at the bus, the return too (its dashes run backwards): so
+   * the dashes of branches that share a part of the bus lie on each other.
+   */
   branches: Pipe[];
   pump: { x: number; y: number };
   /** where the temperatures are written (side by side layout only) */
@@ -187,11 +190,11 @@ export function pipeGeometry(boiler: Rect, rooms: readonly Rect[]): Pipes | null
       stacked,
       main: {
         supply: `M${supplyX} ${bottom}V${supplyY}`,
-        ret: `M${returnX} ${returnY}V${bottom}`,
+        ret: `M${returnX} ${bottom}V${returnY}`,
       },
       branches: rooms.map((r) => ({
         supply: `M${supplyX} ${supplyY}V${at(r, 0.38)}H${r.left}`,
-        ret: `M${r.left} ${at(r, 0.62)}H${returnX}V${returnY}`,
+        ret: `M${returnX} ${returnY}V${at(r, 0.62)}H${r.left}`,
       })),
       pump: { x: supplyX, y: bottom + 16 },
       labels: null,
@@ -207,11 +210,11 @@ export function pipeGeometry(boiler: Rect, rooms: readonly Rect[]): Pipes | null
     stacked,
     main: {
       supply: `M${start} ${supplyY}H${supplyX}`,
-      ret: `M${returnX} ${returnY}H${start}`,
+      ret: `M${start} ${returnY}H${returnX}`,
     },
     branches: rooms.map((r) => ({
       supply: `M${supplyX} ${supplyY}V${at(r, 0.38)}H${r.left}`,
-      ret: `M${r.left} ${at(r, 0.66)}H${returnX}V${returnY}`,
+      ret: `M${returnX} ${returnY}V${at(r, 0.66)}H${r.left}`,
     })),
     pump: { x: Math.round(start + gap * 0.4), y: supplyY },
     labels: { x: start + 10, supplyY: supplyY - 22, returnY: returnY + 10 },

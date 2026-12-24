@@ -316,7 +316,9 @@ def _track_run(
         # never into heating without demand, and not sooner than after the dwell
         if not proposal.request or not over or held < DWELL:
             return state  # a burner that burns now does not follow us (dry run)
-        state = replace(state, phase_since=now, paused_since=None, flow=None, armed=False)
+        state = replace(
+            state, phase_since=now, paused_since=None, paused_run=None, flow=None, armed=False
+        )
     if inp.flame:
         if state.run_since is None:
             state = replace(state, run_since=now - (inp.burning_for or 0.0))
@@ -379,7 +381,8 @@ def _flow(
         return _heat(flow, why, flow if target > last else None), replace(state, flow=flow)
     # the water cools until the burner starts: keep the setpoint chosen first
     flow = min(target, max(last, start)) if last is not None and state.armed else start
-    state = replace(state, flow=flow, armed=state.lockout_since is None)
+    armed = state.lockout_since is None and inp.flow is not None
+    state = replace(state, flow=flow, armed=armed)
     return _heat(flow, "soft" if flow < target else limit), state
 
 
