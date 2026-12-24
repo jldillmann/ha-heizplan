@@ -7,6 +7,8 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 
 ## [Unreleased]
 
+## [1.4.0] – 2026-12-24
+
 ### Neu
 
 - **Brennerpause nach einem Lauf** (Standard aus): Nach einem Brennerlauf bleibt die Therme eine Weile gesperrt, auch wenn ein Raum noch Wärme anfordert. Die Heizkörper sind dann noch warm, und der nächste Lauf wird länger. Sie dauert höchstens viermal so lang wie der Lauf und entfällt, wenn ein Raum weit unter seinem Soll liegt (einstellbar, 1 K) oder ein geplanter Anstieg kommt.
@@ -709,7 +711,8 @@ Erste Vorabversion zum Testen in einer echten Installation (Neueinrichtung, kein
 - Diagnose-Test fand seinen Snapshot je nach Ladereihenfolge der pytest-Plugins
   nicht.
 
-[Unreleased]: https://github.com/jldillmann/ha-heizplan/compare/v1.3.4...HEAD
+[Unreleased]: https://github.com/jldillmann/ha-heizplan/compare/v1.4.0...HEAD
+[1.4.0]: https://github.com/jldillmann/ha-heizplan/releases/tag/v1.4.0
 [1.3.4]: https://github.com/jldillmann/ha-heizplan/releases/tag/v1.3.4
 [1.3.3]: https://github.com/jldillmann/ha-heizplan/releases/tag/v1.3.3
 [1.3.2]: https://github.com/jldillmann/ha-heizplan/releases/tag/v1.3.2
