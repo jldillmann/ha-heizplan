@@ -92,7 +92,7 @@ PARAMS: Final[dict[str, ParamSpec]] = {
     "pause_below": ParamSpec(1.0, 0.1, 5.0, 0.1, "K"),  # a room lacking this does not wait
 }
 # parameters of 1.3 without an effect since 1.4: still accepted by the action (1.x stays
-# compatible), never stored
+# compatible), dropped when the parameters are saved
 RETIRED_PARAMS: Final = frozenset(
     {"lower_below", "lower_max", "ramp_step", "ramp_every", "fall_step", "fall_every"}
 )

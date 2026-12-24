@@ -192,7 +192,7 @@ function adjustStep(source: HeatSource, proposed: number): Step | null {
     case "hold":
       return step("Vorlauf bleibt", "bis der Brenner ausgeht");
     case "lockout":
-      return step("Anheben wartet", `Brennerpause · bleibt bei ${degrees(flow)}`);
+      return step("Anheben wartet", `Therme macht Pause · bleibt bei ${degrees(flow)}`);
     case "limit":
       return step("Grenze der Therme", "halbe Grad unter der Grenze");
     default:

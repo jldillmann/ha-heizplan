@@ -37,6 +37,7 @@ PAUSE_PER_RUN: Final = 4.0  # a pause is at most this many times as long as the 
 DEMAND_GAP: Final = 60.0  # s without demand before heating ends (thermostats take turns)
 RISE_GAP: Final = 300.0  # s after a planned rise: Better Thermostat reports it a bit later
 LOCKOUT_HOLD_MAX: Final = 1800.0  # s at most without raising during post-run/anti-cycle
+LOCKOUT_STEP: Final = 2.0  # K the start setpoint follows the cooling water at least
 FAULT_HOLD: Final = 1800.0  # s without a new release after a boiler fault
 CHANGE_GAP: Final = 10.0  # s between two different contents at least
 ECHO_WINDOW: Final = 10.0  # s in which ebusd republishes what we sent
@@ -85,6 +86,7 @@ class Inputs:
 
     hold: str | None = None  # a reason not to send at all (fail-safe), else None
     flame: bool | None = None
+    hot_water: bool = False  # the burner heats hot water: not a run for the rooms
     state_number: int | None = None
     flow: float | None = None  # measured
     flow_now: float | None = None  # measured within the last seconds, to follow the water
@@ -125,8 +127,9 @@ class WriterState:
     flow: float | None = None  # last heating flow decided
     armed: bool = False  # the setpoint for the next burner run is chosen
     run_since: float | None = None  # the burner burns since
+    wanted: float | None = None  # last proposed flow, for the time after the demand
     paused_since: float | None = None  # the burner pauses after a run (phase stays "heat")
-    pause_until: float | None = None
+    paused_run: float | None = None  # s the run before the pause lasted (also while blocked)
     lockout_since: float | None = None
     fault_until: float | None = None
     silent_since: float | None = None
@@ -143,6 +146,7 @@ def command(
         return Command(Status.SILENT, why), replace(
             state, silent_since=state.silent_since if state.silent_since is not None else now
         )
+    inp = _for_rooms(inp)
     if state.silent_since is not None and now - state.silent_since >= PAUSE_RESET:
         # the boiler may have followed its knob meanwhile: decide afresh
         state = WriterState(fault_until=state.fault_until)
@@ -196,6 +200,7 @@ def command(
                 phase_since=now,
                 flow=None,
                 armed=False,
+                paused_run=None,
             )
         cmd, state = _flow(proposal, inp, params, state, now)
         return _due(replace(cmd, status=status, why=why), state, now)
@@ -208,11 +213,17 @@ def command(
             ended_at=no_demand_since if no_demand_since is not None else now,
             flow=None,
             paused_since=None,
-            pause_until=None,
         )
     elif state.phase is None:
         state = replace(state, phase="idle", phase_since=now)
     return _due(Command(status, why, flow=None, blocked=True), state, now)
+
+
+def _for_rooms(inp: Inputs) -> Inputs:
+    """A run for hot water and its flow say nothing about the radiators."""
+    if not inp.hot_water:
+        return inp
+    return replace(inp, flame=False, burning_for=None, flow=None, flow_now=None)
 
 
 def _phase(
@@ -241,9 +252,13 @@ def _phase(
         rise = proposal.reason is Reason.RISE or (
             inp.rose_at is not None and state.ended_at is not None and inp.rose_at >= state.ended_at
         )
-        wait = DWELL if rise else max(DWELL, params.block_min * 60)
-        if held < wait:
-            return Status.WAITING, (Why.DWELL if held < DWELL else Why.BLOCK_MIN), False
+        if held < DWELL:
+            return Status.WAITING, Why.DWELL, False
+        if not rise and held < params.block_min * 60:
+            return Status.WAITING, Why.BLOCK_MIN, False
+        # the demand ended during a pause and is back: the radiators are still warm
+        if not rise and held < _pause(state, params) and not _urgent(proposal, params):
+            return Status.WAITING, Why.RUN_PAUSE, False
     return Status.HEATING, Why.DEMAND, True
 
 
@@ -276,25 +291,32 @@ def _ending(
     return Status.BLOCKED, Why.NO_DEMAND, False
 
 
+def _urgent(proposal: Proposal, params: FlowParams) -> bool:
+    """A planned rise is coming, or a room lacks so much that it must not wait."""
+    lacks = max((kelvin for _, kelvin in proposal.needs), default=proposal.kelvin)
+    return proposal.reason is Reason.RISE or lacks >= params.pause_below
+
+
+def _pause(state: WriterState, params: FlowParams) -> float:
+    """How long the burner pauses after the last run (s): ``run_pause``, but at most
+    :data:`PAUSE_PER_RUN` times the run, as a short one brings little heat."""
+    return min(params.run_pause * 60, PAUSE_PER_RUN * (state.paused_run or 0.0))
+
+
 def _track_run(
     proposal: Proposal, inp: Inputs, params: FlowParams, state: WriterState, now: float
 ) -> WriterState:
-    """Follow the burner runs; begin and end the pause after a run.
-
-    A pause needs a run of at least :data:`DWELL` and lasts ``run_pause``, but at most
-    :data:`PAUSE_PER_RUN` times the run: little heat went into the radiators in a short one.
-    Rooms that lack much (``pause_below``) and planned rises do not wait for it."""
-    urgent = (
-        proposal.reason is Reason.RISE
-        or max((kelvin for _, kelvin in proposal.needs), default=proposal.kelvin)
-        >= params.pause_below
-    )
-    if state.paused_since is not None and state.pause_until is not None:
+    """Follow the burner runs; begin and end the pause after a run of at least
+    :data:`DWELL`. Rooms that lack much and planned rises do not wait for its end."""
+    urgent = _urgent(proposal, params)
+    if state.paused_since is not None:
         held = now - state.paused_since
         rose = inp.rose_at is not None and inp.rose_at >= state.paused_since
-        if now < state.pause_until and not ((urgent or rose) and held >= DWELL):
+        over = held >= _pause(state, params) or urgent or rose
+        # never into heating without demand, and not sooner than after the dwell
+        if not proposal.request or not over or held < DWELL:
             return state  # a burner that burns now does not follow us (dry run)
-        state = replace(state, paused_since=None, pause_until=None, flow=None, armed=False)
+        state = replace(state, phase_since=now, paused_since=None, flow=None, armed=False)
     if inp.flame:
         if state.run_since is None:
             state = replace(state, run_since=now - (inp.burning_for or 0.0))
@@ -303,10 +325,13 @@ def _track_run(
         return state
     lasted = now - state.run_since
     state = replace(state, run_since=None, armed=False)
-    pause = min(params.run_pause * 60, PAUSE_PER_RUN * lasted)
-    if state.phase != "heat" or urgent or lasted < DWELL or pause <= DWELL:
+    released = now - state.phase_since if state.phase_since is not None else 0.0
+    if state.phase != "heat" or urgent or lasted < DWELL or released < DWELL:
         return state
-    return replace(state, paused_since=now, pause_until=now + pause, flow=None)
+    after = replace(state, paused_run=lasted)
+    if _pause(after, params) <= DWELL:
+        return state
+    return replace(after, paused_since=now, flow=None)
 
 
 def _pausing(inp: Inputs, state: WriterState, now: float) -> bool:
@@ -323,13 +348,16 @@ def _flow(
     """The flow to send while heating (status and reason are the caller's)."""
     cap = _step(inp.flow_cap if inp.flow_cap is not None else params.flow_max, down=True)
     low = min(params.flow_min, cap)
-    wanted = proposal.flow if proposal.flow is not None else (state.flow or low)
+    # the demand has just ended: the run goes on towards the flow wanted last
+    wanted = proposal.flow if proposal.flow is not None else (state.wanted or low)
+    state = replace(state, wanted=wanted)
     target = min(_step(max(low, wanted)), cap)
     limit = "limit" if target < wanted else None
     last = min(state.flow, cap) if state.flow is not None else None
     if inp.flame:
         if last is None:  # e.g. after a restart: the burner runs already, do not end the run
-            water = target if inp.flow is None else min(_step(inp.flow), cap)
+            seen = [value for value in (inp.flow, inp.flow_now) if value is not None]
+            water = min(_step(max(seen)), cap) if seen else target
             flow = max(_soft_start(target, inp, params), water)
         else:
             flow = max(last, _following(target, inp, params, state, now))
@@ -337,16 +365,19 @@ def _flow(
         if flow > target:
             return _heat(flow, "hold", flow), state
         return _heat(flow, "soft" if flow < target else limit), state
+    start = _soft_start(target, inp, params)
     if (
         last is not None
         and state.lockout_since is not None
         and now - state.lockout_since < LOCKOUT_HOLD_MAX
     ):
-        if target > last:
-            return _heat(last, "lockout", last), state
-        return _heat(target, limit), replace(state, flow=target)
+        # never raised, but down with the cooling water (not at every half degree): the
+        # burner may start before the end of the lockout is read
+        flow = min(last, target)
+        flow = start if start <= flow - LOCKOUT_STEP else flow
+        why = "lockout" if target > last else "soft" if flow < target else limit
+        return _heat(flow, why, flow if target > last else None), replace(state, flow=flow)
     # the water cools until the burner starts: keep the setpoint chosen first
-    start = _soft_start(target, inp, params)
     flow = min(target, max(last, start)) if last is not None and state.armed else start
     state = replace(state, flow=flow, armed=state.lockout_since is None)
     return _heat(flow, "soft" if flow < target else limit), state

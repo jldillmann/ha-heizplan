@@ -275,7 +275,7 @@ export const CONTROL_HELP: Partial<Record<keyof HeatSourceParams, string>> = {
   soft_start:
     "Ein Lauf beginnt so viel über dem Wasser, danach steigt die Vorgabe mit dem Wasser. So heizt die Therme mit kleiner Leistung und länger am Stück. Unter 12 K kann sie zu früh abschalten. 0 = aus.",
   run_pause:
-    "So lange bleibt der Brenner nach einem Lauf aus, auch wenn ein Raum noch Wärme anfordert (gegen Takten): höchstens viermal so lang wie der Lauf. Sinnvoll nur mit warmem Vorlauf, z. B. 45 min bei mindestens 50 °C. 0 = aus.",
+    "So lange bleibt der Brenner nach einem Lauf aus, auch wenn ein Raum noch Wärme anfordert (gegen Takten): höchstens viermal so lang wie der Lauf. Sinnvoll nur mit warmem Vorlauf, z. B. 45 min bei „Vorlauf mindestens“ 50 °C. 0 = aus.",
   pause_below:
     "Liegt ein Raum mindestens so weit unter seinem Soll, entfällt die Brennerpause. Ein geplanter Anstieg beendet sie auch.",
 };
@@ -401,7 +401,7 @@ export const INFO = {
   ],
   adjust: [
     "Anpassung der Steuerung",
-    "Die Steuerung weicht hier vom berechneten Vorlauf ab, um die Therme zu schonen. „Sanfter Start“: Die Vorgabe steigt mit dem Wasser, so bleibt die Leistung klein und der Lauf wird länger. „Vorlauf bleibt“: Bei brennendem Brenner wird nicht gesenkt, sonst ginge er aus. „Anheben wartet“: Nach einem Lauf macht der Brenner eine Pause. Ein höherer Vorlauf könnte sie abbrechen und einen weiteren kurzen Lauf auslösen, deshalb gilt so lange der bisherige Wert, höchstens 30 Minuten. Beim Beobachten nur im Probelauf.",
+    "Die Steuerung weicht hier vom berechneten Vorlauf ab, um die Therme zu schonen. „Sanfter Start“: Die Vorgabe steigt mit dem Wasser, so bleibt die Leistung klein und der Lauf wird länger. „Vorlauf bleibt“: Bei brennendem Brenner wird nicht gesenkt, sonst ginge er aus. „Anheben wartet“: Nach einem Lauf macht die Therme von selbst eine Pause. Ein höherer Vorlauf könnte sie abbrechen und einen weiteren kurzen Lauf auslösen, deshalb gilt so lange der bisherige Wert, höchstens 30 Minuten. Beim Beobachten nur im Probelauf.",
   ],
   result: [
     "Ergebnis",

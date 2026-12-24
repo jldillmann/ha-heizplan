@@ -135,7 +135,7 @@ describe("flowSteps", () => {
     [{ adjusted: "hold", basis: 55, flow: 55 }, "Vorlauf bleibt | bis der Brenner ausgeht"],
     [
       { adjusted: "lockout", basis: 42, flow: 42 },
-      "Anheben wartet | Brennerpause · bleibt bei 42,0 °C",
+      "Anheben wartet | Therme macht Pause · bleibt bei 42,0 °C",
     ],
     [{ adjusted: "limit", flow: 48.5 }, "Grenze der Therme |"],
   ] as const)("shows what the control changed: %o", (control, text) => {

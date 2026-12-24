@@ -1172,10 +1172,9 @@ async def test_the_setpoint_follows_the_water_with_every_status_message(
         await hass.async_block_till_done()
         sent += [payload for topic, payload, _ in published(mqtt_mock) if "SetMode" in topic]
     assert [text.split(";")[1] for text in sent] == ["56.0", "57.0", "60.0"]
-    # the log keeps its room for other events: sends, but not every small decision
+    # the log keeps its room for other events: only the end of the soft start is noted
     events = [e["event"] for e in writer.diagnostics()["log"][decisions:]]
-    assert events.count("send") == 3
-    assert events.count("decide") <= 1
+    assert events == ["decide", "send"]
 
 
 @pytest.mark.usefixtures("frozen", "climate_calls")

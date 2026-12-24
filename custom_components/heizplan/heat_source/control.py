@@ -307,7 +307,8 @@ class HeatSourceControl(ComponentBase):
         subentry = entry.subentries.get(self.subentry_id)
         if subentry is None:
             return
-        data = {**subentry.data, **values}
+        kept = {k: v for k, v in subentry.data.items() if k not in logic.RETIRED_PARAMS}
+        data = {**kept, **values}
         self.hass.config_entries.async_update_subentry(entry, subentry, data=data)
         self.apply(data)
 

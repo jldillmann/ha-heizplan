@@ -415,9 +415,12 @@ def test_the_end_of_the_demand_ends_the_pause_too() -> None:
     assert run(NONE, after=10 * 60).why is Why.RUN_PAUSE  # perhaps only a gap
     cmd = run(NONE, after=DEMAND_GAP)
     assert (cmd.status, cmd.why, cmd.blocked) == (Status.BLOCKED, Why.NO_DEMAND, True)
-    # the block after heating counts from the end of the run
+    # the block after heating counts from the end of the run, and the pause goes on: the
+    # radiators are still warm when the next thermostat asks
     assert run(DEMAND, after=7 * 60).why is Why.BLOCK_MIN
-    assert run(DEMAND, after=2 * 60).status is Status.HEATING
+    assert run(DEMAND, after=2 * 60).why is Why.RUN_PAUSE
+    much = replace(DEMAND, needs=((20.0, 1.0),))
+    assert run(much, after=1).status is Status.HEATING
     run, _ = paused()
     assert run(NONE, replace(IDLE, uncertain=True), after=600).why is Why.RUN_PAUSE
     run, _ = paused()
@@ -430,3 +433,77 @@ def test_a_burner_that_ignores_the_pause_does_not_prolong_it() -> None:
     assert run(DEMAND, burning(45.0, 0), after=10 * 60).why is Why.RUN_PAUSE
     assert run(DEMAND, WARM, after=10 * 60).why is Why.RUN_PAUSE
     assert run(DEMAND, after=25 * 60).status is Status.HEATING
+
+
+@pytest.mark.parametrize("reason", ["ending", "wait_rooms", "min_burn"])
+def test_a_soft_start_goes_on_when_the_demand_ends(reason: str) -> None:
+    run = Run()
+    hot = replace(DEMAND, flow=50.0)
+    run(hot, replace(IDLE, flow=20.0))
+    run(hot, burning(30.0, 0), after=5)
+    run(hot, burning(36.0, 5), after=300)
+    if reason == "min_burn":
+        run(NONE, burning(37.0, 5.5), after=30)
+    for step in range(1, 7):
+        water = 37.0 + 2 * step
+        after = 30.0 if reason == "min_burn" else 9.0
+        cmd = run(
+            NONE, burning(water, 5.5 + step / 2, uncertain=reason == "wait_rooms"), after=after
+        )
+        assert cmd.flow is not None
+        assert cmd.flow >= water - 1.5  # the boiler stops at 5 K above it
+    assert cmd.why == reason
+
+
+def test_a_pause_never_ends_into_heating_without_demand() -> None:
+    run, _ = paused()
+    run(NONE, after=45 * 60 - 30)  # the demand ends just before the pause does
+    assert run(NONE, after=31).blocked
+    cmd = run(NONE, after=30)
+    assert (cmd.why, cmd.blocked) == (Why.NO_DEMAND, True)
+    run, _ = paused()
+    assert run(NONE, replace(IDLE, uncertain=True), after=46 * 60).blocked
+    # the demand ends right after the pause: still five minutes until the next switch
+    run, _ = paused()
+    assert run(DEMAND, after=45 * 60).status is Status.HEATING
+    run(NONE, after=30)
+    assert run(NONE, after=DEMAND_GAP).why is Why.DWELL
+    # no pause right after heating was released either
+    run = Run(PAUSE)
+    run(NONE, burning(40.0, 10))
+    run(DEMAND, burning(41.0, 11), after=60)
+    assert run(DEMAND, WARM, after=60).status is Status.HEATING
+
+
+def test_the_pause_follows_its_parameter() -> None:
+    run, _ = paused()
+    run.params = PARAMS  # switched off
+    assert run(DEMAND, after=DWELL).status is Status.HEATING
+
+
+def test_the_start_setpoint_follows_the_cooling_water_in_the_lockout() -> None:
+    """The burner may start before the end of the lockout is read."""
+    run = Run()
+    hot = replace(DEMAND, flow=60.0)
+    run(hot, replace(IDLE, flow=50.0))
+    run(hot, burning(62.0), after=60)
+    lock = replace(IDLE, state_number=8)
+    assert run(hot, replace(lock, flow=55.0), after=60).flow == 60.0
+    assert run(hot, replace(lock, flow=43.5), after=60).flow == 60.0  # not every half degree
+    cmd = run(hot, replace(lock, flow=35.0), after=60)
+    assert (cmd.flow, cmd.adjusted) == (50.0, "soft")
+    assert run(hot, burning(36.0, 0), after=60).flow == 50.0
+
+
+def test_hot_water_is_no_run_for_the_rooms() -> None:
+    run = Run(PAUSE)
+    run(DEMAND)
+    tap = burning(60.0, 0, hot_water=True)
+    run(DEMAND, tap, after=60)
+    assert run(DEMAND, replace(tap, burning_for=600.0), after=600).flow == 45.0
+    assert run(DEMAND, WARM, after=5).status is Status.HEATING  # no pause
+
+
+def test_beginning_in_a_run_uses_the_warmest_reading() -> None:
+    late = burning(56.0, flow=45.0)  # FlowTemp is read once a minute only
+    assert Run()(replace(DEMAND, flow=50.0), late).flow == 56.0
