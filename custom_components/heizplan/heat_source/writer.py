@@ -102,6 +102,8 @@ class BoilerWriter:
     def heard(self) -> None:
         """A value arrived from the heat source: the way to it works."""
         self._heard_at = self._now()
+        if self.command is not None and self.command.adjusted == "soft":
+            self.update()  # follow the water without waiting for the next tick
 
     def update(self, proposal: Proposal | None = None, params: FlowParams | None = None) -> None:
         """Decide (and send if due); with the latest proposal and parameters if given."""
@@ -123,19 +125,25 @@ class BoilerWriter:
         )
         self.command = cmd
         changed = before is None or replace(before, send=cmd.send) != cmd
-        if changed:
+        # a soft start changes the flow every few seconds: only its beginning is noted
+        softly = before is not None and before.adjusted == cmd.adjusted == "soft"
+        if changed and not softly:
             self._note("decide", status=cmd.status, why=cmd.why, flow=cmd.flow)
         if cmd.send:
             # optimistic, so a decision during the publish does not send twice
             self.state = sent(self.state, cmd, now)
             if self.sending:
-                flow, blocked = payload(cmd)
-                self.echo = self.echo.sending(flow, blocked, now)
-                self._note("send", flow=flow, blocked=blocked)
-                self._owner.spawn(self._async_send(flow, blocked, now), "heizplan setmode")
+                self._send(cmd, now, quiet=softly)
         self._timer.after(TICK)
         if changed:
             self._on_change()
+
+    def _send(self, cmd: Command, now: float, *, quiet: bool) -> None:
+        flow, blocked = payload(cmd)
+        self.echo = self.echo.sending(flow, blocked, now)
+        if not quiet:
+            self._note("send", flow=flow, blocked=blocked)
+        self._owner.spawn(self._async_send(flow, blocked, now), "heizplan setmode")
 
     async def _async_send(self, flow: float, blocked: bool, at: float) -> None:
         if not self.sending:  # stopped meanwhile: send nothing more
@@ -155,8 +163,10 @@ class BoilerWriter:
         return Inputs(
             hold=self._hold(now, values.flow, values.flame, values.state_number),
             flame=values.flame,
+            hot_water=reader.value("burner") == "hwc",
             state_number=values.state_number,
             flow=values.flow,
+            flow_now=reader.value("flow_now"),
             burning_for=reader.burning_for(),
             flow_cap=flow_limit(params, float(flowset) if flowset is not None else None),
             uncertain=bool(self._offline_since),
@@ -191,7 +201,9 @@ class BoilerWriter:
         stop). After a stop late echoes are still recognised and kept from the reader."""
         whose, self.echo = self.echo.seen(flow, blocked, self._now())
         if self.sending:
-            self._note("setmode", whose=whose, flow=flow, blocked=blocked)
+            soft = self.command is not None and self.command.adjusted == "soft"
+            if whose is not Heard.OURS or not soft:  # one every 10 s during a soft start
+                self._note("setmode", whose=whose, flow=flow, blocked=blocked)
             if whose is Heard.FOREIGN:
                 self._fail(WriteFailure.FOREIGN)
         return whose is Heard.OURS
@@ -213,7 +225,7 @@ class BoilerWriter:
             return None if value is None else round(now - value, 1)
 
         state = asdict(self.state)
-        times = ("raised_at", "fell_at", "ended_at", "silent_since", "sent_at", "fault_until")
+        times = ("ended_at", "silent_since", "sent_at", "fault_until")
         for key in state:
             if key in times or key.endswith("_since"):
                 state[key] = ago(state[key])

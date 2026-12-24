@@ -58,12 +58,9 @@ SETUP = {
     "collect_time": 20.0,
     "block_min": 20.0,
     "min_burn": 10.0,
-    "lower_below": 0.3,
-    "lower_max": 15.0,
-    "ramp_step": 5.0,
-    "ramp_every": 10.0,
-    "fall_step": 1.0,
-    "fall_every": 10.0,
+    "soft_start": 15.0,
+    "run_pause": 0.0,
+    "pause_below": 1.0,
 }
 
 
@@ -146,11 +143,11 @@ def test_parse_json_and_plain_payloads() -> None:
     assert parse("WaterPressure", "1.851") == {"pressure": 1.851}
     assert parse("HcPumpMode", "post_run") == {"pump_mode": "post_run"}
     # Status01: flow, return, outdoor, dhw, storage, pumpstate (burner burns)
-    assert parse("Status01", "45.0;44.0;-;-;-;on") == {"burner": "on"}
-    assert parse("Status01", "45.0;44.0;-;-;-;2") == {"burner": "overrun"}
+    assert parse("Status01", "45.5;44.0;-;-;-;on") == {"flow_now": 45.5, "burner": "on"}
+    assert parse("Status01", "-;44.0;-;-;-;2") == {"burner": "overrun"}
     named = {str(i): {"name": "temp1", "value": 45.0} for i in range(5)}
     named["5"] = {"name": "pumpstate", "value": "off"}
-    assert parse("Status01", json.dumps(named)) == {"burner": "off"}
+    assert parse("Status01", json.dumps(named)) == {"flow_now": 45.0, "burner": "off"}
     assert parse("Status01", "45.0;44.0") == {}
     assert parse("FlowTemp", "-;err") == {}
     assert parse("FlowTemp", "nan") == {}
@@ -744,6 +741,13 @@ async def test_params_action_applies_at_once(
         DOMAIN, "set_heat_source_params", {"curve_reference": "average"}, blocking=True
     )
     assert control.params.as_dict()["curve_reference"] == "average"
+    # a parameter of 1.3 is accepted without an effect
+    await hass.services.async_call(
+        DOMAIN, "set_heat_source_params", {"ramp_step": 5, "gain": 6}, blocking=True
+    )
+    assert control.params.gain == 6.0
+    (subentry,) = entry.subentries.values()
+    assert "ramp_step" not in subentry.data
 
 
 async def test_params_action_without_heat_source(hass: HomeAssistant, setup_heizplan: Any) -> None:
@@ -1123,12 +1127,12 @@ async def test_active_sends_knows_its_echo_and_yields_to_another_controller(
     mqtt_mock.async_publish.reset_mock()
     clock = await go_active(hass, entry)
     assert control.mode is HeatSourceMode.ACTIVE
-    # 2 K demand: 40 + 10 * 2 = 60 °C, never retained
-    assert ("ebusd/bai/SetMode/set", "auto;60.0;60;-;0;0;1;0;0;0", False) in published(mqtt_mock)
+    # 2 K demand: 40 + 10 * 2 = 60 °C; a run starts 15 K above the water (40); never retained
+    assert ("ebusd/bai/SetMode/set", "auto;55.0;60;-;0;0;1;0;0;0", False) in published(mqtt_mock)
     assert hass.states.get(sensor_id(hass, "sensor", "heat_source_control")).state == "heating"
 
     for _ in range(3):  # ebusd may publish our echo more than once
-        async_fire_mqtt_message(hass, "ebusd/bai/SetMode", "auto;60.0;60.0;-;0;0;1;0;0;0")
+        async_fire_mqtt_message(hass, "ebusd/bai/SetMode", "auto;55.0;60.0;-;0;0;1;0;0;0")
         await hass.async_block_till_done()
         assert control.mode is HeatSourceMode.ACTIVE
         assert control.reader.foreign() is None
@@ -1145,6 +1149,32 @@ async def test_active_sends_knows_its_echo_and_yields_to_another_controller(
         await hass.services.async_call(
             "select", "select_option", {"entity_id": select, "option": "active"}, blocking=True
         )
+
+
+@pytest.mark.usefixtures("frozen", "climate_calls")
+async def test_the_setpoint_follows_the_water_with_every_status_message(
+    hass: HomeAssistant, hass_storage: dict[str, Any], mqtt_mock: MqttMockHAClient
+) -> None:
+    set_climate(hass, WOHNZIMMER, current_temperature=18.0, hvac_action="heating")
+    entry = await setup_with_heat_source(hass, hass_storage)
+    control = entry.runtime_data.heat_source
+    assert control is not None
+    clock = await go_active(hass, entry)
+    writer = control.writer
+    assert writer.command is not None
+    assert (writer.command.flow, writer.command.adjusted) == (55.0, "soft")
+    decisions = len(writer.diagnostics()["log"])
+    sent = []
+    for water in (50.0, 57.0, 58.0, 62.0):  # no other message, no tick
+        clock[0] += 10
+        mqtt_mock.async_publish.reset_mock()
+        async_fire_mqtt_message(hass, "ebusd/bai/Status01", f"{water};50.0;-;-;-;on")
+        await hass.async_block_till_done()
+        sent += [payload for topic, payload, _ in published(mqtt_mock) if "SetMode" in topic]
+    assert [text.split(";")[1] for text in sent] == ["56.0", "57.0", "60.0"]
+    # the log keeps its room for other events: only the end of the soft start is noted
+    events = [e["event"] for e in writer.diagnostics()["log"][decisions:]]
+    assert events == ["decide", "send"]
 
 
 @pytest.mark.usefixtures("frozen", "climate_calls")
@@ -1209,7 +1239,7 @@ async def test_only_admins_switch_to_active_and_late_echoes_stay_ours(
     )
     await hass.async_block_till_done()
     # the echo of the last send arrives after the switch: still ours, not a controller
-    async_fire_mqtt_message(hass, "ebusd/bai/SetMode", "auto;60.0;60.0;-;0;0;1;0;0;0")
+    async_fire_mqtt_message(hass, "ebusd/bai/SetMode", "auto;55.0;60.0;-;0;0;1;0;0;0")
     await hass.async_block_till_done()
     assert control.reader.foreign() is None
     assert ir.async_get(hass).async_get_issue(DOMAIN, "heat_source_foreign") is None
@@ -1281,7 +1311,7 @@ async def test_old_defaults_are_replaced_once(
     entry = await setup_with_heat_source(hass, hass_storage)
     (subentry,) = entry.subentries.values()
     assert await hass.config_entries.async_unload(entry.entry_id)
-    old = {**subentry.data, "rise_lead": 30.0, "lower_below": 0.5, "curve_slope": 1.0}
+    old = {**subentry.data, "rise_lead": 30.0, "gain": 8.0, "curve_slope": 1.0}
     del old["curve_exponent"]
     hass.config_entries.async_update_subentry(entry, subentry, data=old)
     hass.config_entries.async_update_entry(entry, minor_version=2)
@@ -1290,6 +1320,6 @@ async def test_old_defaults_are_replaced_once(
     (subentry,) = entry.subentries.values()
     assert entry.minor_version == 3
     assert subentry.data["rise_lead"] == 0.0  # the old default
-    assert subentry.data["lower_below"] == 0.5  # chosen by the user
+    assert subentry.data["gain"] == 8.0  # chosen by the user
     assert subentry.data["curve_slope"] == 1.2
     assert entry.runtime_data.heat_source.params.curve_exponent == 1.3  # new

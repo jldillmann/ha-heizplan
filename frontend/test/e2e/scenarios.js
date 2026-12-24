@@ -127,12 +127,9 @@ function heatSourceFixture(hass, STATE) {
       collect_time: 20,
       block_min: 20,
       min_burn: 10,
-      lower_below: 0,
-      lower_max: 15,
-      ramp_step: 5,
-      ramp_every: 10,
-      fall_step: 1,
-      fall_every: 10,
+      soft_start: 15,
+      run_pause: 45,
+      pause_below: 1,
     },
     outdoor: 9,
     control: null,
@@ -250,10 +247,10 @@ export function scenario(s, hass, STATE) {
           why: "demand",
           flow: 45,
           blocked: false,
-          adjusted: "ramp",
+          adjusted: "soft",
           dry_run: false,
           offline: [],
-          basis: 40,
+          basis: null,
         },
       };
       break;
@@ -277,8 +274,8 @@ export function scenario(s, hass, STATE) {
         why: dry ? "demand" : fault ? "boiler_fault" : "room_offline",
         flow: dry ? 45 : null,
         blocked: fault,
-        adjusted: dry ? "ramp" : null,
-        basis: dry ? 40 : null,
+        adjusted: dry ? "soft" : null,
+        basis: null,
         dry_run: dry,
         offline: s === "heat-source-silent" ? ["climate.bad"] : [],
       };
@@ -304,8 +301,9 @@ export function scenario(s, hass, STATE) {
       // the files of 1.3.1 are installed, Home Assistant still runs 1.3.0
       heatSourceFixture(hass, STATE);
       const params = { ...STATE.heat_source.params };
-      delete params.fall_step;
-      delete params.fall_every;
+      delete params.soft_start;
+      delete params.run_pause;
+      delete params.pause_below;
       delete params.curve_exponent;
       delete params.curve_reference;
       delete params.curve_room;

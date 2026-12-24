@@ -81,6 +81,9 @@ AT_START: Final = (FIELDS["modulation"].message,)
 LIVE: Final[dict[str, timedelta]] = {
     key: timedelta(seconds=f.poll * STALE_INTERVALS) for key, f in FIELDS.items() if f.poll < SLOW
 }
+# the first field of Status01 is the flow (in half degrees): fresh enough to follow the water
+FLOW_NOW: Final = "flow_now"
+LIVE[FLOW_NOW] = timedelta(seconds=BURNER * STALE_INTERVALS)
 SETMODE: Final = "SetMode"  # sent by a controller on the bus (VRT 350)
 _BY_MESSAGE: Final = {f.message: (key, f) for key, f in FIELDS.items()}
 
@@ -151,7 +154,12 @@ def parse(message: str, payload: str) -> dict[str, Any]:
         return {}
     key, spec = found
     value = convert(_field(payload, spec.name, spec.index), spec.kind)
-    return {} if value is None else {key: value}
+    if value is None:
+        return {}
+    if key == "burner":
+        flow = convert(_field(payload, "temp1", 0), "number")
+        return {key: value} if flow is None else {FLOW_NOW: flow, key: value}
+    return {key: value}
 
 
 class EbusdAdapter:

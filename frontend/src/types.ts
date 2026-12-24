@@ -171,7 +171,7 @@ export type ControlWhy =
   | "min_burn"
   | "ending"
   | "wait_rooms"
-  | "lowered"
+  | "run_pause"
   | "dwell"
   | "no_demand"
   | "collect"
@@ -247,7 +247,7 @@ export interface HeatSourceFlowParts {
 export type CurveReference = "fixed" | "highest" | "average";
 
 /** what changed the proposed flow (`command.Command.adjusted`) */
-export type ControlAdjusted = "start" | "ramp" | "lockout" | "limit" | "fall";
+export type ControlAdjusted = "soft" | "hold" | "lockout" | "limit";
 
 /** What the active control does now; `flow` null: nothing released */
 export interface HeatSourceControl {
@@ -256,7 +256,7 @@ export interface HeatSourceControl {
   flow: number | null;
   blocked: boolean;
   adjusted: ControlAdjusted | null;
-  /** the start floor or the flow sent before */
+  /** the flow held */
   basis: number | null;
   /** mode observe: only what it would send; missing from a 1.3.0 backend */
   dry_run?: boolean;
@@ -295,12 +295,10 @@ export interface HeatSourceParams {
   collect_time: number;
   block_min: number;
   min_burn: number;
-  lower_below: number;
-  lower_max: number;
-  ramp_step: number;
-  ramp_every: number;
-  fall_step: number;
-  fall_every: number;
+  /** these three are missing in a backend before 1.4 */
+  soft_start: number;
+  run_pause: number;
+  pause_below: number;
   curve_reference: CurveReference;
 }
 
@@ -329,12 +327,9 @@ export const HEAT_SOURCE_PARAMS_META = {
   collect_time: { default: 20, minimum: 0, maximum: 120, step: 5, unit: "min" },
   block_min: { default: 20, minimum: 0, maximum: 60, step: 5, unit: "min" },
   min_burn: { default: 10, minimum: 0, maximum: 30, step: 1, unit: "min" },
-  lower_below: { default: 0, minimum: 0, maximum: 2, step: 0.1, unit: "K" },
-  lower_max: { default: 15, minimum: 0, maximum: 60, step: 5, unit: "min" },
-  ramp_step: { default: 5, minimum: 0, maximum: 20, step: 0.5, unit: "K" },
-  ramp_every: { default: 10, minimum: 1, maximum: 60, step: 1, unit: "min" },
-  fall_step: { default: 1, minimum: 0, maximum: 20, step: 0.5, unit: "K" },
-  fall_every: { default: 10, minimum: 1, maximum: 60, step: 1, unit: "min" },
+  soft_start: { default: 15, minimum: 0, maximum: 30, step: 1, unit: "K" },
+  run_pause: { default: 0, minimum: 0, maximum: 120, step: 5, unit: "min" },
+  pause_below: { default: 1, minimum: 0.1, maximum: 5, step: 0.1, unit: "K" },
 } as const satisfies Record<NumberParam, HeatSourceParamMeta>;
 
 export interface HeatSource {
@@ -651,12 +646,9 @@ export const HEAT_SOURCE_NUMBER_KEYS = [
   "collect_time",
   "block_min",
   "min_burn",
-  "lower_below",
-  "lower_max",
-  "ramp_step",
-  "ramp_every",
-  "fall_step",
-  "fall_every",
+  "soft_start",
+  "run_pause",
+  "pause_below",
 ] as const satisfies readonly NumberParam[];
 export const HEAT_SOURCE_PARAMS_KEYS = [
   ...HEAT_SOURCE_NUMBER_KEYS,

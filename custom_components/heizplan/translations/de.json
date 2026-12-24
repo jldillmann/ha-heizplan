@@ -345,10 +345,10 @@
               "no_rooms": "Keine Raumdaten",
               "room_offline": "Raum nicht erreichbar",
               "min_burn": "Mindest-Brenndauer",
-              "lowered": "Abgesenkt (wenig Bedarf)",
               "ending": "Bedarf gerade beendet",
               "wait_rooms": "Raum kurz nicht erreichbar",
-              "starting": "Home Assistant startet"
+              "starting": "Home Assistant startet",
+              "run_pause": "Brennerpause nach einem Lauf"
             }
           },
           "flow": {
@@ -703,29 +703,17 @@
           "name": "Mindest-Brenndauer",
           "description": "Fordert kein Raum mehr an, sperrt Heizplan einen Brennerlauf erst, wenn er so lange gebrannt hat (gegen Kurzläufe). 0: sofort sperren."
         },
-        "lower_below": {
-          "name": "Absenken unter Gesamtbedarf",
-          "description": "Ist der Bedarf aller Räume zusammen auf höchstens diesen Wert gesunken (und war vorher mindestens doppelt so hoch), schickt Heizplan nur noch den Mindest-Vorlauf. 0 schaltet das aus (Standard)."
+        "soft_start": {
+          "name": "Sanfter Start: Vorgabe über dem Wasser",
+          "description": "Ein Brennerlauf beginnt mit einer Vorgabe so viele Kelvin über dem Wasser. Danach steigt sie mit dem Wasser bis zum berechneten Vorlauf, so heizt die Therme mit kleiner Leistung und länger am Stück. Unter 12 K kann sie zu früh abschalten. 0: sofort der berechnete Vorlauf."
         },
-        "lower_max": {
-          "name": "Absenken höchstens",
-          "description": "Haben die Räume ihr Ziel nach dieser Zeit noch nicht erreicht, schickt Heizplan wieder den normalen Vorlauf, damit Better Thermostat das Ziel sicher erreicht."
+        "run_pause": {
+          "name": "Brennerpause nach einem Lauf",
+          "description": "So viele Minuten bleibt der Brenner nach einem Lauf aus, auch wenn ein Raum noch Wärme anfordert: Die Heizkörper sind noch warm (gegen Takten). Höchstens viermal so lang wie der Lauf, nach Läufen unter 5 Minuten gar nicht. Nur mit warmem Vorlauf sinnvoll, z. B. 45 min bei mindestens 50 °C. 0: keine Pause (Standard)."
         },
-        "ramp_step": {
-          "name": "Anstieg höchstens",
-          "description": "Um so viel Kelvin hebt Heizplan den gesendeten Vorlauf auf einmal höchstens an (nur im Modus „Aktiv“). 0: nicht begrenzt."
-        },
-        "ramp_every": {
-          "name": "Anstieg höchstens alle",
-          "description": "So viele Minuten liegen mindestens zwischen zwei Anhebungen."
-        },
-        "fall_step": {
-          "name": "Absenkung höchstens",
-          "description": "Um so viel Kelvin senkt Heizplan den gesendeten Vorlauf auf einmal höchstens ab, solange der Brenner läuft. So regelt die Therme herunter, statt abzuschalten. Bei ausgeschaltetem Brenner sinkt er sofort. 0: nicht begrenzt."
-        },
-        "fall_every": {
-          "name": "Absenkung höchstens alle",
-          "description": "So viele Minuten liegen mindestens zwischen dem Brennerstart und der ersten Absenkung und zwischen zwei Absenkungen."
+        "pause_below": {
+          "name": "Keine Brennerpause ab Bedarf",
+          "description": "Liegt ein Raum mindestens so viele Kelvin unter seinem Soll, entfällt die Brennerpause. Ein geplanter Anstieg beendet sie ebenfalls."
         }
       }
     }
@@ -926,12 +914,9 @@
             "collect_time": "Sammelzeit",
             "block_min": "Mindest-Sperrzeit nach dem Heizen",
             "min_burn": "Mindest-Brenndauer",
-            "lower_below": "Absenken unter Gesamtbedarf",
-            "lower_max": "Absenken höchstens",
-            "ramp_step": "Anstieg höchstens",
-            "ramp_every": "Anstieg höchstens alle",
-            "fall_step": "Absenkung höchstens",
-            "fall_every": "Absenkung höchstens alle"
+            "soft_start": "Sanfter Start: Vorgabe über dem Wasser",
+            "run_pause": "Brennerpause nach einem Lauf",
+            "pause_below": "Keine Brennerpause ab Bedarf"
           },
           "data_description": {
             "mqtt_prefix": "Erster Teil der ebusd-Themen, z. B. „ebusd“ für ebusd/bai/FlowTemp.",
@@ -949,12 +934,9 @@
             "collect_time": "Fordert ein Raum so lange Wärme an, gibt Heizplan die Therme auch unter dem Mindestbedarf frei.",
             "block_min": "So lange bleibt die Therme nach einer Heizphase mindestens gesperrt (gegen Takten). Ein geplanter Anstieg darf sie verkürzen.",
             "min_burn": "Fordert kein Raum mehr an, sperrt Heizplan einen Brennerlauf erst, wenn er so lange gebrannt hat (gegen Kurzläufe). 0: sofort sperren.",
-            "lower_below": "Ist der Bedarf aller Räume zusammen auf höchstens diesen Wert gesunken (und war vorher mindestens doppelt so hoch), schickt Heizplan nur noch den Mindest-Vorlauf. 0 schaltet das aus (Standard).",
-            "lower_max": "Haben die Räume ihr Ziel nach dieser Zeit noch nicht erreicht, schickt Heizplan wieder den normalen Vorlauf, damit Better Thermostat das Ziel sicher erreicht.",
-            "ramp_step": "Um so viel Kelvin hebt Heizplan den gesendeten Vorlauf auf einmal höchstens an (nur im Modus „Aktiv“). 0: nicht begrenzt.",
-            "ramp_every": "So viele Minuten liegen mindestens zwischen zwei Anhebungen.",
-            "fall_step": "Um so viel Kelvin senkt Heizplan den gesendeten Vorlauf auf einmal höchstens ab, solange der Brenner läuft. So regelt die Therme herunter, statt abzuschalten. Bei ausgeschaltetem Brenner sinkt er sofort. 0: nicht begrenzt.",
-            "fall_every": "So viele Minuten liegen mindestens zwischen dem Brennerstart und der ersten Absenkung und zwischen zwei Absenkungen."
+            "soft_start": "Ein Brennerlauf beginnt mit einer Vorgabe so viele Kelvin über dem Wasser. Danach steigt sie mit dem Wasser bis zum berechneten Vorlauf, so heizt die Therme mit kleiner Leistung und länger am Stück. Unter 12 K kann sie zu früh abschalten. 0: sofort der berechnete Vorlauf.",
+            "run_pause": "So viele Minuten bleibt der Brenner nach einem Lauf aus, auch wenn ein Raum noch Wärme anfordert: Die Heizkörper sind noch warm (gegen Takten). Höchstens viermal so lang wie der Lauf, nach Läufen unter 5 Minuten gar nicht. Nur mit warmem Vorlauf sinnvoll, z. B. 45 min bei mindestens 50 °C. 0: keine Pause (Standard).",
+            "pause_below": "Liegt ein Raum mindestens so viele Kelvin unter seinem Soll, entfällt die Brennerpause. Ein geplanter Anstieg beendet sie ebenfalls."
           }
         },
         "reconfigure": {
@@ -977,12 +959,9 @@
             "collect_time": "Sammelzeit",
             "block_min": "Mindest-Sperrzeit nach dem Heizen",
             "min_burn": "Mindest-Brenndauer",
-            "lower_below": "Absenken unter Gesamtbedarf",
-            "lower_max": "Absenken höchstens",
-            "ramp_step": "Anstieg höchstens",
-            "ramp_every": "Anstieg höchstens alle",
-            "fall_step": "Absenkung höchstens",
-            "fall_every": "Absenkung höchstens alle"
+            "soft_start": "Sanfter Start: Vorgabe über dem Wasser",
+            "run_pause": "Brennerpause nach einem Lauf",
+            "pause_below": "Keine Brennerpause ab Bedarf"
           },
           "data_description": {
             "mqtt_prefix": "Erster Teil der ebusd-Themen, z. B. „ebusd“ für ebusd/bai/FlowTemp.",
@@ -1000,12 +979,9 @@
             "collect_time": "Fordert ein Raum so lange Wärme an, gibt Heizplan die Therme auch unter dem Mindestbedarf frei.",
             "block_min": "So lange bleibt die Therme nach einer Heizphase mindestens gesperrt (gegen Takten). Ein geplanter Anstieg darf sie verkürzen.",
             "min_burn": "Fordert kein Raum mehr an, sperrt Heizplan einen Brennerlauf erst, wenn er so lange gebrannt hat (gegen Kurzläufe). 0: sofort sperren.",
-            "lower_below": "Ist der Bedarf aller Räume zusammen auf höchstens diesen Wert gesunken (und war vorher mindestens doppelt so hoch), schickt Heizplan nur noch den Mindest-Vorlauf. 0 schaltet das aus (Standard).",
-            "lower_max": "Haben die Räume ihr Ziel nach dieser Zeit noch nicht erreicht, schickt Heizplan wieder den normalen Vorlauf, damit Better Thermostat das Ziel sicher erreicht.",
-            "ramp_step": "Um so viel Kelvin hebt Heizplan den gesendeten Vorlauf auf einmal höchstens an (nur im Modus „Aktiv“). 0: nicht begrenzt.",
-            "ramp_every": "So viele Minuten liegen mindestens zwischen zwei Anhebungen.",
-            "fall_step": "Um so viel Kelvin senkt Heizplan den gesendeten Vorlauf auf einmal höchstens ab, solange der Brenner läuft. So regelt die Therme herunter, statt abzuschalten. Bei ausgeschaltetem Brenner sinkt er sofort. 0: nicht begrenzt.",
-            "fall_every": "So viele Minuten liegen mindestens zwischen dem Brennerstart und der ersten Absenkung und zwischen zwei Absenkungen."
+            "soft_start": "Ein Brennerlauf beginnt mit einer Vorgabe so viele Kelvin über dem Wasser. Danach steigt sie mit dem Wasser bis zum berechneten Vorlauf, so heizt die Therme mit kleiner Leistung und länger am Stück. Unter 12 K kann sie zu früh abschalten. 0: sofort der berechnete Vorlauf.",
+            "run_pause": "So viele Minuten bleibt der Brenner nach einem Lauf aus, auch wenn ein Raum noch Wärme anfordert: Die Heizkörper sind noch warm (gegen Takten). Höchstens viermal so lang wie der Lauf, nach Läufen unter 5 Minuten gar nicht. Nur mit warmem Vorlauf sinnvoll, z. B. 45 min bei mindestens 50 °C. 0: keine Pause (Standard).",
+            "pause_below": "Liegt ein Raum mindestens so viele Kelvin unter seinem Soll, entfällt die Brennerpause. Ein geplanter Anstieg beendet sie ebenfalls."
           }
         }
       },

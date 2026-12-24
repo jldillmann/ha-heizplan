@@ -73,7 +73,7 @@ test("active mode shows what the control does, above the proposal", async ({ pag
     "aria-pressed",
     "true",
   );
-  await expect(card.getByText("(d.18 = 1)")).toBeVisible();
+  await expect(card.getByText("(d.01, 15 bis 20 Minuten)")).toBeVisible();
   const top = async (l: Locator): Promise<number> => (await l.boundingBox())?.y ?? NaN;
   expect(await top(status)).toBeLessThan(await top(card.locator(".proposal")));
   await status.click();
@@ -84,9 +84,9 @@ test("active mode shows what the control does, above the proposal", async ({ pag
   const form = card.getByRole("form", { name: "Vorlauf-Parameter" });
   await expect(form.getByText("Steuerung (beim Beobachten im Probelauf)")).toBeVisible();
   await expect(form.getByLabel("Mindest-Brenndauer")).toHaveValue("10");
-  await form.getByLabel("Absenken unter Gesamtbedarf").fill("5");
+  await form.getByLabel("Keine Brennerpause ab Bedarf").fill("9");
   await form.getByRole("button", { name: "Speichern" }).click();
-  await expect(form.getByRole("alert")).toContainText("zwischen 0 und 2");
+  await expect(form.getByRole("alert")).toContainText("zwischen 0,1 und 5");
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
@@ -319,14 +319,8 @@ test("the steps from the heating curve to the flow, when observing and when acti
   await expect(card.getByText("Je kälter es draußen ist")).toBeVisible();
 
   await open(page, "heat-source-active");
-  await expect(names).toHaveText([
-    /Heizkurve/,
-    /Zuschlag/,
-    /Grenzen/,
-    /Anstieg begrenzt/,
-    /Gesendet/,
-  ]);
-  await expect(card.getByText("zuletzt 40,0 + 5 K")).toBeVisible();
+  await expect(names).toHaveText([/Heizkurve/, /Zuschlag/, /Grenzen/, /Sanfter Start/, /Gesendet/]);
+  await expect(card.getByText("steigt mit dem Wasser", { exact: true })).toBeVisible();
   await expect(card.locator('.sbar[data-step="result"]')).toContainText("45,0 °C");
   expect(
     await page.evaluate(
@@ -356,7 +350,7 @@ test("the parameter form previews the flow with every input", async ({ page }) =
   await expect(preview.locator("text.now", { hasText: "jetzt 50,0 °C" })).toBeVisible();
   await expect(preview.getByText("höchstens 60 °C")).toBeVisible();
   await expect(form.getByRole("status")).toHaveText("");
-  await expect(form.getByLabel("Anstieg höchstens alle")).toHaveValue("10");
+  await expect(form.getByLabel("Brennerpause nach einem Lauf")).toHaveValue("45");
   await expect(form.getByText("Wirkt nur ohne Außentemperatur")).toBeVisible();
   await expect(form.getByText("Wirkt nur mit Außentemperatur")).toHaveCount(0);
   // the line of the status is reserved
@@ -586,7 +580,7 @@ test("observe mode says what the dry run would do", async ({ page }) => {
   await open(page, "heat-source-dry");
   const card = page.locator("heizplan-heat-source-card");
   await expect(card.getByText("Probelauf: würde mit 45,0 °C heizen")).toBeVisible();
-  await expect(card.locator('.sname[data-step="adjust"]')).toContainText("Anstieg begrenzt");
+  await expect(card.locator('.sname[data-step="adjust"]')).toContainText("Sanfter Start");
   await expect(card.locator('.sname[data-step="result"]')).toContainText("Würde senden");
   await expect(card.locator(".legend").getByText("Vorlauf der Steuerung")).toBeVisible();
   // steps with a gap while nothing would be sent

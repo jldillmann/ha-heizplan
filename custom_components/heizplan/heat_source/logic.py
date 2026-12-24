@@ -22,6 +22,7 @@ STATS_WINDOW: Final = timedelta(hours=24)
 CYCLING_MIN_HOURS: Final = 12.0
 CYCLING_MIN_RUNS: Final = 6
 SPREAD_MIN_SAMPLES: Final = 10
+POSTRUN_MIN: Final = 15.0  # min the pump should run on, to use the heat left in the water
 LOW_SPREAD: Final = 8.0  # K between flow and return while the burner runs
 KNOB_MARGIN: Final = 1.0  # K: FlowTempDesired that far below the eBUS setpoint is the knob
 
@@ -45,9 +46,9 @@ class Reason(StrEnum):
 class Recommendation(StrEnum):
     """Advice for settings of the boiler (changed by hand, never by Heizplan)."""
 
-    SHORT_CYCLING = "short_cycling"  # many short runs: pump d.18, block/burn times
-    LOW_SPREAD = "low_spread"  # flow and return close together: a lower flow is enough
-    PUMP_POSTRUN = "pump_postrun"  # pump only with the burner (d.18 = 0): set it to run on
+    SHORT_CYCLING = "short_cycling"  # many short runs: warmer flow, pause after a run
+    LOW_SPREAD = "low_spread"  # flow and return close together: check the overflow valve
+    PUMP_POSTRUN = "pump_postrun"  # the pump stops soon after the burner (d.01)
 
 
 class Reference(StrEnum):
@@ -86,13 +87,15 @@ PARAMS: Final[dict[str, ParamSpec]] = {
     "collect_time": ParamSpec(20.0, 0.0, 120.0, 5.0, "min"),  # then below demand_min too
     "block_min": ParamSpec(20.0, 0.0, 60.0, 5.0, "min"),  # blocked at least after heating
     "min_burn": ParamSpec(10.0, 0.0, 30.0, 1.0, "min"),  # a run is not ended before; 0: off
-    "lower_below": ParamSpec(0.0, 0.0, 2.0, 0.1, "K"),  # summed demand: minimum flow; 0: off
-    "lower_max": ParamSpec(15.0, 0.0, 60.0, 5.0, "min"),  # then the normal flow again
-    "ramp_step": ParamSpec(5.0, 0.0, 20.0, 0.5, "K"),  # a raise at most; 0: not limited
-    "ramp_every": ParamSpec(10.0, 1.0, 60.0, 1.0, "min"),  # ... and at most this often
-    "fall_step": ParamSpec(1.0, 0.0, 20.0, 0.5, "K"),  # a reduction while burning; 0: at once
-    "fall_every": ParamSpec(10.0, 1.0, 60.0, 1.0, "min"),  # ... and at most this often
+    "soft_start": ParamSpec(15.0, 0.0, 30.0, 1.0, "K"),  # a run starts above the water; 0: off
+    "run_pause": ParamSpec(0.0, 0.0, 120.0, 5.0, "min"),  # burner off after a run; 0: off
+    "pause_below": ParamSpec(1.0, 0.1, 5.0, 0.1, "K"),  # a room lacking this does not wait
 }
+# parameters of 1.3 without an effect since 1.4: still accepted by the action (1.x stays
+# compatible), dropped when the parameters are saved
+RETIRED_PARAMS: Final = frozenset(
+    {"lower_below", "lower_max", "ramp_step", "ramp_every", "fall_step", "fall_every"}
+)
 
 
 # the parameter that is a choice, stored like the others
@@ -122,12 +125,9 @@ class FlowParams:
     collect_time: float = PARAMS["collect_time"].default
     block_min: float = PARAMS["block_min"].default
     min_burn: float = PARAMS["min_burn"].default
-    lower_below: float = PARAMS["lower_below"].default
-    lower_max: float = PARAMS["lower_max"].default
-    ramp_step: float = PARAMS["ramp_step"].default
-    ramp_every: float = PARAMS["ramp_every"].default
-    fall_step: float = PARAMS["fall_step"].default
-    fall_every: float = PARAMS["fall_every"].default
+    soft_start: float = PARAMS["soft_start"].default
+    run_pause: float = PARAMS["run_pause"].default
+    pause_below: float = PARAMS["pause_below"].default
     curve_reference: Reference = Reference.HIGHEST
 
     @classmethod
@@ -413,11 +413,18 @@ def mean_spread(samples: Iterable[tuple[float | None, float | None, bool | None]
 
 
 def recommendations(
-    stats: BurnerStats, spread: float | None, pump_mode: str | None = None
+    stats: BurnerStats,
+    spread: float | None,
+    pump_mode: str | None = None,
+    postrun: float | None = None,
 ) -> tuple[Recommendation, ...]:
     """Advice from what was observed (only with enough data)."""
     found: list[Recommendation] = []
-    if pump_mode is not None and pump_mode.lower() in ("post_run", "0"):
+    if (
+        pump_mode is not None
+        and pump_mode.lower() in ("post_run", "0")
+        and (postrun is None or postrun < POSTRUN_MIN)
+    ):
         found.append(Recommendation.PUMP_POSTRUN)
     if (
         stats.hours_observed >= CYCLING_MIN_HOURS
