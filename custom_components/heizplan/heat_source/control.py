@@ -307,7 +307,8 @@ class HeatSourceControl(ComponentBase):
         subentry = entry.subentries.get(self.subentry_id)
         if subentry is None:
             return
-        data = {**subentry.data, **values}
+        kept = {k: v for k, v in subentry.data.items() if k not in logic.RETIRED_PARAMS}
+        data = {**kept, **values}
         self.hass.config_entries.async_update_subentry(entry, subentry, data=data)
         self.apply(data)
 
@@ -421,18 +422,19 @@ class HeatSourceControl(ComponentBase):
         now = dt_util.utcnow()
         values = reader.values(now)
         stats = reader.stats(now)
+        device = reader.device()
         spread = logic.mean_spread((s.flow, s.return_, s.flame) for s in reader.history)
         return HeatSourceSnapshot(
             mode=self.mode,
             connected=reader.connected(now),
             values=values,
-            device=MappingProxyType(reader.device()),
+            device=MappingProxyType(device),
             knob=logic.knob_limit(values.flow_desired, values.external_min),
             proposal=self.proposal,
             foreign=reader.foreign(now),
             stats=stats,
             recommendations=logic.recommendations(
-                stats, spread, self.reader.device().get("pump_mode")
+                stats, spread, device.get("pump_mode"), device.get("postrun")
             ),
             spread=spread,
             params=self.params,

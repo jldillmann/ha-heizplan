@@ -64,8 +64,8 @@ async def async_remove_entry(hass: HomeAssistant, entry: HeizplanConfigEntry) ->
     await async_remove_resource(hass)
 
 
-# Flow parameters whose defaults changed in 1.3.1 (both switched off): key -> old default.
-_OLD_DEFAULTS = {"rise_lead": 30.0, "lower_below": 0.3, "curve_slope": 1.0}
+# Flow parameters whose defaults changed in 1.3.1: key -> old default.
+_OLD_DEFAULTS = {"rise_lead": 30.0, "curve_slope": 1.0}
 
 
 async def async_migrate_entry(hass: HomeAssistant, entry: HeizplanConfigEntry) -> bool:

@@ -78,7 +78,7 @@ describe("texts of the heat source card", () => {
       });
     expect(text("heating", "demand", 45)).toBe("Heizt mit 45,0 °C");
     expect(text("heating", "min_burn", 45)).toBe("Heizt – Mindest-Brenndauer (45,0 °C)");
-    expect(text("heating", "lowered", 30)).toBe("Abgesenkt – wenig Bedarf (30,0 °C)");
+    expect(text("waiting", "run_pause", null)).toBe("Brennerpause – die Heizkörper sind noch warm");
     expect(text("heating", "dwell", 45)).toBe("Heizt mit 45,0 °C – gerade erst umgeschaltet");
     expect(text("blocked", "no_demand")).toBe("Gesperrt – kein Bedarf");
     expect(text("waiting", "block_min")).toBe("Wartet – Mindest-Sperrzeit");
@@ -103,9 +103,9 @@ describe("texts of the heat source card", () => {
     const source = { device: { partload_kw: 15 }, spread: 6 };
     // a smaller part load does not help against cycling at minimum power
     expect(recommendationText("short_cycling", source)).toContain("hilft dagegen nicht");
-    expect(recommendationText("short_cycling", source)).toContain("„durchlaufend“ (d.18)");
+    expect(recommendationText("short_cycling", source)).toContain("Brennerpause nach jedem Lauf");
     expect(recommendationText("low_spread", source)).toContain("(6,0 K)");
-    expect(recommendationText("pump_postrun", source)).toContain("(d.18 = 1)");
+    expect(recommendationText("pump_postrun", source)).toContain("(d.01, 15 bis 20 Minuten)");
   });
 });
 
@@ -274,12 +274,9 @@ describe("flow parameter form", () => {
     collect_time: 20,
     block_min: 20,
     min_burn: 10,
-    lower_below: 0.3,
-    lower_max: 15,
-    ramp_step: 5,
-    ramp_every: 10,
-    fall_step: 1,
-    fall_every: 10,
+    soft_start: 15,
+    run_pause: 0,
+    pause_below: 1,
   };
   const change = (draft: Partial<ParamDraft>, current = params): unknown =>
     paramChanges(params, current, { ...paramDraft(params), ...draft });
@@ -501,7 +498,7 @@ describe("what the control says", () => {
     ["heating", "min_burn", "würde mit 45,0 °C heizen – Mindest-Brenndauer"],
     ["heating", "ending", "würde mit 45,0 °C weiterheizen – Bedarf endet gerade"],
     ["heating", "wait_rooms", "würde mit 45,0 °C weiterheizen – Raum kurz nicht erreichbar (Bad)"],
-    ["heating", "lowered", "würde auf 45,0 °C absenken – wenig Bedarf"],
+    ["waiting", "run_pause", "würde warten – Brennerpause nach einem Lauf"],
     ["heating", "dwell", "würde mit 45,0 °C heizen – gerade erst umgeschaltet"],
     ["blocked", "no_demand", "würde sperren – kein Bedarf"],
     ["waiting", "collect", "würde warten – Bedarf wird gesammelt"],
@@ -636,10 +633,10 @@ describe("paramChanges with an older backend", () => {
       Object.entries(HEAT_SOURCE_PARAMS_META).map(([key, meta]) => [key, meta.default]),
     ) as unknown as HeatSourceParams;
     const old: Partial<HeatSourceParams> = { ...all };
-    delete old.fall_step;
+    delete old.soft_start;
     const params = old as HeatSourceParams;
     const draft = { ...paramDraft(params), min_burn: "12" };
-    expect(draft.fall_step).toBe("");
+    expect(draft.soft_start).toBe("");
     expect(paramChanges(params, params, draft)).toEqual({ values: { min_burn: 12 } });
   });
 });

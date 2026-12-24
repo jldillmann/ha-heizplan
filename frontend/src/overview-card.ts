@@ -168,8 +168,9 @@ const styles = css`
   .pipes .flows {
     animation: flow 1s steps(14) infinite;
   }
-  .pipes .return.flows {
+  .pipes .ret.flows {
     animation-duration: 1.4s;
+    animation-direction: reverse;
   }
   .pipes circle {
     fill: var(--hp-surface);
@@ -783,7 +784,7 @@ export class HeizplanOverviewCard extends LitElement {
     const draw = (pipe: Pipe, lit: boolean, flows: boolean, cls: string): unknown => {
       const state = `${flows ? "flows" : ""} ${cls}`;
       return svg`<path class="${lit ? "supply" : ""} ${state}" d=${pipe.supply} />
-        <path class="${lit ? "return" : ""} ${state}" d=${pipe.ret} />`;
+        <path class="ret ${lit ? "return" : ""} ${state}" d=${pipe.ret} />`;
     };
     // the grey branches first: the warm ones share the bus and lie on top
     const order = heating.map((_, i) => i).sort((a, b) => Number(heating[a]) - Number(heating[b]));
