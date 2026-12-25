@@ -21,6 +21,7 @@ from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN, EVENT_HEIZPLAN
+from .heat_source.boiler_params import BOILER_PARAMS
 from .runtime import room_name
 
 NAME = "Heizplan"
@@ -191,25 +192,12 @@ def _backup(hass: HomeAssistant, room: str, data: Mapping[str, Any]) -> str:
 MODES = {"off": "aus", "observe": "beobachten"}
 
 
-BOILER_PARAMS = {
-    "postrun": ("Pumpennachlauf (d.01)", " min"),
-    "block_time": ("Sperrzeit (d.02)", " min"),
-    "partload_kw": ("Heizleistung (d.00)", " kW"),
-    "pump_mode": ("Pumpenart (d.18)", ""),
-}
-PUMP_MODES = {"post_run": "Nachlauf", "permanent": "Dauerlauf", "winter": "Winter"}
-
-
 def _boiler_param(hass: HomeAssistant, room: str, data: Mapping[str, Any]) -> str:
-    key = str(data.get("parameter"))
-    name, unit = BOILER_PARAMS.get(key, (key, ""))
-
-    def text(value: Any) -> str:
-        return f"{value:g}" if isinstance(value, float) else PUMP_MODES.get(str(value), str(value))
-
-    if data.get("value") is None:
-        return f"Therme: {name} geändert, nicht bestätigt (vorher {text(data.get('before'))}{unit})"
-    return f"Therme: {name} von {text(data.get('before'))} auf {text(data.get('value'))}{unit}"
+    param = BOILER_PARAMS[str(data["parameter"])]
+    before, value = param.text(data["before"]), data["value"]
+    if value is None:
+        return f"Therme: {param.name} geändert, nicht bestätigt (vorher {before})"
+    return f"Therme: {param.name} von {before} auf {param.text(value)}"
 
 
 def _heat_source_mode(hass: HomeAssistant, room: str, data: Mapping[str, Any]) -> str:

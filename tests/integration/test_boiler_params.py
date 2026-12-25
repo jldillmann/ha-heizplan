@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Iterator
 from typing import Any
 from unittest.mock import patch
@@ -128,7 +129,7 @@ async def test_written_once_read_back_and_remembered(
     assert await card.set("postrun", 15, 5) is None
     assert boiler.writes == [("WPPostrunTime", "15")]
     assert (shown(entry)["postrun"]["value"], shown(entry)["postrun"]["original"]) == (15, 5)
-    assert last_event(hass, entry) == "Therme: Pumpennachlauf (d.01) von 5 auf 15 min"
+    assert last_event(hass, entry) == "Therme: Pumpennachlauf (d.01) von 5 min auf 15 min"
     assert await card.set("postrun", 15, 15) is None  # already so
     assert len(boiler.writes) == 1
 
@@ -207,7 +208,7 @@ async def test_a_write_the_boiler_does_not_take(
     boiler.readonly = True
     boiler.answers = ["15"]  # ebusd repeats what it was to write
     assert await card.set("postrun", 15, 5) == "boiler_param_refused"
-    assert (shown(entry)["postrun"]["value"], shown(entry)["postrun"]["original"]) == (5, None)
+    assert (shown(entry)["postrun"]["value"], shown(entry)["postrun"]["original"]) == (5, 5)
     # it took another value than wanted
     boiler.readonly, boiler.most = False, 10
     assert await card.set("postrun", 15, 5) == "boiler_param_other"
@@ -229,6 +230,51 @@ async def test_an_old_value_still_on_its_way_does_not_mislead(
     )
 
 
+async def test_stale_answers_do_not_block_the_way_back(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    boiler: Boiler,
+    hass_ws_client: WebSocketGenerator,
+) -> None:
+    entry, card = await start(hass, hass_storage, hass_ws_client)
+    boiler.answers = ["10", "10"]  # although the boiler took it
+    assert await card.set("partload_kw", 6, 10) == "boiler_param_refused"
+    async_fire_mqtt_message(hass, "ebusd/bai/PartloadHcKW", "6")  # the next poll
+    await hass.async_block_till_done()
+    assert shown(entry)["partload_kw"]["maximum"] == 10
+    assert await card.set("partload_kw", 10, 6) is None
+
+
+async def test_a_cancelled_write_is_remembered(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    boiler: Boiler,
+    hass_ws_client: WebSocketGenerator,
+) -> None:
+    entry, _card = await start(hass, hass_storage, hass_ws_client)
+    params = entry.runtime_data.heat_source.boiler_params
+    with (
+        patch.object(params._reader, "async_write_param", side_effect=asyncio.CancelledError),
+        pytest.raises(asyncio.CancelledError),
+    ):
+        await params.async_set("partload_kw", 6, 10)
+    assert params.originals == {"partload_kw": 10}
+    assert "nicht bestätigt" in last_event(hass, entry)
+
+
+async def test_nothing_to_remember_when_nothing_was_sent(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    boiler: Boiler,
+    hass_ws_client: WebSocketGenerator,
+) -> None:
+    entry, card = await start(hass, hass_storage, hass_ws_client)
+    params = entry.runtime_data.heat_source.boiler_params
+    with patch.object(params._reader, "async_write_param", return_value=False):
+        assert await card.set("partload_kw", 6, 10) == "boiler_param_not_sent"
+    assert params.originals == {}
+
+
 async def test_the_way_back_is_known_without_a_confirmation(
     hass: HomeAssistant,
     hass_storage: dict[str, Any],
@@ -240,7 +286,7 @@ async def test_the_way_back_is_known_without_a_confirmation(
     assert await card.set("partload_kw", 6, 10) == "boiler_param_unclear"
     assert shown(entry)["partload_kw"]["original"] == 10
     assert last_event(hass, entry) == (
-        "Therme: Heizleistung (d.00) geändert, nicht bestätigt (vorher 10 kW)"
+        "Therme: Teillast (d.00) geändert, nicht bestätigt (vorher 10 kW)"
     )
     assert await card.set("partload_kw", 10, 6) is None
 

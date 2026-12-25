@@ -19,7 +19,7 @@ import probatio
 
 from .const import DOMAIN
 from .heat_source.adapter import ADAPTERS
-from .heat_source.control import SUBENTRY_TYPE
+from .heat_source.control import ORIGINALS_KEY, SUBENTRY_TYPE, setup_key
 from .heat_source.logic import (
     PARAMS,
     REFERENCE_KEY,
@@ -143,9 +143,10 @@ class HeatSourceSubentryFlow(ConfigSubentryFlow):
             user_input = _clean(user_input)
             errors = _validate(self.hass.config.components, user_input)
             if not errors:
-                return self.async_update_and_abort(
-                    self._get_entry(), subentry, data={**subentry.data, **user_input}
-                )
+                data = {**subentry.data, **user_input}
+                if setup_key(data) != setup_key(subentry.data):
+                    data.pop(ORIGINALS_KEY, None)  # another boiler
+                return self.async_update_and_abort(self._get_entry(), subentry, data=data)
         return self.async_show_form(
             step_id="reconfigure",
             data_schema=_heat_source_schema(user_input or subentry.data),

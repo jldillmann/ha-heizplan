@@ -12,6 +12,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Mapping
 from dataclasses import dataclass
+from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, Final
 
 from ..runtime import service_error
@@ -30,20 +31,31 @@ READ_AGAIN: Final = 3
 class BoilerParam:
     """What may be written: whole numbers within bounds, or one of the options."""
 
+    name: str  # as in the card
     unit: str = ""
     minimum: int = 0
     maximum: int = 0
-    options: tuple[str, ...] = ()
+    options: Mapping[str, str] = MappingProxyType({})  # value -> name
     lower_only: bool = False  # never above the value the boiler had
+
+    def text(self, value: Any) -> str:
+        """A value for people."""
+        text = f"{value:g}" if isinstance(value, float) else str(value)
+        return self.options.get(text, text) if self.options else f"{text} {self.unit}"
 
 
 # keys as read by the adapter
 BOILER_PARAMS: Final[dict[str, BoilerParam]] = {
-    "postrun": BoilerParam("min", 2, 60),  # d.01
-    "block_time": BoilerParam("min", 2, 60),  # d.02
-    # d.00; how much the boiler can do is not known: only down, and back up again
-    "partload_kw": BoilerParam("kW", 4, 100, lower_only=True),
-    "pump_mode": BoilerParam(options=("post_run", "permanent", "winter")),  # d.18
+    "postrun": BoilerParam("Pumpennachlauf (d.01)", "min", 2, 60),
+    "block_time": BoilerParam("Sperrzeit (d.02)", "min", 2, 60),
+    # how much the boiler can do is not known: only down, and back up again
+    "partload_kw": BoilerParam("Teillast (d.00)", "kW", 4, 100, lower_only=True),
+    "pump_mode": BoilerParam(
+        "Betriebsart der Pumpe (d.18)",
+        options=MappingProxyType(
+            {"post_run": "Nachlauf", "permanent": "Dauerlauf", "winter": "Winterbetrieb"}
+        ),
+    ),
 }
 
 
@@ -101,7 +113,9 @@ class BoilerParams:
             if before not in spec.options:
                 raise service_error("boiler_param_unknown")
             if value not in spec.options:
-                raise service_error("boiler_param_invalid", allowed=", ".join(spec.options))
+                raise service_error(
+                    "boiler_param_invalid", allowed=", ".join(spec.options.values())
+                )
             return str(value)
         low, high = self._limits(key, before)
         # back to what the boiler had is always allowed
@@ -126,36 +140,37 @@ class BoilerParams:
             if before is None:
                 raise service_error("boiler_param_unknown")
             if not _same(expected, before):
-                raise service_error("boiler_param_changed", value=_text(before))
+                raise service_error("boiler_param_changed", value=BOILER_PARAMS[key].text(before))
             wanted = self._checked(key, before, value)
             if _same(wanted, before):
                 return
             await self._write(key, before, wanted)
 
     async def _write(self, key: str, before: Any, wanted: int | str) -> None:
-        # remembered before anything is sent: whatever happens then, the way back is known
+        # remembered before anything is sent, and kept whatever the answers say: the way back
+        # must be known (an original like the current value is not shown)
         first = key not in self.originals
         if first:
             self.originals[key] = before
             self._on_originals()
-        now: Any = before
+        now: Any = None
         try:
             if not await self._reader.async_write_param(key, str(wanted)):
+                now = before
+                if first:
+                    del self.originals[key]
+                    self._on_originals()
                 raise service_error("boiler_param_not_sent")
-            now = None
             now = await self._read_back(key)
         finally:  # also when cancelled
             if now is None or not _same(now, before):
                 self._on_written(key, before, now)
-            elif first:
-                del self.originals[key]
-                self._on_originals()
         if now is None:
             raise service_error("boiler_param_unclear")
         if _same(now, before):
-            raise service_error("boiler_param_refused", value=_text(now))
+            raise service_error("boiler_param_refused", value=BOILER_PARAMS[key].text(now))
         if not _same(now, wanted):
-            raise service_error("boiler_param_other", value=_text(now))
+            raise service_error("boiler_param_other", value=BOILER_PARAMS[key].text(now))
 
     async def _read_back(self, key: str) -> Any:
         """The value after a write, once two answers agree: the first may be ebusd repeating
@@ -180,7 +195,3 @@ def _same(one: Any, other: Any) -> bool:
         return float(one) == float(other)
     except TypeError, ValueError:
         return str(one) == str(other)
-
-
-def _text(value: Any) -> str:
-    return f"{value:g}" if isinstance(value, float) else str(value)

@@ -85,6 +85,36 @@ test("a value is written only after the confirmation, once", async ({ page }) =>
   expect(await writes(page)).toEqual([message("postrun", 15, 5)]);
 });
 
+test("a double click does not confirm the question it opens", async ({ page }) => {
+  await open(page);
+  const form = await dialog(page);
+  await form.getByLabel("Sperrzeit (d.02), neuer Wert in min").fill("30");
+  const box = await form.getByRole("button", { name: "Sperrzeit (d.02) ändern" }).boundingBox();
+  if (!box) throw new Error("no button");
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height - 3);
+  // wherever the second click lands: the question cannot be confirmed yet
+  await expect(confirm(page).getByRole("button", { name: WRITE })).toBeDisabled();
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height - 3);
+  expect(await writes(page)).toEqual([]);
+});
+
+test("a question left open is gone when the card comes back", async ({ page }) => {
+  await open(page);
+  const form = await dialog(page);
+  await form.getByLabel("Pumpennachlauf (d.01), neuer Wert in min").fill("15");
+  await form.getByRole("button", { name: "Pumpennachlauf (d.01) ändern" }).click();
+  await expect(confirm(page)).toBeVisible();
+  await card(page).evaluate(async (el) => {
+    const parent = el.parentElement;
+    el.remove();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    parent?.append(el);
+  });
+  await expect(page.getByRole("button", { name: "Thermenwerte ändern" })).toBeVisible();
+  await expect(card(page).getByRole("dialog")).toHaveCount(0);
+  expect(await writes(page)).toEqual([]);
+});
+
 test("locked while writing, the dialog may be closed and reopened", async ({ page }) => {
   await open(page);
   await set(page, { writeDelay: 3000 });

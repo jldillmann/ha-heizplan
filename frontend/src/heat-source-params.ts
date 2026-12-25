@@ -163,6 +163,13 @@ export class HeizplanBoilerParams extends LitElement {
     if (dialog && !dialog.open) dialog.showModal();
   }
 
+  /** Taken off the page: an open question must not be confirmed later. */
+  override disconnectedCallback(): void {
+    super.disconnectedCallback();
+    for (const dialog of [...this.renderRoot.querySelectorAll("dialog")].reverse())
+      dialog.close("false");
+  }
+
   private get dialog(): HTMLDialogElement | null {
     return this.renderRoot.querySelector("dialog.formdialog");
   }
@@ -297,7 +304,8 @@ export class HeizplanBoilerParams extends LitElement {
   /** `param` as shown in the question: its value is what the integration has to find. */
   private async write(param: BoilerParamState, value: number | string): Promise<void> {
     const { key } = param;
-    if (!(await confirmAction(this, question(param, value), "In die Therme schreiben"))) return;
+    if (!(await confirmAction(this, question(param, value), "In die Therme schreiben", 700)))
+      return;
     if (this.writing || !this.api) return;
     this.writing = key;
     this.results = {};

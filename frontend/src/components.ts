@@ -105,6 +105,8 @@ export function confirmAction(
   host: HTMLElement,
   text: string,
   confirmLabel: string,
+  /** ms before it can be confirmed: the second click of a double click must not do it */
+  wait = 0,
 ): Promise<boolean> {
   const root = host.shadowRoot;
   if (!root) return Promise.resolve(confirm(text));
@@ -126,7 +128,14 @@ export function confirmAction(
       return b;
     };
     const cancel = button("Abbrechen", false, "");
-    actions.append(cancel, button(confirmLabel, true, "danger"));
+    const ok = button(confirmLabel, true, "danger");
+    if (wait) {
+      ok.disabled = true;
+      setTimeout(() => {
+        ok.disabled = false;
+      }, wait);
+    }
+    actions.append(cancel, ok);
     dialog.append(message, actions);
     dialog.addEventListener("close", () => {
       dialog.remove();

@@ -200,6 +200,17 @@ async def test_subentry_flow(hass: HomeAssistant, mqtt_mock: MqttMockHAClient) -
     assert entry.subentries[subentry.subentry_id].data["gain"] == 5.0
     assert entry.subentries[subentry.subentry_id].data["mode"] == "observe"
 
+    # the remembered settings belong to one boiler
+    hass.config_entries.async_update_subentry(
+        entry, subentry, data={**subentry.data, "boiler_originals": {"partload_kw": 24}}
+    )
+    for circuit, kept in (("bai", True), ("bai2", False)):
+        result = await entry.start_subentry_reconfigure_flow(hass, subentry.subentry_id)
+        await hass.config_entries.subentries.async_configure(
+            result["flow_id"], {**SETUP, "circuit": circuit}
+        )
+        assert ("boiler_originals" in entry.subentries[subentry.subentry_id].data) is kept
+
 
 async def test_subentry_flow_needs_mqtt(hass: HomeAssistant) -> None:
     entry = MockConfigEntry(domain=DOMAIN, title="Heizplan", data={}, minor_version=2)
