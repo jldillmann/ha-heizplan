@@ -42,7 +42,9 @@ always controls the thermostats. Planning document: `docs/plan.md`.
   - card interface: `websocket.py` (`heizplan/state`, `heizplan/subscribe`,
     payload from `snapshot()`, versioned by `API_VERSION`) and `frontend.py`
     (serves `www/heizplan-card.js`, registers the dashboard resource). The card
-    writes only through actions.
+    writes only through actions. The one exception: `heizplan/set_boiler_parameter`
+    (settings stored in the boiler) is a websocket command for administrators, never an
+    action or a writable entity, so that nothing automatic can reach it.
 - **Priority** (highest first): manual override/boost → planned absence →
   away → date exception → holiday (plan of configured weekday) → weekday.
   Exception: when an automatic source (presence detection or preheat, i.e. not

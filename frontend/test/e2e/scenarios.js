@@ -239,8 +239,35 @@ function gasFixture(changes = {}) {
     ...changes,
   };
 }
+/** `BoilerParams.as_list`: d.02 was changed before. */
+function boilerParamsFixture() {
+  const number = (key, value, original, unit, minimum, maximum) => ({
+    ...{ key, value, original, unit, minimum, maximum },
+    options: [],
+  });
+  return [
+    number("postrun", 5, null, "min", 2, 60),
+    number("block_time", 20, 15, "min", 2, 60),
+    number("partload_kw", 10, null, "kW", 4, 10),
+    {
+      key: "pump_mode",
+      value: "post_run",
+      original: null,
+      unit: "",
+      minimum: 0,
+      maximum: 0,
+      options: ["post_run", "permanent", "winter"],
+    },
+  ];
+}
 export function scenario(s, hass, STATE) {
   switch (s) {
+    case "params":
+    case "params-user":
+      heatSourceFixture(hass, STATE);
+      STATE.heat_source = { ...STATE.heat_source, boiler_params: boilerParamsFixture() };
+      if (s === "params-user") hass.user = { is_admin: false };
+      break;
     case "heat-source-user":
       heatSourceFixture(hass, STATE);
       hass.user = { is_admin: false };

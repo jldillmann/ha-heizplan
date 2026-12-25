@@ -112,6 +112,30 @@
     },
     "gas_reading_not_found": {
       "message": "Diese Ablesung gibt es nicht (mehr)."
+    },
+    "boiler_param_unknown": {
+      "message": "Die Therme meldet diese Einstellung nicht oder in einer unbekannten Form. Es wurde nichts geändert."
+    },
+    "boiler_param_invalid": {
+      "message": "Dieser Wert ist nicht erlaubt. Möglich: {allowed}."
+    },
+    "boiler_param_busy": {
+      "message": "Es wird gerade schon eine Einstellung geändert."
+    },
+    "boiler_param_changed": {
+      "message": "Die Therme hat inzwischen einen anderen Wert ({value}). Es wurde nichts geändert; prüfe ihn und versuche es noch einmal."
+    },
+    "boiler_param_not_sent": {
+      "message": "Die Änderung konnte nicht an ebusd gesendet werden (MQTT). Es wurde nichts geändert."
+    },
+    "boiler_param_refused": {
+      "message": "Die Therme hat den Wert nicht übernommen, es gilt weiter {value}. ebusd braucht zum Schreiben „--accesslevel=*“ und darf nicht mit „--readonly“ laufen."
+    },
+    "boiler_param_other": {
+      "message": "Die Therme hat statt des gewünschten Werts {value} übernommen."
+    },
+    "boiler_param_unclear": {
+      "message": "Der Wert wurde gesendet, aber die Therme hat ihn nicht eindeutig bestätigt. Prüfe in einigen Minuten, welchen Wert sie meldet."
     }
   },
   "entity": {

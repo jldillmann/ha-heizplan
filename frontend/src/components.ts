@@ -30,6 +30,16 @@ export function info(key: string, [term, text]: readonly [string, string]): Temp
     <div id="info-${key}" class="pop" popover role="note"><strong>${term}</strong>${text}</div>`;
 }
 
+/** Title and close button of a dialog with inputs (styles: `formDialogStyles`). */
+export function dialogHead(id: string, title: string, close: () => void): TemplateResult {
+  return html`<div class="head">
+    <h2 id=${id}>${title}</h2>
+    <button type="button" class="icon" aria-label="Schließen" @click=${close}>
+      ${icon("close")}
+    </button>
+  </div>`;
+}
+
 /** An mdi icon by name without prefix ("fire", "chevron-down"). */
 export function icon(name: string, cls = ""): TemplateResult {
   if (defined("ha-icon"))
@@ -95,6 +105,8 @@ export function confirmAction(
   host: HTMLElement,
   text: string,
   confirmLabel: string,
+  /** ms before it can be confirmed: the second click of a double click must not do it */
+  wait = 0,
 ): Promise<boolean> {
   const root = host.shadowRoot;
   if (!root) return Promise.resolve(confirm(text));
@@ -116,7 +128,14 @@ export function confirmAction(
       return b;
     };
     const cancel = button("Abbrechen", false, "");
-    actions.append(cancel, button(confirmLabel, true, "danger"));
+    const ok = button(confirmLabel, true, "danger");
+    if (wait) {
+      ok.disabled = true;
+      setTimeout(() => {
+        ok.disabled = false;
+      }, wait);
+    }
+    actions.append(cancel, ok);
     dialog.append(message, actions);
     dialog.addEventListener("close", () => {
       dialog.remove();

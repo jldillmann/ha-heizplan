@@ -96,6 +96,7 @@ LOGBOOK_EVENTS = frozenset(
         "exception_set",  # exception of a day set or removed (action, quick action)
         "backup",  # backup file written
         "heat_source_mode",  # mode of the heat source changed
+        "boiler_param",  # a user changed a setting of the boiler
     }
 )
 

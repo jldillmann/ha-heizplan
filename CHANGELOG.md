@@ -9,6 +9,7 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 
 ### Neu
 
+- Thermen-Karte: Administratoren können Pumpennachlauf (d.01), Sperrzeit (d.02), Teillast (d.00, nur verringern) und Betriebsart der Pumpe (d.18) in der Therme ändern, nach Bestätigung und mit Zurücklesen; Heizplan ändert sie nie von selbst.
 - Thermen-Karte: Außentemperatur im Verlauf mit eigener Skala rechts, dazu der neue Sensor „Außentemperatur“ am Gerät „Therme“.
 - Thermen-Karte: Linien lassen sich über die Legende aus- und einblenden.
 - Thermen-Karte: Zeiträume 1, 2 und 8 Stunden zusätzlich.

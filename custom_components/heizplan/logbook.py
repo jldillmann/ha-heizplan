@@ -21,6 +21,7 @@ from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN, EVENT_HEIZPLAN
+from .heat_source.boiler_params import BOILER_PARAMS
 from .runtime import room_name
 
 NAME = "Heizplan"
@@ -191,6 +192,14 @@ def _backup(hass: HomeAssistant, room: str, data: Mapping[str, Any]) -> str:
 MODES = {"off": "aus", "observe": "beobachten"}
 
 
+def _boiler_param(hass: HomeAssistant, room: str, data: Mapping[str, Any]) -> str:
+    param = BOILER_PARAMS[str(data["parameter"])]
+    before, value = param.text(data["before"]), data["value"]
+    if value is None:
+        return f"Therme: {param.name} geändert, nicht bestätigt (vorher {before})"
+    return f"Therme: {param.name} von {before} auf {param.text(value)}"
+
+
 def _heat_source_mode(hass: HomeAssistant, room: str, data: Mapping[str, Any]) -> str:
     mode = str(data.get("mode"))
     return f"Thermensteuerung: {MODES.get(mode, mode)}"
@@ -212,6 +221,7 @@ DESCRIBERS: dict[str, Describer] = {
     "absence_ended": _absence_ended,
     "backup": _backup,
     "heat_source_mode": _heat_source_mode,
+    "boiler_param": _boiler_param,
 }
 
 

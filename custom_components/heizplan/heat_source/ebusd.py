@@ -172,7 +172,7 @@ def parse(message: str, payload: str) -> dict[str, Any]:
 
 
 class EbusdAdapter:
-    """Reads the boiler through ebusd's MQTT topics (never writes in 1.2).
+    """Reads and writes the boiler through ebusd's MQTT topics.
 
     Implements :class:`.adapter.HeatSourceAdapter`.
     """
@@ -219,16 +219,28 @@ class EbusdAdapter:
     async def async_write(self, flow: float, blocked: bool) -> bool:
         """Send ``SetMode`` in the format of the VRT 350 (heating only: hot water fields
         as the VRT sends them); never retained."""
+        return await self._async_set(
+            SETMODE, f"auto;{flow:.1f};60;-;{1 if blocked else 0};0;1;0;0;0"
+        )
+
+    def message_of(self, key: str) -> str:
+        """The ebusd message of a value."""
+        return FIELDS[key].message
+
+    async def async_write_param(self, key: str, value: str) -> bool:
+        """Write a parameter of the boiler (needs ``--accesslevel=*`` like SetMode)."""
+        return await self._async_set(FIELDS[key].message, value)
+
+    async def _async_set(self, message: str, text: str) -> bool:
         from homeassistant.components import mqtt  # noqa: PLC0415 - optional dependency
 
-        text = f"auto;{flow:.1f};60;-;{1 if blocked else 0};0;1;0;0;0"
         try:
             await mqtt.async_publish(
-                self.hass, f"{self.base}/{SETMODE}/set", text, qos=0, retain=False
+                self.hass, f"{self.base}/{message}/set", text, qos=0, retain=False
             )
         except HomeAssistantError as err:
             if not self._publish_failed:
-                _LOGGER.warning("Heizplan: cannot send SetMode to ebusd: %s", err)
+                _LOGGER.warning("Heizplan: cannot send %s to ebusd: %s", message, err)
             self._publish_failed = True
             return False
         self._publish_failed = False

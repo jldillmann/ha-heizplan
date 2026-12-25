@@ -19,13 +19,15 @@ from datetime import UTC, datetime, time
 import json
 import os
 from pathlib import Path
-from typing import Any, get_type_hints
+from types import SimpleNamespace
+from typing import Any, cast, get_type_hints
 
 from homeassistant.core import HomeAssistant
 from pytest_homeassistant_custom_component.typing import WebSocketGenerator
 
 from custom_components.heizplan.engine import HeatDemand, Outlook, Reason, Rise, RoomStatus, Target
 from custom_components.heizplan.heat import number_preset_temperatures
+from custom_components.heizplan.heat_source.boiler_params import BoilerParams
 from custom_components.heizplan.heat_source.command import Command, Status, Why
 from custom_components.heizplan.heat_source.control import HeatSourceSnapshot
 from custom_components.heizplan.heat_source.gas import GasState, Reading
@@ -45,6 +47,7 @@ from custom_components.heizplan.heat_source.logic import (
 )
 from custom_components.heizplan.heat_source.logic import Reason as HsReason
 from custom_components.heizplan.heat_source.logic import proposal as logic_proposal
+from custom_components.heizplan.heat_source.reader import BoilerReader
 from custom_components.heizplan.models import (
     Absence,
     AwaySource,
@@ -249,8 +252,11 @@ def _heat_source_contract() -> dict[str, Any]:
         command=Command(Status.HEATING, Why.DEMAND, flow=45.0, adjusted="soft"),
     ).as_dict()
     gas = GasState(readings=[Reading(NOW, 100.0, 0.0)]).summary(NOW.date(), available=True)
+    reader = cast("BoilerReader", SimpleNamespace(value=lambda key: 5))
+    params = BoilerParams(reader, {}, lambda: None, lambda *_: None).as_list()
     return {
         "heat_source": _keys(snapshot),
+        "heat_source_boiler_param": _keys(params[0]),
         "heat_source_gas": _keys(gas),
         "heat_source_gas_reading": _keys(gas["readings"][0]),
         "heat_source_values": _keys(snapshot["values"]),

@@ -320,7 +320,8 @@ export class HeizplanHeatSourceCard extends LitElement {
     return html`${boilerAlerts(source).map((a) => renderBanner(a.level, a.text))}
     ${this.renderControlStatus(source)}${this.renderProposal(source)}
     ${this.renderFlowSteps(source)}${renderValues(source, this.entityOf)}
-    ${this.renderChart()}${this.renderGas(source)}${renderStats(source, this.entityOf)}${renderDevice(source, this.entityOf)}
+    ${this.renderChart()}${this.renderGas(source)}${renderStats(source, this.entityOf)}
+    ${renderDevice(source, this.entityOf, this.renderBoilerParams(source))}
     ${
       source.recommendations.length
         ? html`<h3>Empfehlungen</h3>
@@ -339,6 +340,14 @@ export class HeizplanHeatSourceCard extends LitElement {
       .admin=${this.isAdmin}
       .burning=${values.flame === true}
     ></heizplan-gas>`;
+  }
+
+  private renderBoilerParams({ boiler_params }: HeatSource): TemplateResult | typeof nothing {
+    if (!this.isAdmin || !boiler_params) return nothing;
+    return html`<heizplan-boiler-params
+      .params=${boiler_params}
+      .api=${this.api}
+    ></heizplan-boiler-params>`;
   }
 
   private renderControls(source: HeatSource): TemplateResult {
@@ -589,10 +598,20 @@ function renderStats({ stats }: HeatSource, entityOf: EntityOf): TemplateResult 
     }`;
 }
 
-function renderDevice({ device: d }: HeatSource, entityOf: EntityOf): TemplateResult {
+function renderDevice(
+  { device: d, boiler_params }: HeatSource,
+  entityOf: EntityOf,
+  change: TemplateResult | typeof nothing,
+): TemplateResult {
   const sensor = (key: string): string | undefined => entityOf("sensor", key);
   return html`<h3>Einstellungen der Therme</h3>
-    <div class="sub">Nur gelesen – Heizplan ändert keine Einstellungen der Therme.</div>
+    <div class="sub">
+      ${
+        boiler_params
+          ? "Heizplan ändert diese Einstellungen nie von selbst."
+          : "Nur gelesen – Heizplan ändert keine Einstellungen der Therme."
+      }
+    </div>
     ${list([
       ["Teillast d.00", num(d.partload_kw, "kW"), "partload", sensor("boiler_partload")],
       ["Sperrzeit d.02", num(d.block_time, "min"), "block_time", sensor("boiler_block_time")],
@@ -601,5 +620,6 @@ function renderDevice({ device: d }: HeatSource, entityOf: EntityOf): TemplateRe
       ["Pumpennachlauf", num(d.postrun, "min"), "postrun"],
       ["Brennerstunden", num(d.burner_hours, "h"), undefined, sensor("boiler_burner_hours")],
       ["Brennerstarts gesamt", num(d.starts_total), undefined, sensor("boiler_starts_total")],
-    ])}`;
+    ])}
+    ${change}`;
 }

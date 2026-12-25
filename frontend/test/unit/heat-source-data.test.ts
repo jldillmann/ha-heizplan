@@ -466,8 +466,8 @@ describe("statistics and device texts", () => {
       ),
     ).toEqual([
       "Nachlauf",
-      "Dauerbetrieb",
-      "Dauerbetrieb",
+      "Dauerlauf",
+      "Dauerlauf",
       "Winterbetrieb",
       "Intervall",
       "Intervall",

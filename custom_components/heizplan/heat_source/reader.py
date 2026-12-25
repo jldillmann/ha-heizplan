@@ -77,6 +77,8 @@ class BoilerReader:
         self.own_setmode: Callable[[float | None, bool], bool] | None = None
         # told for every energy counter read
         self.on_energy: Callable[[str, float, datetime], None] | None = None
+        # who waits for the next value of a key
+        self._waiting: dict[str, asyncio.Future[Any]] = {}
         self._unsubs: list[CALLBACK_TYPE] = []
         self._task: asyncio.Task[None] | None = None
 
@@ -194,6 +196,8 @@ class BoilerReader:
             # burner and pump at once: a run of 20 s must not vanish in the delayed update
             at_once |= key in ("flame", "pump") and (previous is None or previous[0] != value)
             self._note_counter(key, value, at)
+            if (waiting := self._waiting.get(key)) is not None and not waiting.done():
+                waiting.set_result(value)
         if self.on_message is not None and key != "setmode":  # an echo proves no reading
             self.on_message()
         self._on_change(at_once, limit_changed)
@@ -308,6 +312,22 @@ class BoilerReader:
     async def async_write(self, flow: float, blocked: bool) -> bool:
         """Hand a setpoint to the adapter (only while reading)."""
         return self.reading and await self._adapter.async_write(flow, blocked)
+
+    async def async_write_param(self, key: str, value: str) -> bool:
+        """Hand a setting of the boiler to the adapter (only while reading)."""
+        return self.reading and await self._adapter.async_write_param(key, value)
+
+    async def async_read_now(self, key: str, seconds: float) -> Any:
+        """Ask for a value and wait for the answer (None: none came)."""
+        self._waiting[key] = answer = self._owner.hass.loop.create_future()
+        self._request((self._adapter.message_of(key),))
+        try:
+            async with asyncio.timeout(seconds):
+                return await answer
+        except TimeoutError:
+            return None
+        finally:
+            del self._waiting[key]
 
     def device_hint(self) -> tuple[str, str] | None:
         """(platform, text in the entity ids) of the device the adapter reads from."""

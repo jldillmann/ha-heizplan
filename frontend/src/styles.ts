@@ -2035,3 +2035,43 @@ export const sectionStyles = css`
     margin-bottom: 4px;
   }
 `;
+
+/** dialogs with inputs (gas readings, boiler settings); head: `dialogHead` */
+export const formDialogStyles = css`
+  dialog.formdialog {
+    box-sizing: border-box;
+    width: min(420px, calc(100vw - 16px));
+    max-width: none;
+    padding: 12px 16px 16px;
+  }
+  .head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  h2 {
+    font-size: var(--hp-fs-l);
+    margin: 0;
+  }
+  input:not([type="radio"]) {
+    box-sizing: border-box;
+    width: 100%;
+    min-height: var(--hp-touch);
+    padding: 6px 8px;
+    font: inherit;
+    color: var(--hp-text);
+    background: var(--hp-surface);
+    border: 1px solid var(--hp-divider);
+    border-radius: var(--hp-r-s);
+  }
+  dialog.hpdialog p.hint {
+    white-space: normal;
+    margin: 6px 0;
+    color: var(--hp-text-2);
+    font-size: var(--hp-fs-s);
+  }
+  .alert {
+    margin: 8px 0;
+  }
+`;

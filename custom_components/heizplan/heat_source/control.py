@@ -36,6 +36,7 @@ from ..issues import set_issue
 from ..notifier import Notice
 from ..runtime import ChangeKind, ComponentBase, outdoor_temperature, service_error
 from . import logic
+from .boiler_params import BoilerParams
 from .command import Command
 from .gas_meter import GasMeter
 from .logic import (
@@ -66,6 +67,10 @@ LINK_ATTEMPTS: Final = 10
 SETUP_KEYS: Final = ("adapter", "mqtt_prefix", "circuit")
 
 
+# subentry data: settings of the boiler as they were before Heizplan first changed them
+ORIGINALS_KEY: Final = "boiler_originals"
+
+
 def setup_key(data: Mapping[str, Any]) -> dict[str, Any]:
     """The subentry data that needs a reload when it changes: how the boiler is reached.
 
@@ -94,6 +99,7 @@ class HeatSourceSnapshot:
     offline: tuple[str, ...] = ()  # rooms not reachable, as the control sees it
     outdoor: float | None = None  # outdoor temperature of the settings, if one is chosen
     gas: Mapping[str, Any] | None = None  # see GasMeter.as_dict
+    boiler_params: tuple[Mapping[str, Any], ...] = ()  # see BoilerParams.as_list
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -118,6 +124,7 @@ class HeatSourceSnapshot:
             "params": self.params.as_dict(),
             "outdoor": self.outdoor,
             "gas": dict(self.gas) if self.gas is not None else None,
+            "boiler_params": [dict(p) for p in self.boiler_params],
             "control": (
                 {
                     "status": str(self.command.status),
@@ -154,6 +161,13 @@ class HeatSourceControl(ComponentBase):
         self.reader = BoilerReader(self, data, self._on_values, self._on_missing)
         self.writer = BoilerWriter(
             self, coordinator, self.reader, self._on_write_failure, self._notify
+        )
+        originals = data.get(ORIGINALS_KEY)
+        self.boiler_params = BoilerParams(
+            self.reader,
+            originals if isinstance(originals, Mapping) else {},
+            self._store_originals,
+            self._on_param_written,
         )
         self.gas = GasMeter(self, self.reader, self._notify)
         self._rise_timer = self.timer(lambda _now: self._recompute())
@@ -328,6 +342,22 @@ class HeatSourceControl(ComponentBase):
         self.hass.config_entries.async_update_subentry(entry, subentry, data=data)
         self.apply(data)
 
+    @callback
+    def _store_originals(self) -> None:
+        """Settings of the boiler as they were before the first change (no reload)."""
+        entry = self.coordinator.entry
+        if (subentry := entry.subentries.get(self.subentry_id)) is not None:
+            data = {**subentry.data, ORIGINALS_KEY: dict(self.boiler_params.originals)}
+            self.hass.config_entries.async_update_subentry(entry, subentry, data=data)
+
+    @callback
+    def _on_param_written(self, key: str, before: Any, value: Any) -> None:
+        """An administrator changed a setting of the boiler."""
+        self.coordinator.history.add(
+            None, "boiler_param", parameter=key, before=before, value=value
+        )
+        self._notify()
+
     # ------------------------------------------------------------------
     # proposal
     # ------------------------------------------------------------------
@@ -468,6 +498,7 @@ class HeatSourceControl(ComponentBase):
             offline=tuple(self.writer.offline),
             outdoor=self._outdoor,
             gas=MappingProxyType(self.gas.as_dict()),
+            boiler_params=tuple(self.boiler_params.as_list()),
         )
 
 
