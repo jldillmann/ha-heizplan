@@ -1,7 +1,7 @@
 # 0.13.375 is the latest release and pins Home Assistant 2026.10.4; there is no
 # release for 2026.11 or 2026.12 yet (see CLAUDE.md).
 pytest-homeassistant-custom-component==0.13.375
-ruff==0.17.7
+ruff==0.17.8
 mypy==2.4.1
 # The test plugin patches habluetooth.util.recover_adapter, which habluetooth 10
 # (released 2026-12) removed; Home Assistant 2026.10.4 only asks for >=4.0.
