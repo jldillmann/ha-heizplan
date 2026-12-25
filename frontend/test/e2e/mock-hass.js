@@ -218,6 +218,8 @@ function boilerHistory(ids, start, end) {
       vorlauf_vorschlag: block ? "unknown" : t < end - 3600000 ? "46" : "50",
       raumregler: t < end - 2 * 3600000 ? "52" : "55",
       vorlauf_steuerung: block ? "unknown" : t < end - 3600000 ? "40" : "45",
+      // falls slowly, as before noon on a winter day
+      aussentemperatur: (4.6 + Math.floor((end - t) / 3600000) * 0.3).toFixed(1),
       brenner: flame ? "on" : "off",
     };
   };

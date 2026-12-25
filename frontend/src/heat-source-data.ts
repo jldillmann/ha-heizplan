@@ -1,5 +1,7 @@
 /** German texts and chart data of the heat source card. Pure, no DOM. */
 
+import { yAxis } from "./chart-data";
+import { valueRange, type TimeWindow } from "./chart-window";
 import { fmt } from "./format";
 import type { HassEntity } from "./hass";
 import { burnerSegments, withLiveState, type Segment } from "./overview-data";
@@ -20,12 +22,9 @@ import {
   type Recommendation,
 } from "./types";
 
-/** Ranges of the curve in hours, with the distance of the hour labels. */
-export const RANGES = { 4: 1, 12: 2, 24: 4 } as const;
-export type Range = keyof typeof RANGES;
-
-/** Width of the time buckets the curve is averaged over, in minutes. */
-export const BUCKET_MINUTES: Record<Range, number> = { 4: 2, 12: 5, 24: 10 };
+/** Ranges of the curve in hours. */
+export const RANGES = [1, 2, 4, 8, 12, 24] as const;
+export type Range = (typeof RANGES)[number];
 
 export const MODE_LABELS: Record<HeatSourceMode, string> = {
   off: "Aus",
@@ -480,7 +479,9 @@ export function recommendationText(
   }
 }
 
-export type Series = "flow" | "return" | "proposal" | "foreign" | "control";
+export type Series = "flow" | "return" | "proposal" | "foreign" | "control" | "outdoor";
+/** What the legend shows and hides. */
+export type LineId = Series | "flame";
 
 /**
  * The lines of the curve in drawing order; `smooth`: a measurement, not a setpoint.
@@ -494,6 +495,8 @@ export const SERIES: readonly { id: Series; label: string; smooth: boolean }[] =
   { id: "control", label: "Vorlauf der Steuerung", smooth: false },
   { id: "proposal", label: "Vorschlag", smooth: false },
   { id: "foreign", label: "Raumregler", smooth: false },
+  // on its own scale, at the right side
+  { id: "outdoor", label: "Außen", smooth: true },
 ];
 
 /** The entities of the curve: translation key on the device "Therme". */
@@ -503,11 +506,12 @@ export const CURVE_ENTITIES = {
   proposal: ["sensor", "flow_proposal"],
   foreign: ["sensor", "controller_flow"],
   control: ["sensor", "control_flow"],
+  outdoor: ["sensor", "outdoor_temperature"],
   flame: ["binary_sensor", "burner"],
-} as const satisfies Record<Series | "flame", readonly [string, string]>;
+} as const satisfies Record<LineId, readonly [string, string]>;
 
 /** Entity ids of the curve; a disabled or missing entity is left out. */
-export type CurveEntities = Partial<Record<Series | "flame", string>>;
+export type CurveEntities = Partial<Record<LineId, string>>;
 
 export interface Point {
   t: number;
@@ -523,8 +527,6 @@ export interface HeatChartData {
   flame: [number, number][];
   /** times with a known state of the burner */
   burner: Segment[];
-  min: number;
-  max: number;
 }
 
 /** The temperature units of Home Assistant the curve understands. */
@@ -548,7 +550,6 @@ export function heatChartData(
 ): HeatChartData {
   const rowsOf = (entity: string): readonly HistoryRow[] =>
     withLiveState(history[entity] ?? [], states[entity]);
-  const values: number[] = [];
   const linesOf = (key: Series): Point[][] => {
     const entity = entities[key];
     const unit = entity ? states[entity]?.attributes.unit_of_measurement : undefined;
@@ -566,7 +567,6 @@ export function heatChartData(
         open = null;
         continue;
       }
-      values.push(v);
       if (!open) lines.push((open = []));
       open.push({ t, v });
       held = v;
@@ -580,6 +580,7 @@ export function heatChartData(
     proposal: linesOf("proposal"),
     foreign: linesOf("foreign"),
     control: linesOf("control"),
+    outdoor: linesOf("outdoor"),
   };
   const burner = entities.flame
     ? burnerSegments(rowsOf(entities.flame), from, to).filter((s) => s.on !== null)
@@ -591,9 +592,63 @@ export function heatChartData(
     lines,
     flame,
     burner,
-    min: values.length ? Math.min(...values) : 30,
-    max: values.length ? Math.max(...values) : 50,
   };
+}
+
+export interface Axis {
+  lo: number;
+  hi: number;
+  /** the values that get a label */
+  ticks: number[];
+}
+
+/** yAxis labels every 1-2 K, too dense for the range of a boiler. */
+function sparseAxis([min, max]: readonly [number, number]): Axis {
+  const { lo, hi, ticks } = yAxis(min, max);
+  const step = hi - lo > 24 ? 10 : hi - lo > 8 ? 4 : 2;
+  return { lo, hi, ticks: ticks.filter((v) => v % step === 0) };
+}
+
+/**
+ * The scales of the lines `visible` within the window: the boiler's temperatures at
+ * the left, the outdoor temperature (at least 4 K) at the right; null: no scale.
+ */
+export function chartAxes(
+  data: HeatChartData,
+  visible: readonly Series[],
+  window: TimeWindow,
+): { left: Axis | null; right: Axis | null } {
+  const temperatures = visible.filter((id) => id !== "outdoor");
+  const left = valueRange(
+    temperatures.flatMap((id) => data.lines[id]),
+    window,
+  );
+  const right = visible.includes("outdoor") ? valueRange(data.lines.outdoor, window) : null;
+  return {
+    left: temperatures.length ? sparseAxis(left ?? [30, 50]) : null,
+    right: right && sparseAxis(right),
+  };
+}
+
+const HIDDEN_KEY = "heizplan-heat-chart-hidden";
+
+/** The lines hidden in this browser; nothing without storage or with unknown content. */
+export function readHidden(): Set<LineId> {
+  try {
+    const stored: unknown = JSON.parse(localStorage.getItem(HIDDEN_KEY) ?? "[]");
+    const ids = Object.keys(CURVE_ENTITIES) as LineId[];
+    return new Set(Array.isArray(stored) ? ids.filter((id) => stored.includes(id)) : []);
+  } catch {
+    return new Set();
+  }
+}
+
+export function writeHidden(hidden: ReadonlySet<LineId>): void {
+  try {
+    localStorage.setItem(HIDDEN_KEY, JSON.stringify([...hidden]));
+  } catch {
+    // private mode or full: the selection lasts as long as the card
+  }
 }
 
 /** Mean of one time bucket: `b` is the start of the bucket, `t` where it is drawn. */

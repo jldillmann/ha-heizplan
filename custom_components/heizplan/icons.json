@@ -130,6 +130,9 @@
           "fault": "mdi:alert"
         }
       },
+      "outdoor_temperature": {
+        "default": "mdi:sun-thermometer-outline"
+      },
       "control_flow": {
         "default": "mdi:thermometer-chevron-up"
       }

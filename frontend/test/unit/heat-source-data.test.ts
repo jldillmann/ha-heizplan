@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   bucketLines,
   bucketValue,
@@ -10,8 +10,12 @@ import {
   paramChanges,
   paramDraft,
   type ParamDraft,
+  type HeatChartData,
   foreignText,
   heatChartData,
+  chartAxes,
+  readHidden,
+  writeHidden,
   proposalText,
   recommendationText,
   withUnit,
@@ -22,6 +26,7 @@ import {
   followParams,
   referenceHelp,
 } from "../../src/heat-source-data";
+import { valueRange } from "../../src/chart-window";
 import {
   HEAT_SOURCE_PARAMS_META,
   type HeatSource,
@@ -193,7 +198,7 @@ describe("chart data of the heat source", () => {
         [20, 55],
       ],
     ]);
-    expect([data.min, data.max]).toEqual([46, 55]);
+    expect(valueRange([...data.lines.proposal, ...data.lines.foreign], data)).toEqual([46, 55]);
   });
 
   it("leaves out missing entities and cuts older rows at the start", () => {
@@ -251,11 +256,13 @@ describe("chart data of the heat source", () => {
     expect(data.lines.flow[0]?.map((p) => p.v)).toContain(50);
     expect(data.lines.foreign).toEqual([]);
     expect(data.lines.return).toEqual([]);
-    expect([data.min, data.max]).toEqual([50, 50]);
+    expect(valueRange(data.lines.flow, data)).toEqual([50, 50]);
   });
 
-  it("has a default range without data", () => {
-    expect(heatChartData({}, {}, {}, from, now)).toMatchObject({ min: 30, max: 50, flame: [] });
+  it("has a default scale without data", () => {
+    const data = heatChartData({}, {}, {}, from, now);
+    expect(data.flame).toEqual([]);
+    expect(chartAxes(data, ["flow"], data).left).toMatchObject({ lo: 28, hi: 52 });
   });
 });
 
@@ -638,5 +645,105 @@ describe("paramChanges with an older backend", () => {
     const draft = { ...paramDraft(params), min_burn: "12" };
     expect(draft.soft_start).toBe("");
     expect(paramChanges(params, params, draft)).toEqual({ values: { min_burn: 12 } });
+  });
+});
+
+describe("scales of the curve", () => {
+  const MIN = 60000;
+  const line = (...points: [number, number][]) => [points.map(([m, v]) => ({ t: m * MIN, v }))];
+  const data: HeatChartData = {
+    from: 0,
+    to: 240 * MIN,
+    lines: {
+      flow: line([0, 40], [240, 40]),
+      return: line([0, 30], [120, 30], [120, 58], [240, 58]),
+      proposal: [],
+      foreign: [],
+      control: [],
+      outdoor: line([0, 4.8], [120, 4.8], [120, 5.2], [240, 5.2]),
+    },
+    flame: [],
+    burner: [],
+  };
+  const all = ["flow", "return", "outdoor"] as const;
+
+  it("scales the left side by the visible lines within the window only", () => {
+    expect(chartAxes(data, all, data).left).toMatchObject({ lo: 28, hi: 60 });
+    expect(chartAxes(data, ["flow", "outdoor"], data).left).toMatchObject({ lo: 38, hi: 42 });
+    const early = { from: 0, to: 60 * MIN };
+    expect(chartAxes(data, all, early).left).toMatchObject({ lo: 28, hi: 42 });
+  });
+
+  it("gives the outdoor temperature its own scale of at least 4 K", () => {
+    const { right } = chartAxes(data, all, data);
+    expect(right).toEqual({ lo: 3, hi: 7, ticks: [4, 6] });
+    expect(chartAxes(data, ["flow"], data).right).toBeNull();
+    // hidden lines leave nothing to label on the left
+    expect(chartAxes(data, ["outdoor"], data)).toMatchObject({ left: null, right });
+    expect(chartAxes(data, [], data)).toEqual({ left: null, right: null });
+    expect(
+      chartAxes({ ...data, lines: { ...data.lines, outdoor: [] } }, all, data).right,
+    ).toBeNull();
+  });
+
+  it("reads the outdoor temperature like the other lines", () => {
+    const now = 240 * MIN;
+    const curve = heatChartData(
+      { outdoor: "sensor.aussen" },
+      {
+        "sensor.aussen": [
+          { s: "-3.5", lu: 0 },
+          { s: "unknown", lu: 3600 },
+        ],
+      },
+      {},
+      0,
+      now,
+    );
+    expect(curve.lines.outdoor).toEqual([
+      [
+        { t: 0, v: -3.5 },
+        { t: 60 * MIN, v: -3.5 },
+      ],
+    ]);
+  });
+});
+
+describe("remembered selection of the lines", () => {
+  const store = new Map<string, string>();
+  const storage = {
+    getItem: (key: string) => store.get(key) ?? null,
+    setItem: (key: string, value: string) => {
+      store.set(key, value);
+    },
+  };
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    store.clear();
+  });
+
+  it("is stored under one key", () => {
+    vi.stubGlobal("localStorage", storage);
+    expect(readHidden()).toEqual(new Set());
+    writeHidden(new Set(["return", "flame"]));
+    expect([...store.keys()]).toEqual(["heizplan-heat-chart-hidden"]);
+    expect(readHidden()).toEqual(new Set(["return", "flame"]));
+  });
+
+  it("ignores unknown content and missing storage", () => {
+    vi.stubGlobal("localStorage", storage);
+    for (const [stored, ids] of [
+      ["{broken", []],
+      ['{"flow":true}', []],
+      ['["flow","nonsense",3]', ["flow"]],
+    ] as const) {
+      store.set("heizplan-heat-chart-hidden", stored);
+      expect(readHidden()).toEqual(new Set(ids));
+    }
+    vi.stubGlobal("localStorage", undefined);
+    expect(readHidden()).toEqual(new Set());
+    expect(() => {
+      writeHidden(new Set(["flow"]));
+    }).not.toThrow();
   });
 });

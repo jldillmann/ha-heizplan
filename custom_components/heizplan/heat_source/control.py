@@ -159,6 +159,7 @@ class HeatSourceControl(ComponentBase):
         self._outdoor: float | None = None  # current, or the last value while it fails
         self._outdoor_failed: datetime | None = None  # since when
         self._outdoor_timer = self.timer(lambda _now: self._recompute())
+        self._told_outdoor: float | None = None  # as the listeners were last told
         self._planned_rise: datetime | None = None
         self.proposal: Proposal | None = None
         self.mqtt_missing = False
@@ -220,6 +221,11 @@ class HeatSourceControl(ComponentBase):
                 self._outdoor_timer.at(until)
             else:
                 self._outdoor = self._outdoor_failed = None
+        return self._outdoor
+
+    @property
+    def outdoor(self) -> float | None:
+        """The outdoor temperature the heating curve uses now."""
         return self._outdoor
 
     def _note_rise(self, planned: datetime | None, now: datetime) -> None:
@@ -375,8 +381,8 @@ class HeatSourceControl(ComponentBase):
                 params=self.params,
                 flowset_max=float(flowset) if flowset is not None else None,
             )
-        if proposal != self.proposal:
-            self.proposal = proposal
+        if proposal != self.proposal or outdoor != self._told_outdoor:
+            self.proposal, self._told_outdoor = proposal, outdoor
             self._notify()
         if proposal is not None:
             self.writer.update(proposal, self.params)

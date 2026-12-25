@@ -716,3 +716,224 @@ test("without an outdoor sensor the preview shows the flow per demand", async ({
   await expect(preview.getByRole("tooltip")).toContainText("Bedarf 2,9 K");
   await expect(preview.locator("circle.pdot")).toHaveCount(1);
 });
+
+const openChart = async (page: Page, scenario = "heat-source") => {
+  await open(page, scenario);
+  const card = page.locator("heizplan-heat-source-card");
+  const chart = card.locator("svg.csvg");
+  await expect(card.locator("path.hflow")).toHaveCount(1);
+  await chart.scrollIntoViewIfNeeded();
+  return { card, chart };
+};
+
+const noOverflow = (page: Page): Promise<boolean> =>
+  page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
+
+/** The first and last time label of the curve. */
+const span = async (card: Locator): Promise<string> => {
+  const labels = await card.locator("svg.csvg text.cx").allTextContents();
+  return `${labels[0] ?? ""}–${labels.at(-1) ?? ""}`;
+};
+
+test("the outdoor temperature has its own scale at the right", async ({ page }) => {
+  const { card } = await openChart(page);
+  await expect(card.locator("path.houtdoor")).toHaveCount(1);
+  await expect(card.locator("text.cright").first()).toHaveText(/^\d°$/);
+  const outdoor = card.getByRole("button", { name: "Außen", exact: true });
+  await outdoor.click();
+  await expect(card.locator("path.houtdoor")).toHaveCount(0);
+  await expect(card.locator("text.cright")).toHaveCount(0);
+  await outdoor.click();
+  // alone: no labels at the left
+  for (const name of ["Vorlauf", "Rücklauf", "Vorlauf der Steuerung", "Vorschlag", "Raumregler"])
+    await card.getByRole("button", { name, exact: true }).click();
+  await expect(card.locator("text.cright").first()).toBeVisible();
+  await expect(card.locator("text.cy:not(.cright)")).toHaveCount(0);
+});
+
+test("lines are hidden through the legend, and stay hidden", async ({ page }) => {
+  const { card, chart } = await openChart(page);
+  const toggle = card.getByRole("button", { name: "Rücklauf", exact: true });
+  await expect(toggle).toHaveAttribute("aria-pressed", "true");
+  await expect(toggle).toHaveCSS("text-decoration-line", "none");
+  expect((await toggle.boundingBox())?.height).toBeGreaterThanOrEqual(32);
+  await toggle.click();
+  await card.getByRole("button", { name: "Brenner an" }).click();
+  await expect(toggle).toHaveAttribute("aria-pressed", "false");
+  await expect(card.locator("path.hreturn")).toHaveCount(0);
+  await expect(card.locator("rect.hflame")).toHaveCount(0);
+  await chart.focus();
+  const box = await chart.boundingBox();
+  if (!box) throw new Error("no chart");
+  await chart.dispatchEvent("pointermove", {
+    clientX: box.x + box.width / 2,
+    clientY: box.y + 40,
+    pointerType: "mouse",
+  });
+  await expect(card.getByRole("tooltip")).toContainText("Vorlauf");
+  await expect(card.getByRole("tooltip")).not.toContainText(/Rücklauf|Brenner/);
+
+  await page.reload();
+  await expect(card.locator("path.hflow")).toHaveCount(1);
+  await expect(card.locator("path.hreturn")).toHaveCount(0);
+  await expect(toggle).toHaveAttribute("aria-pressed", "false");
+
+  // all hidden: the time axis only
+  const on = card.locator(".legend button[aria-pressed=true]");
+  while (await on.count()) await on.first().click();
+  await expect(card.locator(".legend button[aria-pressed=true]")).toHaveCount(0);
+  await expect(card.locator("svg.csvg path")).toHaveCount(0);
+  await expect(card.locator("text.cy")).toHaveCount(0);
+  await expect(card.locator("text.cx").first()).toBeVisible();
+  await expect(chart).toHaveAttribute("aria-label", /alle Linien ausgeblendet/);
+});
+
+test("six ranges, also on a card 320 px wide", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  const { card, chart } = await openChart(page);
+  const ranges = card.getByRole("group", { name: "Zeitraum des Verlaufs" }).getByRole("button");
+  await expect(ranges).toHaveText(["1 h", "2 h", "4 h", "8 h", "12 h", "24 h"]);
+  const boxes = await Promise.all((await ranges.all()).map((b) => b.boundingBox()));
+  expect(new Set(boxes.map((b) => b?.y)).size).toBe(1);
+  expect((boxes.at(-1)?.x ?? 0) + (boxes.at(-1)?.width ?? 0)).toBeLessThanOrEqual(320);
+  for (const [name, label] of [
+    ["1 h", "der letzten Stunde"],
+    ["2 h", "letzten 2 Stunden"],
+    ["8 h", "letzten 8 Stunden"],
+    ["24 h", "letzten 24 Stunden"],
+  ] as const) {
+    await card.getByRole("button", { name, exact: true }).click();
+    await expect(chart).toHaveAttribute("aria-label", new RegExp(label));
+    expect(await noOverflow(page)).toBe(true);
+    // the labels do not run into each other
+    const labels = await Promise.all(
+      (await card.locator("text.cx").all()).map((t) => t.boundingBox()),
+    );
+    expect(labels.length).toBeGreaterThan(2);
+    labels.slice(1).forEach((b, i) => {
+      expect(b?.x).toBeGreaterThan((labels[i]?.x ?? 0) + (labels[i]?.width ?? 0));
+    });
+  }
+});
+
+test("the buttons zoom and move the window, also with the keyboard", async ({ page }) => {
+  const { card, chart } = await openChart(page);
+  const tool = (name: string) => card.getByRole("button", { name, exact: true });
+  await expect(tool("Zoom zurücksetzen")).toHaveCount(0);
+  await tool("Vergrößern").press("Enter");
+  // the window ended at now and still does
+  await expect(chart).toHaveAttribute("aria-label", /Ausschnitt 08:30 bis 10:30/);
+  await expect(tool("Später")).toHaveAttribute("aria-disabled", "true");
+  await tool("Früher").press("Enter");
+  await expect(chart).toHaveAttribute("aria-label", /Ausschnitt 07:30 bis 09:30/);
+  await tool("Später").press("Enter");
+  await expect(chart).toHaveAttribute("aria-label", /Ausschnitt 08:30 bis 10:30/);
+  for (let i = 0; i < 5; i++) await tool("Vergrößern").press("Enter");
+  await expect(chart).toHaveAttribute("aria-label", /Ausschnitt 10:20 bis 10:30/);
+  await expect(tool("Vergrößern")).toHaveAttribute("aria-disabled", "true");
+  await tool("Verkleinern").press("Enter");
+  await expect(chart).toHaveAttribute("aria-label", /Ausschnitt 10:10 bis 10:30/);
+  await tool("Zoom zurücksetzen").press("Enter");
+  await expect(chart).not.toHaveAttribute("aria-label", /Ausschnitt/);
+  await expect(tool("Vergrößern")).toBeFocused();
+  // another range starts unzoomed
+  await tool("Vergrößern").click();
+  await tool("8 h").click();
+  await expect(chart).toHaveAttribute("aria-label", /letzten 8 Stunden: /);
+});
+
+test("dragging with the mouse selects a section, a double click resets", async ({
+  page,
+  hasTouch,
+}) => {
+  test.skip(hasTouch, "mouse");
+  const { card, chart } = await openChart(page);
+  const box = await chart.boundingBox();
+  if (!box) throw new Error("no chart");
+  const y = box.y + 80;
+  const full = await span(card);
+  // a click and a short drag do nothing
+  await page.mouse.click(box.x + 100, y);
+  await page.mouse.move(box.x + 100, y);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 105, y);
+  await page.mouse.up();
+  expect(await span(card)).toBe(full);
+
+  await page.mouse.move(box.x + box.width * 0.3, y);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.6, y, { steps: 4 });
+  await expect(card.locator("rect.hsel")).toHaveCount(1);
+  await page.mouse.up();
+  await expect(card.locator("rect.hsel")).toHaveCount(0);
+  await expect(chart).toHaveAttribute("aria-label", /Ausschnitt 07:\d\d bis 0[89]:\d\d/);
+  await expect(card.getByRole("button", { name: "Zoom zurücksetzen" })).toBeVisible();
+  await chart.dblclick();
+  await expect(chart).not.toHaveAttribute("aria-label", /Ausschnitt/);
+
+  // the plain wheel scrolls the page, with Ctrl it zooms
+  await page.mouse.move(box.x + box.width / 2, y);
+  const top = await page.evaluate(() => window.scrollY);
+  await page.mouse.wheel(0, 100);
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(top);
+  await expect(chart).not.toHaveAttribute("aria-label", /Ausschnitt/);
+  await chart.dispatchEvent("wheel", {
+    ctrlKey: true,
+    deltaY: -100,
+    clientX: box.x + box.width / 2,
+  });
+  await expect(chart).toHaveAttribute("aria-label", /Ausschnitt/);
+});
+
+test("two fingers zoom and pan, one finger shows the values", async ({ page, hasTouch }) => {
+  test.skip(!hasTouch, "touch");
+  const { card, chart } = await openChart(page);
+  await expect(chart).toHaveCSS("touch-action", "pan-y");
+  const box = await chart.boundingBox();
+  if (!box) throw new Error("no chart");
+  const cdp = await page.context().newCDPSession(page);
+  const touch = (type: string, ...shares: number[]) =>
+    cdp.send("Input.dispatchTouchEvent", {
+      type: type as "touchStart",
+      touchPoints: shares.map((share, id) => ({
+        id,
+        x: box.x + box.width * share,
+        y: box.y + 80,
+      })),
+    });
+  await touch("touchStart", 0.4);
+  await expect(card.getByRole("tooltip")).toBeVisible();
+  await touch("touchStart", 0.4, 0.6);
+  await expect(card.getByRole("tooltip")).toHaveCount(0);
+  for (const step of [0.05, 0.1, 0.2]) await touch("touchMove", 0.4 - step, 0.6 + step);
+  await expect(chart).toHaveAttribute("aria-label", /Ausschnitt/);
+  const zoomed = await chart.getAttribute("aria-label");
+  // both to the right: earlier times come into view
+  for (const step of [0.05, 0.1]) await touch("touchMove", 0.2 + step, 0.8 + step);
+  await expect(chart).not.toHaveAttribute("aria-label", zoomed ?? "");
+  await touch("touchEnd");
+  await expect(card.getByRole("tooltip")).toHaveCount(0);
+});
+
+test("a zoomed window stays at its times when new data arrives", async ({ page }) => {
+  const { card, chart } = await openChart(page);
+  await card.getByRole("button", { name: "Vergrößern" }).click();
+  await expect(chart).toHaveAttribute("aria-label", /Ausschnitt 08:30 bis 10:30/);
+  await page.clock.setFixedTime(new Date(NOW.getTime() + 10 * 60000));
+  await card.evaluate((el) => {
+    (el as unknown as { requestUpdate(): void }).requestUpdate();
+  });
+  await expect(card.getByRole("button", { name: "Später" })).toHaveAttribute(
+    "aria-disabled",
+    "false",
+  );
+  await expect(chart).toHaveAttribute("aria-label", /Ausschnitt 08:30 bis 10:30/);
+});
+
+test("without the outdoor sensor of an older backend the curve is as before", async ({ page }) => {
+  const { card } = await openChart(page, "heat-source-old");
+  await expect(card.getByRole("button", { name: "Außen" })).toHaveCount(0);
+  await expect(card.locator("path.houtdoor")).toHaveCount(0);
+  await expect(card.locator("text.cright")).toHaveCount(0);
+  await expect(card.getByRole("button", { name: "Vorlauf", exact: true })).toBeVisible();
+});

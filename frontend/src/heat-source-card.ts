@@ -31,6 +31,7 @@ import {
   proposalText,
   pumpModeLabel,
   RANGES,
+  readHidden,
   recommendationText,
   silentNote,
   withUnit,
@@ -134,6 +135,9 @@ const styles = css`
   }
   .vhead .seg-ctl button {
     white-space: nowrap;
+    /* six ranges fit a phone */
+    padding: 5px 8px;
+    min-width: var(--hp-touch);
   }
   ul {
     margin: 0;
@@ -192,6 +196,8 @@ export class HeizplanHeatSourceCard extends LitElement {
   error: string | null = null;
   /** hours of the curve, remembered as long as the card lives */
   range: Range = 4;
+  /** lines hidden in the curve; the chart changes and stores them */
+  private readonly hiddenLines = readHidden();
   private readonly history = new HistoryLoader(this);
   private signature: unknown[] = [];
   /** the open form of the flow parameters: the values it was opened with and the inputs */
@@ -476,8 +482,7 @@ export class HeizplanHeatSourceCard extends LitElement {
     const head = html`<div class="vhead">
       <h3>Verlauf</h3>
       <div class="seg-ctl" role="group" aria-label="Zeitraum des Verlaufs">
-        ${Object.keys(RANGES).map((key) => {
-          const range = Number(key) as Range;
+        ${RANGES.map((range) => {
           return html`<button
             type="button"
             class=${this.range === range ? "on" : ""}
@@ -514,6 +519,7 @@ export class HeizplanHeatSourceCard extends LitElement {
     return html`${head}<heizplan-heat-chart
         .data=${data}
         .curve=${curve}
+        .off=${this.hiddenLines}
         .range=${this.range}
         .width=${Math.max(260, this.width - 34)}
       ></heizplan-heat-chart>`;

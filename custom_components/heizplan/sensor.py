@@ -69,6 +69,7 @@ def _heat_source_sensors(
         ProposalReasonSensor(entry, control, "proposal_reason"),
         ControlSensor(entry, control, "heat_source_control"),
         ControlFlowSensor(entry, control, "control_flow"),
+        OutdoorSensor(entry, control, "outdoor_temperature"),
         BurnerStartsSensor(entry, control, "burner_starts"),
         BurnerRunTimeSensor(entry, control, "burner_run_time"),
         *(BoilerSensor(entry, control, spec) for spec in BOILER_SENSORS),
@@ -340,6 +341,18 @@ class ControlFlowSensor(HeatSourceEntity, SensorEntity):
     def _update_from_coordinator(self) -> None:
         cmd = self.control.writer.command
         self._attr_native_value = cmd.flow if cmd else None
+
+
+class OutdoorSensor(HeatSourceEntity, SensorEntity):
+    """The outdoor temperature the heating curve uses; unknown without one."""
+
+    _attr_device_class = SensorDeviceClass.TEMPERATURE
+    _attr_native_unit_of_measurement = UnitOfTemperature.CELSIUS
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_suggested_display_precision = 1
+
+    def _update_from_coordinator(self) -> None:
+        self._attr_native_value = self.control.outdoor
 
 
 class BurnerStartsSensor(HeatSourceEntity, SensorEntity):
