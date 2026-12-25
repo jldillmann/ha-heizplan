@@ -15,6 +15,7 @@ from homeassistant.const import (
     UnitOfPressure,
     UnitOfTemperature,
     UnitOfTime,
+    UnitOfVolume,
 )
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
@@ -31,6 +32,7 @@ from .entity import (
 )
 from .heat_source.command import Status
 from .heat_source.control import HeatSourceControl
+from .heat_source.gas_meter import GasMeter
 from .heat_source.logic import HeatSourceMode, Reason
 from .heat_source.reader import BoilerReader
 from .room_watch import as_attributes
@@ -72,6 +74,8 @@ def _heat_source_sensors(
         OutdoorSensor(entry, control, "outdoor_temperature"),
         BurnerStartsSensor(entry, control, "burner_starts"),
         BurnerRunTimeSensor(entry, control, "burner_run_time"),
+        GasTotalSensor(entry, control, GasMeter.total, "gas_total"),
+        GasSensor(entry, control, GasMeter.today, "gas_today"),
         *(BoilerSensor(entry, control, spec) for spec in BOILER_SENSORS),
     ]
 
@@ -378,6 +382,37 @@ class BurnerRunTimeSensor(HeatSourceEntity, SensorEntity):
     def _update_from_coordinator(self) -> None:
         self._attr_available = self.control.reader.connected()
         self._attr_native_value = self.control.reader.stats().average_minutes
+
+
+class GasSensor(HeatSourceEntity, SensorEntity):
+    """Estimated gas consumption; unknown until readings of the gas meter calibrate it,
+    unavailable without the boiler's energy counters. No state class: a new calibration
+    changes the day after the fact."""
+
+    _attr_device_class = SensorDeviceClass.GAS
+    _attr_native_unit_of_measurement = UnitOfVolume.CUBIC_METERS
+    _attr_suggested_display_precision = 2
+
+    def __init__(
+        self,
+        entry: HeizplanConfigEntry,
+        control: HeatSourceControl,
+        value: Callable[[GasMeter], float | None],
+        key: str,
+    ) -> None:
+        super().__init__(entry, control, key)
+        self._value = value
+
+    def _update_from_coordinator(self) -> None:
+        value = self._value(self.control.gas)
+        self._attr_available = self.control.gas.available
+        self._attr_native_value = None if value is None else round(value, 4)
+
+
+class GasTotalSensor(GasSensor):
+    """Never falls, for the energy dashboard."""
+
+    _attr_state_class = SensorStateClass.TOTAL_INCREASING
 
 
 @dataclass(frozen=True, slots=True)

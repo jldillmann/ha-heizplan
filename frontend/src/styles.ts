@@ -1986,3 +1986,52 @@ export const cardStyles = css`
     }
   }
 `;
+
+/** Headings, value tiles and ⓘ explanations of the sections of the boiler card. */
+export const sectionStyles = css`
+  h3 {
+    font-size: var(--hp-fs-l);
+    margin: 16px 0 6px;
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+    gap: 8px 12px;
+    margin: 0;
+  }
+  dt {
+    color: var(--hp-text-2);
+    font-size: var(--hp-fs-s);
+  }
+  dd {
+    margin: 0;
+    font-weight: 600;
+  }
+  .info {
+    /* a larger target that does not make its label taller */
+    padding: 4px;
+    margin: -6px 0;
+    vertical-align: middle;
+    color: var(--hp-text-2);
+    line-height: 0;
+  }
+  .info .ic {
+    --hp-ic: 18px;
+    --mdc-icon-size: 18px;
+  }
+  .pop {
+    max-width: min(320px, calc(100vw - 48px));
+    padding: 12px 16px;
+    border: 1px solid var(--hp-divider);
+    border-radius: var(--hp-r-s);
+    background: var(--hp-surface);
+    color: var(--hp-text);
+    font-size: var(--hp-fs-m);
+    font-weight: 400;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
+  }
+  .pop strong {
+    display: block;
+    margin-bottom: 4px;
+  }
+`;

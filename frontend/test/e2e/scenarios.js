@@ -215,11 +215,65 @@ function overviewFixture(hass, STATE) {
   ];
   STATE.windows_open = { "climate.arbeitszimmer": "2026-12-10T09:24:00+00:00" };
 }
+/** `GasMeter.as_dict`: calibrated with six readings. */
+function gasFixture(changes = {}) {
+  const readings = [
+    ["2026-10-01T06:00:00+00:00", 1020.114],
+    ["2026-10-20T06:00:00+00:00", 1062.3],
+    ["2026-11-05T17:30:00+00:00", 1105.02],
+    ["2026-11-20T07:15:00+00:00", 1150.6],
+    ["2026-12-01T07:00:00+00:00", 1186.481],
+    ["2026-12-08T06:45:00+00:00", 1215.9],
+  ].map(([at, value]) => ({ at, value }));
+  return {
+    available: true,
+    accuracy: 6.2,
+    today: 2.318,
+    yesterday: 5.904,
+    week: 38.55,
+    week_days: 7,
+    meter: 1234.56,
+    energy: 10.5,
+    readings,
+    ...changes,
+  };
+}
 export function scenario(s, hass, STATE) {
   switch (s) {
     case "heat-source-user":
       heatSourceFixture(hass, STATE);
       hass.user = { is_admin: false };
+      break;
+    case "gas":
+    case "gas-user":
+      heatSourceFixture(hass, STATE);
+      STATE.heat_source = { ...STATE.heat_source, gas: gasFixture() };
+      if (s === "gas-user") hass.user = { is_admin: false };
+      break;
+    case "gas-new":
+    case "gas-one":
+      // not calibrated: no or one reading
+      heatSourceFixture(hass, STATE);
+      STATE.heat_source = {
+        ...STATE.heat_source,
+        gas: gasFixture({
+          accuracy: null,
+          today: null,
+          yesterday: null,
+          week: null,
+          week_days: 2,
+          meter: null,
+          readings: s === "gas-one" ? gasFixture().readings.slice(0, 1) : [],
+        }),
+      };
+      break;
+    case "gas-stale":
+      heatSourceFixture(hass, STATE);
+      STATE.heat_source = {
+        ...STATE.heat_source,
+        values: { ...STATE.heat_source.values, flame: null },
+        gas: gasFixture({ available: false, week_days: 3 }),
+      };
       break;
     case "overview":
       overviewFixture(hass, STATE);

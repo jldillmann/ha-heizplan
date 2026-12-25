@@ -24,6 +24,8 @@ import {
   HEAT_SOURCE_VALUES_KEYS,
   HEAT_SOURCE_PROPOSAL_KEYS,
   HEAT_SOURCE_FOREIGN_KEYS,
+  HEAT_SOURCE_GAS_KEYS,
+  HEAT_SOURCE_GAS_READING_KEYS,
   HEAT_SOURCE_STATS_KEYS,
   HEAT_SOURCE_PARAMS_KEYS,
   HEAT_SOURCE_PARTS_KEYS,
@@ -62,6 +64,8 @@ describe("types.ts mirrors models.py, settings.py and websocket.py", () => {
     ["heat_source_parts", HEAT_SOURCE_PARTS_KEYS],
     ["heat_source_control", HEAT_SOURCE_CONTROL_KEYS],
     ["heat_source_foreign", HEAT_SOURCE_FOREIGN_KEYS],
+    ["heat_source_gas", HEAT_SOURCE_GAS_KEYS],
+    ["heat_source_gas_reading", HEAT_SOURCE_GAS_READING_KEYS],
     ["heat_source_stats", HEAT_SOURCE_STATS_KEYS],
     ["heat_source_params", HEAT_SOURCE_PARAMS_KEYS],
   ] as const)("%s", (name, keys) => {

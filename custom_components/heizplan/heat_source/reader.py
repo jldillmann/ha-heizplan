@@ -75,6 +75,8 @@ class BoilerReader:
         self.on_message: Callable[[], None] | None = None
         # asked first for every SetMode on the bus: True when it is our own echo
         self.own_setmode: Callable[[float | None, bool], bool] | None = None
+        # told for every energy counter read
+        self.on_energy: Callable[[str, float, datetime], None] | None = None
         self._unsubs: list[CALLBACK_TYPE] = []
         self._task: asyncio.Task[None] | None = None
 
@@ -136,6 +138,10 @@ class BoilerReader:
             self._adapter.async_request(messages), "heizplan heat source request", background=True
         )
 
+    def request_energy(self) -> None:
+        """Ask for the energy counters now."""
+        self._request(self._adapter.energy)
+
     def stop(self) -> None:
         """Stop reading at once (also a start that still waits) and forget all values."""
         if self._task is not None and not self._task.done():
@@ -187,11 +193,16 @@ class BoilerReader:
             limit_changed = key == "flowset_max" and (previous is None or previous[0] != value)
             # burner and pump at once: a run of 20 s must not vanish in the delayed update
             at_once |= key in ("flame", "pump") and (previous is None or previous[0] != value)
-            if key.startswith("starts_"):
-                self._compare_count()
+            self._note_counter(key, value, at)
         if self.on_message is not None and key != "setmode":  # an echo proves no reading
             self.on_message()
         self._on_change(at_once, limit_changed)
+
+    def _note_counter(self, key: str, value: Any, at: datetime) -> None:
+        if key.startswith("starts_"):
+            self._compare_count()
+        elif key in self._adapter.energy_keys and self.on_energy is not None:
+            self.on_energy(key, value, at)
 
     def _seen_setmode(self, flow: float | None, blocked: bool, at: datetime) -> None:
         if self.own_setmode is None or not self.own_setmode(flow, blocked):

@@ -29,6 +29,14 @@ class HeatSourceAdapter(Protocol):
         """What to ask for right when the burner starts (values that mean nothing before)."""
 
     @property
+    def energy(self) -> tuple[str, ...]:
+        """What to ask for to bring the energy counters up to date (empty: it has none)."""
+
+    @property
+    def energy_keys(self) -> frozenset[str]:
+        """The values that are energy counters (their sum rises with the energy burnt)."""
+
+    @property
     def live(self) -> Mapping[str, timedelta]:
         """Live values and how long they hold (others: parameters and counters)."""
 

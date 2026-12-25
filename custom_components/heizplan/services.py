@@ -31,6 +31,8 @@ import probatio
 from .const import CLIMATE_DOMAIN, DOMAIN
 from .coordinator import HeizplanCoordinator, loaded_coordinator
 from .engine import Target
+from .heat_source.gas import ENERGY_MAX, ENERGY_MIN
+from .heat_source.gas_meter import GasMeter
 from .heat_source.logic import PARAMS, REFERENCE_KEY, RETIRED_PARAMS, Reference, params_error
 from .models import DEFAULT_ABSENCE_TEMPERATURE, Absence, RoomPlan, Slot
 from .preheat import check_preheat_settings
@@ -53,6 +55,9 @@ SERVICE_SET_ABSENCE = "set_absence"
 SERVICE_END_ABSENCE = "end_absence"
 SERVICE_SET_ORDER = "set_order"
 SERVICE_SET_HEAT_SOURCE_PARAMS = "set_heat_source_params"
+SERVICE_ADD_GAS_READING = "add_gas_reading"
+SERVICE_REMOVE_GAS_READING = "remove_gas_reading"
+SERVICE_SET_GAS_ENERGY = "set_gas_energy"
 
 ATTR_PLAN = "plan"
 ATTR_DATE = "date"
@@ -70,6 +75,10 @@ ATTR_NAME = "name"
 ATTR_START = "start"
 ATTR_END = "end"
 ATTR_TEMPERATURES = "temperatures"
+ATTR_VALUE = "value"
+ATTR_AT = "at"
+ATTR_COUNTER = "counter"
+ATTR_ENERGY = "energy"
 
 
 _CLIMATE = cv.entity_domain(CLIMATE_DOMAIN)
@@ -137,6 +146,25 @@ HEAT_SOURCE_PARAMS_SCHEMA = probatio.Schema(
         probatio.Optional(REFERENCE_KEY): probatio.In([str(r) for r in Reference]),
         # automations written for 1.3 go on working
         **{probatio.Optional(key): probatio.Coerce(float) for key in RETIRED_PARAMS},
+    }
+)
+ADD_GAS_READING_SCHEMA = probatio.Schema(
+    {
+        probatio.Required(ATTR_VALUE): probatio.All(
+            probatio.Coerce(float), probatio.Range(min=0, max=9_999_999)
+        ),
+        probatio.Optional(ATTR_AT): cv.datetime,
+        probatio.Optional(ATTR_COUNTER): probatio.All(
+            probatio.Coerce(float), probatio.Range(min=0)
+        ),
+    }
+)
+REMOVE_GAS_READING_SCHEMA = probatio.Schema({probatio.Required(ATTR_AT): cv.datetime})
+SET_GAS_ENERGY_SCHEMA = probatio.Schema(
+    {
+        probatio.Required(ATTR_ENERGY): probatio.All(
+            probatio.Coerce(float), probatio.Range(min=ENERGY_MIN, max=ENERGY_MAX)
+        )
     }
 )
 IMPORT_SCHEMA = probatio.Schema(
@@ -304,6 +332,28 @@ async def _boost(call: ServiceCall) -> ServiceResponse:
     return {"until": until.isoformat()}
 
 
+def _gas_meter(call: ServiceCall) -> GasMeter:
+    source = loaded_coordinator(call.hass).heat_source
+    if source is None:
+        raise service_error("no_heat_source")
+    return source.gas
+
+
+async def _add_gas_reading(call: ServiceCall) -> None:
+    data = call.data
+    await _gas_meter(call).async_add_reading(
+        data[ATTR_VALUE], data.get(ATTR_AT), data.get(ATTR_COUNTER)
+    )
+
+
+async def _remove_gas_reading(call: ServiceCall) -> None:
+    await _gas_meter(call).async_remove_reading(call.data[ATTR_AT])
+
+
+async def _set_gas_energy(call: ServiceCall) -> None:
+    await _gas_meter(call).async_set_energy(call.data[ATTR_ENERGY])
+
+
 async def _reset_override(call: ServiceCall) -> ServiceResponse:
     coordinator = loaded_coordinator(call.hass)
     entity_id = call.data.get(ATTR_ENTITY_ID)
@@ -409,6 +459,12 @@ def async_setup_services(hass: HomeAssistant) -> None:
         schema=probatio.Schema({}),
         supports_response=SupportsResponse.ONLY,
     )
+    for name, handler, schema in (
+        (SERVICE_ADD_GAS_READING, _add_gas_reading, ADD_GAS_READING_SCHEMA),
+        (SERVICE_REMOVE_GAS_READING, _remove_gas_reading, REMOVE_GAS_READING_SCHEMA),
+        (SERVICE_SET_GAS_ENERGY, _set_gas_energy, SET_GAS_ENERGY_SCHEMA),
+    ):
+        async_register_admin_service(hass, DOMAIN, name, handler, schema=schema)
     register(DOMAIN, SERVICE_SET_ORDER, _set_order, schema=SET_ORDER_SCHEMA)
     async_register_admin_service(
         hass,

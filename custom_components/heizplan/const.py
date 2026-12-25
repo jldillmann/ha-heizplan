@@ -12,6 +12,7 @@ STORAGE_VERSION: Final = 1
 # beyond 1.6 need a migration branch.
 STORAGE_MINOR_VERSION: Final = 6
 PRESENCE_STORAGE_KEY: Final = f"{DOMAIN}.presence"
+GAS_STORAGE_KEY: Final = f"{DOMAIN}.gas"
 SAVE_DELAY: Final = 2.0  # seconds
 
 # Better Thermostat climate entities (string constants instead of importing the
