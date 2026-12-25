@@ -20,7 +20,7 @@ STEP_SLACK: Final = timedelta(hours=24)
 LOG_EVERY: Final = timedelta(minutes=10)
 LOG_GAP: Final = timedelta(minutes=20)  # not read for longer: unknown when it was burnt
 LOG_KEPT: Final = timedelta(days=14)  # how long ago a reading may be entered
-DAYS_KEPT: Final = 31
+DAYS_KEPT: Final = 400  # as long as :data:`.days.DAYS_KEPT`
 READINGS_KEPT: Final = 100
 MIN_SPAN: Final = 1.0  # m³ between first and last reading before they say anything
 READ_ERROR: Final = 0.05  # m³ per reading: the counters lag behind a running burner

@@ -74,6 +74,7 @@
     "window_outdoor_max",
     "outage_notice",
     "outage_minutes",
+    "boiler_notice",
     "holidays",
     "holiday_calendar",
     "holiday_weekday",
@@ -287,6 +288,7 @@
     "outdoor",
     "gas",
     "boiler_params",
+    "days",
     "control",
     "history"
   ],
@@ -324,7 +326,8 @@
     "modulation",
     "pressure",
     "flow_desired",
-    "external_min"
+    "external_min",
+    "error"
   ],
   "heat_source_proposal": [
     "reason",
@@ -355,7 +358,8 @@
     "adjusted",
     "basis",
     "dry_run",
-    "offline"
+    "offline",
+    "until"
   ],
   "flow_vectors": [
     {

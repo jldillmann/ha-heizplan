@@ -11,7 +11,6 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from .const import (
-    GAS_STORAGE_KEY,
     PRESENCE_STORAGE_KEY,
     STORAGE_KEY,
     STORAGE_MINOR_VERSION,
@@ -32,7 +31,7 @@ def migrate(major: int, minor: int, old_data: dict[str, Any]) -> dict[str, Any]:
 
     Schema 1.6 is the baseline: data of 1.1 to 1.6 is passed through (keys
     that are missing get their defaults in ``HeizplanData.from_dict``, unknown
-    ones are ignored).
+    ones are ignored). 1.7 only adds the setting ``boiler_notice``.
     """
     return dict(old_data)
 
@@ -127,11 +126,11 @@ class PresenceStore(Store[dict[str, Any]]):
         return PresenceState.from_dict(raw) if isinstance(raw, dict) else PresenceState()
 
 
-class GasStore(Store[dict[str, Any]]):
-    """``.storage/heizplan.gas``: gas counted and readings (:class:`.heat_source.gas.GasState`);
-    belongs to this boiler and gas meter, so it is never exported or imported."""
+class HeatSourceStore(Store[dict[str, Any]]):
+    """``.storage/heizplan.gas`` and ``.storage/heizplan.boiler_days``: they belong to this
+    boiler and gas meter, so they are never exported or imported."""
 
-    def __init__(self, hass: HomeAssistant) -> None:
-        super().__init__(hass, 1, GAS_STORAGE_KEY, atomic_writes=True)
+    def __init__(self, hass: HomeAssistant, key: str) -> None:
+        super().__init__(hass, 1, key, atomic_writes=True)
         # where an unreadable content is set aside
-        self.damaged: Store[dict[str, Any]] = Store(hass, 1, f"{GAS_STORAGE_KEY}_damaged")
+        self.damaged: Store[dict[str, Any]] = Store(hass, 1, f"{key}_damaged")

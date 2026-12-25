@@ -114,6 +114,7 @@
         'away_temperature': 17.5,
         'backup': False,
         'backup_target': '**REDACTED**',
+        'boiler_notice': True,
         'boost_minutes': 30,
         'boost_temperature': 24.0,
         'holiday_calendar': '',
@@ -242,7 +243,7 @@
       }),
     }),
     'storage': dict({
-      'minor_version': 6,
+      'minor_version': 7,
       'version': 1,
     }),
   })

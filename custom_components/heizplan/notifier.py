@@ -56,7 +56,8 @@ class Notice:
     """One notification; ``data`` only goes to the Mobile App action."""
 
     entity_id: str | None  # thermostat the notice is about (None: the house, the boiler)
-    kind: str  # "window", "door", "outage", "outage_cleared", "heat_source"
+    kind: str  # "window", "door", "outage", "outage_cleared", "heat_source",
+    # "boiler", "boiler_cleared"
     title: str
     message: str
     tag: str
@@ -166,7 +167,7 @@ class Notifier:
             )
         self.check()
 
-    async def async_clear(self, entity_id: str, kind: str, tag: str) -> None:
+    async def async_clear(self, entity_id: str | None, kind: str, tag: str) -> None:
         """Remove a notification from the Mobile App (entities cannot)."""
         notice = Notice(entity_id, f"{kind}_clear", "", CLEAR_NOTIFICATION, tag)
         self.coordinator.history.add(notice.entity_id, "notify_clear", kind=notice.kind)

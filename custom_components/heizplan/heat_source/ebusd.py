@@ -43,7 +43,7 @@ class Field:
     name: str
     poll: int
     index: int = 0
-    kind: str = "number"  # number, onoff, text, pumpstate
+    kind: str = "number"  # number, onoff, text, pumpstate, error
 
 
 # key -> field; the keys are what the rest of Heizplan uses
@@ -60,6 +60,7 @@ FIELDS: Final[dict[str, Field]] = {
     # 100 % with the burner off; asked for at its start as well (AT_START)
     "modulation": Field("ModulationDesired", "0", FAST),
     "pressure": Field("WaterPressure", "press", MEDIUM),
+    "error": Field("Currenterror", "error", MEDIUM, kind="error"),  # F.xx, empty: none
     "flow_desired": Field("FlowTempDesired", "temp", MEDIUM),
     "external_min": Field("ExtFlowTempDesiredMin", "temp", MEDIUM),
     # energy per power stage (%-seconds), heating and hot water; see .gas
@@ -77,6 +78,7 @@ FIELDS: Final[dict[str, Field]] = {
     "starts_hundreds": Field("HcStarts", "cnt", SLOW),
     "starts_rest": Field("HcUnderHundredStarts", "cnt", SLOW),
     "burner_hours": Field("HcHours", "hours", SLOW),
+    "limiter": Field("DeactivationsTemplimiter", "0", SLOW),  # d.60
 }
 # messages read on our own, by interval
 POLL: Final[dict[timedelta, tuple[str, ...]]] = {
@@ -123,6 +125,8 @@ def _field(payload: str, name: str, index: int) -> Any:
 
 def convert(raw: Any, kind: str) -> Any:
     """A raw value as number, bool or text (None if unusable)."""
+    if kind == "error" and raw in (None, "", "-"):
+        return 0.0  # the message came, without an error
     if raw is None or raw in ("", "-"):
         return None
     if kind == "onoff":

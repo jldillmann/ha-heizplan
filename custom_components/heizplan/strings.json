@@ -867,12 +867,14 @@
               "notify_action": "Companion App (Aktion mit Tasten)",
               "notify_entities": "Benachrichtigungs-Entitäten",
               "outage_notice": "Warnung bei Ausfall",
-              "outage_minutes": "Warnen nach (min)"
+              "outage_minutes": "Warnen nach (min)",
+              "boiler_notice": "Warnungen der Therme"
             },
             "data_description": {
               "notify_action": "Eine Aktion notify.mobile_app_… der Companion App. Leer: keine.",
               "notify_entities": "Gehört eine Entität zum selben Telefon wie die Aktion, sendet Heizplan dorthin nur die Aktion.",
-              "outage_notice": "Gilt für Thermostate mit Plan (leere Batterie, Funkproblem). Ist es wieder da, verschwindet die Meldung."
+              "outage_notice": "Gilt für Thermostate mit Plan (leere Batterie, Funkproblem). Ist es wieder da, verschwindet die Meldung.",
+              "boiler_notice": "Bei einer Störung, zu niedrigem Wasserdruck oder Überhitzung. Nur mit eingerichteter Therme."
             }
           },
           "windows": {

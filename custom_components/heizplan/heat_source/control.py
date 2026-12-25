@@ -36,8 +36,10 @@ from ..issues import set_issue
 from ..notifier import Notice
 from ..runtime import ChangeKind, ComponentBase, outdoor_temperature, service_error
 from . import logic
+from .alerts import BoilerAlerts
 from .boiler_params import BoilerParams
 from .command import Command
+from .day_log import DayLog
 from .gas_meter import GasMeter
 from .logic import (
     BoilerValues,
@@ -100,6 +102,8 @@ class HeatSourceSnapshot:
     outdoor: float | None = None  # outdoor temperature of the settings, if one is chosen
     gas: Mapping[str, Any] | None = None  # see GasMeter.as_dict
     boiler_params: tuple[Mapping[str, Any], ...] = ()  # see BoilerParams.as_list
+    until: datetime | None = None  # when the status of ``command`` is over at the latest
+    days: Mapping[str, Any] | None = None  # see DayLog.as_dict
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -125,6 +129,7 @@ class HeatSourceSnapshot:
             "outdoor": self.outdoor,
             "gas": dict(self.gas) if self.gas is not None else None,
             "boiler_params": [dict(p) for p in self.boiler_params],
+            "days": dict(self.days) if self.days is not None else None,
             "control": (
                 {
                     "status": str(self.command.status),
@@ -135,6 +140,7 @@ class HeatSourceSnapshot:
                     "basis": self.command.basis,
                     "dry_run": not self.sending,
                     "offline": list(self.offline),
+                    "until": self.until.isoformat() if self.until else None,
                 }
                 if self.command
                 else None
@@ -170,6 +176,9 @@ class HeatSourceControl(ComponentBase):
             self._on_param_written,
         )
         self.gas = GasMeter(self, self.reader, self._notify)
+        self.days = DayLog(self, self.reader, self.gas)
+        self.alerts = BoilerAlerts(self, coordinator, self.reader, self.days.limiter)
+        self.reader.on_tick = self._on_tick
         self._rise_timer = self.timer(lambda _now: self._recompute())
         self._notify_timer = self.timer(lambda _now: self._notify())
         self._unsub_outdoor: CALLBACK_TYPE | None = None
@@ -188,8 +197,9 @@ class HeatSourceControl(ComponentBase):
     # ------------------------------------------------------------------
 
     async def async_start(self) -> None:
-        """Load the gas consumption before anything is read."""
+        """Load what was counted so far before anything is read."""
         await self.gas.async_load()
+        await self.days.async_load()
         await super().async_start()
 
     def on_start(self) -> None:
@@ -212,6 +222,7 @@ class HeatSourceControl(ComponentBase):
         self.writer.stop()
         self.reader.stop()
         self.gas.stop()
+        self.days.stop()
         self._notify_timer.cancel()
         if self._unsub_outdoor is not None:
             self._unsub_outdoor()
@@ -369,10 +380,22 @@ class HeatSourceControl(ComponentBase):
         if limit_changed:
             self._recompute()
         self.writer.update()  # tells of a new command itself
+        self.alerts.check(dt_util.utcnow())
         if at_once:
             self._notify()
         else:
             self._notify_later()
+
+    @callback
+    def _on_tick(self, now: datetime) -> None:
+        self.days.tick(
+            now,
+            active=self.mode is HeatSourceMode.ACTIVE,
+            proposal=self.proposal,
+            command=self.writer.command,
+            params=self.params,
+            outdoor=self._outdoor,
+        )
 
     @callback
     def _on_rooms_changed(self, kind: ChangeKind) -> None:
@@ -499,6 +522,8 @@ class HeatSourceControl(ComponentBase):
             outdoor=self._outdoor,
             gas=MappingProxyType(self.gas.as_dict()),
             boiler_params=tuple(self.boiler_params.as_list()),
+            until=self.writer.until,
+            days=MappingProxyType(dict(self.days.as_dict(self.params))),
         )
 
 

@@ -27,6 +27,7 @@ from custom_components.heizplan.heat_source.command import (
     Why,
     WriterState,
     command,
+    ends_at,
     payload,
     sent,
 )
@@ -517,3 +518,20 @@ def test_a_pause_that_is_over_does_not_come_back() -> None:
     assert run(NONE, after=DEMAND_GAP).status is Status.BLOCKED
     assert run(DEMAND, after=20 * 60 - 1).why is Why.BLOCK_MIN
     assert run(DEMAND, after=1).status is Status.HEATING
+
+
+def test_when_a_status_is_over() -> None:
+    params = FlowParams(block_min=20, run_pause=45, min_burn=10, collect_time=30)
+    pausing = WriterState(phase="heat", paused_since=1000.0, paused_run=600.0)
+    ended = WriterState(phase="block", phase_since=1000.0, paused_run=600.0)
+    for cmd, state, over in (
+        (Command(Status.HEATING, Why.DEMAND), WriterState(phase="heat"), None),
+        (Command(Status.BLOCKED, Why.NO_DEMAND), WriterState(phase="idle"), None),
+        (Command(Status.WAITING, Why.RUN_PAUSE), pausing, 1000 + 40 * 60),  # 4 x the run
+        (Command(Status.WAITING, Why.BLOCK_MIN), replace(ended, paused_run=None), 1000 + 1200),
+        (Command(Status.WAITING, Why.DWELL), ended, 1000 + 40 * 60),
+        (Command(Status.WAITING, Why.COLLECT), WriterState(demand_since=500.0), 500 + 1800),
+        (Command(Status.HEATING, Why.MIN_BURN), WriterState(run_since=100.0), 100 + 600),
+        (Command(Status.FAULT, Why.BOILER_FAULT), WriterState(fault_until=77.0), 77.0),
+    ):
+        assert ends_at(cmd, state, params) == over, cmd.why

@@ -38,6 +38,9 @@ HISTORY_SAMPLES: Final = 120  # 4 hours
 RUNS_KEPT: Final = 500
 SETMODE_MAX_AGE: Final = timedelta(minutes=2)  # a controller sends it every ~10 s
 COUNT_WINDOW: Final = timedelta(hours=24)  # the start counter comparison begins anew
+# the modulation jumps to 100 % seconds before the burner is reported off: the message that
+# confirms a value must be this much younger
+MODULATION_AGE: Final = timedelta(seconds=8)
 RETRY_DELAYS: Final = (10, 30, 60, 300)  # s between attempts while MQTT is missing
 
 
@@ -77,6 +80,12 @@ class BoilerReader:
         self.own_setmode: Callable[[float | None, bool], bool] | None = None
         # told for every energy counter read
         self.on_energy: Callable[[str, float, datetime], None] | None = None
+        # told when a run begins (without an end) and when it ends
+        self.on_run: Callable[[BurnerRun], None] | None = None
+        # told for every modulation read during a run
+        self.on_modulation: Callable[[float, datetime], None] | None = None
+        # told every two minutes while values arrive
+        self.on_tick: Callable[[datetime], None] | None = None
         # who waits for the next value of a key
         self._waiting: dict[str, asyncio.Future[Any]] = {}
         self._unsubs: list[CALLBACK_TYPE] = []
@@ -228,8 +237,13 @@ class BoilerReader:
             return False
         if read is None:
             return False
+        if at - read[1] < MODULATION_AGE:
+            self._modulation = read  # not yet: the next message decides
+            return False
         previous = self._values.get("modulation")
         self._values["modulation"] = read
+        if self.on_modulation is not None:
+            self.on_modulation(*read)
         return previous is None or previous[0] != read[0]
 
     def _compare_count(self) -> None:
@@ -255,14 +269,21 @@ class BoilerReader:
             # unknown before: a run open across the gap ended at the latest when last seen,
             # and one burning now has an unknown start
             if running and previous is not None:
-                self._runs[-1] = replace(self._runs[-1], end=previous[1])
+                self._end_run(previous[1])
             return False
         if on and not previous[0] and not running:
             self._runs.append(BurnerRun(at))
+            if self.on_run is not None:
+                self.on_run(self._runs[-1])
             return True
         if not on and running:
-            self._runs[-1] = replace(self._runs[-1], end=at)
+            self._end_run(at)
         return False
+
+    def _end_run(self, at: datetime) -> None:
+        self._runs[-1] = replace(self._runs[-1], end=at)
+        if self.on_run is not None:
+            self.on_run(self._runs[-1])
 
     def value(self, key: str, now: datetime | None = None) -> Any:
         """A value read (None: never read, or a live value that is too old)."""
@@ -290,6 +311,7 @@ class BoilerReader:
             pressure=self.value("pressure", now),
             flow_desired=self.value("flow_desired", now),
             external_min=self.value("external_min", now),
+            error=self.value("error", now),
         )
 
     def device(self) -> dict[str, Any]:
@@ -366,4 +388,6 @@ class BoilerReader:
     def _take_sample(self, now: datetime) -> None:
         values = self.values(now)
         self.history.append(Sample(now, values.flow, values.return_, values.flame))
+        if self.on_tick is not None and self.connected(now):
+            self.on_tick(now)
         self._on_change(True, False)

@@ -154,7 +154,7 @@ def test_days_without_consumption_count_as_observed() -> None:
 
 def test_old_days_and_log_are_dropped() -> None:
     state = GasState()
-    for quarter in range(4 * 24 * 40):
+    for quarter in range(4 * 24 * (DAYS_KEPT + 5)):
         count(state, START + quarter * 15 * MIN, quarter * 1000)
     assert len(state.days) == DAYS_KEPT
     assert state.log[-1][0] - state.log[1][0] <= LOG_KEPT

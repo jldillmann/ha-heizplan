@@ -6,24 +6,20 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Callable
 from datetime import datetime, timedelta
-import logging
 from typing import TYPE_CHECKING, Any, Final
 
 from homeassistant.core import callback
-from homeassistant.exceptions import HomeAssistantError
 from homeassistant.util import dt as dt_util
 
+from ..const import GAS_STORAGE_KEY
 from ..runtime import service_error
-from ..store import GasStore
 from .gas import GasState, Reading
+from .state_file import StateFile
 
 if TYPE_CHECKING:
     from ..runtime import ComponentBase
     from .reader import BoilerReader
 
-_LOGGER = logging.getLogger(__name__)
-
-SAVE_DELAY: Final = 300  # s; what is lost is counted again from the boiler's counters
 FRESH_WAIT: Final = 5  # s to wait for the counters when a reading is entered
 FRESH: Final = timedelta(minutes=6)  # one poll interval: near enough to a reading
 NOW_WITHIN: Final = timedelta(minutes=1)  # a reading this recent is one of now
@@ -39,49 +35,23 @@ class GasMeter:
         self._owner = owner
         self._reader = reader
         self._on_change = on_change
-        self._store = GasStore(owner.hass)
-        self._unsaved = False
+        # what is lost between two saves is counted again from the boiler's counters
+        self._file = StateFile(owner, GAS_STORAGE_KEY, GasState.from_dict, self._dump)
         self._stopped = False
-        self._keep_file = False  # written by a newer Heizplan: count, but never save
         self._waiting: tuple[set[str], asyncio.Event] | None = None
         self.state = GasState()
         reader.on_energy = self._on_energy
 
     async def async_load(self) -> None:
-        """Load what was counted so far. Whatever is wrong with the file, the heating plan
-        must run: a damaged one is set aside, one of a newer version left alone."""
-        try:
-            raw = await self._store.async_load()
-        except (HomeAssistantError, NotImplementedError) as err:
-            _LOGGER.warning("Heizplan: gas consumption is not saved, cannot read it: %s", err)
-            self._keep_file = True
-            return
-        if raw is None:
-            return
-        try:
-            self.state = GasState.from_dict(raw)
-        except (AttributeError, KeyError, TypeError, ValueError) as err:
-            damaged = self._store.damaged
-            _LOGGER.warning(
-                "Heizplan: stored gas consumption is unusable (kept as %s): %s", damaged.key, err
-            )
-            await damaged.async_save(raw)
+        """Load what was counted so far."""
+        self.state = await self._file.async_load() or self.state
 
-    def stop(self) -> None:
-        """Save what is still pending (awaited before the entry is set up again)."""
-        self._stopped = True
-        if self._unsaved:
-            self._owner.spawn(self._async_save(), "heizplan gas save")
-
-    @callback
-    def _data(self) -> dict[str, Any]:
-        self._unsaved = False
+    def _dump(self) -> dict[str, Any]:
         return self.state.to_dict()
 
-    async def _async_save(self) -> None:
-        if self._keep_file:
-            return
-        await self._store.async_save(self._data())
+    def stop(self) -> None:
+        self._stopped = True
+        self._file.stop()
 
     @property
     def available(self) -> bool:
@@ -92,10 +62,7 @@ class GasMeter:
     @callback
     def _on_energy(self, key: str, value: float, at: datetime) -> None:
         burnt = self.state.count(key, value, at, dt_util.as_local(at).date())
-        # not put off by every value: that would never save
-        if not self._unsaved and not self._keep_file:
-            self._unsaved = True
-            self._store.async_delay_save(self._data, SAVE_DELAY)
+        self._file.changed()
         if self._waiting is not None:
             missing, event = self._waiting
             missing.discard(key)
@@ -165,7 +132,7 @@ class GasMeter:
 
     async def _async_changed(self) -> None:
         self._on_change()
-        await self._async_save()
+        await self._file.async_save()
 
     # ------------------------------------------------------------------
     # results

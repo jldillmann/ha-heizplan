@@ -10,9 +10,11 @@ STORAGE_KEY: Final = DOMAIN
 STORAGE_VERSION: Final = 1
 # Baseline 1.6: data of 1.1 to 1.6 is read as it is (``store.migrate``); only changes
 # beyond 1.6 need a migration branch.
-STORAGE_MINOR_VERSION: Final = 6
+# 1.7: setting ``boiler_notice`` (default when missing)
+STORAGE_MINOR_VERSION: Final = 7
 PRESENCE_STORAGE_KEY: Final = f"{DOMAIN}.presence"
 GAS_STORAGE_KEY: Final = f"{DOMAIN}.gas"
+DAYS_STORAGE_KEY: Final = f"{DOMAIN}.boiler_days"
 SAVE_DELAY: Final = 2.0  # seconds
 
 # Better Thermostat climate entities (string constants instead of importing the

@@ -21,6 +21,7 @@ from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN, EVENT_HEIZPLAN
+from .heat_source.alerts import CLEARED
 from .heat_source.boiler_params import BOILER_PARAMS
 from .runtime import room_name
 
@@ -192,6 +193,12 @@ def _backup(hass: HomeAssistant, room: str, data: Mapping[str, Any]) -> str:
 MODES = {"off": "aus", "observe": "beobachten"}
 
 
+def _boiler_alert(hass: HomeAssistant, room: str, data: Mapping[str, Any]) -> str:
+    if data.get("over"):
+        return f"Therme: {CLEARED[str(data['alert'])]}"
+    return f"Therme: {data['text']}"
+
+
 def _boiler_param(hass: HomeAssistant, room: str, data: Mapping[str, Any]) -> str:
     param = BOILER_PARAMS[str(data["parameter"])]
     before, value = param.text(data["before"]), data["value"]
@@ -222,6 +229,7 @@ DESCRIBERS: dict[str, Describer] = {
     "backup": _backup,
     "heat_source_mode": _heat_source_mode,
     "boiler_param": _boiler_param,
+    "boiler_alert": _boiler_alert,
 }
 
 

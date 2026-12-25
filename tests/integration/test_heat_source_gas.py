@@ -47,7 +47,7 @@ async def enter(
     call = hass.async_create_task(
         hass.services.async_call(DOMAIN, "add_gas_reading", {"value": value, **data}, blocking=True)
     )
-    for _ in range(5):
+    for _ in range(10):
         await asyncio.sleep(0)
     if answer is not None:
         assert not call.done()  # waits for them
@@ -174,7 +174,7 @@ async def test_damaged_storage_begins_anew(
     hass_storage[GAS_STORAGE_KEY] = {"version": 1, "key": GAS_STORAGE_KEY, "data": {"units": "x"}}
     entry = await setup_with_heat_source(hass, hass_storage)
     assert gas(entry)["readings"] == []
-    assert "stored gas consumption is unusable" in caplog.text
+    assert "heizplan.gas is unusable" in caplog.text
     assert hass_storage[f"{GAS_STORAGE_KEY}_damaged"]["data"] == {"units": "x"}
 
 

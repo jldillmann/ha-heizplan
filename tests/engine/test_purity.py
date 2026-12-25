@@ -17,6 +17,7 @@ PURE_MODULES = (
     "settings.py",
     "heat_source/logic.py",
     "heat_source/command.py",
+    "heat_source/days.py",
     "heat_source/gas.py",
 )
 
