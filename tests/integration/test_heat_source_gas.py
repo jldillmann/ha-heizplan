@@ -93,6 +93,7 @@ async def test_two_readings_give_the_consumption(
     freezer.tick(timedelta(hours=1))
     await counters(hass, 500_700_000, 40_500_000)
     assert float(state(hass, "gas_total")) == pytest.approx(0.6)
+    assert float(state(hass, "gas_energy")) == pytest.approx(6.3)
     found = gas(entry)
     assert found["meter"] == pytest.approx(1004.1)
     assert [r["value"] for r in found["readings"]] == [1000.5, 1003.5]

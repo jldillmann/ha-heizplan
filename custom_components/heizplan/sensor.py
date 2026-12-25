@@ -11,6 +11,7 @@ from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, Sen
 from homeassistant.const import (
     PERCENTAGE,
     EntityCategory,
+    UnitOfEnergy,
     UnitOfPower,
     UnitOfPressure,
     UnitOfTemperature,
@@ -75,6 +76,7 @@ def _heat_source_sensors(
         BurnerStartsSensor(entry, control, "burner_starts"),
         BurnerRunTimeSensor(entry, control, "burner_run_time"),
         GasTotalSensor(entry, control, GasMeter.total, "gas_total"),
+        GasEnergySensor(entry, control, GasMeter.total_kwh, "gas_energy"),
         GasSensor(entry, control, GasMeter.today, "gas_today"),
         *(BoilerSensor(entry, control, spec) for spec in BOILER_SENSORS),
     ]
@@ -390,7 +392,7 @@ class GasSensor(HeatSourceEntity, SensorEntity):
     changes the day after the fact."""
 
     _attr_device_class = SensorDeviceClass.GAS
-    _attr_native_unit_of_measurement = UnitOfVolume.CUBIC_METERS
+    _attr_native_unit_of_measurement: str | None = UnitOfVolume.CUBIC_METERS
     _attr_suggested_display_precision = 2
 
     def __init__(
@@ -413,6 +415,14 @@ class GasTotalSensor(GasSensor):
     """Never falls, for the energy dashboard."""
 
     _attr_state_class = SensorStateClass.TOTAL_INCREASING
+
+
+class GasEnergySensor(GasTotalSensor):
+    """The same in kWh as on the gas bill."""
+
+    _attr_device_class = SensorDeviceClass.ENERGY
+    _attr_native_unit_of_measurement = UnitOfEnergy.KILO_WATT_HOUR
+    _attr_suggested_display_precision = 1
 
 
 @dataclass(frozen=True, slots=True)

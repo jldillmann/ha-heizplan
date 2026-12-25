@@ -383,7 +383,7 @@ export function draftProblem(
 export const INFO = {
   gas: [
     "Geschätzter Gasverbrauch",
-    "Die Therme zählt, wie viel Energie ihr Brenner umsetzt. Aus deinen Ablesungen des Gaszählers errechnet Heizplan, wie viel Gas dazu gehört; weitere Ablesungen machen die Schätzung genauer. Hängt noch ein anderes Gasgerät am selben Zähler (z. B. Herd oder Durchlauferhitzer), verfälscht es das Ergebnis. Im Energie-Dashboard von Home Assistant lässt sich der Sensor „Gasverbrauch (geschätzt)“ als Gasquelle auswählen.",
+    "Die Therme zählt, wie viel Energie ihr Brenner umsetzt. Aus deinen Ablesungen des Gaszählers errechnet Heizplan, wie viel Gas dazu gehört; weitere Ablesungen machen die Schätzung genauer. Hängt noch ein anderes Gasgerät am selben Zähler (z. B. Herd oder Durchlauferhitzer), verfälscht es das Ergebnis. Im Energie-Dashboard von Home Assistant lässt sich der Sensor „Gasverbrauch (geschätzt)“ oder der in kWh als Gasquelle auswählen, nur einer von beiden.",
   ],
   proposal: [
     "Vorschlag",
