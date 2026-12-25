@@ -333,5 +333,5 @@ class Notifications(ComponentBase):
     def _tag(prefix: str, entity_id: str) -> str:
         return prefix + entity_id.removeprefix(f"{CLIMATE_DOMAIN}.")
 
-    def _run(self, coro: Coroutine[Any, Any, None]) -> None:
+    def _run(self, coro: Coroutine[Any, Any, object]) -> None:
         self.spawn(coro, "heizplan_notify", background=True)

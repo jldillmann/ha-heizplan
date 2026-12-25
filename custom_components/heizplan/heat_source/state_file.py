@@ -20,7 +20,7 @@ if TYPE_CHECKING:
 
 _LOGGER = logging.getLogger(__name__)
 
-SAVE_DELAY: Final = 300  # s
+SAVE_DELAY: Final = 300.0  # s
 
 
 class StateFile[T]:
@@ -32,8 +32,11 @@ class StateFile[T]:
         key: str,
         read: Callable[[Mapping[str, Any]], T],
         dump: Callable[[], dict[str, Any]],
+        delay: float = SAVE_DELAY,
     ) -> None:
-        """``read``: stored data to state (raises if damaged); ``dump``: what to store."""
+        """``read``: stored data to state (raises if damaged); ``dump``: what to store;
+        ``delay``: s until a change is saved at the latest."""
+        self._delay = delay
         self._owner = owner
         self._store = HeatSourceStore(owner.hass, key)
         self._read = read
@@ -62,10 +65,10 @@ class StateFile[T]:
             return None
 
     def changed(self) -> None:
-        """Save within :data:`SAVE_DELAY` (not put off by further changes)."""
+        """Save within the delay (not put off by further changes)."""
         if not self._unsaved and not self._leave:
             self._unsaved = True
-            self._store.async_delay_save(self._data, SAVE_DELAY)
+            self._store.async_delay_save(self._data, self._delay)
 
     async def async_save(self) -> None:
         """Save now."""

@@ -21,7 +21,6 @@ from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN, EVENT_HEIZPLAN
-from .heat_source.alerts import CLEARED
 from .heat_source.boiler_params import BOILER_PARAMS
 from .runtime import room_name
 
@@ -194,8 +193,6 @@ MODES = {"off": "aus", "observe": "beobachten"}
 
 
 def _boiler_alert(hass: HomeAssistant, room: str, data: Mapping[str, Any]) -> str:
-    if data.get("over"):
-        return f"Therme: {CLEARED[str(data['alert'])]}"
     return f"Therme: {data['text']}"
 
 

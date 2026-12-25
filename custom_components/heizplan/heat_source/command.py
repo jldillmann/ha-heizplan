@@ -442,13 +442,15 @@ def ends_at(cmd: Command, state: WriterState, params: FlowParams) -> float | Non
         return after(state.run_since, params.min_burn * 60)
     if cmd.status is not Status.WAITING:
         return None
-    if cmd.why is Why.COLLECT:
-        return after(state.demand_since, params.collect_time * 60)
     if state.paused_since is not None:
         return after(state.paused_since, max(DWELL, _pause(state, params)))
     # blocked after heating: the rules hold one after the other from the same moment
     longest = max(DWELL, params.block_min * 60, _pause(state, params))
-    return after(state.phase_since, longest)
+    blocked = after(state.phase_since, longest) if state.phase == "block" else None
+    if cmd.why is not Why.COLLECT:
+        return blocked
+    collected = after(state.demand_since, params.collect_time * 60)
+    return max((at for at in (blocked, collected) if at is not None), default=None)
 
 
 def sent(state: WriterState, cmd: Command, now: float) -> WriterState:

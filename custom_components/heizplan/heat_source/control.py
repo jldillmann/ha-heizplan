@@ -177,7 +177,7 @@ class HeatSourceControl(ComponentBase):
         )
         self.gas = GasMeter(self, self.reader, self._notify)
         self.days = DayLog(self, self.reader, self.gas)
-        self.alerts = BoilerAlerts(self, coordinator, self.reader, self.days.limiter)
+        self.alerts = BoilerAlerts(self, coordinator, self.reader, self.days)
         self.reader.on_tick = self._on_tick
         self._rise_timer = self.timer(lambda _now: self._recompute())
         self._notify_timer = self.timer(lambda _now: self._notify())
@@ -395,6 +395,7 @@ class HeatSourceControl(ComponentBase):
             command=self.writer.command,
             params=self.params,
             outdoor=self._outdoor,
+            knob=self.reader.values(now).knob,
         )
 
     @callback
@@ -507,7 +508,7 @@ class HeatSourceControl(ComponentBase):
             connected=reader.connected(now),
             values=values,
             device=MappingProxyType(device),
-            knob=logic.knob_limit(values.flow_desired, values.external_min),
+            knob=values.knob,
             proposal=self.proposal,
             foreign=reader.foreign(now),
             stats=stats,

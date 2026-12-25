@@ -12,11 +12,13 @@ from dataclasses import asdict, dataclass, field
 from datetime import date, timedelta
 from typing import Any, Final
 
+from .logic import PARAMS
+
 TICK_HOURS: Final = 2 / 60  # one sample of the reader
 DAYS_KEPT: Final = 400
 DAYS_SHOWN: Final = 30
 COMPARED: Final = timedelta(days=60)
-COMPLETE_HOURS: Final = 20.0  # a day observed for less is not compared
+COMPLETE_HOURS: Final = 22.5  # a day observed for less is not compared (DST: 23 h)
 LOW_POWER: Final = 60.0  # % modulation and below: "small" power
 # degree days as in heating bills: against 20 °C, only days colder than 15 °C on average
 ROOM: Final = 20.0
@@ -24,11 +26,12 @@ HEATING_LIMIT: Final = 15.0
 
 # advice for the slope of the heating curve
 ADVICE_WITHIN: Final = timedelta(days=14)
-ADVICE_TICKS: Final = 90  # 3 h of steady heating in which the curve decided the flow
+ADVICE_TICKS: Final = 90  # 3 h of heating in which the curve decided the flow
 ADVICE_DAYS: Final = 3
 LACK_FINE: Final = 0.3  # K a room lacks anyway while it is heated (tolerance)
 LACK_MUCH: Final = 0.6
 DUTY_LITTLE: Final = 0.3  # share of the time with demand: rooms are warm quickly
+COLD: Final = 10.0  # °C on average: little demand on milder days says nothing
 STEP: Final = 0.1
 STEP_MAX: Final = 0.3
 
@@ -47,11 +50,12 @@ class Day:
     low: int = 0  # of these with small power
     outdoor: float = 0.0  # sum of the temperatures
     outdoor_ticks: int = 0
-    # steady heating in which the curve decided the flow, for the advice
-    steady: int = 0
-    lack: float = 0.0  # sum of K the deciding room lacked
+    # for the advice, under Heizplan's control
+    curve: str = ""  # the parameters of the curve these belong to
+    decided: int = 0  # ticks of heating in which the curve decided the flow
+    steady: int = 0  # of these with a room that does not get warmer any more
+    lack: float = 0.0  # sum of K it lacked then
     rise: float = 0.0  # sum of the K the curve adds per 1.0 of slope
-    slope: float = 0.0  # curve these three belong to
 
     @property
     def hours(self) -> float:
@@ -76,12 +80,12 @@ class Day:
 
 
 @dataclass(frozen=True, slots=True)
-class Steady:
-    """A moment of steady heating in which the heating curve decided the flow."""
+class Decided:
+    """A moment of heating in which the heating curve decided the flow."""
 
-    lack: float  # K the deciding room lacks
-    rise: float  # K the curve adds per 1.0 of slope
-    slope: float
+    curve: str  # its parameters
+    lack: float | None = None  # K the deciding room lacks and goes on lacking
+    rise: float = 0.0  # K the curve adds per 1.0 of slope
 
 
 @dataclass(frozen=True, slots=True)
@@ -108,6 +112,7 @@ class DayStats:
 
     days: dict[date, Day] = field(default_factory=dict)
     limiter: int | None = None  # d.60 as last seen: cut-offs of the temperature limiter
+    reported: dict[str, str] = field(default_factory=dict)  # warnings not over yet
 
     def day(self, day: date) -> Day:
         """The sums of a day, to be added to."""
@@ -125,7 +130,7 @@ class DayStats:
         active: bool,
         demand: bool,
         outdoor: float | None,
-        steady: Steady | None = None,
+        decided: Decided | None = None,
     ) -> None:
         """Two more minutes in which the boiler was read."""
         found = self.day(day)
@@ -135,13 +140,17 @@ class DayStats:
         if outdoor is not None:
             found.outdoor += outdoor
             found.outdoor_ticks += 1
-        if steady is None:
+        if decided is None:
             return
-        if steady.slope != found.slope:  # what was seen with another curve says nothing
-            found.slope, found.steady, found.lack, found.rise = steady.slope, 0, 0.0, 0.0
-        found.steady += 1
-        found.lack += steady.lack
-        found.rise += steady.rise
+        if decided.curve != found.curve:  # what was seen with another curve says nothing
+            found.curve = decided.curve
+            found.decided = found.steady = 0
+            found.lack = found.rise = 0.0
+        found.decided += 1
+        if decided.lack is not None:
+            found.steady += 1
+            found.lack += decided.lack
+            found.rise += decided.rise
 
     # -- results -------------------------------------------------------------
 
@@ -161,30 +170,33 @@ class DayStats:
             },
         }
 
-    def advice(self, today: date, slope: float, gain: float) -> SlopeAdvice | None:
-        """A better slope, once the rooms were heated steadily for long enough with this one.
+    def advice(self, today: date, curve: str, slope: float, gain: float) -> SlopeAdvice | None:
+        """A better slope, once enough was seen with this curve.
 
         The gain adds flow for what a room lacks. If rooms go on lacking more than the usual
-        tolerance, the curve should bring that flow itself; if they lack nothing and seldom
-        need heat, less will do."""
+        tolerance, the curve should bring that flow itself; if they seldom need heat although
+        it is cold, less will do."""
         days = [
             day
             for at, day in self.days.items()
-            if timedelta(0) <= today - at <= ADVICE_WITHIN and day.steady and day.slope == slope
+            if timedelta(0) <= today - at <= ADVICE_WITHIN and day.decided and day.curve == curve
         ]
-        ticks = sum(day.steady for day in days)
-        if len(days) < ADVICE_DAYS or ticks < ADVICE_TICKS:
+        if len(days) < ADVICE_DAYS or sum(day.decided for day in days) < ADVICE_TICKS:
             return None
-        lack = sum(day.lack for day in days) / ticks
-        rise = sum(day.rise for day in days) / ticks
         duty = sum(day.demand for day in days) / max(1, sum(day.ticks for day in days))
-        if lack > LACK_MUCH and rise > 0:
+        steady = [day for day in days if day.steady]
+        ticks = sum(day.steady for day in steady)
+        lack = sum(day.lack for day in steady) / ticks if ticks else 0.0
+        rise = sum(day.rise for day in steady) / ticks if ticks else 0.0
+        if len(steady) >= ADVICE_DAYS and ticks >= ADVICE_TICKS and lack > LACK_MUCH and rise > 0:
             step = min(STEP_MAX, max(STEP, round(gain * (lack - LACK_FINE) / rise, 1)))
-        elif lack <= LACK_FINE and duty < DUTY_LITTLE:
+        elif lack <= LACK_FINE and duty < DUTY_LITTLE and _cold(days):
             step = -STEP
         else:
             return None
-        return SlopeAdvice(round(slope + step, 1), lack, duty, len(days))
+        spec = PARAMS["curve_slope"]
+        better = min(spec.maximum, max(spec.minimum, round(slope + step, 1)))
+        return SlopeAdvice(better, lack, duty, len(days)) if better != slope else None
 
     # -- storage -------------------------------------------------------------
 
@@ -192,8 +204,13 @@ class DayStats:
         """Only what is not zero: more than a year of days stays small."""
         return {
             "limiter": self.limiter,
+            "reported": dict(self.reported),
             "days": {
-                day.isoformat(): {k: round(v, 2) for k, v in asdict(found).items() if v}
+                day.isoformat(): {
+                    k: v if isinstance(v, str) else round(v, 2)
+                    for k, v in asdict(found).items()
+                    if v
+                }
                 for day, found in self.days.items()
             },
         }
@@ -211,10 +228,16 @@ class DayStats:
                 for day, found in raw["days"].items()
             },
             None if limiter is None else int(limiter),
+            {str(kind): str(what) for kind, what in raw["reported"].items()},
         )
 
 
 _DAYS_SHOWN: Final = timedelta(days=DAYS_SHOWN)
+
+
+def _cold(days: Iterable[Day]) -> bool:
+    known = [mean for day in days if (mean := day.mean_outdoor) is not None]
+    return bool(known) and sum(known) / len(known) < COLD
 
 
 def _shown(day: date, found: Day, gas: float | None, today: bool) -> dict[str, Any]:

@@ -169,6 +169,8 @@ def parse(message: str, payload: str) -> dict[str, Any]:
     value = convert(_field(payload, spec.name, spec.index), spec.kind)
     if value is None:
         return {}
+    if key == "pressure" and _field(payload, "sensor", 1) in ("circuit", "cutoff"):
+        return {}  # the sensor is broken
     if key == "burner":
         flow = convert(_field(payload, "temp1", 0), "number")
         return {key: value} if flow is None else {FLOW_NOW: flow, key: value}

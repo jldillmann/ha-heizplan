@@ -531,6 +531,8 @@ def test_when_a_status_is_over() -> None:
         (Command(Status.WAITING, Why.BLOCK_MIN), replace(ended, paused_run=None), 1000 + 1200),
         (Command(Status.WAITING, Why.DWELL), ended, 1000 + 40 * 60),
         (Command(Status.WAITING, Why.COLLECT), WriterState(demand_since=500.0), 500 + 1800),
+        # collecting, but blocked for longer
+        (Command(Status.WAITING, Why.COLLECT), replace(ended, demand_since=0.0), 1000 + 2400),
         (Command(Status.HEATING, Why.MIN_BURN), WriterState(run_since=100.0), 100 + 600),
         (Command(Status.FAULT, Why.BOILER_FAULT), WriterState(fault_until=77.0), 77.0),
     ):

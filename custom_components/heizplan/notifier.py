@@ -148,24 +148,27 @@ class Notifier:
     # sending
     # ------------------------------------------------------------------
 
-    async def async_send(self, notice: Notice) -> None:
-        """Send ``notice``."""
+    async def async_send(self, notice: Notice) -> bool:
+        """Send ``notice``; False when there are targets and none could be reached."""
         self.coordinator.history.add(notice.entity_id, "notify", kind=notice.kind)
         action = self.settings.notify_action
         entities = [e for e in self.settings.notify_entities if self._entity_exists(e)]
+        reached = not action and not self.settings.notify_entities
         if notice.to_action and action and self._action_exists(action):
             delivered = await self._async_call(
                 action.removeprefix("notify."),
                 {"title": notice.title, "message": notice.message, "data": notice.action_data()},
             )
+            reached |= delivered
             if delivered:  # a failed push must not also drop the entity of the same phone
                 entities = self._without_action_device(entities, action)
         if entities:
-            await self._async_call(
+            reached |= await self._async_call(
                 SERVICE_SEND_MESSAGE,
                 {"entity_id": entities, "title": notice.title, "message": notice.message},
             )
         self.check()
+        return reached
 
     async def async_clear(self, entity_id: str | None, kind: str, tag: str) -> None:
         """Remove a notification from the Mobile App (entities cannot)."""

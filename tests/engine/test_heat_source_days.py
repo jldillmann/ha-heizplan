@@ -7,7 +7,7 @@ import json
 
 import pytest
 
-from custom_components.heizplan.heat_source.days import DAYS_KEPT, DAYS_SHOWN, DayStats, Steady
+from custom_components.heizplan.heat_source.days import DAYS_KEPT, DAYS_SHOWN, DayStats, Decided
 
 TODAY = date(2026, 12, 30)
 DAY = timedelta(days=1)
@@ -22,8 +22,8 @@ def fill(
     outdoor: float | None = 5.0,
     ticks: int = WHOLE,
     demand: int = 0,
-    steady: Steady | None = None,
-    steady_ticks: int = 0,
+    decided: Decided | None = None,
+    decided_ticks: int = 0,
 ) -> None:
     for tick in range(ticks):
         stats.tick(
@@ -31,7 +31,7 @@ def fill(
             active=active,
             demand=tick < demand,
             outdoor=outdoor,
-            steady=steady if tick < steady_ticks else None,
+            decided=decided if tick < decided_ticks else None,
         )
 
 
@@ -106,19 +106,27 @@ def test_compares_days_by_who_controlled() -> None:
     }
 
 
-def advise(lack: float, *, demand: int = 400, days: int = 4, ticks: int = 40) -> float | None:
+def advise(
+    lack: float | None,
+    *,
+    demand: int = 400,
+    days: int = 4,
+    ticks: int = 40,
+    slope: float = 1.2,
+    outdoor: float = 5.0,
+) -> float | None:
     stats = DayStats()
     for back in range(days):
-        steady = Steady(lack, 20.0, 1.2)
         fill(
             stats,
             TODAY - back * DAY,
             active=True,
             demand=demand,
-            steady=steady,
-            steady_ticks=ticks,
+            outdoor=outdoor,
+            decided=Decided("a", lack, 20.0),
+            decided_ticks=ticks,
         )
-    found = stats.advice(TODAY, 1.2, 10.0)
+    found = stats.advice(TODAY, "a", slope, 10.0)
     return found.slope if found else None
 
 
@@ -126,27 +134,40 @@ def test_advice_for_the_slope() -> None:
     assert advise(0.4) is None  # as it should be
     assert advise(0.7) == 1.4  # 4 K missing, 20 K per 1.0
     assert advise(3.0) == 1.5  # never more than 0.3 at once
-    assert advise(0.2) is None  # warm enough, but heating much of the time
-    assert advise(0.2, demand=100) == 1.1
+    assert advise(3.0, slope=2.9) == 3.0  # within the bounds
+    assert advise(3.0, slope=3.0) is None
     assert advise(0.7, days=2, ticks=100) is None  # too few days
     assert advise(0.7, ticks=20) is None  # too short
 
 
-def test_advice_begins_anew_with_another_slope() -> None:
+def test_advice_for_less() -> None:
+    assert advise(None) is None  # heating much of the time
+    assert advise(None, demand=100) == 1.1  # warm quickly, never steady for long
+    assert advise(None, demand=100, outdoor=12.0) is None  # no wonder on a mild day
+
+
+def test_advice_begins_anew_with_another_curve() -> None:
     stats = DayStats()
     for back in range(4, 0, -1):
-        fill(stats, TODAY - back * DAY, active=True, steady=Steady(1.0, 20.0, 1.0), steady_ticks=60)
-    assert stats.advice(TODAY, 1.0, 10.0) is not None
-    assert stats.advice(TODAY, 1.2, 10.0) is None
-    stats.tick(TODAY - DAY, active=True, demand=True, outdoor=5, steady=Steady(0.4, 20.0, 1.2))
-    assert (stats.day(TODAY - DAY).steady, stats.day(TODAY - DAY).lack) == (1, 0.4)
+        fill(
+            stats,
+            TODAY - back * DAY,
+            active=True,
+            decided=Decided("a", 1.0, 20.0),
+            decided_ticks=60,
+        )
+    assert stats.advice(TODAY, "a", 1.0, 10.0) is not None
+    assert stats.advice(TODAY, "b", 1.2, 10.0) is None
+    stats.tick(TODAY - DAY, active=True, demand=True, outdoor=5, decided=Decided("b", 0.4, 20.0))
+    day = stats.day(TODAY - DAY)
+    assert (day.curve, day.decided, day.steady, day.lack) == ("b", 1, 1, 0.4)
 
 
 def test_survives_storing_and_forgets_old_days() -> None:
-    stats = DayStats(limiter=2)
+    stats = DayStats(limiter=2, reported={"fault": "F.28"})
     for back in range(DAYS_KEPT + 20, 0, -1):
         stats.day(TODAY - back * DAY).starts = 3
-    fill(stats, TODAY, active=True, demand=5, steady=Steady(0.5, 20.0, 1.2), steady_ticks=3)
+    fill(stats, TODAY, active=True, demand=5, decided=Decided("a", 0.5, 20.0), decided_ticks=3)
     restored = DayStats.from_dict(json.loads(json.dumps(stats.to_dict())))
     assert restored == stats
     assert len(stats.days) == DAYS_KEPT
@@ -155,4 +176,4 @@ def test_survives_storing_and_forgets_old_days() -> None:
     raw["days"][TODAY.isoformat()]["newer"] = 1  # of a later version
     assert DayStats.from_dict(raw) == stats
     with pytest.raises(ValueError, match="x"):
-        DayStats.from_dict({"limiter": None, "days": {"x": {}}})
+        DayStats.from_dict({"limiter": None, "reported": {}, "days": {"x": {}}})

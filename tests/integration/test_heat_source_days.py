@@ -10,11 +10,16 @@ from freezegun.api import FrozenDateTimeFactory
 from homeassistant.core import HomeAssistant, ServiceCall, callback
 from homeassistant.util import dt as dt_util
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_mqtt_message
+from pytest_homeassistant_custom_component.common import (
+    MockConfigEntry,
+    async_fire_mqtt_message,
+    async_mock_service,
+)
 from pytest_homeassistant_custom_component.typing import MqttMockHAClient
 
 from custom_components.heizplan.const import DAYS_STORAGE_KEY
 from custom_components.heizplan.heat_source.command import Command, Status, Why
+from custom_components.heizplan.heat_source.logic import Reason
 from custom_components.heizplan.logbook import describe
 
 from .conftest import WOHNZIMMER, set_climate
@@ -97,45 +102,70 @@ async def test_counts_runs_and_time_over_a_reload(
     assert days(entry)["days"] == [today]
 
 
-async def test_steady_heating_counts_for_the_advice(
+async def test_what_counts_for_the_advice(
     hass: HomeAssistant,
     hass_storage: dict[str, Any],
     mqtt_mock: MqttMockHAClient,
-    freezer: FrozenDateTimeFactory,
 ) -> None:
     hass.states.async_set("sensor.aussen", "5.0", {"unit_of_measurement": "°C"})
     set_climate(hass, WOHNZIMMER, current_temperature=19.0, hvac_action="heating")
     entry = await start(hass, hass_storage, outdoor_sensor="sensor.aussen")
     control = entry.runtime_data.heat_source
-    log, now = control.days, dt_util.utcnow()
-
-    def tick(minutes: int, command: Command, *, active: bool = True) -> int:
-        log.tick(
-            now + timedelta(minutes=minutes),
-            active=active,
-            proposal=control.proposal,
-            command=command,
-            params=control.params,
-            outdoor=5.0,
-        )
-        return sum(day.steady for day in log.stats.days.values())
-
+    log, begin = control.days, dt_util.utcnow()
     heating = Command(Status.HEATING, Why.DEMAND, flow=50.0)
-    assert control.proposal.kelvin > 0
-    assert tick(0, heating) == 0
-    assert tick(100, heating) == 0  # the target may be new
-    assert tick(121, heating) == 1
-    assert tick(123, Command(Status.WAITING, Why.RUN_PAUSE, blocked=True)) == 1
-    assert tick(125, heating, active=False) == 1  # the room controller decided the flow
+    clock = [0]
+
+    def ticks(minutes: int, command: Command = heating, **changed: Any) -> tuple[int, int]:
+        """How many of these ticks count: in all, and with a room that stays too cool."""
+        before = counted()
+        for _ in range(minutes // 2):
+            clock[0] += 2
+            log.tick(
+                begin + timedelta(minutes=clock[0]),
+                **{
+                    "active": True,
+                    "proposal": control.proposal,
+                    "command": command,
+                    "params": control.params,
+                    "outdoor": 5.0,
+                    **changed,
+                },
+            )
+        after = counted()
+        return after[0] - before[0], after[1] - before[1]
+
+    def counted() -> tuple[int, int]:
+        found = log.stats.days.values()
+        return sum(day.decided for day in found), sum(day.steady for day in found)
+
+    assert ticks(120) == (60, 0)  # the target may be new
+    assert ticks(20) == (10, 10)
+    # the rooms get another flow than the curve says
+    assert ticks(20, Command(Status.WAITING, Why.RUN_PAUSE, blocked=True)) == (0, 0)
+    assert ticks(20, replace(heating, adjusted="soft")) == (0, 0)
+    assert ticks(20, active=False) == (0, 0)
+    assert ticks(20, knob=45.0) == (0, 0)
+    assert ticks(20, replace(heating, adjusted="hold")) == (10, 10)
+    # it is getting warmer: what it lacks now says nothing yet
+    warming = control.proposal
+    for _ in range(40):
+        warming = replace(warming, kelvin=warming.kelvin - 0.02)
+        ticks(2, proposal=warming)
+    assert ticks(10, proposal=warming) == (5, 0)
+    assert ticks(70, proposal=warming)[1] > 0  # it stays there
+    # a planned rise is no demand yet, and the clock begins anew
+    assert ticks(20, proposal=replace(warming, reason=Reason.RISE)) == (0, 0)
+    assert ticks(20) == (10, 0)
     control.params = replace(control.params, flow_min=60.0)
     control._recompute()
-    assert tick(127, heating) == 1  # the minimum decides, not the curve
+    assert ticks(20) == (0, 0)  # the minimum decides, not the curve
 
 
 async def test_fault_is_told_once_and_when_it_is_over(
     hass: HomeAssistant,
     hass_storage: dict[str, Any],
     mqtt_mock: MqttMockHAClient,
+    freezer: FrozenDateTimeFactory,
     sent: list[dict[str, Any]],
 ) -> None:
     entry = await start(hass, hass_storage)
@@ -144,9 +174,18 @@ async def test_fault_is_told_once_and_when_it_is_over(
     for _ in range(2):
         await seen(hass, "Currenterror", '{"error": {"value": 28}, "error_1": {"value": null}}')
     (notice,) = sent
-    assert notice["title"] == "⚠ Therme: Störung"
-    assert "F.28" in notice["message"]
-    assert describe(hass, entry.runtime_data.history[-2])["message"].endswith("Fehler F.28.")
+    assert notice["title"] == "⚠ Therme: Fehler F.28"
+    texts = [describe(hass, event)["message"] for event in entry.runtime_data.history]
+    assert "Therme: Fehler F.28" in texts
+    # it is known over a restart, and only the error itself says it is over
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    await settled(entry)
+    await seen(hass, "Statenumber", "0")
+    await seen(hass, "Currenterror", "28;-;-;-;-")
+    assert len(sent) == 1
+    await seen(hass, "Currenterror", "22;-;-;-;-")  # another one
+    assert sent[-1]["title"] == "⚠ Therme: Fehler F.22"
     sent.clear()
     await seen(hass, "Currenterror", '{"error": {"value": null}}')
     assert [call["message"] for call in sent] == ["clear_notification"]
@@ -164,19 +203,26 @@ async def test_states_and_pressure_must_last(
     await seen(hass, "WaterPressure", "0.62")
     freezer.tick(60)
     await seen(hass, "Statenumber", "0")  # only passing through
+    freezer.tick(601)
+    await seen(hass, "WaterPressure", "0.000;cutoff")  # a broken sensor says nothing
     assert sent == []
-    freezer.tick(601)
     await seen(hass, "WaterPressure", "0.62")
-    assert [call["title"] for call in sent] == ["💧 Therme: Wasserdruck zu niedrig"]
-    assert "0,6 bar" in sent[0]["message"]
-    await seen(hass, "WaterPressure", "0.85")  # not enough to call it fine
+    assert [call["title"] for call in sent] == ["💧 Therme: Wasserdruck nur noch 0,6 bar"]
+    # it rises with the water temperature and falls again
+    for pressure in ("1.1", "0.7", "0.95", "1.1"):
+        freezer.tick(3600)
+        await seen(hass, "WaterPressure", pressure)
     assert len(sent) == 1
+    freezer.tick(6 * 3600)
     await seen(hass, "WaterPressure", "1.5")
-    assert len(sent) == 2
+    assert [call["message"] for call in sent[1:]] == ["clear_notification"]
     await seen(hass, "Statenumber", "53")
     freezer.tick(601)
     await seen(hass, "Statenumber", "53")
-    assert "S.53" in sent[-1]["message"]
+    assert sent[-1]["title"] == "⚠ Therme: Status S.53"
+    freezer.tick(601)
+    await seen(hass, "Currenterror", "-;-;-;-;-")  # the state is not known: not over
+    assert sent[-1]["title"] == "⚠ Therme: Status S.53"
 
 
 async def test_overheating_is_noticed_over_a_restart(
@@ -194,7 +240,24 @@ async def test_overheating_is_noticed_over_a_restart(
     await seen(hass, "DeactivationsTemplimiter", "4")
     await seen(hass, "DeactivationsTemplimiter", "4")
     (notice,) = sent
-    assert "insgesamt 4-mal" in notice["message"]
+    assert "insgesamt 4-mal" in notice["title"]
+
+
+async def test_a_notice_that_reached_nobody_is_tried_again(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    mqtt_mock: MqttMockHAClient,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    await start(hass, hass_storage)  # the phone is not there yet
+    await seen(hass, "Currenterror", "28;-;-;-;-")
+    calls = async_mock_service(hass, "notify", "mobile_app_phone")
+    await seen(hass, "Currenterror", "28;-;-;-;-")
+    assert calls == []
+    for _ in range(2):
+        freezer.tick(601)
+        await seen(hass, "Currenterror", "28;-;-;-;-")
+        assert len(calls) == 1
 
 
 async def test_the_notices_can_be_switched_off(

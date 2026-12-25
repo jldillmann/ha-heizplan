@@ -187,6 +187,13 @@ class GasState:
             return None
         return sum(observed) * self.calibration.factor
 
+    def of_day(self, day: date) -> float | None:
+        """m³ burnt that day; None without calibration or when it was not observed."""
+        units = self.days.get(day)
+        if units is None or self.calibration is None:
+            return None
+        return units * self.calibration.factor
+
     def meter(self) -> float | None:
         """What the gas meter should show now."""
         if self.calibration is None:

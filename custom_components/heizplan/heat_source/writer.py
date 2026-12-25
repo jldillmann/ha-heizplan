@@ -22,6 +22,7 @@ from typing import TYPE_CHECKING, Any, Final
 from homeassistant.util import dt as dt_util
 
 from .command import (
+    FAULT_STATES,
     Command,
     Echo,
     Heard,
@@ -100,6 +101,8 @@ class BoilerWriter:
         """When the present status is over at the latest (to the minute)."""
         if self.command is None or self._params is None:
             return None
+        if self._reader.value("state_number") in FAULT_STATES:
+            return None  # the fault lasts, and the time after it has not begun
         at = ends_at(self.command, self.state, self._params)
         if at is None:
             return None
