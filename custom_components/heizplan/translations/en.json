@@ -363,6 +363,9 @@
           }
         }
       },
+      "outdoor_temperature": {
+        "name": "Außentemperatur"
+      },
       "control_flow": {
         "name": "Vorlauf der Steuerung"
       }

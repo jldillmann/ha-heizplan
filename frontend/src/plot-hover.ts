@@ -66,7 +66,7 @@ export class PlotHover implements ReactiveController {
 
   /** a tap elsewhere closes the values (a finger that is lifted does not) */
   private readonly outside = (e: Event): void => {
-    const plot = this.host.renderRoot.querySelector("svg");
+    const plot = this.host.renderRoot.querySelector(".plot svg");
     if (plot && !e.composedPath().includes(plot)) this.show(null);
   };
 

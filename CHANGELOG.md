@@ -7,6 +7,13 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 
 ## [Unreleased]
 
+### Neu
+
+- Thermen-Karte: Außentemperatur im Verlauf mit eigener Skala rechts, dazu der neue Sensor „Außentemperatur“ am Gerät „Therme“.
+- Thermen-Karte: Linien lassen sich über die Legende aus- und einblenden.
+- Thermen-Karte: Zeiträume 1, 2 und 8 Stunden zusätzlich.
+- Thermen-Karte: Verlauf vergrößern und verschieben (zwei Finger, Ziehen mit der Maus, Strg + Mausrad oder Tasten).
+
 ## [1.4.0] – 2026-12-24
 
 ### Neu

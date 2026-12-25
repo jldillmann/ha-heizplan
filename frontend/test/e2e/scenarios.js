@@ -46,6 +46,7 @@ function heatSourceFixture(hass, STATE) {
     ["sensor", "flow_proposal", "vorlauf_vorschlag", "50.0"],
     ["sensor", "controller_flow", "raumregler", "55.0"],
     ["sensor", "control_flow", "vorlauf_steuerung", "45.0"],
+    ["sensor", "outdoor_temperature", "aussentemperatur", "4.6"],
     ["sensor", "burner_starts", "brennerstarts", "14"],
     ["sensor", "burner_run_time", "laufzeit", "3.8"],
     ["binary_sensor", "burner", "brenner", "on"],
@@ -300,6 +301,7 @@ export function scenario(s, hass, STATE) {
     case "heat-source-old": {
       // the files of 1.3.1 are installed, Home Assistant still runs 1.3.0
       heatSourceFixture(hass, STATE);
+      delete hass.entities["sensor.therme_aussentemperatur"];
       const params = { ...STATE.heat_source.params };
       delete params.soft_start;
       delete params.run_pause;
