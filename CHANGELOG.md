@@ -7,6 +7,8 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 
 ## [Unreleased]
 
+## [1.5.1] – 2026-12-25
+
 ### Neu
 
 - Sensor „Gasverbrauch in kWh (geschätzt)“ am Gerät „Therme“, auch für das Energie-Dashboard.
@@ -726,7 +728,8 @@ Erste Vorabversion zum Testen in einer echten Installation (Neueinrichtung, kein
 - Diagnose-Test fand seinen Snapshot je nach Ladereihenfolge der pytest-Plugins
   nicht.
 
-[Unreleased]: https://github.com/jldillmann/ha-heizplan/compare/v1.5.0...HEAD
+[Unreleased]: https://github.com/jldillmann/ha-heizplan/compare/v1.5.1...HEAD
+[1.5.1]: https://github.com/jldillmann/ha-heizplan/releases/tag/v1.5.1
 [1.5.0]: https://github.com/jldillmann/ha-heizplan/releases/tag/v1.5.0
 [1.4.0]: https://github.com/jldillmann/ha-heizplan/releases/tag/v1.4.0
 [1.3.4]: https://github.com/jldillmann/ha-heizplan/releases/tag/v1.3.4
