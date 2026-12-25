@@ -135,6 +135,12 @@
       },
       "control_flow": {
         "default": "mdi:thermometer-chevron-up"
+      },
+      "gas_total": {
+        "default": "mdi:meter-gas"
+      },
+      "gas_today": {
+        "default": "mdi:meter-gas-outline"
       }
     },
     "binary_sensor": {
@@ -218,6 +224,15 @@
     },
     "set_heat_source_params": {
       "service": "mdi:tune-variant"
+    },
+    "add_gas_reading": {
+      "service": "mdi:meter-gas"
+    },
+    "remove_gas_reading": {
+      "service": "mdi:delete"
+    },
+    "set_gas_energy": {
+      "service": "mdi:lightning-bolt"
     }
   }
 }

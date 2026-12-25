@@ -37,6 +37,7 @@ from ..notifier import Notice
 from ..runtime import ChangeKind, ComponentBase, outdoor_temperature, service_error
 from . import logic
 from .command import Command
+from .gas_meter import GasMeter
 from .logic import (
     BoilerValues,
     FlowParams,
@@ -92,6 +93,7 @@ class HeatSourceSnapshot:
     sending: bool = False  # False: dry run, nothing is sent
     offline: tuple[str, ...] = ()  # rooms not reachable, as the control sees it
     outdoor: float | None = None  # outdoor temperature of the settings, if one is chosen
+    gas: Mapping[str, Any] | None = None  # see GasMeter.as_dict
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -115,6 +117,7 @@ class HeatSourceSnapshot:
             "spread": round(self.spread, 1) if self.spread is not None else None,
             "params": self.params.as_dict(),
             "outdoor": self.outdoor,
+            "gas": dict(self.gas) if self.gas is not None else None,
             "control": (
                 {
                     "status": str(self.command.status),
@@ -152,6 +155,7 @@ class HeatSourceControl(ComponentBase):
         self.writer = BoilerWriter(
             self, coordinator, self.reader, self._on_write_failure, self._notify
         )
+        self.gas = GasMeter(self, self.reader, self._notify)
         self._rise_timer = self.timer(lambda _now: self._recompute())
         self._notify_timer = self.timer(lambda _now: self._notify())
         self._unsub_outdoor: CALLBACK_TYPE | None = None
@@ -168,6 +172,11 @@ class HeatSourceControl(ComponentBase):
     # ------------------------------------------------------------------
     # lifecycle
     # ------------------------------------------------------------------
+
+    async def async_start(self) -> None:
+        """Load the gas consumption before anything is read."""
+        await self.gas.async_load()
+        await super().async_start()
 
     def on_start(self) -> None:
         self.track(
@@ -188,6 +197,7 @@ class HeatSourceControl(ComponentBase):
     def on_stop(self) -> None:
         self.writer.stop()
         self.reader.stop()
+        self.gas.stop()
         self._notify_timer.cancel()
         if self._unsub_outdoor is not None:
             self._unsub_outdoor()
@@ -457,6 +467,7 @@ class HeatSourceControl(ComponentBase):
             sending=self.writer.sending,
             offline=tuple(self.writer.offline),
             outdoor=self._outdoor,
+            gas=MappingProxyType(self.gas.as_dict()),
         )
 
 

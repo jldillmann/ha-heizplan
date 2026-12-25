@@ -242,6 +242,19 @@ export class HeizplanApi {
     return this.call("set_heat_source_params", values);
   }
 
+  /** `at`: wall-clock time in the Home Assistant zone ("YYYY-MM-DDTHH:MM"); none: now */
+  addGasReading(value: number, at?: string): Promise<unknown> {
+    return this.call("add_gas_reading", { value, ...(at === undefined ? {} : { at }) });
+  }
+
+  removeGasReading(at: string): Promise<unknown> {
+    return this.call("remove_gas_reading", { at });
+  }
+
+  setGasEnergy(energy: number): Promise<unknown> {
+    return this.call("set_gas_energy", { energy });
+  }
+
   setSwitch(entityId: string, on: boolean): Promise<unknown> {
     return this.action("switch", on ? "turn_on" : "turn_off", { entity_id: entityId });
   }

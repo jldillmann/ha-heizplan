@@ -17,6 +17,19 @@ export function moreInfo(element: Element, entityId: string): void {
 
 const defined = (tag: string): boolean => customElements.get(tag) !== undefined;
 
+/** ⓘ button with a short explanation (native popover: closes with Escape or a click outside). */
+export function info(key: string, [term, text]: readonly [string, string]): TemplateResult {
+  return html`<button
+      type="button"
+      class="info"
+      popovertarget="info-${key}"
+      aria-label="Erklärung: ${term}"
+    >
+      ${icon("information-outline")}
+    </button>
+    <div id="info-${key}" class="pop" popover role="note"><strong>${term}</strong>${text}</div>`;
+}
+
 /** An mdi icon by name without prefix ("fire", "chevron-down"). */
 export function icon(name: string, cls = ""): TemplateResult {
   if (defined("ha-icon"))

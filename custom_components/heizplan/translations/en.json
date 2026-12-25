@@ -97,6 +97,21 @@
     },
     "heat_source_foreign": {
       "message": "Ein anderer Regler (z. B. der VRT 350) sendet noch Vorgaben an die Therme. Klemme ihn ab und versuche es in zwei Minuten erneut."
+    },
+    "gas_no_counter": {
+      "message": "Die Energiezähler der Therme konnten gerade nicht gelesen werden. Ohne sie lässt sich der Zählerstand nicht zuordnen; versuche es gleich noch einmal."
+    },
+    "gas_reading_future": {
+      "message": "Der Zeitpunkt der Ablesung liegt in der Zukunft."
+    },
+    "gas_reading_too_old": {
+      "message": "Zu diesem Zeitpunkt hat Heizplan die Energiezähler der Therme nicht gelesen. Wähle einen anderen Zeitpunkt oder trage den Stand von jetzt ein."
+    },
+    "gas_reading_order": {
+      "message": "Der Zählerstand passt nicht zu den anderen Ablesungen: Er muss mit der Zeit steigen, und so viel Gas, wie dazwischen läge, muss die Therme auch verbraucht haben können. Prüfe die Eingabe; nach einem Zählerwechsel lösche die alten Ablesungen."
+    },
+    "gas_reading_not_found": {
+      "message": "Diese Ablesung gibt es nicht (mehr)."
     }
   },
   "entity": {
@@ -368,6 +383,12 @@
       },
       "control_flow": {
         "name": "Vorlauf der Steuerung"
+      },
+      "gas_total": {
+        "name": "Gasverbrauch (geschätzt)"
+      },
+      "gas_today": {
+        "name": "Gasverbrauch heute (geschätzt)"
       }
     },
     "binary_sensor": {
@@ -717,6 +738,44 @@
         "pause_below": {
           "name": "Keine Brennerpause ab Bedarf",
           "description": "Liegt ein Raum mindestens so viele Kelvin unter seinem Soll, entfällt die Brennerpause. Ein geplanter Anstieg beendet sie ebenfalls."
+        }
+      }
+    },
+    "add_gas_reading": {
+      "name": "Gaszählerstand eintragen",
+      "description": "Trägt eine Ablesung des Gaszählers ein. Aus mindestens zwei Ablesungen berechnet Heizplan den Gasverbrauch der Therme. Nur für Administratoren.",
+      "fields": {
+        "value": {
+          "name": "Zählerstand",
+          "description": "Stand des Gaszählers in m³ mit allen Nachkommastellen."
+        },
+        "at": {
+          "name": "Zeitpunkt",
+          "description": "Wann abgelesen wurde; leer: jetzt. Möglich sind die letzten 14 Tage, soweit Heizplan den Energiezähler da schon gelesen hat."
+        },
+        "counter": {
+          "name": "Energiezähler der Therme",
+          "description": "Nur für ältere Ablesungen: Summe der Werte PrEnergySumHc1 bis 3 und PrEnergySumHwc1 bis 3 zu diesem Zeitpunkt."
+        }
+      }
+    },
+    "remove_gas_reading": {
+      "name": "Gaszählerstand löschen",
+      "description": "Löscht eine Ablesung des Gaszählers. Nur für Administratoren.",
+      "fields": {
+        "at": {
+          "name": "Zeitpunkt",
+          "description": "Zeitpunkt der Ablesung."
+        }
+      }
+    },
+    "set_gas_energy": {
+      "name": "Energiegehalt des Gases ändern",
+      "description": "Rechnet den Gasverbrauch in kWh um. Nur für Administratoren.",
+      "fields": {
+        "energy": {
+          "name": "Energiegehalt",
+          "description": "kWh je m³: Brennwert mal Zustandszahl, beides steht auf der Gasrechnung."
         }
       }
     }

@@ -7,7 +7,7 @@
 
 import { css, html, LitElement, nothing, type PropertyValues, type TemplateResult } from "lit";
 import { errorText, HeizplanApi, isCompatible } from "./api";
-import { confirmAction, icon, moreInfo } from "./components";
+import { confirmAction, icon, info as infoButton, moreInfo } from "./components";
 import { heizplanEntities, roomName } from "./entities";
 import type { FlowForm } from "./flow-form";
 import { fmt } from "./format";
@@ -41,7 +41,7 @@ import {
 } from "./heat-source-data";
 import { renderBanner, renderMismatch, renderOffline } from "./notices";
 import { HeizplanStoreController } from "./store-controller";
-import { cardStyles } from "./styles";
+import { cardStyles, sectionStyles } from "./styles";
 import {
   HEAT_SOURCE_ENUMS,
   type CardConfig,
@@ -65,10 +65,6 @@ const styles = css`
   }
   .alert {
     margin: 0 0 10px;
-  }
-  h3 {
-    font-size: var(--hp-fs-l);
-    margin: 16px 0 6px;
   }
   .proposal {
     background: var(--hp-surface-2);
@@ -95,20 +91,6 @@ const styles = css`
   }
   .proposal .big {
     font-size: var(--hp-fs-l);
-  }
-  .grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
-    gap: 8px 12px;
-    margin: 0;
-  }
-  dt {
-    color: var(--hp-text-2);
-    font-size: var(--hp-fs-s);
-  }
-  dd {
-    margin: 0;
-    font-weight: 600;
   }
   .value {
     /* a larger target that does not move the value */
@@ -149,37 +131,10 @@ const styles = css`
     margin: 0;
     padding-left: 20px;
   }
-  .info {
-    /* a larger target that does not make its label taller */
-    padding: 4px;
-    margin: -6px 0;
-    vertical-align: middle;
-    color: var(--hp-text-2);
-    line-height: 0;
-  }
-  .info .ic {
-    --hp-ic: 18px;
-    --mdc-icon-size: 18px;
-  }
-  .pop {
-    max-width: min(320px, calc(100vw - 48px));
-    padding: 12px 16px;
-    border: 1px solid var(--hp-divider);
-    border-radius: var(--hp-r-s);
-    background: var(--hp-surface);
-    color: var(--hp-text);
-    font-size: var(--hp-fs-m);
-    font-weight: 400;
-    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
-  }
-  .pop strong {
-    display: block;
-    margin-bottom: 4px;
-  }
 `;
 
 export class HeizplanHeatSourceCard extends LitElement {
-  static override styles = [cardStyles, styles, flowStyles];
+  static override styles = [cardStyles, sectionStyles, styles, flowStyles];
 
   static override get properties() {
     return {
@@ -365,7 +320,7 @@ export class HeizplanHeatSourceCard extends LitElement {
     return html`${boilerAlerts(source).map((a) => renderBanner(a.level, a.text))}
     ${this.renderControlStatus(source)}${this.renderProposal(source)}
     ${this.renderFlowSteps(source)}${renderValues(source, this.entityOf)}
-    ${this.renderChart()}${renderStats(source, this.entityOf)}${renderDevice(source, this.entityOf)}
+    ${this.renderChart()}${this.renderGas(source)}${renderStats(source, this.entityOf)}${renderDevice(source, this.entityOf)}
     ${
       source.recommendations.length
         ? html`<h3>Empfehlungen</h3>
@@ -374,6 +329,16 @@ export class HeizplanHeatSourceCard extends LitElement {
             </ul>`
         : nothing
     }`;
+  }
+
+  private renderGas({ gas, values }: HeatSource): TemplateResult | typeof nothing {
+    if (!gas || (!gas.available && !gas.readings.length)) return nothing;
+    return html`<heizplan-gas
+      .gas=${gas}
+      .api=${this.api}
+      .admin=${this.isAdmin}
+      .burning=${values.flame === true}
+    ></heizplan-gas>`;
   }
 
   private renderControls(source: HeatSource): TemplateResult {
@@ -534,20 +499,6 @@ export class HeizplanHeatSourceCard extends LitElement {
   }
 }
 
-/** ⓘ button with a short explanation (native popover: closes with Escape or a click outside). */
-function info(key: InfoKey): TemplateResult {
-  const [term, text] = INFO[key];
-  return html`<button
-      type="button"
-      class="info"
-      popovertarget="info-${key}"
-      aria-label="Erklärung: ${term}"
-    >
-      ${icon("information-outline")}
-    </button>
-    <div id="info-${key}" class="pop" popover role="note"><strong>${term}</strong>${text}</div>`;
-}
-
 /** A value as a button that opens its entity; plain text without one. */
 function valueButton(value: string, entity: string | undefined, label?: string) {
   if (!entity) return value;
@@ -563,6 +514,8 @@ function valueButton(value: string, entity: string | undefined, label?: string) 
     ${value}
   </button>`;
 }
+
+const info = (key: InfoKey): TemplateResult => infoButton(key, INFO[key]);
 
 type Item = readonly [label: string, value: string, info?: InfoKey, entity?: string];
 

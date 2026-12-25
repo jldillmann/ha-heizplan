@@ -28,6 +28,7 @@ from custom_components.heizplan.engine import HeatDemand, Outlook, Reason, Rise,
 from custom_components.heizplan.heat import number_preset_temperatures
 from custom_components.heizplan.heat_source.command import Command, Status, Why
 from custom_components.heizplan.heat_source.control import HeatSourceSnapshot
+from custom_components.heizplan.heat_source.gas import GasState, Reading
 from custom_components.heizplan.heat_source.logic import (
     PARAMS,
     BoilerValues,
@@ -247,8 +248,11 @@ def _heat_source_contract() -> dict[str, Any]:
         params=FlowParams(),
         command=Command(Status.HEATING, Why.DEMAND, flow=45.0, adjusted="soft"),
     ).as_dict()
+    gas = GasState(readings=[Reading(NOW, 100.0, 0.0)]).summary(NOW.date(), available=True)
     return {
         "heat_source": _keys(snapshot),
+        "heat_source_gas": _keys(gas),
+        "heat_source_gas_reading": _keys(gas["readings"][0]),
         "heat_source_values": _keys(snapshot["values"]),
         "heat_source_proposal": _keys(snapshot["proposal"]),
         "heat_source_parts": _keys(snapshot["proposal"]["parts"]),

@@ -62,6 +62,13 @@ FIELDS: Final[dict[str, Field]] = {
     "pressure": Field("WaterPressure", "press", MEDIUM),
     "flow_desired": Field("FlowTempDesired", "temp", MEDIUM),
     "external_min": Field("ExtFlowTempDesiredMin", "temp", MEDIUM),
+    # energy per power stage (%-seconds), heating and hot water; see .gas
+    "energy_hc1": Field("PrEnergySumHc1", "0", MEDIUM),
+    "energy_hc2": Field("PrEnergySumHc2", "0", MEDIUM),
+    "energy_hc3": Field("PrEnergySumHc3", "0", MEDIUM),
+    "energy_hwc1": Field("PrEnergySumHwc1", "0", MEDIUM),
+    "energy_hwc2": Field("PrEnergySumHwc2", "0", MEDIUM),
+    "energy_hwc3": Field("PrEnergySumHwc3", "0", MEDIUM),
     "partload_kw": Field("PartloadHcKW", "power", SLOW),
     "block_time": Field("BlockTimeHcMax", "minutes", SLOW),
     "flowset_max": Field("FlowsetHcMax", "temp", SLOW),
@@ -77,6 +84,8 @@ POLL: Final[dict[timedelta, tuple[str, ...]]] = {
     for seconds in (BURNER, FAST, MEDIUM, SLOW)
 }
 AT_START: Final = (FIELDS["modulation"].message,)
+ENERGY_KEYS: Final = frozenset(key for key in FIELDS if key.startswith("energy_"))
+ENERGY: Final = tuple(FIELDS[key].message for key in sorted(ENERGY_KEYS))
 # live values (not device parameters and counters, read hourly) and how long they hold
 LIVE: Final[dict[str, timedelta]] = {
     key: timedelta(seconds=f.poll * STALE_INTERVALS) for key, f in FIELDS.items() if f.poll < SLOW
@@ -170,6 +179,8 @@ class EbusdAdapter:
 
     poll = POLL
     at_start = AT_START
+    energy = ENERGY
+    energy_keys = ENERGY_KEYS
     live = LIVE
 
     def __init__(self, hass: HomeAssistant, data: Mapping[str, Any], on_value: ValueCallback):

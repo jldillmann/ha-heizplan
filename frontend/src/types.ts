@@ -332,6 +332,35 @@ export const HEAT_SOURCE_PARAMS_META = {
   pause_below: { default: 1, minimum: 0.1, maximum: 5, step: 0.1, unit: "K" },
 } as const satisfies Record<NumberParam, HeatSourceParamMeta>;
 
+/** a reading of the gas meter; `at` is an aware ISO timestamp */
+export interface GasReading {
+  at: string;
+  /** m³ */
+  value: number;
+}
+
+/** `GasMeter.as_dict`: the estimated gas consumption; volumes are null until calibrated */
+export interface HeatSourceGas {
+  /** the energy counters of the boiler were read lately */
+  available: boolean;
+  /** ± % */
+  accuracy: number | null;
+  today: number | null;
+  yesterday: number | null;
+  /** the 7 days before today, m³ */
+  week: number | null;
+  /** how many of those days have been recorded */
+  week_days: number;
+  /** what the gas meter should show now */
+  meter: number | null;
+  /** the same, before the calibration roughly from the power of the boiler */
+  expected: number | null;
+  /** kWh per m³ */
+  energy: number;
+  /** sorted by time */
+  readings: GasReading[];
+}
+
 export interface HeatSource {
   mode: HeatSourceMode;
   connected: boolean;
@@ -347,6 +376,8 @@ export interface HeatSource {
   params: HeatSourceParams;
   /** outdoor temperature of the settings' sensor; null: none chosen or unknown */
   outdoor: number | null;
+  /** missing with an older backend */
+  gas?: HeatSourceGas | null;
   /** null outside the mode active */
   control: HeatSourceControl | null;
   /** @deprecated always empty, sent for cached 1.2.x cards until 1.4; unused */
@@ -576,6 +607,7 @@ export const HEAT_SOURCE_KEYS = [
   "spread",
   "params",
   "outdoor",
+  "gas",
   "control",
   "history",
 ] as const satisfies readonly (keyof HeatSource)[];
@@ -626,6 +658,22 @@ export const HEAT_SOURCE_FOREIGN_KEYS = [
   "flow",
   "blocked",
 ] as const satisfies readonly (keyof HeatSourceForeign)[];
+export const HEAT_SOURCE_GAS_KEYS = [
+  "available",
+  "accuracy",
+  "today",
+  "yesterday",
+  "week",
+  "week_days",
+  "meter",
+  "expected",
+  "energy",
+  "readings",
+] as const satisfies readonly (keyof HeatSourceGas)[];
+export const HEAT_SOURCE_GAS_READING_KEYS = [
+  "at",
+  "value",
+] as const satisfies readonly (keyof GasReading)[];
 export const HEAT_SOURCE_STATS_KEYS = [
   "starts",
   "average_minutes",
@@ -716,6 +764,8 @@ export const KEY_CHECKS: Record<string, true> = {
   heat_source_parts: true satisfies Exact<HeatSourceFlowParts, typeof HEAT_SOURCE_PARTS_KEYS>,
   heat_source_control: true satisfies Exact<HeatSourceControl, typeof HEAT_SOURCE_CONTROL_KEYS>,
   heat_source_foreign: true satisfies Exact<HeatSourceForeign, typeof HEAT_SOURCE_FOREIGN_KEYS>,
+  heat_source_gas: true satisfies Exact<HeatSourceGas, typeof HEAT_SOURCE_GAS_KEYS>,
+  heat_source_gas_reading: true satisfies Exact<GasReading, typeof HEAT_SOURCE_GAS_READING_KEYS>,
   heat_source_stats: true satisfies Exact<HeatSourceStats, typeof HEAT_SOURCE_STATS_KEYS>,
   heat_source_params: true satisfies Exact<HeatSourceParams, typeof HEAT_SOURCE_PARAMS_KEYS>,
 };
