@@ -101,8 +101,12 @@ def test_the_total_never_jumps_when_the_calibration_changes() -> None:
     assert state.meter() == pytest.approx(106.0)
     read(state, START + 2 * DAY, 108.0)
     assert state.total == pytest.approx(3.0)
+    assert state.total_kwh == pytest.approx(3.0 * 10.5)
+    state.energy = 8.0  # nor when the energy content is corrected
+    assert state.total_kwh == pytest.approx(3.0 * 10.5)
     burn(state, START + 3 * DAY, 3_000_000)
     assert state.total == pytest.approx(7.0)
+    assert state.total_kwh == pytest.approx(3.0 * 10.5 + 4.0 * 8.0)
     # the days follow the new calibration
     day = (START + DAY).date()
     assert state.volume(day, day) == pytest.approx(4.0)
@@ -191,5 +195,8 @@ def test_survives_storing() -> None:
     count(state, START + 2 * DAY, 1_500_000)
     restored = GasState.from_dict(json.loads(json.dumps(state.to_dict())))
     assert restored == state
+    old = state.to_dict()
+    del old["total_kwh"]  # written by 1.5.0
+    assert GasState.from_dict(old).total_kwh == pytest.approx(state.total * state.energy)
     assert count(restored, START + 3 * DAY, 1_600_000)
     assert restored.units == 1_600_000

@@ -413,6 +413,9 @@
       },
       "gas_today": {
         "name": "Gasverbrauch heute (geschätzt)"
+      },
+      "gas_energy": {
+        "name": "Gasverbrauch in kWh (geschätzt)"
       }
     },
     "binary_sensor": {

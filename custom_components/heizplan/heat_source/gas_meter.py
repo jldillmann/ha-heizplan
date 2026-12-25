@@ -180,6 +180,10 @@ class GasMeter:
         """m³ burnt since the first calibration."""
         return self.state.total if self.state.calibration is not None else None
 
+    def total_kwh(self) -> float | None:
+        """kWh burnt since the first calibration."""
+        return self.state.total_kwh if self.state.calibration is not None else None
+
     def as_dict(self) -> dict[str, Any]:
         """For the card and the diagnostics."""
         return self.state.summary(

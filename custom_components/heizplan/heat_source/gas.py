@@ -84,6 +84,7 @@ class GasState:
     seen: dict[str, datetime] = field(default_factory=dict)
     units: float = 0.0  # counted by Heizplan; goes on when the boiler's counters start anew
     total: float = 0.0  # m³ since the first calibration; never falls when that changes
+    total_kwh: float = 0.0  # the same in kWh, each step with the energy content of its time
     days: dict[date, float] = field(default_factory=dict)  # units per day
     log: list[tuple[datetime, float]] = field(default_factory=list)  # units over time
     readings: list[Reading] = field(default_factory=list)
@@ -117,7 +118,9 @@ class GasState:
         """``known``: burnt today; ``step`` 0 as well: the day was observed."""
         self.units += step
         if self.calibration is not None:
-            self.total += step * self.calibration.factor
+            gas = step * self.calibration.factor
+            self.total += gas
+            self.total_kwh += gas * self.energy
         self.days[today] = self.days.get(today, 0.0) + (step if known else 0.0)
         for day in sorted(self.days)[:-DAYS_KEPT]:
             del self.days[day]
@@ -231,6 +234,7 @@ class GasState:
             "seen": {key: at.isoformat() for key, at in self.seen.items()},
             "units": self.units,
             "total": self.total,
+            "total_kwh": self.total_kwh,
             "days": {day.isoformat(): units for day, units in self.days.items()},
             "log": [[at.isoformat(), units] for at, units in self.log],
             "readings": [r.as_dict() for r in self.readings],
@@ -245,6 +249,8 @@ class GasState:
             seen={k: datetime.fromisoformat(v) for k, v in raw["seen"].items()},
             units=float(raw["units"]),
             total=float(raw["total"]),
+            # not in files of 1.5.0
+            total_kwh=float(raw.get("total_kwh", raw["total"] * raw["energy"])),
             days={date.fromisoformat(k): float(v) for k, v in raw["days"].items()},
             log=[(datetime.fromisoformat(at), float(units)) for at, units in raw["log"]],
             energy=float(raw["energy"]),

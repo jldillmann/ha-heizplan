@@ -141,6 +141,9 @@
       },
       "gas_today": {
         "default": "mdi:meter-gas-outline"
+      },
+      "gas_energy": {
+        "default": "mdi:fire"
       }
     },
     "binary_sensor": {

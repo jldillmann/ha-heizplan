@@ -7,6 +7,10 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 
 ## [Unreleased]
 
+### Neu
+
+- Sensor „Gasverbrauch in kWh (geschätzt)“ am Gerät „Therme“, auch für das Energie-Dashboard.
+
 ## [1.5.0] – 2026-12-25
 
 ### Neu
