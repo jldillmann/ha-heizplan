@@ -7,6 +7,8 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 
 ## [Unreleased]
 
+## [1.5.0] – 2026-12-25
+
 ### Neu
 
 - Thermen-Karte: Administratoren können Pumpennachlauf (d.01), Sperrzeit (d.02), Teillast (d.00, nur verringern) und Betriebsart der Pumpe (d.18) in der Therme ändern, nach Bestätigung und mit Zurücklesen; Heizplan ändert sie nie von selbst.
@@ -720,7 +722,8 @@ Erste Vorabversion zum Testen in einer echten Installation (Neueinrichtung, kein
 - Diagnose-Test fand seinen Snapshot je nach Ladereihenfolge der pytest-Plugins
   nicht.
 
-[Unreleased]: https://github.com/jldillmann/ha-heizplan/compare/v1.4.0...HEAD
+[Unreleased]: https://github.com/jldillmann/ha-heizplan/compare/v1.5.0...HEAD
+[1.5.0]: https://github.com/jldillmann/ha-heizplan/releases/tag/v1.5.0
 [1.4.0]: https://github.com/jldillmann/ha-heizplan/releases/tag/v1.4.0
 [1.3.4]: https://github.com/jldillmann/ha-heizplan/releases/tag/v1.3.4
 [1.3.3]: https://github.com/jldillmann/ha-heizplan/releases/tag/v1.3.3
