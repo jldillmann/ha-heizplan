@@ -77,7 +77,7 @@ export function gasTiles(gas: HeatSourceGas): (readonly [string, string, string]
   const periods: [string, number | null][] = [
     ["Heute", gas.today],
     ["Gestern", gas.yesterday],
-    [days === 1 ? "Letzter Tag" : `Letzte ${Math.min(days, 7)} Tage`, days ? gas.week : null],
+    [days === 7 ? "Letzte 7 Tage" : `${days} erfasste Tage`, days > 1 ? gas.week : null],
   ];
   return periods.flatMap(([label, m3]) =>
     m3 === null
@@ -95,17 +95,30 @@ export function gasNote(gas: HeatSourceGas): string | null {
     : "Trage einen Stand deines Gaszählers ein, in ein paar Tagen einen zweiten. Daraus berechnet Heizplan den Verbrauch.";
 }
 
+/** The estimated meter reading, as precise as the estimate is. */
+export function meterText(gas: HeatSourceGas): string {
+  const last = gas.readings.at(-1)?.value ?? 0;
+  const unsure = (((gas.meter ?? 0) - last) * (gas.accuracy ?? 0)) / 100;
+  return decimals(gas.meter ?? 0, unsure < 0.05 ? 2 : unsure < 0.5 ? 1 : 0);
+}
+
 /**
  * The question to ask before a reading of now that is far from the estimate: by more
- * than 1 m³ and than a fifth of the gas burnt since the last reading.
+ * than 1 m³ and than a fifth of the gas burnt since the last reading. Before the
+ * calibration the estimate is rough: only by more than 2 m³ and a factor of 3.
  */
 export function doubtText(gas: HeatSourceGas, value: number): string | null {
   const last = gas.readings.at(-1);
   // below the last reading the integration refuses it anyway
-  if (gas.meter === null || !last || value < last.value) return null;
-  const off = Math.abs(value - gas.meter);
-  return off > 1 && off > 0.2 * (gas.meter - last.value)
-    ? `Erwartet waren etwa ${decimals(gas.meter, 2)} m³. Trotzdem ${decimals(value, 0, 3)} m³ eintragen?`
+  if (gas.expected === null || !last || value < last.value) return null;
+  const off = Math.abs(value - gas.expected);
+  const [burnt, wanted] = [value - last.value, gas.expected - last.value];
+  const far =
+    gas.meter === null
+      ? off > 2 && (burnt > 3 * wanted || wanted > 3 * burnt)
+      : off > 1 && off > 0.2 * wanted;
+  return far
+    ? `Erwartet waren etwa ${decimals(gas.expected, gas.meter === null ? 0 : 1)} m³. Trotzdem ${decimals(value, 0, 3)} m³ eintragen?`
     : null;
 }
 
@@ -116,6 +129,9 @@ interface Draft {
   at: string;
   error: string | null;
   saving: boolean;
+  /** the times that can be chosen: fixed, or the browser drops a date typed halfway */
+  min: string;
+  max: string;
 }
 
 const styles = css`
@@ -308,7 +324,7 @@ export class HeizplanGas extends LitElement {
               ${
                 gas.available && gas.meter !== null
                   ? html`<div class="sub">
-                      Gaszähler müsste jetzt etwa ${decimals(gas.meter, 2)} m³ zeigen
+                      Gaszähler müsste jetzt etwa ${meterText(gas)} m³ zeigen
                     </div>`
                   : nothing
               }`
@@ -325,7 +341,17 @@ export class HeizplanGas extends LitElement {
   }
 
   private readonly open = (): void => {
-    this.form = { value: "", earlier: false, at: "", error: null, saving: false };
+    const now = nowHA();
+    this.form = {
+      value: "",
+      earlier: false,
+      at: "",
+      error: null,
+      saving: false,
+      min: localStamp(addDays(now, -DAYS_BACK)),
+      // the dialog may stay open for a while; `timeError` knows the time
+      max: localStamp(addDays(now, 1)),
+    };
     this.energy = this.energyNote = this.listError = null;
     this.all = false;
   };
@@ -340,12 +366,12 @@ export class HeizplanGas extends LitElement {
   }
 
   private renderDialog(gas: HeatSourceGas, form: Draft): TemplateResult {
-    const now = nowHA();
     const time = (earlier: boolean, text: string): TemplateResult =>
       html`<label>
         <input
           type="radio"
           name="when"
+          ?disabled=${form.saving}
           .checked=${live(form.earlier === earlier)}
           @change=${() => {
             this.edit({ earlier });
@@ -389,6 +415,7 @@ export class HeizplanGas extends LitElement {
           autocomplete="off"
           autofocus
           aria-describedby="value-hint"
+          ?disabled=${form.saving}
           .value=${live(form.value)}
           @input=${(e: Event) => {
             this.edit({ value: (e.target as HTMLInputElement).value });
@@ -403,8 +430,9 @@ export class HeizplanGas extends LitElement {
             ? html`<input
                 type="datetime-local"
                 aria-label="Datum und Uhrzeit der Ablesung"
-                min=${localStamp(addDays(now, -DAYS_BACK))}
-                max=${localStamp(now)}
+                min=${form.min}
+                max=${form.max}
+                ?disabled=${form.saving}
                 .value=${live(form.at)}
                 @input=${(e: Event) => {
                   this.edit({ at: (e.target as HTMLInputElement).value });
@@ -412,7 +440,9 @@ export class HeizplanGas extends LitElement {
               />`
             : nothing
         }
-        <p class="hint" id="value-hint">Am genauesten, wenn der Brenner gerade aus ist.</p>
+        <p class="hint" id="value-hint">
+          Mit allen Nachkommastellen. Am genauesten, wenn der Brenner gerade aus ist.
+        </p>
         ${
           this.burning && !form.earlier
             ? html`<p class="hint burning" role="status">
@@ -431,12 +461,22 @@ export class HeizplanGas extends LitElement {
           >
             Abbrechen
           </button>
-          <button type="submit" class="btn primary" ?disabled=${form.saving}>Eintragen</button>
+          <button type="submit" class="btn primary" ?disabled=${form.saving}>
+            ${form.saving ? "Wird eingetragen …" : "Eintragen"}
+          </button>
         </div>
       </form>
       ${gas.readings.length || this.listError ? this.renderReadings(gas.readings) : nothing}
       ${this.renderEnergy(gas.energy)}
     </dialog>`;
+  }
+
+  /** Not entered: the inputs come back, with the keyboard in the first. */
+  private unlock(form: Draft): void {
+    this.form = form;
+    void this.updateComplete.then(() => {
+      this.renderRoot.querySelector<HTMLElement>("#value")?.focus();
+    });
   }
 
   private async add(): Promise<void> {
@@ -457,7 +497,7 @@ export class HeizplanGas extends LitElement {
     // the estimate is of now: nothing to compare an earlier reading with
     const doubt = form.earlier ? null : doubtText(gas, parsed.value);
     if (doubt && !(await confirmAction(this, doubt, "Trotzdem eintragen"))) {
-      if (this.form === saving) this.form = form;
+      if (this.form === saving) this.unlock(form);
       return;
     }
     try {
@@ -465,7 +505,8 @@ export class HeizplanGas extends LitElement {
       // closed or reopened meanwhile: leave that one alone
       if (this.form === saving) this.close();
     } catch (err) {
-      if (this.form === saving) this.form = { ...form, error: `Fehlgeschlagen: ${errorText(err)}` };
+      if (this.form === saving)
+        this.unlock({ ...form, error: `Fehlgeschlagen: ${errorText(err)}` });
     }
   }
 
@@ -547,7 +588,9 @@ export class HeizplanGas extends LitElement {
             this.energyNote = null;
           }}
         />
-        <button type="submit" class="btn" ?disabled=${this.busy}>Speichern</button>
+        <button type="submit" class="btn" ?disabled=${this.busy || this.energy === null}>
+          Speichern
+        </button>
       </div>
       <p class="hint" id="energy-hint">Brennwert × Zustandszahl, steht auf der Gasrechnung.</p>
       ${

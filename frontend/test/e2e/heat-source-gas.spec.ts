@@ -34,7 +34,7 @@ test("calibrated: volumes, energy, accuracy and the expected meter", async ({ pa
   await expect(gas.getByText("24 kWh")).toBeVisible();
   await expect(gas.getByText("Letzte 7 Tage")).toBeVisible();
   await expect(gas.getByText("Geschätzt, Genauigkeit ± 6 %")).toBeVisible();
-  await expect(gas.getByText("Gaszähler müsste jetzt etwa 1.234,56 m³ zeigen")).toBeVisible();
+  await expect(gas.getByText("Gaszähler müsste jetzt etwa 1.235 m³ zeigen")).toBeVisible();
   await gas.getByRole("button", { name: "Erklärung: Geschätzter Gasverbrauch" }).click();
   await expect(gas.getByText("Hängt noch ein anderes Gasgerät")).toBeVisible();
   await page.setViewportSize({ width: 320, height: 700 });
@@ -52,7 +52,7 @@ test("not calibrated: says what is missing", async ({ page }) => {
 test("counters not read: says so and keeps what was counted", async ({ page }) => {
   await open(page, "gas-stale");
   await expect(section(page).getByText("werden gerade nicht gelesen")).toBeVisible();
-  await expect(section(page).getByText("Letzte 3 Tage")).toBeVisible();
+  await expect(section(page).getByText("3 erfasste Tage")).toBeVisible();
   await expect(section(page).getByText("Gaszähler müsste")).toHaveCount(0);
 });
 
@@ -97,13 +97,40 @@ test("an earlier reading is sent as wall-clock time, without asking", async ({ p
   ]);
 });
 
+test("while a reading is being entered the form is locked", async ({ page }) => {
+  await open(page, "gas");
+  await expect(section(page)).toBeVisible();
+  await page.evaluate(() => {
+    const { hass } = window as unknown as {
+      hass: { callService: (...args: unknown[]) => Promise<unknown> };
+    };
+    const call = hass.callService.bind(hass);
+    hass.callService = async (...args) => {
+      await new Promise<void>((resolve) => {
+        (window as unknown as { release: () => void }).release = resolve;
+      });
+      return call(...args);
+    };
+  });
+  const form = await dialog(page);
+  await form.getByLabel("Zählerstand (m³)").fill("1234,6");
+  await form.getByRole("button", { name: "Eintragen", exact: true }).click();
+  await expect(form.getByRole("button", { name: "Wird eingetragen" })).toBeDisabled();
+  await expect(form.getByLabel("Zählerstand (m³)")).toBeDisabled();
+  await expect(form.getByLabel("früher")).toBeDisabled();
+  await page.evaluate(() => {
+    (window as unknown as { release: () => void }).release();
+  });
+  await expect(card(page).getByRole("dialog")).toHaveCount(0);
+});
+
 test("an unexpected value is confirmed first", async ({ page }) => {
   await open(page, "gas");
   const form = await dialog(page);
   await form.getByLabel("Zählerstand (m³)").fill("1300");
   await form.getByRole("button", { name: "Eintragen", exact: true }).click();
   const question = card(page).getByRole("dialog", { name: "Bitte bestätigen" });
-  await expect(question).toContainText("Erwartet waren etwa 1.234,56 m³");
+  await expect(question).toContainText("Erwartet waren etwa 1.234,6 m³");
   await question.getByRole("button", { name: "Abbrechen" }).click();
   await expect(form.getByLabel("Zählerstand (m³)")).toHaveValue("1300");
   expect(await gasCalls(page)).toEqual([]);

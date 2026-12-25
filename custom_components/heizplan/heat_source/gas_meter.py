@@ -182,4 +182,8 @@ class GasMeter:
 
     def as_dict(self) -> dict[str, Any]:
         """For the card and the diagnostics."""
-        return self.state.summary(dt_util.now().date(), available=self.available)
+        return self.state.summary(
+            dt_util.now().date(),
+            available=self.available,
+            power=self._reader.value("partload_kw"),
+        )

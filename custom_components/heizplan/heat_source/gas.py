@@ -24,6 +24,12 @@ DAYS_KEPT: Final = 31
 READINGS_KEPT: Final = 100
 MIN_SPAN: Final = 1.0  # m³ between first and last reading before they say anything
 READ_ERROR: Final = 0.05  # m³ per reading: the counters lag behind a running burner
+WHOLE_ERROR: Final = 0.3  # the same for whole numbers: the decimals were left out
+# m³ per unit of any boiler for a house (4 to 150 kW): anything else is a typing error
+FACTOR_MIN: Final = 7e-7
+FACTOR_MAX: Final = 8e-5
+EFFICIENCY: Final = 0.92  # typical; only to notice typing errors
+DAY_GAP: Final = timedelta(hours=3)  # burnt while not read for longer: of no known day
 ENERGY_DEFAULT: Final = 10.5  # kWh/m³: calorific value x state number of the gas bill
 ENERGY_MIN: Final = 7.0
 ENERGY_MAX: Final = 13.0
@@ -62,7 +68,8 @@ def calibrate(readings: list[Reading]) -> Calibration | None:
     factor = sum((r.units - mean_units) * (r.value - mean_value) for r in readings) / spread
     if factor <= 0:
         return None
-    error = READ_ERROR
+    whole = any(r.value == int(r.value) for r in readings)
+    error = WHOLE_ERROR if whole else READ_ERROR
     if count > 2:
         rest = sum((r.value - mean_value - factor * (r.units - mean_units)) ** 2 for r in readings)
         error = max(error, math.sqrt(rest / (count - 2)))
@@ -102,21 +109,25 @@ class GasState:
                 step = value - doubted
         self._doubt.pop(key, None)
         self.counters[key], self.seen[key] = value, at
-        self._add(step, today)
+        self._add(step, today, known=seen is None or at - seen <= DAY_GAP)
         self._write_log(at)
         return step > 0
 
-    def _add(self, step: float, today: date) -> None:
-        """``step`` 0 as well: the day was observed."""
+    def _add(self, step: float, today: date, *, known: bool) -> None:
+        """``known``: burnt today; ``step`` 0 as well: the day was observed."""
         self.units += step
         if self.calibration is not None:
             self.total += step * self.calibration.factor
-        self.days[today] = self.days.get(today, 0.0) + step
+        self.days[today] = self.days.get(today, 0.0) + (step if known else 0.0)
         for day in sorted(self.days)[:-DAYS_KEPT]:
             del self.days[day]
 
     def _write_log(self, at: datetime) -> None:
         log = self.log
+        if log and at - log[-1][0] > LOG_GAP:
+            # nobody knows when what was burnt meanwhile was; the counters arrive one by one,
+            # so the first of them may not show yet that there was something
+            log.clear()
         if len(log) > 1 and (
             log[-2][1] == log[-1][1] == self.units  # nothing burnt
             # the last entry moves on until it is far enough from the one before
@@ -134,8 +145,6 @@ class GasState:
             return None
         for (start, low), (end, high) in zip(self.log, self.log[1:], strict=False):
             if at <= end:
-                if high > low and end - start > LOG_GAP:
-                    return None
                 share = (at - start) / (end - start) if end > start else 1.0
                 return low + (high - low) * share
         return self.units if at - self.log[-1][0] <= LOG_GAP else None
@@ -143,11 +152,9 @@ class GasState:
     # -- readings ------------------------------------------------------------
 
     def fits(self, reading: Reading) -> bool:
-        """Neither the meter nor the counters run backwards with this reading."""
+        """Between any two readings meter and counters rise, as much as a boiler can."""
         return all(
-            (other.value <= reading.value and other.units <= reading.units)
-            if other.at < reading.at
-            else (other.value >= reading.value and other.units >= reading.units)
+            _possible(other, reading) if other.at < reading.at else _possible(reading, other)
             for other in self.readings
             if other.at != reading.at
         )
@@ -184,15 +191,25 @@ class GasState:
         last = self.readings[-1]
         return last.value + (self.units - last.units) * self.calibration.factor
 
-    def summary(self, today: date, *, available: bool) -> dict[str, Any]:
-        """For the card and the diagnostics."""
+    def _expected(self, power: float | None) -> float | None:
+        """What the meter should show now, before the calibration roughly from the power."""
+        if self.calibration is not None or not self.readings or not power:
+            return self.meter()
+        last = self.readings[-1]
+        factor = power / (3600 * FULL_POWER) / (self.energy * EFFICIENCY)
+        return last.value + (self.units - last.units) * factor
+
+    def summary(
+        self, today: date, *, available: bool, power: float | None = None
+    ) -> dict[str, Any]:
+        """For the card and the diagnostics; ``power``: of the boiler in kW, if known."""
         one = timedelta(days=1)
 
         def volume(first: date, last: date) -> float | None:
             found = self.volume(first, last)
             return None if found is None else round(found, 3)
 
-        meter = self.meter()
+        meter, expected = self.meter(), self._expected(power)
         return {
             "available": available,
             "accuracy": round(self.calibration.accuracy, 1) if self.calibration else None,
@@ -201,6 +218,7 @@ class GasState:
             "week": volume(today - 7 * one, today - one),
             "week_days": sum(1 for day in self.days if today - 7 * one <= day < today),
             "meter": None if meter is None else round(meter, 2),
+            "expected": None if expected is None else round(expected, 2),
             "energy": self.energy,
             "readings": [{"at": r.at.isoformat(), "value": r.value} for r in self.readings],
         }
@@ -238,6 +256,16 @@ class GasState:
             ]
         )
         return state
+
+
+def _possible(first: Reading, second: Reading) -> bool:
+    gas, units = second.value - first.value, second.units - first.units
+    return (
+        gas >= 0
+        and units >= 0
+        # 1 m³: what is read late or not at all weighs much at first
+        and FACTOR_MIN * units - 1 <= gas <= FACTOR_MAX * units + 1
+    )
 
 
 def _most(elapsed: timedelta) -> float:

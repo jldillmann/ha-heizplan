@@ -19,6 +19,12 @@ def count(state: GasState, at: datetime, value: float, key: str = "hc1") -> bool
     return state.count(key, value, at, at.date())
 
 
+def burn(state: GasState, at: datetime, value: float) -> None:
+    """Count up to ``value`` within the hour before ``at``."""
+    count(state, at - timedelta(hours=1), state.counters["hc1"])
+    count(state, at, value)
+
+
 def read(state: GasState, at: datetime, value: float, units: float | None = None) -> None:
     state.add(Reading(at, value, state.units if units is None else units))
 
@@ -61,38 +67,41 @@ def test_what_was_burnt_while_home_assistant_was_off_counts() -> None:
 
 def test_two_readings_calibrate_and_more_make_it_surer() -> None:
     state = GasState()
-    read(state, START, 100.0, 0)
+    read(state, START, 100.15, 0)
     assert state.calibration is None
-    read(state, START + DAY, 100.9, 0.9 / FACTOR)  # less than 1 m³
+    read(state, START + DAY, 101.05, 0.9 / FACTOR)  # less than 1 m³
     assert state.calibration is None
-    read(state, START + 3 * DAY, 103.0, 3.0 / FACTOR)
+    read(state, START + 3 * DAY, 103.15, 3.0 / FACTOR)
     assert state.calibration is not None
     assert state.calibration.factor == pytest.approx(FACTOR)
     first = state.calibration.accuracy
-    read(state, START + 20 * DAY, 120.0, 20.0 / FACTOR)
+    read(state, START + 20 * DAY, 120.15, 20.0 / FACTOR)
     assert state.calibration.accuracy < first < 10
     assert state.calibration.accuracy < 1
     # readings that do not lie on a line say so
-    read(state, START + 10 * DAY, 112.0, 10.0 / FACTOR)
+    read(state, START + 10 * DAY, 112.15, 10.0 / FACTOR)
     assert state.calibration.accuracy > 5
     assert state.remove(START + 10 * DAY)
     assert not state.remove(START + 10 * DAY)
     assert state.calibration.accuracy < 1
+    # whole numbers: the decimals were left out
+    read(state, START + 20 * DAY, 120.0, 20.0 / FACTOR)
+    assert state.calibration.accuracy > 3
 
 
 def test_the_total_never_jumps_when_the_calibration_changes() -> None:
     state = GasState()
     count(state, START, 0)
     read(state, START, 100.0)
-    count(state, START + DAY, 1_000_000)
+    burn(state, START + DAY, 1_000_000)
     assert state.total == 0  # not calibrated yet
     read(state, START + DAY, 103.0)
-    count(state, START + 2 * DAY, 2_000_000)
+    burn(state, START + 2 * DAY, 2_000_000)
     assert state.total == pytest.approx(3.0)
     assert state.meter() == pytest.approx(106.0)
     read(state, START + 2 * DAY, 108.0)
     assert state.total == pytest.approx(3.0)
-    count(state, START + 3 * DAY, 3_000_000)
+    burn(state, START + 3 * DAY, 3_000_000)
     assert state.total == pytest.approx(7.0)
     # the days follow the new calibration
     day = (START + DAY).date()
@@ -111,9 +120,20 @@ def test_units_at_a_time_in_the_past() -> None:
     assert state.units_at(START + 630 * MIN) == pytest.approx(90_000, abs=15_000)
     assert state.units_at(START + 700 * MIN) == 180_000
     assert state.units_at(START + 5 * DAY) is None  # not read since
-    # burnt at some time while nothing was read
-    count(state, START + 6 * DAY, 500_000)
-    assert state.units_at(START + 3 * DAY) is None
+
+
+def test_a_gap_is_unknown_whichever_counter_comes_first() -> None:
+    for first, second in (("hc1", "hwc1"), ("hwc1", "hc1")):
+        state = GasState()
+        for key in (first, second):
+            count(state, START, 0, key)
+        later = START + timedelta(hours=5)
+        count(state, later, 0 if first == "hc1" else 500_000, first)
+        count(state, later, 0 if second == "hc1" else 500_000, second)
+        assert state.units_at(START + timedelta(hours=2)) is None
+        assert state.units_at(later) == 500_000
+        # nobody knows on which day that was
+        assert sum(state.days.values()) == 0
 
 
 def test_days_without_consumption_count_as_observed() -> None:
@@ -130,21 +150,36 @@ def test_days_without_consumption_count_as_observed() -> None:
 
 def test_old_days_and_log_are_dropped() -> None:
     state = GasState()
-    for hour in range(24 * 40):
-        count(state, START + timedelta(hours=hour), hour * 1000)
+    for quarter in range(4 * 24 * 40):
+        count(state, START + quarter * 15 * MIN, quarter * 1000)
     assert len(state.days) == DAYS_KEPT
     assert state.log[-1][0] - state.log[1][0] <= LOG_KEPT
 
 
-def test_readings_must_rise_with_time() -> None:
+def test_readings_must_rise_with_time_and_be_possible() -> None:
     state = GasState()
     read(state, START, 100.0, 0)
-    read(state, START + 2 * DAY, 110.0, 100)
-    assert state.fits(Reading(START + DAY, 105.0, 50))
-    assert not state.fits(Reading(START + DAY, 111.0, 50))
-    assert not state.fits(Reading(START + DAY, 99.0, 50))
-    assert not state.fits(Reading(START + 3 * DAY, 109.0, 150))
-    assert state.fits(Reading(START + 2 * DAY, 103.0, 100))  # corrects the last one
+    read(state, START + 2 * DAY, 110.0, 3_000_000)
+    middle, later = START + DAY, START + 3 * DAY
+    assert state.fits(Reading(middle, 105.0, 1_500_000))
+    assert not state.fits(Reading(middle, 111.0, 1_500_000))
+    assert not state.fits(Reading(middle, 99.0, 1_500_000))
+    assert not state.fits(Reading(later, 109.0, 4_000_000))
+    assert state.fits(Reading(START + 2 * DAY, 109.5, 3_000_000))  # corrects the last one
+    assert not state.fits(Reading(later, 1130.0, 4_000_000))  # 11300 instead of 113.00
+    assert not state.fits(Reading(later, 111.0, 90_000_000))
+
+
+def test_the_expected_reading_before_the_calibration() -> None:
+    state = GasState()
+    count(state, START, 0)
+    read(state, START, 100.0)
+    count(state, START + DAY, 3_600_000)  # 100 kWh of heat at 10 kW
+    today = (START + DAY).date()
+    assert state.summary(today, available=True)["expected"] is None
+    rough = state.summary(today, available=True, power=10.0)
+    assert rough["meter"] is None
+    assert rough["expected"] == pytest.approx(110.35, abs=0.01)
 
 
 def test_survives_storing() -> None:

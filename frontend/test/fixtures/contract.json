@@ -297,6 +297,7 @@
     "week",
     "week_days",
     "meter",
+    "expected",
     "energy",
     "readings"
   ],

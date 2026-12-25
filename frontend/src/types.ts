@@ -353,6 +353,8 @@ export interface HeatSourceGas {
   week_days: number;
   /** what the gas meter should show now */
   meter: number | null;
+  /** the same, before the calibration roughly from the power of the boiler */
+  expected: number | null;
   /** kWh per m³ */
   energy: number;
   /** sorted by time */
@@ -664,6 +666,7 @@ export const HEAT_SOURCE_GAS_KEYS = [
   "week",
   "week_days",
   "meter",
+  "expected",
   "energy",
   "readings",
 ] as const satisfies readonly (keyof HeatSourceGas)[];

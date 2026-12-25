@@ -114,11 +114,12 @@ async def test_older_readings(
 ) -> None:
     entry = await setup_with_heat_source(hass, hass_storage)
     begin = dt_util.utcnow()
-    await counters(hass, 1_000_000)
-    freezer.tick(timedelta(hours=1))
-    await counters(hass, 1_000_000)
-    freezer.tick(timedelta(days=1))
-    await counters(hass, 2_000_000)
+    for _ in range(5):
+        await counters(hass, 1_000_000)
+        freezer.tick(timedelta(minutes=15))
+    for value in range(1_100_000, 2_100_000, 100_000):
+        await counters(hass, value)
+        freezer.tick(timedelta(minutes=15))
 
     async def refused(value: float, **data: Any) -> str | None:
         with pytest.raises(ServiceValidationError) as err:

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   doubtText,
+  meterText,
   gasNote,
   gasTiles,
   parseEnergy,
@@ -20,6 +21,7 @@ const gas = (changes: Partial<HeatSourceGas> = {}): HeatSourceGas => ({
   week: 38.55,
   week_days: 7,
   meter: 1100,
+  expected: 1100,
   energy: 10,
   readings: [{ at: "2026-12-01T07:00:00+00:00", value: 1000 }],
   ...changes,
@@ -88,8 +90,8 @@ describe("texts of the section", () => {
   });
 
   it("names the recorded days", () => {
-    expect(gasTiles(gas({ week_days: 3 }))[2]?.[0]).toBe("Letzte 3 Tage");
-    expect(gasTiles(gas({ week_days: 1 }))[2]?.[0]).toBe("Letzter Tag");
+    expect(gasTiles(gas({ week_days: 3 }))[2]?.[0]).toBe("3 erfasste Tage");
+    expect(gasTiles(gas({ week_days: 1 }))).toHaveLength(2);
     expect(gasTiles(gas({ week_days: 0, week: 0 }))).toHaveLength(2);
     expect(gasTiles(gas({ today: null, yesterday: null, week: null }))).toEqual([]);
   });
@@ -105,14 +107,25 @@ describe("texts of the section", () => {
     // 100 m³ since the last reading: more than 20 m³ off is doubted
     expect(doubtText(gas(), 1119)).toBeNull();
     expect(doubtText(gas(), 1121)).toBe(
-      "Erwartet waren etwa 1.100,00 m³. Trotzdem 1.121 m³ eintragen?",
+      "Erwartet waren etwa 1.100,0 m³. Trotzdem 1.121 m³ eintragen?",
     );
     expect(doubtText(gas(), 1079)).toContain("Erwartet");
     // little gas since then: 1 m³ is the least that counts
-    expect(doubtText(gas({ meter: 1001 }), 1001.9)).toBeNull();
-    expect(doubtText(gas({ meter: 1001 }), 1002.5)).toContain("Erwartet");
+    expect(doubtText(gas({ meter: 1001, expected: 1001 }), 1001.9)).toBeNull();
+    expect(doubtText(gas({ meter: 1001, expected: 1001 }), 1002.5)).toContain("Erwartet");
     // refused by the integration, or nothing to compare with
     expect(doubtText(gas(), 999)).toBeNull();
-    expect(doubtText(gas({ meter: null }), 5000)).toBeNull();
+    expect(doubtText(gas({ meter: null, expected: null }), 5000)).toBeNull();
+    // before the calibration the estimate is rough
+    const rough = gas({ meter: null, expected: 1004 });
+    expect(doubtText(rough, 1010)).toBeNull();
+    expect(doubtText(rough, 1040)).toContain("Erwartet waren etwa 1.004 m³");
+    expect(doubtText(rough, 1001)).toContain("Erwartet");
+  });
+
+  it("shows the meter as precisely as the estimate is", () => {
+    expect(meterText(gas({ accuracy: 6 }))).toBe("1.100");
+    expect(meterText(gas({ meter: 1002, accuracy: 6 }))).toBe("1.002,0");
+    expect(meterText(gas({ meter: 1002, accuracy: 1 }))).toBe("1.002,00");
   });
 });

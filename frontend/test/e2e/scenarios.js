@@ -233,6 +233,7 @@ function gasFixture(changes = {}) {
     week: 38.55,
     week_days: 7,
     meter: 1234.56,
+    expected: 1234.56,
     energy: 10.5,
     readings,
     ...changes,
@@ -263,6 +264,7 @@ export function scenario(s, hass, STATE) {
           week: null,
           week_days: 2,
           meter: null,
+          expected: null,
           readings: s === "gas-one" ? gasFixture().readings.slice(0, 1) : [],
         }),
       };

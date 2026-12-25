@@ -108,7 +108,7 @@
       "message": "Zu diesem Zeitpunkt hat Heizplan die Energiezähler der Therme nicht gelesen. Wähle einen anderen Zeitpunkt oder trage den Stand von jetzt ein."
     },
     "gas_reading_order": {
-      "message": "Der Zählerstand passt nicht zu den anderen Ablesungen: Er muss mit der Zeit steigen. Prüfe die Eingabe; nach einem Zählerwechsel lösche die alten Ablesungen."
+      "message": "Der Zählerstand passt nicht zu den anderen Ablesungen: Er muss mit der Zeit steigen, und so viel Gas, wie dazwischen läge, muss die Therme auch verbraucht haben können. Prüfe die Eingabe; nach einem Zählerwechsel lösche die alten Ablesungen."
     },
     "gas_reading_not_found": {
       "message": "Diese Ablesung gibt es nicht (mehr)."
