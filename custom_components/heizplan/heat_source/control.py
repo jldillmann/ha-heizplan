@@ -159,6 +159,7 @@ class HeatSourceControl(ComponentBase):
         self._outdoor: float | None = None  # current, or the last value while it fails
         self._outdoor_failed: datetime | None = None  # since when
         self._outdoor_timer = self.timer(lambda _now: self._recompute())
+        self._told_outdoor: float | None = None  # as the listeners were last told
         self._planned_rise: datetime | None = None
         self.proposal: Proposal | None = None
         self.mqtt_missing = False
@@ -220,6 +221,11 @@ class HeatSourceControl(ComponentBase):
                 self._outdoor_timer.at(until)
             else:
                 self._outdoor = self._outdoor_failed = None
+        return self._outdoor
+
+    @property
+    def outdoor(self) -> float | None:
+        """The outdoor temperature the heating curve uses now."""
         return self._outdoor
 
     def _note_rise(self, planned: datetime | None, now: datetime) -> None:
@@ -325,8 +331,8 @@ class HeatSourceControl(ComponentBase):
         self.writer.update()  # tells of a new command itself
         if at_once:
             self._notify()
-        elif not self._notify_timer.armed:
-            self._notify_timer.after(NOTIFY_DELAY)
+        else:
+            self._notify_later()
 
     @callback
     def _on_rooms_changed(self, kind: ChangeKind) -> None:
@@ -375,9 +381,12 @@ class HeatSourceControl(ComponentBase):
                 params=self.params,
                 flowset_max=float(flowset) if flowset is not None else None,
             )
-        if proposal != self.proposal:
+        appeared = (outdoor is None) != (self._told_outdoor is None)
+        if proposal != self.proposal or appeared:
             self.proposal = proposal
             self._notify()
+        elif outdoor != self._told_outdoor:
+            self._notify_later()
         if proposal is not None:
             self.writer.update(proposal, self.params)
 
@@ -412,8 +421,14 @@ class HeatSourceControl(ComponentBase):
             devices.async_update_device(ours.id, via_device_id=via)
         return True
 
+    def _notify_later(self) -> None:
+        """For new readings: at most every ``NOTIFY_DELAY``."""
+        if not self._notify_timer.armed:
+            self._notify_timer.after(NOTIFY_DELAY)
+
     def _notify(self) -> None:
         self._notify_timer.cancel()
+        self._told_outdoor = self._outdoor
         self.coordinator.notify(ChangeKind.HEAT_SOURCE)
 
     def snapshot(self) -> HeatSourceSnapshot:
