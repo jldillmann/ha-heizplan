@@ -3853,6 +3853,12 @@ var Bt=globalThis,Wt=Bt.ShadowRoot&&(Bt.ShadyCSS===void 0||Bt.ShadyCSS.nativeSha
   .value:focus-visible {
     outline: 2px solid var(--hp-primary);
   }
+  /* the badge and the mode do not always fit side by side on a small phone */
+  .topctl {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    row-gap: 4px;
+  }
   .vhead {
     display: flex;
     flex-wrap: wrap;
