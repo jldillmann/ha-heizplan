@@ -30,6 +30,7 @@ from custom_components.heizplan.heat import number_preset_temperatures
 from custom_components.heizplan.heat_source.boiler_params import BoilerParams
 from custom_components.heizplan.heat_source.command import Command, Status, Why
 from custom_components.heizplan.heat_source.control import HeatSourceSnapshot
+from custom_components.heizplan.heat_source.days import Day, DayStats, SlopeAdvice
 from custom_components.heizplan.heat_source.gas import GasState, Reading
 from custom_components.heizplan.heat_source.logic import (
     PARAMS,
@@ -254,9 +255,17 @@ def _heat_source_contract() -> dict[str, Any]:
     gas = GasState(readings=[Reading(NOW, 100.0, 0.0)]).summary(NOW.date(), available=True)
     reader = cast("BoilerReader", SimpleNamespace(value=lambda key: 5))
     params = BoilerParams(reader, {}, lambda: None, lambda *_: None).as_list()
+    day = NOW.date()
+    whole = Day(ticks=720)
+    days = DayStats({day - timedelta(days=1): whole}).summary(day, lambda _day: None)
     return {
         "heat_source": _keys(snapshot),
         "heat_source_boiler_param": _keys(params[0]),
+        "heat_source_days": [*_keys(days), "slope_advice"],
+        "heat_source_day": _keys(days["days"][0]),
+        "heat_source_compare": _keys(days["compare"]),
+        "heat_source_compared": _keys(days["compare"]["observe"]),
+        "heat_source_slope_advice": _keys(SlopeAdvice(1.3, 0.7, 0.5, 4).as_dict()),
         "heat_source_gas": _keys(gas),
         "heat_source_gas_reading": _keys(gas["readings"][0]),
         "heat_source_values": _keys(snapshot["values"]),
