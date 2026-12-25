@@ -55,19 +55,20 @@ export class HistoryLoader {
   /**
    * To be called from `updated`. Only the first answer for some entities and a window is
    * the whole window, later ones continue it. Asks again for other entities or another window, after
-   * a while, and when `trigger` changes; after an error only the first two help, or time.
+   * `refreshMs`, and when `trigger` changes; after an error only the first two help, or time.
    */
   ensure(
     hass: HomeAssistant,
     entityIds: readonly string[],
     windowMs: number,
     trigger: unknown,
+    refreshMs = HISTORY_REFRESH_MS,
   ): void {
     const scope = `${windowMs} ${entityIds.join()}`;
     const last = this.request;
     if (
       last?.scope === scope &&
-      Date.now() - last.at < HISTORY_REFRESH_MS &&
+      Date.now() - last.at < refreshMs &&
       (last.failed || last.trigger === trigger)
     )
       return;

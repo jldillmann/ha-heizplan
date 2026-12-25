@@ -135,8 +135,8 @@ const styles = css`
   }
   .vhead .seg-ctl button {
     white-space: nowrap;
-    /* six ranges fit a phone */
-    padding: 5px 8px;
+    /* six ranges fit a phone, whatever its font */
+    padding: 5px 4px;
     min-width: var(--hp-touch);
   }
   ul {
@@ -268,6 +268,8 @@ export class HeizplanHeatSourceCard extends LitElement {
         ids,
         this.range * HOUR,
         curve.flame ? hass.states[curve.flame]?.state : undefined,
+        // the last minutes are a large part of an hour, or of a zoomed section
+        60000,
       );
   }
 

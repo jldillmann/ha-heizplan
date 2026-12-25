@@ -807,7 +807,10 @@ async def test_outdoor_temperature_moves_the_heating_curve(
 
 @pytest.mark.usefixtures("frozen", "climate_calls")
 async def test_the_outdoor_sensor_of_the_boiler_shows_what_the_curve_uses(
-    hass: HomeAssistant, hass_storage: dict[str, Any], mqtt_mock: MqttMockHAClient
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    mqtt_mock: MqttMockHAClient,
+    freezer: FrozenDateTimeFactory,
 ) -> None:
     hass.states.async_set("sensor.aussen", "5.0", {"unit_of_measurement": "°C"})
     await setup_with_heat_source(hass, hass_storage)
@@ -816,7 +819,8 @@ async def test_the_outdoor_sensor_of_the_boiler_shows_what_the_curve_uses(
 
     for sensor, value, shown in (
         ("sensor.aussen", "5.0", "5.0"),
-        # too small a change to move the rounded flow: the sensor follows anyway
+        # too small a change to move the rounded flow: the sensor follows a little later
+        ("sensor.aussen", "5.1", "5.0"),
         ("sensor.aussen", "5.1", "5.1"),
         ("", "5.1", "unknown"),
     ):
@@ -826,6 +830,9 @@ async def test_the_outdoor_sensor_of_the_boiler_shows_what_the_curve_uses(
         )
         await hass.async_block_till_done()
         assert hass.states.get(entity_id).state == shown
+        freezer.tick(31)
+        async_fire_time_changed(hass)
+        await hass.async_block_till_done()
 
 
 @pytest.mark.usefixtures("frozen", "climate_calls")

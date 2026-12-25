@@ -76,26 +76,22 @@ export function bucketSize(span: number): number {
 }
 
 const STEPS = [1, 2, 5, 10, 15, 30, 60, 120, 240, 360];
+/** [longest window, distance of its labels], in minutes */
+const WANTED = [
+  [12, 2],
+  [30, 5],
+  [75, 10],
+  [150, 30],
+  [300, 60],
+  [900, 120],
+] as const;
 /** room a label "HH:MM" needs, in px */
 const LABEL_WIDTH = 36;
 
 /** Minutes between the time labels of a window of `span` ms drawn `width` px wide. */
 export function tickStep(span: number, width: number): number {
   const minutes = span / MINUTE;
-  const wanted =
-    minutes <= 12
-      ? 2
-      : minutes <= 30
-        ? 5
-        : minutes <= 75
-          ? 10
-          : minutes <= 150
-            ? 30
-            : minutes <= 300
-              ? 60
-              : minutes <= 900
-                ? 120
-                : 240;
+  const wanted = WANTED.find(([most]) => minutes <= most)?.[1] ?? 240;
   const fits = (step: number): boolean => (step / minutes) * width >= LABEL_WIDTH;
   return STEPS.find((step) => step >= wanted && fits(step)) ?? 360;
 }
@@ -109,10 +105,16 @@ export function timeTicks(
   const step = tickStep(to - from, width);
   // every zone is a multiple of 15 minutes off UTC
   const advance = (step < 15 ? 1 : 15) * MINUTE;
+  // when DST ends an hour comes twice
+  const apart = 0.99 * (LABEL_WIDTH / width) * (to - from);
   const ticks: number[] = [];
   for (let t = Math.ceil(from / advance) * advance; t <= to; t += advance) {
     const d = wall(t);
-    if ((d.getHours() * 60 + d.getMinutes()) % step === 0) ticks.push(t);
+    if (
+      (d.getHours() * 60 + d.getMinutes()) % step === 0 &&
+      t - (ticks.at(-1) ?? -Infinity) >= apart
+    )
+      ticks.push(t);
   }
   return ticks;
 }

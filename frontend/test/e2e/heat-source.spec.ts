@@ -833,6 +833,11 @@ test("the buttons zoom and move the window, also with the keyboard", async ({ pa
   await expect(tool("Vergrößern")).toHaveAttribute("aria-disabled", "true");
   await tool("Verkleinern").press("Enter");
   await expect(chart).toHaveAttribute("aria-label", /Ausschnitt 10:10 bis 10:30/);
+  // zoomed out completely: the button is gone, the keyboard stays in the toolbar
+  for (let i = 0; i < 4; i++) await tool("Verkleinern").press("Enter");
+  await expect(chart).not.toHaveAttribute("aria-label", /Ausschnitt/);
+  await expect(tool("Vergrößern")).toBeFocused();
+  await tool("Vergrößern").press("Enter");
   await tool("Zoom zurücksetzen").press("Enter");
   await expect(chart).not.toHaveAttribute("aria-label", /Ausschnitt/);
   await expect(tool("Vergrößern")).toBeFocused();
@@ -913,6 +918,33 @@ test("two fingers zoom and pan, one finger shows the values", async ({ page, has
   await expect(chart).not.toHaveAttribute("aria-label", zoomed ?? "");
   await touch("touchEnd");
   await expect(card.getByRole("tooltip")).toHaveCount(0);
+  // two quick taps read two values and keep the zoom
+  for (const share of [0.4, 0.43]) {
+    await touch("touchStart", share);
+    await touch("touchEnd");
+  }
+  await expect(chart).toHaveAttribute("aria-label", /Ausschnitt/);
+});
+
+test("a drag whose end went unnoticed is over", async ({ page, hasTouch }) => {
+  test.skip(hasTouch, "mouse");
+  const { card, chart } = await openChart(page);
+  const box = await chart.boundingBox();
+  if (!box) throw new Error("no chart");
+  const fire = (type: string, share: number, buttons: number) =>
+    chart.dispatchEvent(type, {
+      pointerId: 1,
+      pointerType: "mouse",
+      button: 0,
+      buttons,
+      clientX: box.x + box.width * share,
+      clientY: box.y + 80,
+    });
+  await fire("pointerdown", 0.3, 1);
+  await fire("pointermove", 0.5, 1);
+  await expect(card.locator(".hsel")).toHaveCount(1);
+  await fire("pointermove", 0.6, 0);
+  await expect(card.locator(".hsel")).toHaveCount(0);
 });
 
 test("a zoomed window stays at its times when new data arrives", async ({ page }) => {

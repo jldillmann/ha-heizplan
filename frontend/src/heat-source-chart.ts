@@ -140,8 +140,8 @@ const styles = css`
     color: var(--hp-text-2);
     font-size: var(--hp-fs-s);
   }
-  .legend button[aria-pressed="false"] {
-    opacity: 0.45;
+  .legend button[aria-pressed="false"] i {
+    opacity: 0.25;
   }
   .legend i {
     display: inline-block;
@@ -200,6 +200,8 @@ export class HeizplanHeatChart extends LitElement {
   private pinch: { window: TimeWindow; ids: [number, number]; at: [number, number] } | null = null;
   /** two fingers were down: no values until all are lifted */
   private pinched = false;
+  /** the last pointer was a finger */
+  private touched = false;
   private drag: { id: number; x: number } | null = null;
 
   private shown(): { id: Series; label: string; smooth: boolean }[] {
@@ -243,7 +245,8 @@ export class HeizplanHeatChart extends LitElement {
     const data = this.data;
     if (!data) return;
     const whole = window.to - window.from >= data.to - data.from - 1000;
-    this.zoom = whole ? null : window;
+    if (whole) this.reset();
+    else this.zoom = window;
   }
 
   private reset(): void {
@@ -273,8 +276,9 @@ export class HeizplanHeatChart extends LitElement {
   };
 
   private readonly down = (e: PointerEvent): void => {
+    this.touched = e.pointerType === "touch";
     if (e.pointerType !== "touch") {
-      if (e.button !== 0) return;
+      if (e.button !== 0 || e.ctrlKey) return; // Ctrl+click: context menu on a Mac
       // no text selection while dragging
       e.preventDefault();
       this.drag = { id: e.pointerId, x: e.clientX };
@@ -306,6 +310,8 @@ export class HeizplanHeatChart extends LitElement {
       } else if (!this.pinched) this.point(e);
       return;
     }
+    // released where we did not hear of it
+    if (e.buttons === 0) this.drag = this.selection = null;
     const drag = this.drag;
     if (drag?.id === e.pointerId && (this.selection || Math.abs(e.clientX - drag.x) >= DRAG_MIN)) {
       const box = (e.currentTarget as Element).getBoundingClientRect();
@@ -403,7 +409,8 @@ export class HeizplanHeatChart extends LitElement {
           @touchmove=${this.touchMove}
           @wheel=${this.wheel}
           @dblclick=${() => {
-            this.reset();
+            // two quick taps read two values
+            if (!this.touched) this.reset();
           }}
         >
           <clipPath id="plot">

@@ -78,6 +78,16 @@ describe("time window of the curve", () => {
     expect(timeTicks(at(1, 11), 230, wall)).toEqual([1, 3, 5, 7, 9, 11].map((m) => m * MIN));
   });
 
+  it("keeps the labels apart when an hour comes twice", () => {
+    // DST ends: the clock goes back an hour after 3 hours
+    const wall = (t: number): Date =>
+      new Date(2026, 0, 1, 0, (t >= 180 * MIN ? t - HOUR : t) / MIN);
+    const ticks = timeTicks(at(0, 720), 278, wall);
+    ticks.slice(1).forEach((t, i) => {
+      expect(((t - (ticks[i] ?? 0)) / (12 * HOUR)) * 278).toBeGreaterThan(35);
+    });
+  });
+
   it("finds the values that are held within the window", () => {
     const steps = [
       [

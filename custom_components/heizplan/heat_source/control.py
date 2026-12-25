@@ -331,8 +331,8 @@ class HeatSourceControl(ComponentBase):
         self.writer.update()  # tells of a new command itself
         if at_once:
             self._notify()
-        elif not self._notify_timer.armed:
-            self._notify_timer.after(NOTIFY_DELAY)
+        else:
+            self._notify_later()
 
     @callback
     def _on_rooms_changed(self, kind: ChangeKind) -> None:
@@ -381,9 +381,12 @@ class HeatSourceControl(ComponentBase):
                 params=self.params,
                 flowset_max=float(flowset) if flowset is not None else None,
             )
-        if proposal != self.proposal or outdoor != self._told_outdoor:
-            self.proposal, self._told_outdoor = proposal, outdoor
+        appeared = (outdoor is None) != (self._told_outdoor is None)
+        if proposal != self.proposal or appeared:
+            self.proposal = proposal
             self._notify()
+        elif outdoor != self._told_outdoor:
+            self._notify_later()
         if proposal is not None:
             self.writer.update(proposal, self.params)
 
@@ -418,8 +421,14 @@ class HeatSourceControl(ComponentBase):
             devices.async_update_device(ours.id, via_device_id=via)
         return True
 
+    def _notify_later(self) -> None:
+        """For new readings: at most every ``NOTIFY_DELAY``."""
+        if not self._notify_timer.armed:
+            self._notify_timer.after(NOTIFY_DELAY)
+
     def _notify(self) -> None:
         self._notify_timer.cancel()
+        self._told_outdoor = self._outdoor
         self.coordinator.notify(ChangeKind.HEAT_SOURCE)
 
     def snapshot(self) -> HeatSourceSnapshot:
