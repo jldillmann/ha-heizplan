@@ -285,8 +285,25 @@
     "spread",
     "params",
     "outdoor",
+    "gas",
     "control",
     "history"
+  ],
+  "heat_source_gas": [
+    "available",
+    "accuracy",
+    "today",
+    "yesterday",
+    "week",
+    "week_days",
+    "meter",
+    "expected",
+    "energy",
+    "readings"
+  ],
+  "heat_source_gas_reading": [
+    "at",
+    "value"
   ],
   "heat_source_values": [
     "flow",

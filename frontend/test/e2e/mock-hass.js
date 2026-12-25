@@ -364,6 +364,22 @@ export function createHass(onChange) {
         STATE.rooms[data.entity_id] = data.plan;
         listener?.({ kinds: ["rooms"], entity_ids: [data.entity_id], state: { ...STATE } });
       }
+      const gas = STATE.heat_source?.gas;
+      if (domain === "heizplan" && gas && /gas_(reading|energy)$/.test(service)) {
+        let readings = gas.readings;
+        if (service === "remove_gas_reading") readings = readings.filter((r) => r.at !== data.at);
+        if (service === "add_gas_reading")
+          readings = [...readings, { at: new Date().toISOString(), value: data.value }];
+        STATE.heat_source = {
+          ...STATE.heat_source,
+          gas: { ...gas, readings, energy: data.energy ?? gas.energy },
+        };
+        listener?.({
+          kinds: ["heat_source"],
+          entity_ids: null,
+          patch: { heat_source: STATE.heat_source },
+        });
+      }
       const params = domain === "heizplan" && service === "set_heat_source_params";
       if (params || (domain === "select" && service === "select_option")) {
         STATE.heat_source = {

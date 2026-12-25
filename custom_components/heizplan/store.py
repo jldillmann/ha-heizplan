@@ -11,6 +11,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from .const import (
+    GAS_STORAGE_KEY,
     PRESENCE_STORAGE_KEY,
     STORAGE_KEY,
     STORAGE_MINOR_VERSION,
@@ -124,3 +125,13 @@ class PresenceStore(Store[dict[str, Any]]):
         """The stored state (unknown on first start)."""
         raw = await self.async_load()
         return PresenceState.from_dict(raw) if isinstance(raw, dict) else PresenceState()
+
+
+class GasStore(Store[dict[str, Any]]):
+    """``.storage/heizplan.gas``: gas counted and readings (:class:`.heat_source.gas.GasState`);
+    belongs to this boiler and gas meter, so it is never exported or imported."""
+
+    def __init__(self, hass: HomeAssistant) -> None:
+        super().__init__(hass, 1, GAS_STORAGE_KEY, atomic_writes=True)
+        # where an unreadable content is set aside
+        self.damaged: Store[dict[str, Any]] = Store(hass, 1, f"{GAS_STORAGE_KEY}_damaged")
