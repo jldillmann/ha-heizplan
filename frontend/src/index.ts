@@ -9,6 +9,7 @@ import { HeizplanFlowForm } from "./flow-form";
 import { HeizplanFlowPreview } from "./flow-preview";
 import { HeizplanHeatSourceCard } from "./heat-source-card";
 import { HeizplanGas } from "./heat-source-gas";
+import { HeizplanBoilerParams } from "./heat-source-params";
 import { HeizplanOverviewCard } from "./overview-card";
 import { registerElements, warnOtherVersion } from "./register";
 import { STRATEGY_ELEMENT, STRATEGY_TYPE } from "./strategy";
@@ -34,6 +35,7 @@ if (!window.__heizplanRegistered) {
       ["heizplan-heat-chart", HeizplanHeatChart],
       ["heizplan-flow-form", HeizplanFlowForm],
       ["heizplan-gas", HeizplanGas],
+      ["heizplan-boiler-params", HeizplanBoilerParams],
       ["heizplan-flow-preview", HeizplanFlowPreview],
     ],
     () => window.customElements,

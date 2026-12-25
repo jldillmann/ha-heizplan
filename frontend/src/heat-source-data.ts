@@ -774,8 +774,8 @@ export function smoothPath(points: readonly { x: number; y: number }[]): string 
 
 const PUMP_MODES: Record<string, string> = {
   post_run: "Nachlauf",
-  permanent: "Dauerbetrieb",
-  continuous: "Dauerbetrieb",
+  permanent: "Dauerlauf",
+  continuous: "Dauerlauf",
   winter: "Winterbetrieb",
   intermittent: "Intervall",
   interval: "Intervall",

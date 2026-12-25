@@ -191,6 +191,27 @@ def _backup(hass: HomeAssistant, room: str, data: Mapping[str, Any]) -> str:
 MODES = {"off": "aus", "observe": "beobachten"}
 
 
+BOILER_PARAMS = {
+    "postrun": ("Pumpennachlauf (d.01)", " min"),
+    "block_time": ("Sperrzeit (d.02)", " min"),
+    "partload_kw": ("Heizleistung (d.00)", " kW"),
+    "pump_mode": ("Pumpenart (d.18)", ""),
+}
+PUMP_MODES = {"post_run": "Nachlauf", "permanent": "Dauerlauf", "winter": "Winter"}
+
+
+def _boiler_param(hass: HomeAssistant, room: str, data: Mapping[str, Any]) -> str:
+    key = str(data.get("parameter"))
+    name, unit = BOILER_PARAMS.get(key, (key, ""))
+
+    def text(value: Any) -> str:
+        return f"{value:g}" if isinstance(value, float) else PUMP_MODES.get(str(value), str(value))
+
+    if data.get("value") is None:
+        return f"Therme: {name} geändert, nicht bestätigt (vorher {text(data.get('before'))}{unit})"
+    return f"Therme: {name} von {text(data.get('before'))} auf {text(data.get('value'))}{unit}"
+
+
 def _heat_source_mode(hass: HomeAssistant, room: str, data: Mapping[str, Any]) -> str:
     mode = str(data.get("mode"))
     return f"Thermensteuerung: {MODES.get(mode, mode)}"
@@ -212,6 +233,7 @@ DESCRIBERS: dict[str, Describer] = {
     "absence_ended": _absence_ended,
     "backup": _backup,
     "heat_source_mode": _heat_source_mode,
+    "boiler_param": _boiler_param,
 }
 
 

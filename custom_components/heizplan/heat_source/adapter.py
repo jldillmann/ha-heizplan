@@ -51,6 +51,12 @@ class HeatSourceAdapter(Protocol):
     async def async_request(self, messages: tuple[str, ...]) -> None:
         """Ask for these values now (they arrive through the value callback)."""
 
+    def message_of(self, key: str) -> str:
+        """The message that carries this value (to ask for it)."""
+
+    async def async_write_param(self, key: str, value: str) -> bool:
+        """Write a setting of the heat source itself; True when handed over."""
+
     async def async_write(self, flow: float, blocked: bool) -> bool:
         """Give the heat source a flow setpoint or block heating; True when handed over
         (whether it reached the heat source shows by the echo, ``setmode`` values)."""

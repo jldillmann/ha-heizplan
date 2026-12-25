@@ -30,6 +30,16 @@ export function info(key: string, [term, text]: readonly [string, string]): Temp
     <div id="info-${key}" class="pop" popover role="note"><strong>${term}</strong>${text}</div>`;
 }
 
+/** Title and close button of a dialog with inputs (styles: `formDialogStyles`). */
+export function dialogHead(id: string, title: string, close: () => void): TemplateResult {
+  return html`<div class="head">
+    <h2 id=${id}>${title}</h2>
+    <button type="button" class="icon" aria-label="Schließen" @click=${close}>
+      ${icon("close")}
+    </button>
+  </div>`;
+}
+
 /** An mdi icon by name without prefix ("fire", "chevron-down"). */
 export function icon(name: string, cls = ""): TemplateResult {
   if (defined("ha-icon"))

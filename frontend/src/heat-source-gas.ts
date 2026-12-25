@@ -8,9 +8,9 @@
 import { css, html, LitElement, nothing, type TemplateResult } from "lit";
 import { live } from "lit/directives/live.js";
 import { errorText, type HeizplanApi } from "./api";
-import { confirmAction, icon, info } from "./components";
+import { confirmAction, dialogHead, icon, info } from "./components";
 import { INFO } from "./heat-source-data";
-import { cardStyles, sectionStyles } from "./styles";
+import { cardStyles, formDialogStyles, sectionStyles } from "./styles";
 import { addDays, localStamp, nowHA, pad, parseStamp, toHA } from "./time";
 import type { GasReading, HeatSourceGas } from "./types";
 
@@ -153,37 +153,10 @@ const styles = css`
   .open {
     margin-top: 8px;
   }
-  dialog.gasdialog {
-    box-sizing: border-box;
-    width: min(420px, calc(100vw - 16px));
-    max-width: none;
-    padding: 12px 16px 16px;
-  }
-  .head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-  }
-  h2 {
-    font-size: var(--hp-fs-l);
-    margin: 0;
-  }
   label {
     display: block;
     margin: 8px 0 4px;
     font-size: var(--hp-fs-m);
-  }
-  input:not([type="radio"]) {
-    box-sizing: border-box;
-    width: 100%;
-    min-height: var(--hp-touch);
-    padding: 6px 8px;
-    font: inherit;
-    color: var(--hp-text);
-    background: var(--hp-surface);
-    border: 1px solid var(--hp-divider);
-    border-radius: var(--hp-r-s);
   }
   fieldset {
     display: flex;
@@ -204,18 +177,9 @@ const styles = css`
     min-height: var(--hp-touch);
     margin: 0;
   }
-  dialog.hpdialog p.hint {
-    white-space: normal;
-    margin: 6px 0;
-    color: var(--hp-text-2);
-    font-size: var(--hp-fs-s);
-  }
   dialog.hpdialog p.burning {
     color: var(--hp-text);
     font-weight: 600;
-  }
-  .alert {
-    margin: 8px 0;
   }
   .actions {
     display: flex;
@@ -257,7 +221,7 @@ const styles = css`
 `;
 
 export class HeizplanGas extends LitElement {
-  static override styles = [cardStyles, sectionStyles, styles];
+  static override styles = [cardStyles, sectionStyles, formDialogStyles, styles];
 
   static override get properties() {
     return {
@@ -293,7 +257,7 @@ export class HeizplanGas extends LitElement {
   }
 
   private get dialog(): HTMLDialogElement | null {
-    return this.renderRoot.querySelector("dialog.gasdialog");
+    return this.renderRoot.querySelector("dialog.formdialog");
   }
 
   protected override render(): TemplateResult | typeof nothing {
@@ -380,26 +344,16 @@ export class HeizplanGas extends LitElement {
         ${text}
       </label>`;
     return html`<dialog
-      class="hpdialog gasdialog"
+      class="hpdialog formdialog"
       aria-labelledby="gas-title"
       @close=${(e: Event) => {
         // not the confirmations on top of it
         if (e.target === e.currentTarget) this.form = null;
       }}
     >
-      <div class="head">
-        <h2 id="gas-title">Zählerstand eintragen</h2>
-        <button
-          type="button"
-          class="icon"
-          aria-label="Schließen"
-          @click=${() => {
-            this.close();
-          }}
-        >
-          ${icon("close")}
-        </button>
-      </div>
+      ${dialogHead("gas-title", "Zählerstand eintragen", () => {
+        this.close();
+      })}
       <form
         class="add"
         novalidate

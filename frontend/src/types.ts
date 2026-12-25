@@ -209,6 +209,21 @@ export interface HeatSourceDevice {
   starts_total?: number;
 }
 
+export type BoilerParamKey = "postrun" | "block_time" | "partload_kw" | "pump_mode";
+
+/** `BoilerParams.as_list`: a setting of the boiler an administrator can change */
+export interface BoilerParamState {
+  key: BoilerParamKey;
+  value: number | string;
+  /** what the boiler had before the first change */
+  original: number | string | null;
+  unit: string;
+  minimum: number;
+  maximum: number;
+  /** empty: a whole number within `minimum`..`maximum` */
+  options: string[];
+}
+
 /** `Proposal`; `flow` null: block heating (or no proposal) */
 export interface HeatSourceProposal {
   reason: ProposalReason;
@@ -378,6 +393,8 @@ export interface HeatSource {
   outdoor: number | null;
   /** missing with an older backend */
   gas?: HeatSourceGas | null;
+  /** missing with an older integration */
+  boiler_params?: BoilerParamState[];
   /** null outside the mode active */
   control: HeatSourceControl | null;
   /** @deprecated always empty, sent for cached 1.2.x cards until 1.4; unused */
@@ -608,6 +625,7 @@ export const HEAT_SOURCE_KEYS = [
   "params",
   "outdoor",
   "gas",
+  "boiler_params",
   "control",
   "history",
 ] as const satisfies readonly (keyof HeatSource)[];
@@ -658,6 +676,15 @@ export const HEAT_SOURCE_FOREIGN_KEYS = [
   "flow",
   "blocked",
 ] as const satisfies readonly (keyof HeatSourceForeign)[];
+export const HEAT_SOURCE_BOILER_PARAM_KEYS = [
+  "key",
+  "value",
+  "original",
+  "unit",
+  "minimum",
+  "maximum",
+  "options",
+] as const satisfies readonly (keyof BoilerParamState)[];
 export const HEAT_SOURCE_GAS_KEYS = [
   "available",
   "accuracy",
@@ -764,6 +791,10 @@ export const KEY_CHECKS: Record<string, true> = {
   heat_source_parts: true satisfies Exact<HeatSourceFlowParts, typeof HEAT_SOURCE_PARTS_KEYS>,
   heat_source_control: true satisfies Exact<HeatSourceControl, typeof HEAT_SOURCE_CONTROL_KEYS>,
   heat_source_foreign: true satisfies Exact<HeatSourceForeign, typeof HEAT_SOURCE_FOREIGN_KEYS>,
+  heat_source_boiler_param: true satisfies Exact<
+    BoilerParamState,
+    typeof HEAT_SOURCE_BOILER_PARAM_KEYS
+  >,
   heat_source_gas: true satisfies Exact<HeatSourceGas, typeof HEAT_SOURCE_GAS_KEYS>,
   heat_source_gas_reading: true satisfies Exact<GasReading, typeof HEAT_SOURCE_GAS_READING_KEYS>,
   heat_source_stats: true satisfies Exact<HeatSourceStats, typeof HEAT_SOURCE_STATS_KEYS>,

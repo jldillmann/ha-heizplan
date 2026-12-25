@@ -6,6 +6,7 @@
 import type { HomeAssistant } from "./hass";
 import type {
   Absence,
+  BoilerParamKey,
   CardState,
   CardStopped,
   CardUpdate,
@@ -253,6 +254,27 @@ export class HeizplanApi {
 
   setGasEnergy(energy: number): Promise<unknown> {
     return this.call("set_gas_energy", { energy });
+  }
+
+  /**
+   * Write a setting of the boiler; answers once it was read back. Never sent while
+   * offline: the library would hold the message back and send it later.
+   */
+  async setBoilerParameter(
+    parameter: BoilerParamKey,
+    value: number | string,
+    expected: number | string,
+  ): Promise<void> {
+    const hass = this.hass();
+    // a function: it changes while we wait
+    const online = (): boolean => hass.connection.connected;
+    if (!online()) throw new Error(`${DISCONNECTED}. Es wurde nichts gesendet.`);
+    try {
+      await hass.callWS({ type: "heizplan/set_boiler_parameter", parameter, value, expected });
+    } catch (err) {
+      if (online()) throw err;
+      throw new Error(`${DISCONNECTED}. Ob der Wert übernommen wurde, ist unklar.`, { cause: err });
+    }
   }
 
   setSwitch(entityId: string, on: boolean): Promise<unknown> {

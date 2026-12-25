@@ -9,8 +9,12 @@
   other change are always the full state. Cards that do not send ``partial``
   keep getting the full state.
 
-The card only reads here; it writes through the ``heizplan.*`` actions (so
-the same permission rules apply as for automations). Both commands are open
+* ``heizplan/set_boiler_parameter`` - changes one setting of the boiler itself.
+  Administrators only, and no action on purpose: automations, scripts and voice
+  assistants must not reach it (:mod:`.heat_source.boiler_params`).
+
+Everything else the card writes through the ``heizplan.*`` actions (so the same
+permission rules apply as for automations). The reading commands are open
 to every logged-in user, like entity states: the payload holds plans,
 settings (entity ids of persons, sensors and notify targets) and absences,
 nothing that is not visible to users through states and the card anyway. Every payload carries
@@ -27,9 +31,18 @@ from typing import Any, Final, TypedDict, cast
 
 from homeassistant.components.websocket_api import async_register_command
 from homeassistant.components.websocket_api.connection import ActiveConnection
-from homeassistant.components.websocket_api.decorators import websocket_command
+from homeassistant.components.websocket_api.const import (
+    ERR_SERVICE_VALIDATION_ERROR,
+    ERR_UNAUTHORIZED,
+)
+from homeassistant.components.websocket_api.decorators import (
+    async_response,
+    require_admin,
+    websocket_command,
+)
 from homeassistant.components.websocket_api.messages import event_message
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.loader import async_get_loaded_integration
 import probatio
@@ -37,8 +50,9 @@ import probatio
 from .const import DOMAIN
 from .coordinator import HeizplanCoordinator, loaded_coordinator
 from .entity import entity_unique_id
+from .heat_source.boiler_params import BOILER_PARAMS
 from .preheat import direction_sensor
-from .runtime import ChangeKind, heat_as_dict
+from .runtime import ChangeKind, heat_as_dict, service_error
 
 # Bump for changes that break the card (removed or renamed keys). New keys
 # do not need a new version: the card ignores what it does not know.
@@ -46,6 +60,7 @@ API_VERSION: Final = 1
 
 WS_STATE: Final = "heizplan/state"
 WS_SUBSCRIBE: Final = "heizplan/subscribe"
+WS_SET_BOILER_PARAMETER: Final = "heizplan/set_boiler_parameter"
 
 ERR_NOT_LOADED: Final = "not_loaded"
 HOLIDAY: Final = "Feiertag"  # name of a holiday the calendar has no name for
@@ -303,8 +318,47 @@ def ws_subscribe(hass: HomeAssistant, connection: ActiveConnection, msg: dict[st
     subscription.send(ChangeKind.ALL, None)
 
 
+_BOILER_VALUE = probatio.Any(int, float, str)
+
+
+@websocket_command(
+    {
+        probatio.Required("type"): WS_SET_BOILER_PARAMETER,
+        probatio.Required("parameter"): probatio.In(list(BOILER_PARAMS)),
+        probatio.Required("value"): _BOILER_VALUE,
+        probatio.Required("expected"): _BOILER_VALUE,  # the value the user saw
+    }
+)
+@require_admin
+@async_response
+async def ws_set_boiler_parameter(
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Change a setting of the boiler; answers once it was read back."""
+    if connection.user.system_generated:  # an app, not a person
+        connection.send_error(msg["id"], ERR_UNAUTHORIZED, "Unauthorized")
+        return
+    try:
+        source = loaded_coordinator(hass).heat_source
+        if source is None:
+            raise service_error("no_heat_source")
+        await source.boiler_params.async_set(msg["parameter"], msg["value"], msg["expected"])
+    except ServiceValidationError as err:
+        connection.send_error(
+            msg["id"],
+            ERR_SERVICE_VALIDATION_ERROR,
+            str(err),
+            translation_domain=err.translation_domain,
+            translation_key=err.translation_key,
+            translation_placeholders=err.translation_placeholders,
+        )
+        return
+    connection.send_result(msg["id"])
+
+
 @callback
 def async_setup_websocket(hass: HomeAssistant) -> None:
     """Register the commands (once, in ``async_setup``)."""
     async_register_command(hass, ws_state)
     async_register_command(hass, ws_subscribe)
+    async_register_command(hass, ws_set_boiler_parameter)

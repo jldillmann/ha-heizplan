@@ -286,8 +286,18 @@
     "params",
     "outdoor",
     "gas",
+    "boiler_params",
     "control",
     "history"
+  ],
+  "heat_source_boiler_param": [
+    "key",
+    "value",
+    "original",
+    "unit",
+    "minimum",
+    "maximum",
+    "options"
   ],
   "heat_source_gas": [
     "available",

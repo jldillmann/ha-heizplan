@@ -259,6 +259,27 @@ export function createHass(onChange) {
   window.addEventListener("hass-more-info", (e) =>
     calls.push({ type: "more-info", entityId: e.detail.entityId }),
   );
+  async function setBoilerParameter({ parameter, value }) {
+    if (hass.writeDelay) await new Promise((done) => setTimeout(done, hass.writeDelay));
+    if (hass.failWrites)
+      throw {
+        code: "service_validation_error",
+        message: "Die Therme hat den Wert nicht übernommen, es gilt weiter 5.",
+        translation_domain: "heizplan",
+        translation_key: "boiler_param_refused",
+      };
+    const boiler_params = STATE.heat_source.boiler_params.map((p) =>
+      p.key === parameter ? { ...p, value, original: p.original ?? p.value } : p,
+    );
+    STATE.heat_source = { ...STATE.heat_source, boiler_params };
+    listener?.({
+      kinds: ["heat_source"],
+      entity_ids: null,
+      patch: { heat_source: STATE.heat_source },
+    });
+    return null;
+  }
+
   const hass = {
     states: {
       "climate.wohnzimmer": climate("climate.wohnzimmer", 20.4, 18, { hvac_action: "heating" }),
@@ -404,6 +425,7 @@ export function createHass(onChange) {
         return { context: {}, response };
       }
       calls.push(message);
+      if (message.type === "heizplan/set_boiler_parameter") return setBoilerParameter(message);
       if (message.type === "heizplan/state") return STATE;
       if (message.type === "history/history_during_period") {
         const id = message.entity_ids[0];
