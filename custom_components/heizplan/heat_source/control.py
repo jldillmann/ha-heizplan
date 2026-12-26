@@ -23,7 +23,7 @@ from homeassistant.config_entries import ConfigSubentry
 from homeassistant.core import CALLBACK_TYPE, Event, EventStateChangedData, callback
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
-from homeassistant.helpers.event import async_track_state_change_event
+from homeassistant.helpers.event import async_track_state_change_event, async_track_time_interval
 from homeassistant.util import dt as dt_util
 
 from ..const import (
@@ -63,6 +63,7 @@ OUTDOOR_KEPT: Final = timedelta(hours=6)
 # looking for the adapter's device (MQTT discovery may come later): at most this often,
 # once per history sample (every 2 min)
 LINK_ATTEMPTS: Final = 10
+ALERT_INTERVAL: Final = timedelta(minutes=2)
 
 
 SETUP_KEYS: Final = ("adapter", "mqtt_prefix", "circuit")
@@ -208,6 +209,8 @@ class HeatSourceControl(ComponentBase):
                 ChangeKind.DECISIONS | ChangeKind.HEAT | ChangeKind.SETTINGS | ChangeKind.STATE,
             )
         )
+        # also while the reader still waits for MQTT and tells nothing
+        self.track(async_track_time_interval(self.hass, self._check_alerts, ALERT_INTERVAL))
         self._follow_outdoor()
         if self.mode is not HeatSourceMode.OFF:
             self.reader.start()
@@ -381,14 +384,20 @@ class HeatSourceControl(ComponentBase):
         if limit_changed:
             self._recompute()
         self.writer.update()  # tells of a new command itself
-        now = dt_util.utcnow()
-        if self.writer.sending:
-            self.alerts.check_control(now, self.writer.command, self.writer.offline)
-        self.alerts.check(now)
+        self._check_alerts()
         if at_once:
             self._notify()
         else:
             self._notify_later()
+
+    @callback
+    def _check_alerts(self, _now: datetime | None = None) -> None:
+        if self.mode is HeatSourceMode.OFF:
+            return
+        now = dt_util.utcnow()
+        if self.writer.sending:
+            self.alerts.check_control(now, self.writer.command, self.writer.offline)
+        self.alerts.check(now)
 
     @callback
     def _on_tick(self, now: datetime) -> None:

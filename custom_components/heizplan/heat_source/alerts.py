@@ -42,7 +42,9 @@ OVERHEAT: Final = "overheat"
 SILENT: Final = "silent"
 FALLBACK: Final = "fallback"
 SILENT_FOR: Final = timedelta(minutes=30)
-SILENT_FINE_FOR: Final = timedelta(minutes=5)
+# a connection that comes and goes is one trouble: over only when control lasts
+SILENT_RESET: Final = timedelta(minutes=5)
+SILENT_FINE_FOR: Final = timedelta(minutes=15)
 SILENT_WHY: Final = {
     "disconnected": "Es kommen keine Werte der Therme an. Läuft ebusd?",
     "stale": "Die Werte der Therme sind veraltet. Läuft ebusd?",
@@ -112,8 +114,13 @@ class BoilerAlerts:
         if command is None:
             return
         why = str(command.why)
-        if command.status is not Status.SILENT or why == Why.FROST:
+        if why == Why.FROST:  # the boiler heats by itself: neither a trouble nor its end
             self._holds_no_more(SILENT)
+            self._fine.pop(SILENT, None)
+            return
+        if command.status is not Status.SILENT:
+            if now - self._fine.setdefault(SILENT, now) >= SILENT_RESET:
+                self._holds_no_more(SILENT)
             self._over(SILENT, now, SILENT_FINE_FOR)
             return
         if why == "room_offline":
@@ -126,7 +133,7 @@ class BoilerAlerts:
             "silent",
             now,
             SILENT_FOR,
-            title="Heizplan steuert seit 30 Minuten nicht",
+            title="Heizplan kann nicht steuern",
             more=f"{reason} Die Therme folgt so lange ihrem Drehknopf.".lstrip(),
         )
 

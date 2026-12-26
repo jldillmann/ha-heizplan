@@ -14,6 +14,7 @@ import pytest
 from pytest_homeassistant_custom_component.common import (
     MockConfigEntry,
     async_fire_mqtt_message,
+    async_fire_time_changed,
     async_mock_service,
 )
 from pytest_homeassistant_custom_component.typing import MqttMockHAClient
@@ -348,12 +349,12 @@ async def test_active_control_that_sends_nothing_is_told(
     assert sent == []
     await silence(hass, entry, freezer, 60)
     (notice,) = sent
-    assert notice["title"] == "🔥 Therme: Heizplan steuert seit 30 Minuten nicht"
+    assert notice["title"] == "🔥 Therme: Heizplan kann nicht steuern"
     assert "Läuft ebusd?" in notice["message"]
-    for minute in range(7):  # values again: over when it lasts
+    for minute in range(17):  # values again: over when it lasts
         for name, value in (("Status01", ON), ("Statenumber", "4"), ("FlowTemp", "46.0")):
             await seen(hass, name, value)
-        assert len(sent) == (1 if minute < 5 else 2)
+        assert len(sent) == (1 if minute < 15 else 2)
         freezer.tick(60)
     assert sent[1]["message"] == "clear_notification"
     # silent again, and the user gives up: the notice goes, but nobody "steers again"
@@ -444,3 +445,54 @@ async def test_echoes_from_before_a_reload_are_no_other_controller(
         control.writer._now = lambda later=later: clock + later
         await seen(hass, "SetMode", "auto;33.0;60.0;-;0;0;1;0;0;0")
         assert control.mode == mode
+
+
+async def test_a_connection_that_comes_and_goes_is_one_trouble(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    mqtt_mock: MqttMockHAClient,
+    freezer: FrozenDateTimeFactory,
+    sent: list[dict[str, Any]],
+) -> None:
+    entry = await start(hass, hass_storage)
+    alerts = entry.runtime_data.heat_source.alerts
+    silent, fine = Command(Status.SILENT, "stale"), Command(Status.HEATING, Why.DEMAND)
+    frost = Command(Status.SILENT, Why.FROST)
+
+    async def minutes(command: Command, count: int) -> int:
+        for _ in range(count):
+            freezer.tick(60)
+            alerts.check_control(dt_util.utcnow(), command, [])
+            alerts.check(dt_util.utcnow())
+            await hass.async_block_till_done(wait_background_tasks=True)
+        return len(sent)
+
+    for _ in range(4):  # short silences between long control are nothing
+        assert await minutes(silent, 10) == 0
+        assert await minutes(fine, 10) == 0
+    await minutes(silent, 20)
+    await minutes(fine, 2)
+    assert await minutes(silent, 20) == 1
+    for _ in range(4):
+        await minutes(fine, 7)
+        assert await minutes(silent, 36) == 1
+    assert await minutes(frost, 30) == 1  # not "steuert wieder"
+    assert await minutes(fine, 17) == 2
+
+
+async def test_active_without_mqtt_is_told(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    mqtt_mock: MqttMockHAClient,
+    freezer: FrozenDateTimeFactory,
+    sent: list[dict[str, Any]],
+) -> None:
+    set_climate(hass, WOHNZIMMER, current_temperature=18.0, hvac_action="heating")
+    entry = await start(hass, hass_storage)
+    await go_active(hass, entry)
+    entry.runtime_data.heat_source.reader.stop()  # it tells nothing any more
+    for _ in range(20):
+        freezer.tick(121)
+        async_fire_time_changed(hass)
+        await hass.async_block_till_done(wait_background_tasks=True)
+    assert [call["title"] for call in sent] == ["🔥 Therme: Heizplan kann nicht steuern"]
