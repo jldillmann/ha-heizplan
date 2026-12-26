@@ -3,8 +3,14 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 
 const NOW = new Date("2026-12-10T10:30:00+01:00");
 
+/** all sections of the card open, so that every value can be seen */
+const OPEN_ALL = { flow: true, values: true, chart: true, gas: true, stats: true, device: true };
+
 async function open(page: Page, scenario: string): Promise<void> {
   await page.clock.setFixedTime(NOW);
+  await page.addInitScript((sections) => {
+    localStorage.setItem("heizplan-heat-sections", sections);
+  }, JSON.stringify(OPEN_ALL));
   await page.goto(`/frontend/test/e2e/index.html?s=${scenario}&card=heat-source-card`);
 }
 
@@ -22,7 +28,7 @@ test("observe mode shows proposal, values, chart and recommendations", async ({ 
   await open(page, "heat-source");
   const card = page.locator("heizplan-heat-source-card");
   await expect(card.getByText("Vorschlag: Vorlauf 50,0 °C")).toBeVisible();
-  await expect(card.getByText("Bedarf: Badezimmer, Wohnzimmer")).toBeVisible();
+  await expect(card.getByText("Badezimmer und Wohnzimmer brauchen Wärme")).toBeVisible();
   await expect(card.getByText("Raumregler: 55,0 °C")).toBeVisible();
   await expect(card.getByText("Verbunden")).toBeVisible();
   await expect(card.getByText("6,5 K")).toBeVisible();
@@ -64,10 +70,12 @@ test("the mode is switched through the select entity", async ({ page }) => {
   });
 });
 
-test("active mode shows what the control does, above the proposal", async ({ page }) => {
+test("active mode shows what the control does, above the proposal, with the reason", async ({
+  page,
+}) => {
   await open(page, "heat-source-active");
   const card = page.locator("heizplan-heat-source-card");
-  const status = card.getByRole("button", { name: "Steuerung: Heizt mit 45,0 °C" });
+  const status = card.getByRole("button", { name: "Heizt mit 45,0 °C" });
   await expect(status).toBeVisible();
   await expect(card.getByRole("button", { name: "Aktiv", exact: true })).toHaveAttribute(
     "aria-pressed",
@@ -75,7 +83,9 @@ test("active mode shows what the control does, above the proposal", async ({ pag
   );
   await expect(card.getByText("(d.01, 15 bis 20 Minuten)")).toBeVisible();
   const top = async (l: Locator): Promise<number> => (await l.boundingBox())?.y ?? NaN;
-  expect(await top(status)).toBeLessThan(await top(card.locator(".proposal")));
+  expect(await top(status)).toBeLessThan(
+    await top(card.getByRole("button", { name: /^Vorschlag: / })),
+  );
   await status.click();
   expect((await calls(page)).filter((c) => c.type === "more-info").map((c) => c.entityId)).toEqual([
     "sensor.therme_steuerung",
@@ -264,7 +274,7 @@ test("without the sensors of the boiler: a hint and plain values", async ({ page
   await open(page, "heat-source-bare");
   const card = page.locator("heizplan-heat-source-card");
   await expect(card.getByText("Kein Verlauf verfügbar")).toBeVisible();
-  await expect(card.getByText("48,5 °C")).toBeVisible();
+  await expect(card.getByText("48,5 °C", { exact: true })).toBeVisible();
   await expect(card.locator("button.value")).toHaveCount(0);
   await expect(card.locator("svg.csvg")).toHaveCount(0);
 });
@@ -579,7 +589,7 @@ for (const { scenario, title, axis } of [
 test("observe mode says what the dry run would do", async ({ page }) => {
   await open(page, "heat-source-dry");
   const card = page.locator("heizplan-heat-source-card");
-  await expect(card.getByText("Probelauf: würde mit 45,0 °C heizen")).toBeVisible();
+  await expect(card.getByText("Heizplan würde mit 45,0 °C heizen")).toBeVisible();
   await expect(card.locator('.sname[data-step="adjust"]')).toContainText("Sanfter Start");
   await expect(card.locator('.sname[data-step="result"]')).toContainText("Würde senden");
   await expect(card.locator(".legend").getByText("Vorlauf der Steuerung")).toBeVisible();
@@ -607,9 +617,8 @@ test("faults and silence are named", async ({ page }) => {
   await expect(alerts.last()).toContainText("Wasserdruck niedrig (0,6 bar) – Wasser nachfüllen");
 
   await open(page, "heat-source-silent");
-  await expect(
-    card.getByText("Steuerung: Sendet nichts – Raum nicht erreichbar (Badezimmer)"),
-  ).toBeVisible();
+  await expect(card.getByRole("button", { name: "Sendet nichts" })).toBeVisible();
+  await expect(card.getByText("Raum nicht erreichbar: Badezimmer.")).toBeVisible();
   await expect(
     card.getByText("Therme folgt erst nach 9–16 Minuten wieder ihrem Drehknopf"),
   ).toBeVisible();
@@ -621,8 +630,9 @@ test("works against a running 1.3.0 backend", async ({ page }) => {
   page.on("pageerror", (e) => errors.push(e.message));
   await open(page, "heat-source-old");
   const card = page.locator("heizplan-heat-source-card");
-  await expect(card.getByText("Steuerung: Sendet nichts – Raum nicht erreichbar")).toBeVisible();
-  await expect(card.getByText("Probelauf")).toHaveCount(0);
+  await expect(card.getByText("Sendet nichts", { exact: true })).toBeVisible();
+  await expect(card.getByText("Raum nicht erreichbar.")).toBeVisible();
+  await expect(card.getByText("Heizplan würde")).toHaveCount(0);
   await card.getByRole("button", { name: "Vorlauf-Parameter ändern" }).click();
   const form = card.getByRole("form", { name: "Vorlauf-Parameter" });
   await expect(form.getByRole("combobox")).toHaveCount(0);
@@ -758,7 +768,7 @@ test("lines are hidden through the legend, and stay hidden", async ({ page }) =>
   await expect(toggle).toHaveCSS("text-decoration-line", "none");
   expect((await toggle.boundingBox())?.height).toBeGreaterThanOrEqual(32);
   await toggle.click();
-  await card.getByRole("button", { name: "Brenner an" }).click();
+  await card.getByRole("button", { name: "Brenner an", exact: true }).click();
   await expect(toggle).toHaveAttribute("aria-pressed", "false");
   await expect(card.locator("path.hreturn")).toHaveCount(0);
   await expect(card.locator("rect.hflame")).toHaveCount(0);

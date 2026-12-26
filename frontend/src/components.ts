@@ -150,3 +150,23 @@ export function confirmAction(
     cancel.focus();
   });
 }
+
+/** A value as a button that opens its entity; plain text without one. */
+export function valueButton(
+  value: string,
+  entity: string | undefined,
+  label?: string,
+): TemplateResult | string {
+  if (!entity) return value;
+  return html`<button
+    type="button"
+    class="value"
+    aria-haspopup="dialog"
+    aria-label=${label ? `${label}: ${value}` : value}
+    @click=${(e: Event) => {
+      moreInfo(e.currentTarget as Element, entity);
+    }}
+  >
+    ${value}
+  </button>`;
+}

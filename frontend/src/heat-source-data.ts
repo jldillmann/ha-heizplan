@@ -7,9 +7,11 @@ import type { HassEntity } from "./hass";
 import { burnerSegments, withLiveState, type Segment } from "./overview-data";
 import type { HistoryRow } from "./stats-calc";
 import {
+  HEAT_SOURCE_ENUMS,
   HEAT_SOURCE_NUMBER_KEYS,
   HEAT_SOURCE_PARAMS_KEYS,
   HEAT_SOURCE_PARAMS_META,
+  type ControlStatus,
   type ControlWhy,
   type CurveReference,
   type HeatSource,
@@ -18,6 +20,7 @@ import {
   type HeatSourceMode,
   type HeatSourceParams,
   type HeatSourceProposal,
+  type HeatSourceSlopeAdvice,
   type NumberParam,
   type Recommendation,
 } from "./types";
@@ -44,53 +47,100 @@ export const ACTIVE_CONFIRM = [
   "Der Drehknopf begrenzt auch, solange Heizplan sendet: Die Therme nimmt den kleineren Wert.",
 ].join("\n");
 
-/** "Raum nicht erreichbar", with the rooms if they are known. */
-const offlineText = (rooms: readonly string[], separator: (names: string) => string): string =>
-  `${rooms.length > 1 ? "Räume" : "Raum"} nicht erreichbar${rooms.length ? separator(rooms.join(", ")) : ""}`;
-
-/** Why nothing is sent; `rooms`: names of the rooms that are not reachable. */
-function silentReason(
-  why: ControlWhy,
-  rooms: readonly string[],
-  separator: (names: string) => string,
-): string {
-  if (why === "room_offline" || why === "wait_rooms") return offlineText(rooms, separator);
-  return SILENT_REASONS[why] ?? why;
+export interface StatusText {
+  /** what happens, in a few words */
+  what: string;
+  /** why, in one sentence */
+  why: string;
 }
 
-/**
- * What the active control does, in one line. `rooms`: names of the rooms that are not
- * reachable (`control.offline`).
- */
-export function controlText(
-  { status, why, flow }: HeatSourceControl,
-  rooms: readonly string[] = [],
+/** "A", "A und B", "A, B und C" */
+const names = (list: readonly string[]): string =>
+  list.length < 2 ? (list[0] ?? "") : `${list.slice(0, -1).join(", ")} und ${list.at(-1) ?? ""}`;
+
+/** Which rooms need heat, the deciding one first. */
+export function demandText(
+  rooms: readonly string[],
+  kelvin: number | undefined,
+  /** only a planned rise is coming: nobody needs heat yet */
+  rise = false,
 ): string {
-  const degrees = withUnit(flow, "°C");
-  switch (status) {
-    case "heating":
-      if (why === "min_burn") return `Heizt – Mindest-Brenndauer (${degrees})`;
-      if (why === "ending") return `Heizt weiter – Bedarf endet gerade (${degrees})`;
-      if (why === "wait_rooms") {
-        const names = rooms.length ? `${rooms.join(", ")}, ` : "";
-        return `Heizt weiter – Raum kurz nicht erreichbar (${names}${degrees})`;
-      }
-      if (why === "dwell") return `Heizt mit ${degrees} – gerade erst umgeschaltet`;
-      return `Heizt mit ${degrees}`;
-    case "blocked":
-      return "Gesperrt – kein Bedarf";
-    case "waiting":
-      if (why === "collect") return "Wartet – Bedarf wird gesammelt";
-      if (why === "block_min") return "Wartet – Mindest-Sperrzeit";
-      if (why === "run_pause") return "Brennerpause – die Heizkörper sind noch warm";
-      return "Wartet – gerade erst umgeschaltet";
-    case "silent":
-      // the boiler's own frost protection
-      if (why === "frost") return "Sendet nichts – Frostschutz der Therme läuft";
-      return `Sendet nichts – ${silentReason(why, rooms, (names) => ` (${names})`)}`;
-    case "fault":
-      return "Wartezeit nach Störung oder Fühlertest – keine Freigabe";
+  const [first] = rooms;
+  if (rise && first !== undefined)
+    return `Vorheizen für den nächsten geplanten Anstieg: ${names(rooms)}.`;
+  if (first === undefined) return "Die Räume brauchen Wärme.";
+  const lack = kelvin === undefined ? "" : ` (${fmt(kelvin)} K)`;
+  return rooms.length === 1
+    ? `${first} braucht Wärme${lack}.`
+    : `${names(rooms)} brauchen Wärme. ${first} bestimmt den Vorlauf${lack}.`;
+}
+
+function whyText(
+  { status, why }: HeatSourceControl,
+  rooms: readonly string[],
+  kelvin: number | undefined,
+  offline: readonly string[],
+  rise: boolean,
+): string {
+  const lost = offline.length ? `: ${names(offline)}` : "";
+  const unreachable = `${offline.length > 1 ? "Räume" : "Raum"} nicht erreichbar${lost}`;
+  if (status === "fault")
+    return "Nach einer Störung oder einem Fühlertest gibt Heizplan die Therme noch nicht frei.";
+  if (status === "silent") {
+    if (why === "frost") return "Der Frostschutz der Therme läuft.";
+    if (why === "room_offline" || why === "wait_rooms") return `${unreachable}.`;
+    return `${SILENT_REASONS[why] ?? why}.`;
   }
+  switch (why) {
+    case "min_burn":
+      return "Kein Bedarf mehr, der Brenner läuft noch seine Mindest-Brenndauer.";
+    case "ending":
+      return "Der Bedarf ist eben erst zu Ende und kann gleich wiederkommen.";
+    case "wait_rooms":
+      return `${unreachable} – so lange wird weiter geheizt.`;
+    case "dwell":
+      return "Gerade erst umgeschaltet, ein paar Minuten bleibt es dabei.";
+    case "run_pause":
+      return `Die Heizkörper sind noch warm. ${demandText(rooms, kelvin, rise)}`;
+    case "collect":
+      return "Der Bedarf ist noch klein und wird erst gesammelt.";
+    case "block_min":
+      return "Nach dem Heizen bleibt die Therme eine Mindestzeit gesperrt.";
+    case "no_demand":
+      return "Kein Raum braucht Wärme.";
+    default:
+      return demandText(rooms, kelvin, rise);
+  }
+}
+
+const WAITING = "Wartet";
+
+/**
+ * What the control does (`dry`: would do) and why. `rooms`: names of the rooms that need
+ * heat, `offline`: of those that are not reachable.
+ */
+export function statusText(
+  control: HeatSourceControl,
+  dry: boolean,
+  rooms: readonly string[] = [],
+  kelvin?: number,
+  offline: readonly string[] = [],
+  rise = false,
+): StatusText {
+  const { status, why, flow } = control;
+  const degrees = withUnit(flow, "°C");
+  const pause = why === "run_pause";
+  const [active, would]: [string, string] = {
+    heating: [`Heizt mit ${degrees}`, `mit ${degrees} heizen`],
+    waiting: pause ? ["Brennerpause", "eine Brennerpause machen"] : [WAITING, "warten"],
+    blocked: ["Gesperrt", "die Therme sperren"],
+    silent: ["Sendet nichts", "nichts senden"],
+    fault: ["Störung", "nicht freigeben"],
+  }[status] as [string, string];
+  return {
+    what: dry ? `Heizplan würde ${would}` : active,
+    why: whyText(control, rooms, kelvin, offline, rise),
+  };
 }
 
 /** What follows from sending nothing; null while something is sent or for frost. */
@@ -99,44 +149,10 @@ export const silentNote = ({ status, why }: HeatSourceControl): string | null =>
     ? "Therme folgt erst nach 9–16 Minuten wieder ihrem Drehknopf"
     : null;
 
-/** Mode observe: what the control would do if it were active. */
-export function dryRunText(
-  { status, why, flow }: HeatSourceControl,
-  rooms: readonly string[] = [],
-): string {
-  const degrees = withUnit(flow, "°C");
-  const text = ((): string => {
-    switch (status) {
-      case "heating":
-        if (why === "ending") return `würde mit ${degrees} weiterheizen – Bedarf endet gerade`;
-        if (why === "wait_rooms") {
-          const names = rooms.length ? ` (${rooms.join(", ")})` : "";
-          return `würde mit ${degrees} weiterheizen – Raum kurz nicht erreichbar${names}`;
-        }
-        if (why === "min_burn") return `würde mit ${degrees} heizen – Mindest-Brenndauer`;
-        if (why === "dwell") return `würde mit ${degrees} heizen – gerade erst umgeschaltet`;
-        return `würde mit ${degrees} heizen`;
-      case "blocked":
-        return "würde sperren – kein Bedarf";
-      case "waiting":
-        if (why === "collect") return "würde warten – Bedarf wird gesammelt";
-        if (why === "block_min") return "würde warten – Mindest-Sperrzeit";
-        if (why === "run_pause") return "würde warten – Brennerpause nach einem Lauf";
-        return "würde warten – gerade erst umgeschaltet";
-      case "silent":
-        if (why === "frost") return "würde nichts senden (Frostschutz der Therme läuft)";
-        return `würde nichts senden (${silentReason(why, rooms, (names) => `: ${names}`)})`;
-      case "fault":
-        return "würde nicht freigeben – Wartezeit nach Störung oder Fühlertest";
-    }
-  })();
-  return `Probelauf: ${text}`;
-}
-
 const SILENT_REASONS: Partial<Record<ControlWhy, string>> = {
-  disconnected: "keine Verbindung zur Therme",
-  stale: "Werte veraltet",
-  no_rooms: "keine Raumdaten",
+  disconnected: "Keine Verbindung zur Therme",
+  stale: "Die Werte der Therme sind veraltet",
+  no_rooms: "Keine Raumdaten",
   starting: "Home Assistant startet",
 };
 
@@ -148,6 +164,8 @@ export interface BoilerAlert {
   text: string;
   /** for the overview */
   short: string;
+  /** the status block of the card says it too */
+  inStatus?: boolean;
 }
 
 /** Vaillant status codes in which the boiler waits or tests (command.FAULT_STATES). */
@@ -191,9 +209,18 @@ export function boilerAlerts({
       level: "warn",
       text: "Wartezeit nach Störung oder Fühlertest – Heizplan gibt noch nicht frei",
       short: "Wartezeit, noch keine Freigabe",
+      inStatus: true,
     });
   }
-  const { pressure } = values;
+  const { pressure, error } = values;
+  if (error) {
+    const fault = `Störung F.${String(error).padStart(2, "0")}`;
+    alerts.push({
+      level: "error",
+      text: `${fault} – die Therme meldet einen Fehler. Sieh in ihrer Anleitung nach oder frag den Heizungsbauer.`,
+      short: fault,
+    });
+  }
   if (pressure !== null && pressure < LOW_PRESSURE) {
     const low = `Wasserdruck niedrig (${withUnit(pressure, "bar")})`;
     alerts.push({ level: "warn", text: `${low} – Wasser nachfüllen`, short: low });
@@ -485,7 +512,7 @@ export function recommendationText(
 
 export type Series = "flow" | "return" | "proposal" | "foreign" | "control" | "outdoor";
 /** What the legend shows and hides. */
-export type LineId = Series | "flame";
+export type LineId = Series | "flame" | "state";
 
 /**
  * The lines of the curve in drawing order; `smooth`: a measurement, not a setpoint.
@@ -512,10 +539,13 @@ export const CURVE_ENTITIES = {
   control: ["sensor", "control_flow"],
   outdoor: ["sensor", "outdoor_temperature"],
   flame: ["binary_sensor", "burner"],
-} as const satisfies Record<LineId, readonly [string, string]>;
+  state: ["sensor", "heat_source_control"],
+  // not drawn: tells whether a state was sent or only tried
+  mode: ["select", "heat_source_mode"],
+} as const satisfies Record<LineId | "mode", readonly [string, string]>;
 
 /** Entity ids of the curve; a disabled or missing entity is left out. */
-export type CurveEntities = Partial<Record<LineId, string>>;
+export type CurveEntities = Partial<Record<LineId | "mode", string>>;
 
 export interface Point {
   t: number;
@@ -531,6 +561,55 @@ export interface HeatChartData {
   flame: [number, number][];
   /** times with a known state of the burner */
   burner: Segment[];
+  /** what the control did (or tried) */
+  states: StateSegment<ControlStatus>[];
+  modes: StateSegment<HeatSourceMode>[];
+}
+
+export interface StateSegment<T> {
+  from: number;
+  to: number;
+  state: T;
+}
+
+/** The statuses of the sensor "Steuerung", in the order of the key: [active, dry, unknown]. */
+export const STATE_NAMES: Record<ControlStatus, readonly [string, string, string]> = {
+  heating: ["heizt", "würde heizen", "Heizen"],
+  waiting: ["wartet", "würde warten", "Warten"],
+  blocked: ["gesperrt", "würde sperren", "Gesperrt"],
+  silent: ["sendet nichts", "würde nichts senden", "Sendet nichts"],
+  fault: ["Wartezeit nach Störung", "würde nicht freigeben", "Störung"],
+};
+
+/** The times of the history in which a sensor had one of `known`; a state holds until the next. */
+export function stateSegments<T extends string>(
+  rows: readonly HistoryRow[],
+  from: number,
+  to: number,
+  known: readonly T[],
+): StateSegment<T>[] {
+  const segments: StateSegment<T>[] = [];
+  rows.forEach((row, i) => {
+    const a = Math.max(from, (row.lu ?? 0) * 1000);
+    const b = Math.min(to, (rows[i + 1]?.lu ?? to / 1000) * 1000);
+    const state = known.find((s) => s === row.s);
+    if (state === undefined || b <= a) return;
+    const last = segments.at(-1);
+    if (last?.state === state && last.to >= a) last.to = b;
+    else segments.push({ from: a, to: b, state });
+  });
+  return segments;
+}
+
+/** "Steuerung: wartet" at the time `t`; null where nothing is recorded. */
+export function stateAt(data: Pick<HeatChartData, "states" | "modes">, t: number): string | null {
+  const at = <T>(list: readonly StateSegment<T>[]): T | undefined =>
+    [...list].reverse().find((s) => s.from <= t && t <= s.to)?.state;
+  const state = at(data.states);
+  if (state === undefined) return null;
+  const mode = at(data.modes);
+  const [active, dry, neutral] = STATE_NAMES[state];
+  return `Steuerung: ${mode === "active" ? active : mode === "observe" ? dry : neutral}`;
 }
 
 /** The temperature units of Home Assistant the curve understands. */
@@ -590,12 +669,18 @@ export function heatChartData(
     ? burnerSegments(rowsOf(entities.flame), from, to).filter((s) => s.on !== null)
     : [];
   const flame = burner.filter((s) => s.on).map((s): [number, number] => [s.from, s.to]);
+  const statesOf = <T extends string>(
+    entity: string | undefined,
+    known: readonly T[],
+  ): StateSegment<T>[] => (entity ? stateSegments(rowsOf(entity), from, to, known) : []);
   return {
     from,
     to,
     lines,
     flame,
     burner,
+    states: statesOf(entities.state, Object.keys(STATE_NAMES) as ControlStatus[]),
+    modes: statesOf(entities.mode, HEAT_SOURCE_ENUMS.mode),
   };
 }
 
@@ -640,7 +725,7 @@ const HIDDEN_KEY = "heizplan-heat-chart-hidden";
 export function readHidden(): Set<LineId> {
   try {
     const stored: unknown = JSON.parse(localStorage.getItem(HIDDEN_KEY) ?? "[]");
-    const ids = Object.keys(CURVE_ENTITIES) as LineId[];
+    const ids = Object.keys(CURVE_ENTITIES).filter((id) => id !== "mode") as LineId[];
     return new Set(Array.isArray(stored) ? ids.filter((id) => stored.includes(id)) : []);
   } catch {
     return new Set();
@@ -790,3 +875,19 @@ export const missedText = (missed: number | null): string | null =>
   missed !== null && missed > 0
     ? `Die Therme hat ${missed.toLocaleString("de-DE")} ${missed === 1 ? "Brennerstart" : "Brennerstarts"} mehr gezählt, als Heizplan gesehen hat.`
     : null;
+
+/** The advice for the slope of the heating curve; null: none, or set already. */
+export function slopeAdviceText(
+  advice: HeatSourceSlopeAdvice | null | undefined,
+  slope: number,
+): { title: string; reason: string } | null {
+  if (!advice || advice.slope === slope) return null;
+  const n = (v: number): string => v.toLocaleString("de-DE", { maximumFractionDigits: 1 });
+  const steeper = advice.slope > slope;
+  return {
+    title: `Heizkurve etwas ${steeper ? "steiler" : "flacher"}: ${n(advice.slope)} statt ${n(slope)}`,
+    reason: steeper
+      ? `Der maßgebende Raum lag an ${advice.days} Tagen im Mittel ${n(advice.lack ?? 0)} K unter dem Soll, obwohl er schon lange geheizt wurde.`
+      : `Obwohl es draußen kalt war, brauchten die Räume an ${advice.days} Tagen nur ${Math.round(advice.duty * 100)} % der Zeit Wärme. Weniger warmes Wasser dürfte reichen.`,
+  };
+}

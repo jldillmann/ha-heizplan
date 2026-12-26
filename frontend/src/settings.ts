@@ -36,7 +36,8 @@ const OVERRIDE_INFO: Record<string, string> = {
   unlimited: "bis Reset",
 };
 
-function groupInfo(key: string, s: Settings, order: readonly string[]): string {
+function groupInfo(key: string, s: Settings, data: CardState): string {
+  const order = data.order;
   const on = (v: boolean): string => (v ? "an" : "aus");
   switch (key) {
     case "abw":
@@ -49,6 +50,7 @@ function groupInfo(key: string, s: Settings, order: readonly string[]): string {
       const parts = [
         s.window_notice ? "Fenster/Türen" : "",
         s.outage_notice ? "Ausfall" : "",
+        data.heat_source && s.boiler_notice ? "Therme" : "",
       ].filter(Boolean);
       return parts.length ? parts.join(" · ") : "aus";
     }
@@ -88,7 +90,7 @@ function group(
       }}
     >
       <span>${title}</span
-      ><span class="sinfo">${groupInfo(key, card.settings ?? data.settings, data.order)}</span
+      ><span class="sinfo">${groupInfo(key, card.settings ?? data.settings, data)}</span
       >${icon("chevron-down", "gchev")}
     </button>
     <div class="sbody">${body}</div>
@@ -230,7 +232,8 @@ function preheat(card: HeizplanCard, s: Settings): TemplateResult {
   `;
 }
 
-function notifications(card: HeizplanCard, s: Settings): TemplateResult {
+/** `boiler`: a heat source is set up */
+function notifications(card: HeizplanCard, s: Settings, boiler: boolean): TemplateResult {
   const hass = card.hass;
   const entities = hass ? notifyEntities(hass) : [];
   const outdoor = hass ? outdoorSensors(hass) : [];
@@ -326,6 +329,19 @@ function notifications(card: HeizplanCard, s: Settings): TemplateResult {
       Gilt für Thermostate mit Plan (leere Batterie, Funkproblem). Ist es wieder da, verschwindet
       die Meldung und der Heizplan holt verpasste Schaltzeiten sofort nach.
     </div>
+    ${
+      // an older backend does not know the setting
+      boiler && (s as Partial<Settings>).boiler_notice !== undefined
+        ? html`<div class="sub2">${icon("fire")} Therme</div>
+            <div class="srow">
+              <span>Warnungen der Therme</span
+              >${renderSwitch(card, "boiler_notice", "Warnungen der Therme")}
+            </div>
+            <div class="sub">
+              Meldet eine Störung, zu niedrigen Wasserdruck und eine Überhitzung.
+            </div>`
+        : nothing
+    }
   `;
 }
 
@@ -498,7 +514,7 @@ export function renderSettings(card: HeizplanCard, data: CardState): TemplateRes
     ${group(card, data, "abw", "Abwesend", presence(card, s))}
     ${group(card, data, "man", "Manuelle Änderungen", manual(card, s))}
     ${group(card, data, "pre", "Vorheizen bei Heimkehr", preheat(card, s))}
-    ${group(card, data, "win", "Benachrichtigungen", notifications(card, s))}
+    ${group(card, data, "win", "Benachrichtigungen", notifications(card, s, !!data.heat_source))}
     ${group(card, data, "ft", "Feiertage", holidays(card, data))}
     ${group(card, data, "boost", "Boost", boost(card))}
     ${group(card, data, "ord", "Reihenfolge der Räume", order(card, data))}

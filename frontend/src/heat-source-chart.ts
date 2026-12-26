@@ -27,6 +27,8 @@ import {
   chartAxes,
   SERIES,
   smoothPath,
+  STATE_NAMES,
+  stateAt,
   stepValue,
   withUnit,
   writeHidden,
@@ -46,6 +48,9 @@ const PAD = { left: 34, right: 8, top: 8, bottom: 22 };
 /** room for the labels of the outdoor scale */
 const PAD_OUTDOOR = 32;
 const HEIGHT = 190;
+/** the band of the states below the plot, with its gap */
+const BAND = 8;
+const BAND_SPACE = BAND + 4;
 /** px a mouse has to be dragged to select a section */
 const DRAG_MIN = 8;
 
@@ -104,6 +109,46 @@ const styles = css`
     fill: var(--hp-primary);
     fill-opacity: 0.2;
     stroke: var(--hp-primary);
+  }
+  /* Okabe-Ito and a red: told apart without colour vision, named in the key and tip */
+  .s-heating {
+    fill: #e69f00;
+    background: #e69f00;
+  }
+  .s-waiting {
+    fill: #56b4e9;
+    background: #56b4e9;
+  }
+  .s-blocked {
+    fill: #0072b2;
+    background: #0072b2;
+  }
+  .s-silent {
+    fill: #a0a0a0;
+    background: #a0a0a0;
+  }
+  .s-fault {
+    fill: #cc3333;
+    background: #cc3333;
+  }
+  .legend i.hstate {
+    height: 8px;
+    background: linear-gradient(90deg, #e69f00 33%, #56b4e9 33% 66%, #0072b2 66%);
+  }
+  .states {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 12px;
+    padding: 0 6px;
+    color: var(--hp-text-2);
+    font-size: var(--hp-fs-s);
+  }
+  .states i {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    margin-right: 4px;
+    border-radius: 2px;
   }
   .tools {
     display: flex;
@@ -385,7 +430,20 @@ export class HeizplanHeatChart extends LitElement {
     const yLeft = yOn(left);
     const yRight = yOn(right);
     const flame = this.curve.flame && !this.off.has("flame");
-    const names = [...this.shown().map((s) => s.label), ...(flame ? ["Brenner"] : [])];
+    const band = data.states.length > 0 && !this.off.has("state");
+    const height = HEIGHT + (band ? BAND_SPACE : 0);
+    const bandY = PAD.top + plotH + 4;
+    // the states seen in the window, in the order of the key
+    const seen = band
+      ? Object.entries(STATE_NAMES).filter(([id]) =>
+          data.states.some((s) => s.state === id && s.to > from && s.from < to),
+        )
+      : [];
+    const names = [
+      ...this.shown().map((s) => s.label),
+      ...(flame ? ["Brenner"] : []),
+      ...(seen.length ? [`Steuerung (${seen.map(([, n]) => n[2]).join(", ")})`] : []),
+    ];
     // the window moves on while the values are shown
     const at = this.pointed.value;
     const hover = at === null || at < from ? null : Math.min(to, at);
@@ -396,9 +454,9 @@ export class HeizplanHeatChart extends LitElement {
       <div class="plot">
         <svg
           class="csvg"
-          viewBox="0 0 ${W} ${HEIGHT}"
+          viewBox="0 0 ${W} ${height}"
           width=${W}
-          height=${HEIGHT}
+          height=${height}
           role="img"
           aria-label="Verlauf ${hours}${section}: ${names.join(", ") || "alle Linien ausgeblendet"}"
           @pointerdown=${this.down}
@@ -414,13 +472,13 @@ export class HeizplanHeatChart extends LitElement {
           }}
         >
           <clipPath id="plot">
-            <rect x=${PAD.left} y="0" width=${plotW} height=${PAD.top + plotH + 2} />
+            <rect x=${PAD.left} y="0" width=${plotW} height=${height} />
           </clipPath>
           ${view.ticks.map((t) => {
             // the label of a time at the edge stays inside the card
             const label = Math.max(17, Math.min(W - 17, x(t)));
             return svg`<line class="cg" x1=${x(t)} x2=${x(t)} y1=${PAD.top} y2=${PAD.top + plotH} />
-              <text class="cx" x=${label} y=${HEIGHT - 6} text-anchor="middle">${clock(t)}</text>`;
+              <text class="cx" x=${label} y=${height - 6} text-anchor="middle">${clock(t)}</text>`;
           })}
           ${left?.ticks.map(
             (v) =>
@@ -446,6 +504,14 @@ export class HeizplanHeatChart extends LitElement {
                 return svg`<path class="h${s.id}" d=${s.smooth ? smoothPath(points) : pathOf(points)} />`;
               }),
             )}
+            ${
+              band
+                ? data.states.map(
+                    (s) =>
+                      svg`<rect class="hband s-${s.state}" x=${x(s.from)} y=${bandY} width=${x(s.to) - x(s.from)} height=${BAND} />`,
+                  )
+                : nothing
+            }
           </g>
           ${
             this.selection
@@ -455,7 +521,7 @@ export class HeizplanHeatChart extends LitElement {
           ${
             hover === null
               ? nothing
-              : svg`<line class="chover" x1=${x(hover)} x2=${x(hover)} y1=${PAD.top} y2=${PAD.top + plotH} />`
+              : svg`<line class="chover" x1=${x(hover)} x2=${x(hover)} y1=${PAD.top} y2=${band ? bandY + BAND : PAD.top + plotH} />`
           }
         </svg>
         ${hover === null ? nothing : this.renderTip(data, view, hover, x(hover) / W)}
@@ -463,7 +529,15 @@ export class HeizplanHeatChart extends LitElement {
       <div class="legend" role="group" aria-label="Linien ein- und ausblenden">
         ${SERIES.filter((s) => this.curve[s.id]).map((s) => this.renderToggle(s.id, s.label))}
         ${this.curve.flame ? this.renderToggle("flame", "Brenner an") : nothing}
+        ${data.states.length ? this.renderToggle("state", "Steuerung") : nothing}
       </div>
+      ${
+        seen.length
+          ? html`<div class="states">
+              ${seen.map(([id, n]) => html`<span><i class="s-${id}"></i>${n[2]}</span>`)}
+            </div>`
+          : nothing
+      }
     </div>`;
   }
 
@@ -537,6 +611,7 @@ export class HeizplanHeatChart extends LitElement {
         return value === undefined ? nothing : html`<div>${s.label} ${withUnit(value, "°C")}</div>`;
       })}
       ${flame === null ? nothing : html`<div>Brenner ${flame ? "an" : "aus"}</div>`}
+      ${this.off.has("state") ? nothing : html`<div>${stateAt(data, t) ?? nothing}</div>`}
     </div>`;
   }
 }

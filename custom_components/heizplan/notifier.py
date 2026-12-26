@@ -56,7 +56,8 @@ class Notice:
     """One notification; ``data`` only goes to the Mobile App action."""
 
     entity_id: str | None  # thermostat the notice is about (None: the house, the boiler)
-    kind: str  # "window", "door", "outage", "outage_cleared", "heat_source"
+    kind: str  # "window", "door", "outage", "outage_cleared", "heat_source",
+    # "boiler", "boiler_cleared"
     title: str
     message: str
     tag: str
@@ -147,26 +148,31 @@ class Notifier:
     # sending
     # ------------------------------------------------------------------
 
-    async def async_send(self, notice: Notice) -> None:
-        """Send ``notice``."""
-        self.coordinator.history.add(notice.entity_id, "notify", kind=notice.kind)
+    async def async_send(self, notice: Notice, *, again: bool = False) -> bool:
+        """Send ``notice``; False when there are targets and none could be reached.
+        ``again``: noted already when it was tried first."""
+        if not again:
+            self.coordinator.history.add(notice.entity_id, "notify", kind=notice.kind)
         action = self.settings.notify_action
         entities = [e for e in self.settings.notify_entities if self._entity_exists(e)]
+        reached = not action and not self.settings.notify_entities
         if notice.to_action and action and self._action_exists(action):
             delivered = await self._async_call(
                 action.removeprefix("notify."),
                 {"title": notice.title, "message": notice.message, "data": notice.action_data()},
             )
+            reached |= delivered
             if delivered:  # a failed push must not also drop the entity of the same phone
                 entities = self._without_action_device(entities, action)
         if entities:
-            await self._async_call(
+            reached |= await self._async_call(
                 SERVICE_SEND_MESSAGE,
                 {"entity_id": entities, "title": notice.title, "message": notice.message},
             )
         self.check()
+        return reached
 
-    async def async_clear(self, entity_id: str, kind: str, tag: str) -> None:
+    async def async_clear(self, entity_id: str | None, kind: str, tag: str) -> None:
         """Remove a notification from the Mobile App (entities cannot)."""
         notice = Notice(entity_id, f"{kind}_clear", "", CLEAR_NOTIFICATION, tag)
         self.coordinator.history.add(notice.entity_id, "notify_clear", kind=notice.kind)

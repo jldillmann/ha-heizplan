@@ -7,6 +7,22 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 
 ## [Unreleased]
 
+### Neu
+
+- Thermen-Karte: Statistik je Tag („Tage“) mit Brennerstarts, Laufzeit, Gas und Gas je Grad, der Außentemperatur und dem Vergleich der Tage mit und ohne Heizplan.
+- Empfehlung zur Steigung der Heizkurve; „Ansehen“ füllt sie ins Formular ein, gespeichert wird nur von Hand.
+- Warnungen der Therme (Störung, Wasserdruck, Überhitzung) als Benachrichtigung, abschaltbar in den Einstellungen; eine Störung F.xx steht auch in der Karte und der Übersicht.
+- Verlauf der Thermen-Karte: Band mit dem Zustand der Steuerung.
+
+### Geändert
+
+- Thermen-Karte: ein Statusblock oben (was, warum, bis wann; beim Beobachten zuerst, was die Therme wirklich tut). Die Abschnitte darunter lassen sich ein- und ausklappen; „So entsteht der Vorlauf“, „Tage“, „Statistik“ und „Einstellungen der Therme“ sind anfangs zu.
+
+### Behoben
+
+- Thermen-Karte: Die Modulation zeigte am Ende eines Brennerlaufs für Sekunden 100 %.
+- Übersicht: Die Striche der kurzen Leitungen zu den Räumen schließen an die lange Leitung an.
+
 ## [1.5.1] – 2026-12-25
 
 ### Neu

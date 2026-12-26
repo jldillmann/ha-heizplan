@@ -15,13 +15,24 @@ from __future__ import annotations
 from collections import deque
 from collections.abc import Callable
 from dataclasses import asdict, replace
-from datetime import timedelta
+from datetime import datetime, timedelta
 from enum import StrEnum
 from typing import TYPE_CHECKING, Any, Final
 
 from homeassistant.util import dt as dt_util
 
-from .command import Command, Echo, Heard, Inputs, WriterState, command, payload, sent
+from .command import (
+    FAULT_STATES,
+    Command,
+    Echo,
+    Heard,
+    Inputs,
+    WriterState,
+    command,
+    ends_at,
+    payload,
+    sent,
+)
 from .logic import flow_limit
 
 if TYPE_CHECKING:
@@ -84,6 +95,19 @@ class BoilerWriter:
     def offline(self) -> list[str]:
         """Rooms that are not reachable now."""
         return list(self._offline_since)
+
+    @property
+    def until(self) -> datetime | None:
+        """When the present status is over at the latest (to the minute)."""
+        if self.command is None or self._params is None:
+            return None
+        if self._reader.value("state_number") in FAULT_STATES:
+            return None  # the fault lasts, and the time after it has not begun
+        at = ends_at(self.command, self.state, self._params)
+        if at is None:
+            return None
+        over = dt_util.utcnow() + timedelta(seconds=at - self._now() + 30)
+        return over.replace(second=0, microsecond=0)
 
     def start(self, proposal: Proposal | None, params: FlowParams, *, sending: bool) -> None:
         """Begin deciding, afresh; ``sending`` False: only as a dry run."""

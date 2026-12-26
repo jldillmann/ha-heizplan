@@ -192,6 +192,10 @@ def _backup(hass: HomeAssistant, room: str, data: Mapping[str, Any]) -> str:
 MODES = {"off": "aus", "observe": "beobachten"}
 
 
+def _boiler_alert(hass: HomeAssistant, room: str, data: Mapping[str, Any]) -> str:
+    return f"Therme: {data['text']}"
+
+
 def _boiler_param(hass: HomeAssistant, room: str, data: Mapping[str, Any]) -> str:
     param = BOILER_PARAMS[str(data["parameter"])]
     before, value = param.text(data["before"]), data["value"]
@@ -222,6 +226,7 @@ DESCRIBERS: dict[str, Describer] = {
     "backup": _backup,
     "heat_source_mode": _heat_source_mode,
     "boiler_param": _boiler_param,
+    "boiler_alert": _boiler_alert,
 }
 
 

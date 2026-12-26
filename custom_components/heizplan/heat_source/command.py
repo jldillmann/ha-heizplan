@@ -430,6 +430,29 @@ def _due(cmd: Command, state: WriterState, now: float) -> tuple[Command, WriterS
     return replace(cmd, send=True), state
 
 
+def ends_at(cmd: Command, state: WriterState, params: FlowParams) -> float | None:
+    """When a status that only lasts a while is over at the latest (monotonic seconds)."""
+
+    def after(since: float | None, seconds: float) -> float | None:
+        return None if since is None else since + seconds
+
+    if cmd.status is Status.FAULT:
+        return state.fault_until
+    if cmd.why is Why.MIN_BURN:
+        return after(state.run_since, params.min_burn * 60)
+    if cmd.status is not Status.WAITING:
+        return None
+    if state.paused_since is not None:
+        return after(state.paused_since, max(DWELL, _pause(state, params)))
+    # blocked after heating: the rules hold one after the other from the same moment
+    longest = max(DWELL, params.block_min * 60, _pause(state, params))
+    blocked = after(state.phase_since, longest) if state.phase == "block" else None
+    if cmd.why is not Why.COLLECT:
+        return blocked
+    collected = after(state.demand_since, params.collect_time * 60)
+    return max((at for at in (blocked, collected) if at is not None), default=None)
+
+
 def sent(state: WriterState, cmd: Command, now: float) -> WriterState:
     """Remember that ``cmd`` went out (call only after a successful publish)."""
     return replace(state, sent=(cmd.flow, cmd.blocked), sent_at=now)

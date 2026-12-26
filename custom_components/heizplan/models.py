@@ -3,7 +3,7 @@
 Pure Python, no Home Assistant imports. Shared contract between the
 calculation layer (engine), the storage layer (store) and the runtime.
 
-Storage format (``.storage/heizplan``, schema version 1.6)::
+Storage format (``.storage/heizplan``, schema version 1.7)::
 
     {
       "active": true,   # master switch (1.2)

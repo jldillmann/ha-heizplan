@@ -473,6 +473,12 @@ class BoilerValues:
     pressure: float | None = None
     flow_desired: float | None = None
     external_min: float | None = None
+    error: float | None = None  # F.xx; 0: none
+
+    @property
+    def knob(self) -> float | None:
+        """The boiler's knob, when it limits the flow."""
+        return knob_limit(self.flow_desired, self.external_min)
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -485,4 +491,5 @@ class BoilerValues:
             "pressure": self.pressure,
             "flow_desired": self.flow_desired,
             "external_min": self.external_min,
+            "error": self.error,
         }

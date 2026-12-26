@@ -308,6 +308,8 @@ class Settings:
     outage_minutes: int = field(
         default=60, metadata=meta("notifications", bounds=Bounds(15, 1440, 15, "min"))
     )
+    # faults, low water pressure and overheating of the boiler (module "Therme")
+    boiler_notice: bool = field(default=True, metadata=meta("notifications"))
     # holidays
     holidays: bool = field(default=False, metadata=meta("holidays"))
     holiday_calendar: str = field(

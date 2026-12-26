@@ -212,12 +212,12 @@ describe("pipes", () => {
     expect(pipes?.main).toEqual({ supply: "M200 170H422", ret: "M200 270H458" });
     expect(pipes?.rooms).toEqual([
       {
-        bus: { supply: "M422 170V38", ret: "M458 270V66" },
-        branch: { supply: "M422 38H500", ret: "M458 66H500" },
+        bus: { supply: "M422 170V38", ret: "M458 270V66", before: [222, 258] },
+        branch: { supply: "M422 38H500", ret: "M458 66H500", before: [354, 462] },
       },
       {
-        bus: { supply: "M422 170V338", ret: "M458 270V366" },
-        branch: { supply: "M422 338H500", ret: "M458 366H500" },
+        bus: { supply: "M422 170V338", ret: "M458 270V366", before: [222, 258] },
+        branch: { supply: "M422 338H500", ret: "M458 366H500", before: [390, 354] },
       },
     ]);
   });
@@ -229,8 +229,9 @@ describe("pipes", () => {
     expect(pipes?.labels).toBeNull();
     expect(pipes?.main).toEqual({ supply: "M24 140V204", ret: "M38 140V228" });
     expect(pipes?.rooms[1]).toEqual({
-      bus: { supply: "M24 204V314", ret: "M38 228V338" },
-      branch: { supply: "M24 314H56", ret: "M38 338H56" },
+      // the dashes go on from the main pipe through the bus into the branch
+      bus: { supply: "M24 204V314", ret: "M38 228V338", before: [64, 88] },
+      branch: { supply: "M24 314H56", ret: "M38 338H56", before: [174, 198] },
     });
   });
 

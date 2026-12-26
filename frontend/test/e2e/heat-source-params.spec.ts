@@ -5,6 +5,9 @@ const NOW = new Date("2026-12-10T10:30:00+01:00");
 
 async function open(page: Page, scenario = "params"): Promise<void> {
   await page.clock.setFixedTime(NOW);
+  await page.addInitScript(() => {
+    localStorage.setItem("heizplan-heat-sections", '{"device":true}');
+  });
   await page.goto(`/frontend/test/e2e/index.html?s=${scenario}&card=heat-source-card`);
   await expect(card(page).getByText("Verbunden")).toBeVisible();
 }

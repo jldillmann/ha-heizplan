@@ -74,6 +74,7 @@
     "window_outdoor_max",
     "outage_notice",
     "outage_minutes",
+    "boiler_notice",
     "holidays",
     "holiday_calendar",
     "holiday_weekday",
@@ -287,6 +288,7 @@
     "outdoor",
     "gas",
     "boiler_params",
+    "days",
     "control",
     "history"
   ],
@@ -298,6 +300,40 @@
     "minimum",
     "maximum",
     "options"
+  ],
+  "heat_source_days": [
+    "days",
+    "compare",
+    "slope_advice"
+  ],
+  "heat_source_day": [
+    "day",
+    "hours",
+    "mode",
+    "starts",
+    "minutes",
+    "low",
+    "outdoor",
+    "gas",
+    "per_degree"
+  ],
+  "heat_source_compare": [
+    "observe",
+    "active"
+  ],
+  "heat_source_compared": [
+    "days",
+    "starts",
+    "minutes",
+    "low",
+    "outdoor",
+    "per_degree"
+  ],
+  "heat_source_slope_advice": [
+    "slope",
+    "lack",
+    "duty",
+    "days"
   ],
   "heat_source_gas": [
     "available",
@@ -324,7 +360,8 @@
     "modulation",
     "pressure",
     "flow_desired",
-    "external_min"
+    "external_min",
+    "error"
   ],
   "heat_source_proposal": [
     "reason",
@@ -355,7 +392,8 @@
     "adjusted",
     "basis",
     "dry_run",
-    "offline"
+    "offline",
+    "until"
   ],
   "flow_vectors": [
     {

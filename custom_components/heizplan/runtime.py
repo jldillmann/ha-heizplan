@@ -97,6 +97,7 @@ LOGBOOK_EVENTS = frozenset(
         "backup",  # backup file written
         "heat_source_mode",  # mode of the heat source changed
         "boiler_param",  # a user changed a setting of the boiler
+        "boiler_alert",  # fault, low pressure or overheating of the boiler, or its end
     }
 )
 
