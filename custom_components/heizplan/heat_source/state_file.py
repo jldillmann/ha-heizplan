@@ -20,7 +20,9 @@ if TYPE_CHECKING:
 
 _LOGGER = logging.getLogger(__name__)
 
-SAVE_DELAY: Final = 300.0  # s
+# s until a change is saved at the latest: the files are written as a whole, and a crash
+# loses little (the gas is counted again from the boiler's counters)
+SAVE_DELAY: Final = 1800.0
 
 
 class StateFile[T]:
@@ -32,11 +34,8 @@ class StateFile[T]:
         key: str,
         read: Callable[[Mapping[str, Any]], T],
         dump: Callable[[], dict[str, Any]],
-        delay: float = SAVE_DELAY,
     ) -> None:
-        """``read``: stored data to state (raises if damaged); ``dump``: what to store;
-        ``delay``: s until a change is saved at the latest."""
-        self._delay = delay
+        """``read``: stored data to state (raises if damaged); ``dump``: what to store."""
         self._owner = owner
         self._store = HeatSourceStore(owner.hass, key)
         self._read = read
@@ -68,7 +67,7 @@ class StateFile[T]:
         """Save within the delay (not put off by further changes)."""
         if not self._unsaved and not self._leave:
             self._unsaved = True
-            self._store.async_delay_save(self._data, self._delay)
+            self._store.async_delay_save(self._data, SAVE_DELAY)
 
     async def async_save(self) -> None:
         """Save now."""

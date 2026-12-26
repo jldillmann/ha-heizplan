@@ -255,6 +255,13 @@ export class HeizplanGas extends LitElement {
     if (dialog && !dialog.open) dialog.showModal();
   }
 
+  /** Taken off the page the dialog would come back open but not modal. */
+  override disconnectedCallback(): void {
+    super.disconnectedCallback();
+    for (const dialog of [...this.renderRoot.querySelectorAll("dialog")].reverse())
+      dialog.close("false");
+  }
+
   private get dialog(): HTMLDialogElement | null {
     return this.renderRoot.querySelector("dialog.formdialog");
   }

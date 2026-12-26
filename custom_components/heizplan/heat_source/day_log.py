@@ -29,7 +29,6 @@ STEADY_CHANGE: Final = 0.2  # K
 # the flow sent is not the one the curve asks for
 OTHER_FLOW: Final = frozenset({"soft", "lockout"})
 TICK_GAP: Final = timedelta(minutes=5)  # not read for longer: nobody knows what happened
-SAVE_DELAY: Final = 1800.0  # s; little is lost by a crash
 
 
 class DayLog:
@@ -37,7 +36,7 @@ class DayLog:
 
     def __init__(self, owner: ComponentBase, reader: BoilerReader, gas: GasMeter) -> None:
         self._gas = gas
-        self._file = StateFile(owner, DAYS_STORAGE_KEY, DayStats.from_dict, self._dump, SAVE_DELAY)
+        self._file = StateFile(owner, DAYS_STORAGE_KEY, DayStats.from_dict, self._dump)
         self.stats = DayStats()
         self._owner = owner
         # the deciding room, its target and what it lacked, since that is so

@@ -7,6 +7,15 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 
 ## [Unreleased]
 
+### Behoben
+
+- Therme: Kann Heizplan im Modus „Aktiv“ 30 Minuten lang nichts senden (keine Werte der Therme, Raum nicht erreichbar), kommt eine Benachrichtigung mit dem Grund und später eine Entwarnung.
+- Therme: Die Benachrichtigung, dass Heizplan auf „Beobachten“ zurückgegangen ist, wird wiederholt, bis sie ankommt.
+- Statistik je Tag: Zeiten, in denen Heizplan nichts sendet, zählen nicht mehr als „Heizplan“. Kurze Unterbrechungen, etwa durch einen Neustart, ändern die Zuordnung eines Tages nicht.
+- Therme: Nach einem Neuladen im Modus „Aktiv“ gelten verspätete Antworten von ebusd nicht mehr als anderer Regler.
+- Gasverbrauch: Der Stand wird höchstens alle 30 statt alle 5 Minuten gespeichert (schont SD-Karten); Ablesungen weiterhin sofort.
+- Thermen-Karte: Der Dialog für Zählerstände blieb nach dem Verlassen und Wiederkommen offen, ließ sich aber nicht richtig bedienen.
+
 ## [1.6.0] – 2026-12-26
 
 ### Neu

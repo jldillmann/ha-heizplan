@@ -34,6 +34,7 @@ DUTY_LITTLE: Final = 0.3  # share of the time with demand: rooms are warm quickl
 COLD: Final = 10.0  # °C on average: little demand on milder days says nothing
 STEP: Final = 0.1
 STEP_MAX: Final = 0.3
+MOMENT: Final = 0.05  # share of a day
 
 
 @dataclass(slots=True)
@@ -75,8 +76,11 @@ class Day:
 
     @property
     def mode(self) -> str | None:
-        """Who controlled the boiler: ``active``, ``observe``, or None: both that day."""
-        return "active" if self.active == self.ticks else None if self.active else "observe"
+        """Who controlled the boiler (a moment does not count, e.g. a restart): ``active``,
+        ``observe``, or None: both that day."""
+        if self.active <= self.ticks * MOMENT:
+            return "observe"
+        return "active" if self.active >= self.ticks * (1 - MOMENT) else None
 
 
 @dataclass(frozen=True, slots=True)

@@ -97,7 +97,7 @@ Heizplan kann die Therme über [ebusd](https://github.com/john30/ebusd) mitlesen
 
 **Statistik je Tag:** Heizplan zählt je Tag Brennerstarts, Laufzeit, den Anteil kleiner Leistung, die Außentemperatur und, mit Ablesungen des Gaszählers, das Gas (gut ein Jahr lang, auch über Neustarts). „Gas je Grad“ ist das Gas eines Tages geteilt durch die Grad, um die es draußen kälter als 20 °C war; gezählt werden vollständige Tage unter 15 °C. So lassen sich die Tage mit und ohne Heizplan (Modus „Aktiv“) vergleichen. Lagen die Räume an mehreren Tagen trotz langem Heizen unter dem Soll, empfiehlt die Karte eine steilere Heizkurve (bei wenig Bedarf eine flachere); geändert wird nichts von selbst.
 
-**Warnungen der Therme:** Störung, Wasserdruck unter 0,8 bar und Abschalten des Temperaturbegrenzers melden die Benachrichtigungen (Einstellung „Warnungen der Therme“, anfangs an); im Protokoll stehen sie immer.
+**Warnungen der Therme:** Störung, Wasserdruck unter 0,8 bar und Abschalten des Temperaturbegrenzers melden die Benachrichtigungen, ebenso wenn Heizplan im Modus „Aktiv“ seit 30 Minuten nichts senden kann (Einstellung „Warnungen der Therme“, anfangs an); im Protokoll stehen sie immer.
 
 **Entitäten** (am Gerät „Therme“): Gasverbrauch (geschätzt, m³), Gasverbrauch in kWh (geschätzt; m³ × Energiegehalt der Gasrechnung), Gasverbrauch heute (geschätzt, m³), Thermensteuerung, Steuerung (was Heizplan im Modus „Aktiv“ gerade tut bzw. beim Beobachten tun würde, mit Grund), Vorlauf der Steuerung (dessen Vorlauf), Vorlauf-Vorschlag, Vorschlag (Begründung), Brennerstarts 24 h, Brennerlaufzeit (Mittel 24 h), Verbindung zur Therme, Brenner und Heizungspumpe.
 

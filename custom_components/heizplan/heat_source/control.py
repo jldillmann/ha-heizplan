@@ -23,7 +23,7 @@ from homeassistant.config_entries import ConfigSubentry
 from homeassistant.core import CALLBACK_TYPE, Event, EventStateChangedData, callback
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
-from homeassistant.helpers.event import async_track_state_change_event
+from homeassistant.helpers.event import async_track_state_change_event, async_track_time_interval
 from homeassistant.util import dt as dt_util
 
 from ..const import (
@@ -33,12 +33,11 @@ from ..const import (
     ISSUE_HEAT_SOURCE_NO_ECHO,
 )
 from ..issues import set_issue
-from ..notifier import Notice
 from ..runtime import ChangeKind, ComponentBase, outdoor_temperature, service_error
 from . import logic
 from .alerts import BoilerAlerts
 from .boiler_params import BoilerParams
-from .command import Command
+from .command import Command, Status, Why
 from .day_log import DayLog
 from .gas_meter import GasMeter
 from .logic import (
@@ -64,6 +63,7 @@ OUTDOOR_KEPT: Final = timedelta(hours=6)
 # looking for the adapter's device (MQTT discovery may come later): at most this often,
 # once per history sample (every 2 min)
 LINK_ATTEMPTS: Final = 10
+ALERT_INTERVAL: Final = timedelta(minutes=2)
 
 
 SETUP_KEYS: Final = ("adapter", "mqtt_prefix", "circuit")
@@ -209,6 +209,8 @@ class HeatSourceControl(ComponentBase):
                 ChangeKind.DECISIONS | ChangeKind.HEAT | ChangeKind.SETTINGS | ChangeKind.STATE,
             )
         )
+        # also while the reader still waits for MQTT and tells nothing
+        self.track(async_track_time_interval(self.hass, self._check_alerts, ALERT_INTERVAL))
         self._follow_outdoor()
         if self.mode is not HeatSourceMode.OFF:
             self.reader.start()
@@ -297,6 +299,12 @@ class HeatSourceControl(ComponentBase):
                 raise service_error("heat_source_foreign")
             for issue in (ISSUE_HEAT_SOURCE_NO_ECHO, ISSUE_HEAT_SOURCE_FOREIGN):
                 set_issue(self.hass, issue, False)
+        self.alerts.mode_chosen()
+        await self._async_change_mode(mode)
+
+    async def _async_change_mode(self, mode: HeatSourceMode) -> None:
+        if mode is self.mode:
+            return
         entry = self.coordinator.entry
         subentry = entry.subentries.get(self.subentry_id)
         if subentry is not None:
@@ -306,6 +314,7 @@ class HeatSourceControl(ComponentBase):
         self.mode = mode
         self.coordinator.history.add(None, "heat_source_mode", mode=str(mode))
         self.writer.stop()
+        self.alerts.control_ended()
         if mode is HeatSourceMode.OFF:
             self.reader.stop()
             self._notify_timer.cancel()
@@ -322,13 +331,8 @@ class HeatSourceControl(ComponentBase):
         """Writing does not work or another controller sends: back to *observe*."""
         set_issue(self.hass, f"heat_source_{failure}", True)
         title, message = _FAILURE_TEXT[WriteFailure(failure)]
-        notifier = self.coordinator.notifications.notifier
-        self.spawn(
-            notifier.async_send(Notice(None, "heat_source", title, message, "heizplan_therme")),
-            "heizplan heat source notice",
-            background=True,
-        )
-        self.spawn(self.async_set_mode(HeatSourceMode.OBSERVE), "heizplan heat source observe")
+        self.alerts.fell_back(title, message)
+        self.spawn(self._async_change_mode(HeatSourceMode.OBSERVE), "heizplan heat source observe")
 
     # ------------------------------------------------------------------
     # flow parameters
@@ -380,19 +384,31 @@ class HeatSourceControl(ComponentBase):
         if limit_changed:
             self._recompute()
         self.writer.update()  # tells of a new command itself
-        self.alerts.check(dt_util.utcnow())
+        self._check_alerts()
         if at_once:
             self._notify()
         else:
             self._notify_later()
 
     @callback
+    def _check_alerts(self, _now: datetime | None = None) -> None:
+        if self.mode is HeatSourceMode.OFF:
+            return
+        now = dt_util.utcnow()
+        if self.writer.sending:
+            self.alerts.check_control(now, self.writer.command, self.writer.offline)
+        self.alerts.check(now)
+
+    @callback
     def _on_tick(self, now: datetime) -> None:
+        command = self.writer.command
+        # while nothing is sent the boiler follows its knob, not Heizplan
+        silent = command is None or (command.status is Status.SILENT and command.why != Why.FROST)
         self.days.tick(
             now,
-            active=self.mode is HeatSourceMode.ACTIVE,
+            active=self.mode is HeatSourceMode.ACTIVE and not silent,
             proposal=self.proposal,
-            command=self.writer.command,
+            command=command,
             params=self.params,
             outdoor=self._outdoor,
             knob=self.reader.values(now).knob,
