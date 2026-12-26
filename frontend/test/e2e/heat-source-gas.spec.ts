@@ -35,8 +35,8 @@ test("calibrated: volumes, energy, accuracy and the expected meter", async ({ pa
   await expect(gas.getByText("Letzte 7 Tage")).toBeVisible();
   await expect(gas.getByText("Geschätzt, Genauigkeit ± 6 %")).toBeVisible();
   await expect(gas.getByText("Gaszähler müsste jetzt etwa 1.235 m³ zeigen")).toBeVisible();
-  await gas.getByRole("button", { name: "Erklärung: Geschätzter Gasverbrauch" }).click();
-  await expect(gas.getByText("Hängt noch ein anderes Gasgerät")).toBeVisible();
+  await card(page).getByRole("button", { name: "Erklärung: Geschätzter Gasverbrauch" }).click();
+  await expect(card(page).getByText("Hängt noch ein anderes Gasgerät")).toBeVisible();
   await page.setViewportSize({ width: 320, height: 700 });
   expect(await fits(page)).toBe(true);
 });

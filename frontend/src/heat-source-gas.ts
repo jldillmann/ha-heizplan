@@ -8,8 +8,7 @@
 import { css, html, LitElement, nothing, type TemplateResult } from "lit";
 import { live } from "lit/directives/live.js";
 import { errorText, type HeizplanApi } from "./api";
-import { confirmAction, dialogHead, icon, info } from "./components";
-import { INFO } from "./heat-source-data";
+import { confirmAction, dialogHead, icon } from "./components";
 import { cardStyles, formDialogStyles, sectionStyles } from "./styles";
 import { addDays, localStamp, nowHA, pad, parseStamp, toHA } from "./time";
 import type { GasReading, HeatSourceGas } from "./types";
@@ -265,43 +264,42 @@ export class HeizplanGas extends LitElement {
     if (!gas) return nothing;
     const tiles = gasTiles(gas);
     const note = gasNote(gas);
-    return html`<h3>Gasverbrauch ${info("gas", INFO.gas)}</h3>
-      ${note ? html`<div class="sub note">${note}</div>` : nothing}
-      ${
-        tiles.length
-          ? html`<dl class="grid">
-                ${tiles.map(
-                  ([label, m3, kwh]) =>
-                    html`<div>
-                      <dt>${label}</dt>
-                      <dd>${m3}<span class="kwh">${kwh}</span></dd>
-                    </div>`,
-                )}
-              </dl>
-              <div class="sub est">
-                Geschätzt${
-                  gas.accuracy === null
-                    ? nothing
-                    : `, Genauigkeit ± ${decimals(Math.max(1, gas.accuracy), 0)} %`
-                }
-              </div>
-              ${
-                gas.available && gas.meter !== null
-                  ? html`<div class="sub">
-                      Gaszähler müsste jetzt etwa ${meterText(gas)} m³ zeigen
-                    </div>`
-                  : nothing
-              }`
-          : nothing
-      }
-      ${
-        this.admin
-          ? html`<button type="button" class="btn open" aria-haspopup="dialog" @click=${this.open}>
-              Zählerstand eintragen
-            </button>`
-          : nothing
-      }
-      ${this.admin && this.form ? this.renderDialog(gas, this.form) : nothing}`;
+    return html`${note ? html`<div class="sub note">${note}</div>` : nothing}
+    ${
+      tiles.length
+        ? html`<dl class="grid">
+              ${tiles.map(
+                ([label, m3, kwh]) =>
+                  html`<div>
+                    <dt>${label}</dt>
+                    <dd>${m3}<span class="kwh">${kwh}</span></dd>
+                  </div>`,
+              )}
+            </dl>
+            <div class="sub est">
+              Geschätzt${
+                gas.accuracy === null
+                  ? nothing
+                  : `, Genauigkeit ± ${decimals(Math.max(1, gas.accuracy), 0)} %`
+              }
+            </div>
+            ${
+              gas.available && gas.meter !== null
+                ? html`<div class="sub">
+                    Gaszähler müsste jetzt etwa ${meterText(gas)} m³ zeigen
+                  </div>`
+                : nothing
+            }`
+        : nothing
+    }
+    ${
+      this.admin
+        ? html`<button type="button" class="btn open" aria-haspopup="dialog" @click=${this.open}>
+            Zählerstand eintragen
+          </button>`
+        : nothing
+    }
+    ${this.admin && this.form ? this.renderDialog(gas, this.form) : nothing}`;
   }
 
   private readonly open = (): void => {

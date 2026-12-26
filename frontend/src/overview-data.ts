@@ -159,6 +159,8 @@ export interface Rect {
 export interface Pipe {
   supply: string;
   ret: string;
+  /** px of the pipes before this one on the way from the boiler: [supply, return] */
+  before?: [number, number];
 }
 
 export interface Pipes {
@@ -176,17 +178,25 @@ export interface Pipes {
   labels: { x: number; supplyY: number; returnY: number } | null;
 }
 
-/** Bus and branch to a room, from where the pipes of the boiler meet the bus. */
+/** Bus and branch to a room, from where the pipes of the boiler (`main` px long) meet the bus. */
 const busTo =
-  (from: { supplyX: number; supplyY: number; returnX: number; returnY: number }) =>
+  (
+    from: { supplyX: number; supplyY: number; returnX: number; returnY: number },
+    main: [number, number],
+  ) =>
   (room: Rect, supplyY: number, returnY: number): Pipes["rooms"][number] => ({
     bus: {
       supply: `M${from.supplyX} ${from.supplyY}V${supplyY}`,
       ret: `M${from.returnX} ${from.returnY}V${returnY}`,
+      before: main,
     },
     branch: {
       supply: `M${from.supplyX} ${supplyY}H${room.left}`,
       ret: `M${from.returnX} ${returnY}H${room.left}`,
+      before: [
+        main[0] + Math.abs(supplyY - from.supplyY),
+        main[1] + Math.abs(returnY - from.returnY),
+      ],
     },
   });
 
@@ -201,7 +211,10 @@ export function pipeGeometry(boiler: Rect, rooms: readonly Rect[]): Pipes | null
     const [supplyX, returnX] = [boiler.left + 14, boiler.left + 28];
     const supplyY = at(first, 0.38);
     const returnY = at(first, 0.62);
-    const pipesTo = busTo({ supplyX, supplyY, returnX, returnY });
+    const pipesTo = busTo({ supplyX, supplyY, returnX, returnY }, [
+      supplyY - bottom,
+      returnY - bottom,
+    ]);
     return {
       stacked,
       main: {
@@ -219,7 +232,7 @@ export function pipeGeometry(boiler: Rect, rooms: readonly Rect[]): Pipes | null
   const returnX = Math.round(start + gap * 0.86);
   const supplyY = Math.round(boiler.top + boiler.height * 0.35);
   const returnY = Math.round(boiler.top + boiler.height - 30);
-  const pipesTo = busTo({ supplyX, supplyY, returnX, returnY });
+  const pipesTo = busTo({ supplyX, supplyY, returnX, returnY }, [supplyX - start, returnX - start]);
   return {
     stacked,
     main: {

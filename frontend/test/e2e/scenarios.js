@@ -260,6 +260,44 @@ function boilerParamsFixture() {
     },
   ];
 }
+/** `DayLog.as_dict`: 30 days until today; Heizplan controls since eight days. */
+function daysFixture({ gas = true, advice = true } = {}) {
+  const today = Date.parse("2026-12-10T12:00:00Z");
+  const days = Array.from({ length: 30 }, (_, i) => {
+    const age = 29 - i;
+    const active = age < 8;
+    const outdoor = Math.round((5 + 4 * Math.sin(i / 3) + (i === 4 ? 9 : 0)) * 10) / 10;
+    const hours = age === 0 ? 10.5 : age === 12 ? 14 : 24;
+    const m3 = Math.round((20 - outdoor) * (active ? 0.36 : 0.41) * (hours / 24) * 100) / 100;
+    return {
+      day: new Date(today - age * 86400000).toISOString().slice(0, 10),
+      hours,
+      mode: age === 8 ? null : active ? "active" : "observe",
+      starts: active ? 14 + (i % 4) : 34 + ((i * 7) % 11),
+      minutes: active ? 11.5 + (i % 3) : 4 + (i % 3) / 2,
+      low: active ? 78 : 41,
+      outdoor,
+      gas: gas ? m3 : null,
+      per_degree:
+        gas && age > 0 && hours >= 20 && outdoor < 15
+          ? Math.round((m3 / (20 - outdoor)) * 1000) / 1000
+          : null,
+    };
+  });
+  const side = (n, starts, minutes, low, per_degree) => ({
+    days: n,
+    starts,
+    minutes,
+    low,
+    outdoor: 4.8,
+    per_degree: gas ? per_degree : null,
+  });
+  return {
+    days,
+    compare: { observe: side(20, 38.9, 4.5, 41, 0.412), active: side(7, 15.6, 12.4, 78, 0.361) },
+    slope_advice: advice ? { slope: 1.3, lack: 0.7, duty: 0.82, days: 4 } : null,
+  };
+}
 export function scenario(s, hass, STATE) {
   switch (s) {
     case "params":
@@ -379,6 +417,48 @@ export function scenario(s, hass, STATE) {
         };
         hass.states["sensor.therme_vorlauf_steuerung"].state = "unknown";
       }
+      break;
+    }
+    case "days":
+    case "days-observe":
+    case "days-new":
+    case "days-nogas":
+    case "days-user":
+    case "days-error": {
+      // the current backend: statistics per day, `until` and the fault code
+      const observe = s === "days-observe";
+      scenario(observe ? "heat-source-dry" : "heat-source-active", hass, STATE);
+      const source = STATE.heat_source;
+      const nogas = s === "days-nogas";
+      STATE.heat_source = {
+        ...source,
+        values: { ...source.values, error: s === "days-error" ? 28 : 0 },
+        gas: gasFixture(
+          nogas
+            ? {
+                meter: null,
+                accuracy: null,
+                today: null,
+                yesterday: null,
+                week: null,
+                readings: [],
+              }
+            : {},
+        ),
+        boiler_params: boilerParamsFixture(),
+        control: {
+          ...source.control,
+          ...(observe
+            ? { status: "waiting", why: "run_pause", flow: null }
+            : { status: "waiting", why: "run_pause", flow: null, blocked: true, adjusted: null }),
+          until: "2026-12-10T13:20:00+00:00",
+        },
+        days:
+          s === "days-new"
+            ? { days: [], compare: { observe: null, active: null }, slope_advice: null }
+            : daysFixture({ gas: !nogas }),
+      };
+      if (s === "days-user") hass.user = { is_admin: false };
       break;
     }
     case "heat-source-old": {

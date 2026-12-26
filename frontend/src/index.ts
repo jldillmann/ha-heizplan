@@ -11,6 +11,7 @@ import { HeizplanHeatSourceCard } from "./heat-source-card";
 import { HeizplanGas } from "./heat-source-gas";
 import { HeizplanBoilerParams } from "./heat-source-params";
 import { HeizplanOverviewCard } from "./overview-card";
+import { HeizplanDays } from "./heat-source-days";
 import { registerElements, warnOtherVersion } from "./register";
 import { STRATEGY_ELEMENT, STRATEGY_TYPE } from "./strategy";
 import { HeizplanDashboardStrategy } from "./strategy-element";
@@ -35,6 +36,7 @@ if (!window.__heizplanRegistered) {
       ["heizplan-heat-chart", HeizplanHeatChart],
       ["heizplan-flow-form", HeizplanFlowForm],
       ["heizplan-gas", HeizplanGas],
+      ["heizplan-days", HeizplanDays],
       ["heizplan-boiler-params", HeizplanBoilerParams],
       ["heizplan-flow-preview", HeizplanFlowPreview],
     ],

@@ -157,6 +157,7 @@ const styles = css`
   }
   .pipes path {
     stroke: var(--hp-off);
+    stroke-dashoffset: var(--o, 0px);
   }
   .pipes path.supply {
     stroke: var(--hp-supply);
@@ -430,9 +431,13 @@ const styles = css`
   :host([offscreen]) * {
     animation-play-state: paused !important;
   }
+  /* --o: the length of the pipe before this one, so that its dashes continue */
   @keyframes flow {
+    from {
+      stroke-dashoffset: var(--o, 0px);
+    }
     to {
-      stroke-dashoffset: -28;
+      stroke-dashoffset: calc(var(--o, 0px) - 28px);
     }
   }
   @keyframes flicker {
@@ -783,8 +788,9 @@ export class HeizplanOverviewCard extends LitElement {
     const any = heating.includes(true);
     const draw = (pipe: Pipe, lit: boolean, flows: boolean, cls: string): unknown => {
       const state = `${flows ? "flows" : ""} ${cls}`;
-      return svg`<path class="${lit ? "supply" : ""} ${state}" d=${pipe.supply} />
-        <path class="ret ${lit ? "return" : ""} ${state}" d=${pipe.ret} />`;
+      const [supply, ret] = pipe.before ?? [0, 0];
+      return svg`<path class="${lit ? "supply" : ""} ${state}" style="--o:${supply}px" d=${pipe.supply} />
+        <path class="ret ${lit ? "return" : ""} ${state}" style="--o:${ret}px" d=${pipe.ret} />`;
     };
     // the grey branches first: the warm ones share the bus and lie on top
     const order = heating.map((_, i) => i).sort((a, b) => Number(heating[a]) - Number(heating[b]));

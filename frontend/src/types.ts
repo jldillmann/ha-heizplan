@@ -90,6 +90,8 @@ export interface Settings {
   boost_temperature: number;
   backup: boolean;
   backup_target: string;
+  /** warnings about the boiler; missing from an older backend */
+  boiler_notice: boolean;
 }
 
 /* ---------- runtime.py / websocket.py ---------- */
@@ -196,6 +198,8 @@ export interface HeatSourceValues {
   pressure: number | null;
   flow_desired: number | null;
   external_min: number | null;
+  /** fault code F.xx (0: none); missing from an older backend */
+  error?: number | null;
 }
 
 /** device parameters and counters, read hourly; each may be missing */
@@ -277,6 +281,58 @@ export interface HeatSourceControl {
   dry_run?: boolean;
   /** rooms (climate entity ids) whose thermostat is offline; missing from a 1.3.0 backend */
   offline?: string[];
+  /** ISO time at which a status that only lasts a while is over at the latest */
+  until?: string | null;
+}
+
+/** one local day of `DayStats.summary` */
+export interface HeatSourceDay {
+  day: string;
+  /** hours the boiler was read; below 20 the day is incomplete */
+  hours: number;
+  /** who controlled; null: both */
+  mode: "observe" | "active" | null;
+  starts: number;
+  /** mean length of the runs */
+  minutes: number | null;
+  /** % of the burner time with small power */
+  low: number | null;
+  outdoor: number | null;
+  /** m³ */
+  gas: number | null;
+  /** m³ per degree day (complete days below 15 °C) */
+  per_degree: number | null;
+}
+
+/** means of the complete days of one mode */
+export interface HeatSourceCompared {
+  days: number;
+  starts: number;
+  minutes: number | null;
+  low: number | null;
+  outdoor: number | null;
+  per_degree: number | null;
+}
+
+export interface HeatSourceCompare {
+  observe: HeatSourceCompared | null;
+  active: HeatSourceCompared | null;
+}
+
+/** a better slope of the heating curve (`SlopeAdvice`) */
+export interface HeatSourceSlopeAdvice {
+  slope: number;
+  /** K the rooms lacked on average */
+  lack: number;
+  /** share of the time with demand */
+  duty: number;
+  days: number;
+}
+
+export interface HeatSourceDays {
+  days: HeatSourceDay[];
+  compare: HeatSourceCompare;
+  slope_advice: HeatSourceSlopeAdvice | null;
 }
 
 /** `SetMode` of another controller on the bus */
@@ -395,6 +451,8 @@ export interface HeatSource {
   gas?: HeatSourceGas | null;
   /** missing with an older integration */
   boiler_params?: BoilerParamState[];
+  /** missing with an older integration */
+  days?: HeatSourceDays | null;
   /** null outside the mode active */
   control: HeatSourceControl | null;
   /** @deprecated always empty, sent for cached 1.2.x cards until 1.4; unused */
@@ -543,6 +601,7 @@ export const SETTINGS_KEYS = [
   "boost_temperature",
   "backup",
   "backup_target",
+  "boiler_notice",
 ] as const satisfies readonly (keyof Settings)[];
 
 export const ROOM_PLAN_KEYS = [
@@ -626,6 +685,7 @@ export const HEAT_SOURCE_KEYS = [
   "outdoor",
   "gas",
   "boiler_params",
+  "days",
   "control",
   "history",
 ] as const satisfies readonly (keyof HeatSource)[];
@@ -639,6 +699,7 @@ export const HEAT_SOURCE_VALUES_KEYS = [
   "pressure",
   "flow_desired",
   "external_min",
+  "error",
 ] as const satisfies readonly (keyof HeatSourceValues)[];
 export const HEAT_SOURCE_PROPOSAL_KEYS = [
   "reason",
@@ -670,7 +731,42 @@ export const HEAT_SOURCE_CONTROL_KEYS = [
   "basis",
   "dry_run",
   "offline",
+  "until",
 ] as const satisfies readonly (keyof HeatSourceControl)[];
+export const HEAT_SOURCE_DAYS_KEYS = [
+  "days",
+  "compare",
+  "slope_advice",
+] as const satisfies readonly (keyof HeatSourceDays)[];
+export const HEAT_SOURCE_DAY_KEYS = [
+  "day",
+  "hours",
+  "mode",
+  "starts",
+  "minutes",
+  "low",
+  "outdoor",
+  "gas",
+  "per_degree",
+] as const satisfies readonly (keyof HeatSourceDay)[];
+export const HEAT_SOURCE_COMPARE_KEYS = [
+  "observe",
+  "active",
+] as const satisfies readonly (keyof HeatSourceCompare)[];
+export const HEAT_SOURCE_COMPARED_KEYS = [
+  "days",
+  "starts",
+  "minutes",
+  "low",
+  "outdoor",
+  "per_degree",
+] as const satisfies readonly (keyof HeatSourceCompared)[];
+export const HEAT_SOURCE_SLOPE_ADVICE_KEYS = [
+  "slope",
+  "lack",
+  "duty",
+  "days",
+] as const satisfies readonly (keyof HeatSourceSlopeAdvice)[];
 export const HEAT_SOURCE_FOREIGN_KEYS = [
   "at",
   "flow",
@@ -790,6 +886,14 @@ export const KEY_CHECKS: Record<string, true> = {
   heat_source_proposal: true satisfies Exact<HeatSourceProposal, typeof HEAT_SOURCE_PROPOSAL_KEYS>,
   heat_source_parts: true satisfies Exact<HeatSourceFlowParts, typeof HEAT_SOURCE_PARTS_KEYS>,
   heat_source_control: true satisfies Exact<HeatSourceControl, typeof HEAT_SOURCE_CONTROL_KEYS>,
+  heat_source_days: true satisfies Exact<HeatSourceDays, typeof HEAT_SOURCE_DAYS_KEYS>,
+  heat_source_day: true satisfies Exact<HeatSourceDay, typeof HEAT_SOURCE_DAY_KEYS>,
+  heat_source_compare: true satisfies Exact<HeatSourceCompare, typeof HEAT_SOURCE_COMPARE_KEYS>,
+  heat_source_compared: true satisfies Exact<HeatSourceCompared, typeof HEAT_SOURCE_COMPARED_KEYS>,
+  heat_source_slope_advice: true satisfies Exact<
+    HeatSourceSlopeAdvice,
+    typeof HEAT_SOURCE_SLOPE_ADVICE_KEYS
+  >,
   heat_source_foreign: true satisfies Exact<HeatSourceForeign, typeof HEAT_SOURCE_FOREIGN_KEYS>,
   heat_source_boiler_param: true satisfies Exact<
     BoilerParamState,

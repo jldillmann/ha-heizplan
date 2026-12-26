@@ -150,6 +150,7 @@ export const STATE = {
     holiday_weekday: 6,
     boost_minutes: 30,
     boost_temperature: 24,
+    boiler_notice: true,
     backup: false,
     backup_target: "",
   },
@@ -221,6 +222,15 @@ function boilerHistory(ids, start, end) {
       // falls slowly, as before noon on a winter day
       aussentemperatur: (4.6 + Math.floor((end - t) / 3600000) * 0.3).toFixed(1),
       brenner: flame ? "on" : "off",
+      steuerung: block
+        ? "blocked"
+        : t < end - 3 * 3600000
+          ? "silent"
+          : flame
+            ? "heating"
+            : "waiting",
+      // switched to active two hours ago
+      thermensteuerung: t < end - 2 * 3600000 ? "observe" : "active",
     };
   };
   const result = Object.fromEntries(ids.map((id) => [id, []]));

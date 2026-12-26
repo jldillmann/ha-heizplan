@@ -183,3 +183,21 @@ test("the dashes of the pipes move by whole periods", async ({ page }) => {
     expect(28 % period).toBe(0);
   }
 });
+
+test("the dashes of the short pipes go on from the long one", async ({ page }) => {
+  await open(page, "overview");
+  const offsets = (kind: string): Promise<number[]> =>
+    page
+      .locator(`heizplan-overview-card path.${kind}:not(.ret)`)
+      .evaluateAll((paths) =>
+        paths.map((p) => Number.parseFloat((p as SVGElement).style.getPropertyValue("--o"))),
+      );
+  await expect(page.locator("heizplan-overview-card path.branch").first()).toBeAttached();
+  const lengths = await page
+    .locator("heizplan-overview-card path.bus:not(.ret)")
+    .evaluateAll((paths) => paths.map((p) => (p as SVGPathElement).getTotalLength()));
+  const [bus, branch] = [await offsets("bus"), await offsets("branch")];
+  branch.forEach((o, i) => {
+    expect(o).toBeCloseTo((bus[i] ?? 0) + (lengths[i] ?? 0), 0);
+  });
+});
