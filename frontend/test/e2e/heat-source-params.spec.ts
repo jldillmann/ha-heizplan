@@ -227,12 +227,6 @@ test("without administrator rights: no button", async ({ page }) => {
   await expect(opener(page)).toHaveCount(0);
 });
 
-test("an older backend: no button", async ({ page }) => {
-  await open(page, "heat-source");
-  await expect(card(page).getByText("Nur gelesen")).toBeVisible();
-  await expect(opener(page)).toHaveCount(0);
-});
-
 for (const font of ["", "DejaVu Sans"]) {
   test(`fits 320 px ${font}`, async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 640 });

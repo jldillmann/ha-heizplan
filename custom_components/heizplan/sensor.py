@@ -34,8 +34,7 @@ from .entity import (
 from .heat_source.command import Status
 from .heat_source.control import HeatSourceControl
 from .heat_source.gas_meter import GasMeter
-from .heat_source.logic import HeatSourceMode, Reason
-from .heat_source.reader import BoilerReader
+from .heat_source.logic import Reason
 from .room_watch import as_attributes
 from .runtime import ChangeKind, target_value
 
@@ -68,13 +67,8 @@ def _heat_source_sensors(
     entry: HeizplanConfigEntry, control: HeatSourceControl
 ) -> list[HeatSourceEntity]:
     return [
-        FlowProposalSensor(entry, control, "flow_proposal"),
         ProposalReasonSensor(entry, control, "proposal_reason"),
         ControlSensor(entry, control, "heat_source_control"),
-        ControlFlowSensor(entry, control, "control_flow"),
-        OutdoorSensor(entry, control, "outdoor_temperature"),
-        BurnerStartsSensor(entry, control, "burner_starts"),
-        BurnerRunTimeSensor(entry, control, "burner_run_time"),
         GasTotalSensor(entry, control, GasMeter.total, "gas_total"),
         GasEnergySensor(entry, control, GasMeter.total_kwh, "gas_energy"),
         GasSensor(entry, control, GasMeter.today, "gas_today"),
@@ -284,19 +278,6 @@ class RoomHeatDemandSensor(_RoomSensor):
         self._attr_extra_state_attributes = attributes
 
 
-class FlowProposalSensor(HeatSourceEntity, SensorEntity):
-    """Flow temperature Heizplan proposes (unknown while heating should be blocked)."""
-
-    _attr_device_class = SensorDeviceClass.TEMPERATURE
-    _attr_state_class = SensorStateClass.MEASUREMENT
-    _attr_native_unit_of_measurement = UnitOfTemperature.CELSIUS
-    _attr_suggested_display_precision = 1
-
-    def _update_from_coordinator(self) -> None:
-        proposal = self.control.proposal
-        self._attr_native_value = proposal.flow if proposal else None
-
-
 class ProposalReasonSensor(HeatSourceEntity, SensorEntity):
     """Why the proposal is what it is; unknown in mode off."""
 
@@ -334,56 +315,6 @@ class ControlSensor(HeatSourceEntity, SensorEntity):
             if cmd
             else {}
         )
-
-
-class ControlFlowSensor(HeatSourceEntity, SensorEntity):
-    """The flow the control sends (*observe*: would send); unknown while it blocks or is
-    silent."""
-
-    _attr_device_class = SensorDeviceClass.TEMPERATURE
-    _attr_native_unit_of_measurement = UnitOfTemperature.CELSIUS
-    _attr_state_class = SensorStateClass.MEASUREMENT
-
-    def _update_from_coordinator(self) -> None:
-        cmd = self.control.writer.command
-        self._attr_native_value = cmd.flow if cmd else None
-
-
-class OutdoorSensor(HeatSourceEntity, SensorEntity):
-    """The outdoor temperature the heating curve uses; unknown without one."""
-
-    _attr_device_class = SensorDeviceClass.TEMPERATURE
-    _attr_native_unit_of_measurement = UnitOfTemperature.CELSIUS
-    _attr_state_class = SensorStateClass.MEASUREMENT
-    _attr_suggested_display_precision = 1
-
-    def _update_from_coordinator(self) -> None:
-        self._attr_native_value = self.control.outdoor
-
-
-class BurnerStartsSensor(HeatSourceEntity, SensorEntity):
-    """Burner starts within the last 24 hours (of the time observed)."""
-
-    _attr_state_class = SensorStateClass.MEASUREMENT
-    _attr_entity_category = EntityCategory.DIAGNOSTIC
-
-    def _update_from_coordinator(self) -> None:
-        self._attr_available = self.control.reader.connected()
-        self._attr_native_value = self.control.reader.stats().starts
-
-
-class BurnerRunTimeSensor(HeatSourceEntity, SensorEntity):
-    """Mean burner run time within the last 24 hours."""
-
-    _attr_device_class = SensorDeviceClass.DURATION
-    _attr_state_class = SensorStateClass.MEASUREMENT
-    _attr_native_unit_of_measurement = UnitOfTime.MINUTES
-    _attr_suggested_display_precision = 1
-    _attr_entity_category = EntityCategory.DIAGNOSTIC
-
-    def _update_from_coordinator(self) -> None:
-        self._attr_available = self.control.reader.connected()
-        self._attr_native_value = self.control.reader.stats().average_minutes
 
 
 class GasSensor(HeatSourceEntity, SensorEntity):
@@ -430,33 +361,35 @@ class BoilerSensorSpec:
     """A value of the boiler shown as its own sensor (on the device "Therme")."""
 
     key: str  # translation key
-    value: Callable[[BoilerReader], Any]
+    value: Callable[[HeatSourceControl], Any]
     device_class: SensorDeviceClass | None = None
     unit: str | None = None
     state_class: SensorStateClass | None = SensorStateClass.MEASUREMENT
     precision: int | None = None
     diagnostic: bool = False
+    read: bool = True  # from the boiler: unavailable without connection
 
 
-def _spread(reader: BoilerReader) -> float | None:
-    values = reader.values()
+def _spread(control: HeatSourceControl) -> float | None:
+    values = control.reader.values()
     if values.flow is None or values.return_ is None:
         return None
     return round(values.flow - values.return_, 2)
 
 
-def _foreign_flow(reader: BoilerReader) -> float | None:
-    seen = reader.foreign()
+def _foreign_flow(control: HeatSourceControl) -> float | None:
+    seen = control.reader.foreign()
     return seen.flow if seen is not None else None
 
 
 def _temperature(
     key: str,
-    value: Callable[[BoilerReader], Any],
+    value: Callable[[HeatSourceControl], Any],
     *,
     diagnostic: bool = False,
     measured: bool = True,
-    precision: int = 1,
+    precision: int | None = 1,
+    read: bool = True,
 ) -> BoilerSensorSpec:
     return BoilerSensorSpec(
         key,
@@ -466,12 +399,33 @@ def _temperature(
         SensorStateClass.MEASUREMENT if measured else None,
         precision,
         diagnostic,
+        read,
     )
 
 
 BOILER_SENSORS: tuple[BoilerSensorSpec, ...] = (
-    _temperature("boiler_flow", lambda r: r.values().flow),
-    _temperature("boiler_return", lambda r: r.values().return_),
+    # what Heizplan proposes (unknown while heating should be blocked), sends (observe: would
+    # send) and the outdoor temperature the heating curve uses
+    _temperature("flow_proposal", lambda c: c.proposal and c.proposal.flow, read=False),
+    _temperature(
+        "control_flow",
+        lambda c: c.writer.command and c.writer.command.flow,
+        precision=None,
+        read=False,
+    ),
+    _temperature("outdoor_temperature", lambda c: c.outdoor, read=False),
+    # within the last 24 hours (of the time observed)
+    BoilerSensorSpec("burner_starts", lambda c: c.reader.stats().starts, diagnostic=True),
+    BoilerSensorSpec(
+        "burner_run_time",
+        lambda c: c.reader.stats().average_minutes,
+        SensorDeviceClass.DURATION,
+        UnitOfTime.MINUTES,
+        precision=1,
+        diagnostic=True,
+    ),
+    _temperature("boiler_flow", lambda c: c.reader.values().flow),
+    _temperature("boiler_return", lambda c: c.reader.values().return_),
     BoilerSensorSpec(
         "boiler_spread",
         _spread,
@@ -480,23 +434,23 @@ BOILER_SENSORS: tuple[BoilerSensorSpec, ...] = (
         precision=1,
     ),
     BoilerSensorSpec(
-        "boiler_modulation", lambda r: r.values().modulation, None, PERCENTAGE, precision=0
+        "boiler_modulation", lambda c: c.reader.values().modulation, None, PERCENTAGE, precision=0
     ),
     BoilerSensorSpec(
         "boiler_pressure",
-        lambda r: r.values().pressure,
+        lambda c: c.reader.values().pressure,
         SensorDeviceClass.PRESSURE,
         UnitOfPressure.BAR,
         precision=2,
     ),
-    _temperature("boiler_flow_desired", lambda r: r.values().flow_desired, diagnostic=True),
+    _temperature("boiler_flow_desired", lambda c: c.reader.values().flow_desired, diagnostic=True),
     _temperature("controller_flow", _foreign_flow, diagnostic=True),
     BoilerSensorSpec(
-        "boiler_state", lambda r: r.values().state_number, state_class=None, diagnostic=True
+        "boiler_state", lambda c: c.reader.values().state_number, state_class=None, diagnostic=True
     ),
     BoilerSensorSpec(
         "boiler_partload",
-        lambda r: r.device().get("partload_kw"),
+        lambda c: c.reader.device().get("partload_kw"),
         SensorDeviceClass.POWER,
         UnitOfPower.KILO_WATT,
         state_class=None,
@@ -505,7 +459,7 @@ BOILER_SENSORS: tuple[BoilerSensorSpec, ...] = (
     ),
     BoilerSensorSpec(
         "boiler_block_time",
-        lambda r: r.device().get("block_time"),
+        lambda c: c.reader.device().get("block_time"),
         SensorDeviceClass.DURATION,
         UnitOfTime.MINUTES,
         state_class=None,
@@ -513,14 +467,14 @@ BOILER_SENSORS: tuple[BoilerSensorSpec, ...] = (
     ),
     _temperature(
         "boiler_flow_max",
-        lambda r: r.device().get("flowset_max"),
+        lambda c: c.reader.device().get("flowset_max"),
         diagnostic=True,
         measured=False,
         precision=0,
     ),
     BoilerSensorSpec(
         "boiler_burner_hours",
-        lambda r: r.device().get("burner_hours"),
+        lambda c: c.reader.device().get("burner_hours"),
         SensorDeviceClass.DURATION,
         UnitOfTime.HOURS,
         SensorStateClass.TOTAL_INCREASING,
@@ -529,7 +483,7 @@ BOILER_SENSORS: tuple[BoilerSensorSpec, ...] = (
     ),
     BoilerSensorSpec(
         "boiler_starts_total",
-        lambda r: r.device().get("starts_total"),
+        lambda c: c.reader.device().get("starts_total"),
         state_class=SensorStateClass.TOTAL_INCREASING,
         diagnostic=True,
     ),
@@ -537,7 +491,7 @@ BOILER_SENSORS: tuple[BoilerSensorSpec, ...] = (
 
 
 class BoilerSensor(HeatSourceEntity, SensorEntity):
-    """One value read from the boiler; unknown while not read, unavailable in mode off."""
+    """One value of the boiler or its control (see :data:`BOILER_SENSORS`)."""
 
     def __init__(
         self, entry: HeizplanConfigEntry, control: HeatSourceControl, spec: BoilerSensorSpec
@@ -552,8 +506,7 @@ class BoilerSensor(HeatSourceEntity, SensorEntity):
             self._attr_entity_category = EntityCategory.DIAGNOSTIC
 
     def _update_from_coordinator(self) -> None:
-        reader = self.control.reader
         # unavailable without connection (device values would otherwise stay forever);
         # unknown means "not read yet"
-        self._attr_available = self.control.mode is not HeatSourceMode.OFF and reader.connected()
-        self._attr_native_value = self._spec.value(reader)
+        self._attr_available = not self._spec.read or self.control.reader.connected()
+        self._attr_native_value = self._spec.value(self.control)

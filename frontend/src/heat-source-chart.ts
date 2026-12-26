@@ -42,7 +42,7 @@ import {
 } from "./heat-source-data";
 import { PlotHover, tipSide, tipStyles } from "./plot-hover";
 import { cardStyles } from "./styles";
-import { pad, toHA } from "./time";
+import { hhmm, toHA } from "./time";
 
 const PAD = { left: 34, right: 8, top: 8, bottom: 22 };
 /** room for the labels of the outdoor scale */
@@ -617,10 +617,7 @@ export class HeizplanHeatChart extends LitElement {
 }
 
 /** "HH:MM" in the Home Assistant time zone. */
-function clock(t: number): string {
-  const d = toHA(t);
-  return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
+const clock = (t: number): string => hhmm(toHA(t));
 
 /** The pointer stays with the chart when it leaves it or the line under it goes. */
 function capture(e: PointerEvent): void {

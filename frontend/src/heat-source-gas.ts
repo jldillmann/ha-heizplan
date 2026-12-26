@@ -9,14 +9,15 @@ import { css, html, LitElement, nothing, type TemplateResult } from "lit";
 import { live } from "lit/directives/live.js";
 import { errorText, type HeizplanApi } from "./api";
 import { confirmAction, dialogHead, icon } from "./components";
+import { decimals } from "./format";
 import { cardStyles, formDialogStyles, sectionStyles } from "./styles";
-import { addDays, localStamp, nowHA, pad, parseStamp, toHA } from "./time";
+import { addDays, dShort, hhmm, localStamp, nowHA, parseStamp, toHA } from "./time";
 import type { GasReading, HeatSourceGas } from "./types";
 
 /** how far back a reading can be entered (`gas.LOG_KEPT`) */
 export const DAYS_BACK = 14;
 /** `gas.ENERGY_MIN` / `ENERGY_MAX` */
-const ENERGY = [7, 13] as const;
+export const ENERGY = [7, 13] as const;
 const METER_MAX = 9_999_999;
 const SHOWN = 5;
 
@@ -61,13 +62,10 @@ export function timeError(at: string, now: Date): string | null {
   return time < addDays(now, -DAYS_BACK) ? `Möglich sind nur die letzten ${DAYS_BACK} Tage.` : null;
 }
 
-const decimals = (value: number, min: number, max = min): string =>
-  value.toLocaleString("de-DE", { minimumFractionDigits: min, maximumFractionDigits: max });
-
 /** "10.12.2026, 08:00" in the Home Assistant zone. */
 export function readingTime(iso: string): string {
   const d = toHA(iso);
-  return `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear()}, ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  return `${dShort(d)}${d.getFullYear()}, ${hhmm(d)}`;
 }
 
 /** [label, m³, kWh] per period; empty until calibrated. */
@@ -81,7 +79,7 @@ export function gasTiles(gas: HeatSourceGas): (readonly [string, string, string]
   return periods.flatMap(([label, m3]) =>
     m3 === null
       ? []
-      : [[label, `${decimals(m3, 1)} m³`, `${decimals(m3 * gas.energy, 0)} kWh`] as const],
+      : [[label, `${decimals(m3, 1, 1)} m³`, `${decimals(m3 * gas.energy, 0)} kWh`] as const],
   );
 }
 
@@ -98,7 +96,8 @@ export function gasNote(gas: HeatSourceGas): string | null {
 export function meterText(gas: HeatSourceGas): string {
   const last = gas.readings.at(-1)?.value ?? 0;
   const unsure = (((gas.meter ?? 0) - last) * (gas.accuracy ?? 0)) / 100;
-  return decimals(gas.meter ?? 0, unsure < 0.05 ? 2 : unsure < 0.5 ? 1 : 0);
+  const digits = unsure < 0.05 ? 2 : unsure < 0.5 ? 1 : 0;
+  return decimals(gas.meter ?? 0, digits, digits);
 }
 
 /**
@@ -117,7 +116,7 @@ export function doubtText(gas: HeatSourceGas, value: number): string | null {
       ? off > 2 && (burnt > 3 * wanted || wanted > 3 * burnt)
       : off > 1 && off > 0.2 * wanted;
   return far
-    ? `Erwartet waren etwa ${decimals(gas.expected, gas.meter === null ? 0 : 1)} m³. Trotzdem ${decimals(value, 0, 3)} m³ eintragen?`
+    ? `Erwartet waren etwa ${decimals(gas.expected, ...(gas.meter === null ? [0] : [1, 1]))} m³. Trotzdem ${decimals(value, 3)} m³ eintragen?`
     : null;
 }
 
@@ -477,7 +476,7 @@ export class HeizplanGas extends LitElement {
         ${(this.all ? newest : newest.slice(0, SHOWN)).map((r) => {
           const when = readingTime(r.at);
           return html`<li>
-            <span><time datetime=${r.at}>${when}</time><b>${decimals(r.value, 2, 3)} m³</b></span>
+            <span><time datetime=${r.at}>${when}</time><b>${decimals(r.value, 3, 2)} m³</b></span>
             <button
               type="button"
               class="icon"
@@ -509,7 +508,7 @@ export class HeizplanGas extends LitElement {
   }
 
   private async deleteReading({ at, value }: GasReading): Promise<void> {
-    const question = `Ablesung vom ${readingTime(at)} (${decimals(value, 2, 3)} m³) löschen?`;
+    const question = `Ablesung vom ${readingTime(at)} (${decimals(value, 3, 2)} m³) löschen?`;
     if (!(await confirmAction(this, question, "Löschen"))) return;
     this.busy = true;
     this.listError = null;
@@ -541,7 +540,7 @@ export class HeizplanGas extends LitElement {
           inputmode="decimal"
           autocomplete="off"
           aria-describedby="energy-hint"
-          .value=${live(this.energy ?? decimals(stored, 0, 3))}
+          .value=${live(this.energy ?? decimals(stored, 3))}
           @input=${(e: Event) => {
             this.energy = (e.target as HTMLInputElement).value;
             this.energyNote = null;

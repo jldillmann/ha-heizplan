@@ -82,6 +82,7 @@ Geplante Abwesenheiten anlegen, beenden und löschen übernimmt `absences.py` (`
 | `STATE` | Hauptschalter, Abwesend, Überschreibungen |
 | `DECISIONS` | Entscheidungen, nächster Wechsel, Abweichungen |
 | `HEAT` | nur der Wärmebedarf eines Raums (Ist-Temperatur, Fenster, `hvac_action`, Sommerbetrieb, `heating_blocked_by`), nie zusammen mit einer neuen Entscheidung |
+| `HEAT_SOURCE` | Werte, Vorschlag oder Steuerung der Therme |
 
 Die Schalter hören auf `STATE`, die Sensoren auf `DECISIONS`, die Wärmebedarf-Entitäten zusätzlich auf `HEAT` (`HeatWatch` hält den Bedarf je Raum im Cache und meldet nur echte Änderungen; der Coordinator aktualisiert ihn vor jeder Benachrichtigung), `OverrideWatch` auf `ROOMS` (welche Thermostate beobachtet werden). Raum-Listener (`async_add_room_listener`) erfahren zusätzlich, welche Räume betroffen sind; Entitäten eines Raums aktualisieren sich nur dann. Die WebSocket-Schnittstelle der Karte nutzt dieselben Änderungsarten und `snapshot()`.
 
@@ -139,7 +140,7 @@ Ob ein Raum heizt, kommt nur aus `hvac_action` („heating“ oder „preheating
 
 Die Entitäts-IDs entstehen aus den deutschen Namen; Home Assistant macht aus „ä“, „ö“ und „ü“ ein „a“, „o“ und „u“ (`warmebedarf`, `raume_heizen`).
 
-**Aktionen** (Domain `heizplan`): `set_plan`, `delete_plan`, `set_order`, `set_exception`, `set_today`, `set_tomorrow`, `set_settings`, `boost`, `reset_override`, `set_absence`, `end_absence`, `export`, `import`, `backup`. `boost` kann mit `until_next_change: true` bis zum nächsten Zeitfenster des Plans laufen (statt für eine Dauer). `set_today` und `set_tomorrow` halten eine Temperatur oder ein Preset als Datums-Ausnahme: heute ab jetzt, morgen ab dem ersten Zeitfenster des Plans, jeweils bis zum Beginn des letzten Zeitfensters dieses Tages (die Abend- und Nachtabsenkung bleibt). Hat der Tag kein späteres Zeitfenster, endet die Ausnahme um 23:59 Uhr mit dem, was der Plan dann hätte. `set_today` beendet eine laufende manuelle Änderung oder einen Boost des Raums und meldet einen Fehler, wenn von heute nichts mehr übrig ist (ab 23:59 Uhr). Jede Aktion prüft ihre Eingaben beim Aufruf, `export` gibt die Daten mit Schemaversion als Antwort zurück, `import` liest nur dieses Format (ältere Schemaversionen über `store.migrate`).
+**Aktionen** (Domain `heizplan`): `set_plan`, `delete_plan`, `set_order`, `set_exception`, `set_today`, `set_tomorrow`, `set_settings`, `boost`, `reset_override`, `set_absence`, `end_absence`, `export`, `import`, `backup`; mit Therme `set_heat_source_params`, `add_gas_reading`, `remove_gas_reading`, `set_gas_energy`. `boost` kann mit `until_next_change: true` bis zum nächsten Zeitfenster des Plans laufen (statt für eine Dauer). `set_today` und `set_tomorrow` halten eine Temperatur oder ein Preset als Datums-Ausnahme: heute ab jetzt, morgen ab dem ersten Zeitfenster des Plans, jeweils bis zum Beginn des letzten Zeitfensters dieses Tages (die Abend- und Nachtabsenkung bleibt). Hat der Tag kein späteres Zeitfenster, endet die Ausnahme um 23:59 Uhr mit dem, was der Plan dann hätte. `set_today` beendet eine laufende manuelle Änderung oder einen Boost des Raums und meldet einen Fehler, wenn von heute nichts mehr übrig ist (ab 23:59 Uhr). Jede Aktion prüft ihre Eingaben beim Aufruf, `export` gibt die Daten mit Schemaversion als Antwort zurück, `import` liest nur dieses Format (ältere Schemaversionen über `store.migrate`).
 
 **Karte:** Die Befehle `heizplan/subscribe` und `heizplan/state` liefern der Karte Pläne, Einstellungen und Status. Sie aktualisieren sich bei jeder Änderung sofort; mit dem optionalen Feld `partial` sendet `heizplan/subscribe` bei einer reinen Wärmebedarf-Änderung nur `patch` statt des ganzen Zustands: Besteht alles, was gesammelt gesendet wird, nur aus Änderungsarten aus `PATCH_KEYS` (derzeit `HEAT` → `heat`), enthält `patch` die Schlüssel dieser Arten, sonst kommt der ganze Zustand. Änderungen schreibt die Karte über die Aktionen; das funktioniert auch für Nutzer ohne Administratorrechte.
 
@@ -213,10 +214,10 @@ Das Herzstück ist eine reine Rechenschicht ohne Home-Assistant-Abhängigkeit (`
 
 1. Treibende Räume: Räume, die Better Thermostat gerade heizt, erreichbar. Steht ein geplanter Anstieg innerhalb der Vorlaufzeit an, zählt sein Raum mit neuem Ziel minus Ist-Temperatur als Bedarf (`rise`; Vorlaufzeit standardmäßig 0 = aus) – nur bei eingeschaltetem Hauptschalter; ist er aus, heizen die Thermostate trotzdem weiter, ihr Bedarf zählt also.
 2. Gesamtbedarf = Summe der Kelvin der treibenden Räume (`total`, für die Steuerung).
-
-Die Rechnung (`flow_parts`) liefert die Zwischenwerte mit (`proposal.parts`: Grundwert bzw. Heizkurve, Zuschlag, Grenzen); im Modus *aktiv* sagt `control.adjusted`/`basis`, was die Steuerung daran geändert hat (sanfter Start `soft`, Halten im Lauf `hold`, kein Anheben in der Sperrzeit der Therme `lockout`, Grenze `limit`). Die Karte zeigt daraus „So entsteht der Vorlauf“ und rechnet die Vorschau im Parameter-Formular mit derselben Formel (Testvektoren `flow_vectors` im Vertrag).
 3. Keine treibenden Räume → Therme sperren (`no_demand`).
 4. Sonst Vorlauf = Grundwert (mit Außentemperatur: Raum + Steigung × 30 × ((Raum − außen)/30)^(1/n) mit dem Heizkörperexponenten n, Standard 1,3, 1 = Gerade; die Steigung ist die der Geraden bis 30 K unter der Raumtemperatur; „Raum“ ist je nach `curve_reference` die Solltemperatur jedes treibenden Raums für sich (Standard: der Raum mit dem höchsten Vorlauf entscheidet, mit seinem eigenen Bedarf) oder die mittlere, gehalten in 15–25 °C, oder die feste Zahl `curve_room`) + Zuschlag × Bedarf des maßgeblichen Raums in K, begrenzt auf [Untergrenze, min(Obergrenze, d.71)], auf 0,5 °C gerundet (`demand`). Fällt die Außentemperatur aus, zählt ihr letzter Wert noch 6 h (nur im Speicher, nicht über einen Neustart), erst dann der Grundwert.
+
+Die Rechnung (`flow_parts`) liefert die Zwischenwerte mit (`proposal.parts`: Grundwert bzw. Heizkurve, Zuschlag, Grenzen); im Modus *aktiv* sagt `control.adjusted`/`basis`, was die Steuerung daran geändert hat (sanfter Start `soft`, Halten im Lauf `hold`, kein Anheben in der Sperrzeit der Therme `lockout`, Grenze `limit`). Die Karte zeigt daraus „So entsteht der Vorlauf“ und rechnet die Vorschau im Parameter-Formular mit derselben Formel (Testvektoren `flow_vectors` im Vertrag).
 
 **Dauerhafte Parameter der Therme schreibt Heizplan nie automatisch** (Gewährleistung, Speicher, Rückfall bei Ausfall). Nur ein Administrator kann einzelne davon (d.00, d.01, d.02, d.18) in der Karte mit Bestätigung ändern; Empfehlungen setzt Heizplan nie selbst um.
 
@@ -296,9 +297,9 @@ ha-heizplan/
 │  ├─ heat.py              Wärmebedarf je Raum (HeatWatch)
 │  ├─ presence.py  preheat.py   Anwesenheit, Vorheizen
 │  ├─ backup.py  retry.py  absences.py   Sicherung, Wiederholung, geplante Abwesenheiten
-│  ├─ heat_source/         Phase 4: logic, adapter, ebusd, reader, control
+│  ├─ heat_source/         Therme: siehe „Bausteine im Code“ im Abschnitt Wärmeerzeuger-Modul
 │  ├─ entity.py            Basisklassen der Entitäten
-│  ├─ switch.py  sensor.py  binary_sensor.py
+│  ├─ switch.py  sensor.py  binary_sensor.py  select.py
 │  ├─ services.py  services.yaml
 │  ├─ websocket.py         Schnittstelle zur Karte
 │  ├─ frontend.py          Karte ausliefern und registrieren
@@ -338,6 +339,4 @@ Am 10.12.2026 gemeinsam festgelegt:
 | Repo-Name und Domain | `ha-heizplan`, Domain `heizplan` |
 | Sprache | Code und Bezeichner auf Englisch; Oberfläche, README und Doku nur auf Deutsch |
 | Lizenz | MIT |
-| Therme | optionales Modul in Stufen (Einrichtung, Beobachten, Steuern); die Regelroute wird nach der Beobachtung entschieden |
-
-Nächster Schritt: Sobald das Repo angelegt und freigegeben ist, kommt Phase 0. Dazu gehören das Grundgerüst und CI.
+| Therme | optionales Modul in Stufen (Einrichtung, Beobachten, Steuern); Steuerweg: `SetMode` über ebusd, ohne Raumregler am Bus (21.12.2026) |

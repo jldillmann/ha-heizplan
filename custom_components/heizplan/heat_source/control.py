@@ -145,9 +145,6 @@ class HeatSourceSnapshot:
                 if self.command
                 else None
             ),
-            # Kept empty for one release so a cached 1.2.x card still renders
-            # (it maps over this list); remove in 1.4.
-            "history": [],
         }
 
 

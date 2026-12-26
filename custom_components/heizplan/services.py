@@ -411,88 +411,40 @@ async def _set_heat_source_params(call: ServiceCall) -> None:
     source.set_params(values)
 
 
+_EMPTY = probatio.Schema({})
+_NONE, _OPTIONAL = SupportsResponse.NONE, SupportsResponse.OPTIONAL
+_ACTIONS = (
+    (SERVICE_SET_PLAN, _set_plan, SET_PLAN_SCHEMA, _NONE),
+    (SERVICE_SET_EXCEPTION, _set_exception, SET_EXCEPTION_SCHEMA, _NONE),
+    (SERVICE_SET_TODAY, _set_today, QUICK_SCHEMA, _OPTIONAL),
+    (SERVICE_SET_TOMORROW, _set_tomorrow, QUICK_SCHEMA, _OPTIONAL),
+    (SERVICE_BOOST, _boost, BOOST_SCHEMA, _OPTIONAL),
+    (SERVICE_RESET_OVERRIDE, _reset_override, RESET_SCHEMA, _OPTIONAL),
+    (SERVICE_EXPORT, _export, _EMPTY, SupportsResponse.ONLY),
+    (SERVICE_SET_ORDER, _set_order, SET_ORDER_SCHEMA, _NONE),
+    (SERVICE_SET_ABSENCE, _set_absence, SET_ABSENCE_SCHEMA, _OPTIONAL),
+    (SERVICE_END_ABSENCE, _end_absence, END_ABSENCE_SCHEMA, _OPTIONAL),
+)
+_ADMIN_ACTIONS = (
+    (SERVICE_DELETE_PLAN, _delete_plan, ENTITY_SCHEMA, _NONE),
+    (SERVICE_SET_SETTINGS, _set_settings, SET_SETTINGS_SCHEMA, _NONE),
+    (SERVICE_SET_HEAT_SOURCE_PARAMS, _set_heat_source_params, HEAT_SOURCE_PARAMS_SCHEMA, _NONE),
+    (SERVICE_ADD_GAS_READING, _add_gas_reading, ADD_GAS_READING_SCHEMA, _NONE),
+    (SERVICE_REMOVE_GAS_READING, _remove_gas_reading, REMOVE_GAS_READING_SCHEMA, _NONE),
+    (SERVICE_SET_GAS_ENERGY, _set_gas_energy, SET_GAS_ENERGY_SCHEMA, _NONE),
+    (SERVICE_IMPORT, _import_data, IMPORT_SCHEMA, _OPTIONAL),
+    (SERVICE_BACKUP, _backup, _EMPTY, _OPTIONAL),
+)
+
+
 @callback
 def async_setup_services(hass: HomeAssistant) -> None:
     """Register the actions of the integration."""
-    register = hass.services.async_register
-    register(DOMAIN, SERVICE_SET_PLAN, _set_plan, schema=SET_PLAN_SCHEMA)
-    async_register_admin_service(
-        hass, DOMAIN, SERVICE_DELETE_PLAN, _delete_plan, schema=ENTITY_SCHEMA
-    )
-    register(DOMAIN, SERVICE_SET_EXCEPTION, _set_exception, schema=SET_EXCEPTION_SCHEMA)
-    async_register_admin_service(
-        hass,
-        DOMAIN,
-        SERVICE_SET_HEAT_SOURCE_PARAMS,
-        _set_heat_source_params,
-        schema=HEAT_SOURCE_PARAMS_SCHEMA,
-    )
-    for name, handler in ((SERVICE_SET_TODAY, _set_today), (SERVICE_SET_TOMORROW, _set_tomorrow)):
-        register(
-            DOMAIN,
-            name,
-            handler,
-            schema=QUICK_SCHEMA,
-            supports_response=SupportsResponse.OPTIONAL,
+    for name, handler, schema, response in _ACTIONS:
+        hass.services.async_register(
+            DOMAIN, name, handler, schema=schema, supports_response=response
         )
-    async_register_admin_service(
-        hass, DOMAIN, SERVICE_SET_SETTINGS, _set_settings, schema=SET_SETTINGS_SCHEMA
-    )
-    register(
-        DOMAIN,
-        SERVICE_BOOST,
-        _boost,
-        schema=BOOST_SCHEMA,
-        supports_response=SupportsResponse.OPTIONAL,
-    )
-    register(
-        DOMAIN,
-        SERVICE_RESET_OVERRIDE,
-        _reset_override,
-        schema=RESET_SCHEMA,
-        supports_response=SupportsResponse.OPTIONAL,
-    )
-    register(
-        DOMAIN,
-        SERVICE_EXPORT,
-        _export,
-        schema=probatio.Schema({}),
-        supports_response=SupportsResponse.ONLY,
-    )
-    for name, handler, schema in (
-        (SERVICE_ADD_GAS_READING, _add_gas_reading, ADD_GAS_READING_SCHEMA),
-        (SERVICE_REMOVE_GAS_READING, _remove_gas_reading, REMOVE_GAS_READING_SCHEMA),
-        (SERVICE_SET_GAS_ENERGY, _set_gas_energy, SET_GAS_ENERGY_SCHEMA),
-    ):
-        async_register_admin_service(hass, DOMAIN, name, handler, schema=schema)
-    register(DOMAIN, SERVICE_SET_ORDER, _set_order, schema=SET_ORDER_SCHEMA)
-    async_register_admin_service(
-        hass,
-        DOMAIN,
-        SERVICE_IMPORT,
-        _import_data,
-        schema=IMPORT_SCHEMA,
-        supports_response=SupportsResponse.OPTIONAL,
-    )
-    async_register_admin_service(
-        hass,
-        DOMAIN,
-        SERVICE_BACKUP,
-        _backup,
-        schema=probatio.Schema({}),
-        supports_response=SupportsResponse.OPTIONAL,
-    )
-    register(
-        DOMAIN,
-        SERVICE_SET_ABSENCE,
-        _set_absence,
-        schema=SET_ABSENCE_SCHEMA,
-        supports_response=SupportsResponse.OPTIONAL,
-    )
-    register(
-        DOMAIN,
-        SERVICE_END_ABSENCE,
-        _end_absence,
-        schema=END_ABSENCE_SCHEMA,
-        supports_response=SupportsResponse.OPTIONAL,
-    )
+    for name, handler, schema, response in _ADMIN_ACTIONS:
+        async_register_admin_service(
+            hass, DOMAIN, name, handler, schema=schema, supports_response=response
+        )

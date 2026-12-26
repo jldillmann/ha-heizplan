@@ -77,6 +77,9 @@ export function fromMin(minutes: number): string {
   return `${pad(Math.floor(m / 60))}:${pad(m % 60)}`;
 }
 
+/** "HH:MM" of a wall-clock time. */
+export const hhmm = (d: Date): string => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+
 export const minutesOf = (d: Date): number => d.getHours() * 60 + d.getMinutes();
 
 export const isoDate = (d: Date): string =>
@@ -115,8 +118,7 @@ export function dLabel(d: Date, today: Date): string {
 }
 
 /** Local stamp "YYYY-MM-DDTHH:MM" (absences). */
-export const localStamp = (d: Date): string =>
-  `${isoDate(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+export const localStamp = (d: Date): string => `${isoDate(d)}T${hhmm(d)}`;
 
 export function parseStamp(s: string): Date {
   const [day = "1970-01-01", t = "00:00"] = s.split("T");
@@ -135,7 +137,7 @@ export function stampLabel(s: string): string {
 /** "HH:MM" of an aware ISO timestamp in the Home Assistant time zone. */
 export function hhmmOf(iso: string): string {
   const d = toHA(new Date(iso));
-  return Number.isNaN(d.getTime()) ? "" : `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  return Number.isNaN(d.getTime()) ? "" : hhmm(d);
 }
 
 /** "08:30" today, otherwise "Mi 09.12. 08:30". */

@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   comparisonDemands,
   curveNames,
-  draftParams,
   flowCurve,
   flowParts,
   flowSteps,
@@ -13,7 +12,7 @@ import {
   roomReference,
   previewValues,
 } from "../../src/heat-flow";
-import { draftProblem, inactiveHelp, paramDraft } from "../../src/heat-source-data";
+import { inactiveHelp, paramDraft, readDraft } from "../../src/heat-source-data";
 import {
   HEAT_SOURCE_PARAMS_META,
   type CurveReference,
@@ -69,9 +68,6 @@ describe("flowParts", () => {
     expect(room("highest", null)).toBe(21);
     expect(room("average", 22)).toBe(19);
     expect(room("fixed", 22)).toBe(21);
-    // a backend before 1.3.1
-    const old = { ...DEFAULTS, curve_reference: undefined } as unknown as HeatSourceParams;
-    expect(roomReference(old, { targets: { highest: 22, average: 22 } })).toBe(20);
   });
 
   it("rounds ties like Python", () => {
@@ -173,9 +169,6 @@ describe("preview", () => {
     const bent = { ...STRAIGHT, curve_exponent: 1.3 };
     const flows = [-10, 0, 10].map((x) => previewValues(bent, "outdoor", x)[0]?.flow);
     expect(flows).toEqual([50, 42, 33]); // straight: 50, 40, 30
-    // a backend before 1.3.1 has no exponent and draws a straight line
-    const old = { ...STRAIGHT, curve_exponent: undefined } as unknown as HeatSourceParams;
-    expect(previewValues(old, "outdoor", 0)[0]?.flow).toBe(40);
   });
 
   it("gives the values at a point with the formula of the curves", () => {
@@ -209,7 +202,7 @@ describe("preview", () => {
 
   it("takes only values that could be saved", () => {
     const draft = { ...paramDraft(STRAIGHT), curve_slope: "1,3", gain: "", flow_max: "999" };
-    const result = draftParams(STRAIGHT, STRAIGHT, draft);
+    const result = readDraft(STRAIGHT, STRAIGHT, draft);
     expect(result.changed).toEqual(["curve_slope"]);
     expect(result.params).toEqual({ ...STRAIGHT, curve_slope: 1.3 });
   });
@@ -282,10 +275,6 @@ describe("preview curves and texts", () => {
     const flat = { ...DEFAULTS, gain: 0 };
     expect(flowNow(two, flat)).toMatchObject({ demand: 0.3, targets: { highest: 22 } });
     expect(previewStatus(two, flat, true)).toBe("Jetzt: 55,0 → 45,5 °C");
-    // a backend before 1.3.3 knows the deciding room only
-    const known = { ...two.proposal, needs: undefined };
-    const old = { ...two, proposal: known } as unknown as HeatSource;
-    expect(flowNow(old, flat)).toMatchObject({ demand: 2, targets: { highest: 17 } });
   });
 
   it("is silent without a change and names missing demand", () => {
@@ -298,10 +287,10 @@ describe("preview curves and texts", () => {
   it("names invalid input, but not an empty field", () => {
     const draft = paramDraft(STRAIGHT);
     const problem = (change: Partial<typeof draft>) =>
-      draftProblem(STRAIGHT, STRAIGHT, { ...draft, ...change });
-    expect(problem({ gain: "" })).toEqual({ invalid: [], message: null, crossed: false });
+      readDraft(STRAIGHT, STRAIGHT, { ...draft, ...change });
+    expect(problem({ gain: "" })).toMatchObject({ invalid: [], message: null, crossed: false });
     expect(problem({ gain: "99" })).toMatchObject({ invalid: ["gain"], crossed: false });
-    expect(problem({ flow_min: "60", flow_max: "40" })).toEqual({
+    expect(problem({ flow_min: "60", flow_max: "40" })).toMatchObject({
       invalid: ["flow_min", "flow_max"],
       message: "„Vorlauf mindestens“ darf nicht über „Vorlauf höchstens“ liegen.",
       crossed: true,

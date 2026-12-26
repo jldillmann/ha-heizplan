@@ -289,8 +289,7 @@
     "gas",
     "boiler_params",
     "days",
-    "control",
-    "history"
+    "control"
   ],
   "heat_source_boiler_param": [
     "key",
@@ -2125,6 +2124,15 @@
       "pump_postrun"
     ]
   },
+  "heat_source_limits": {
+    "pressure_low": 0.8,
+    "complete_hours": 22.5,
+    "gas_days_back": 14,
+    "gas_energy": [
+      7.0,
+      13.0
+    ]
+  },
   "enums": {
     "away_source": [
       "manual",
@@ -2170,7 +2178,8 @@
       "settings",
       "state",
       "decisions",
-      "heat"
+      "heat",
+      "heat_source"
     ]
   }
 }

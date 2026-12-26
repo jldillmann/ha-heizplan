@@ -27,11 +27,18 @@ from pytest_homeassistant_custom_component.typing import WebSocketGenerator
 
 from custom_components.heizplan.engine import HeatDemand, Outlook, Reason, Rise, RoomStatus, Target
 from custom_components.heizplan.heat import number_preset_temperatures
+from custom_components.heizplan.heat_source.alerts import PRESSURE_LOW
 from custom_components.heizplan.heat_source.boiler_params import BoilerParams
 from custom_components.heizplan.heat_source.command import Command, Status, Why
 from custom_components.heizplan.heat_source.control import HeatSourceSnapshot
-from custom_components.heizplan.heat_source.days import Day, DayStats, SlopeAdvice
-from custom_components.heizplan.heat_source.gas import GasState, Reading
+from custom_components.heizplan.heat_source.days import COMPLETE_HOURS, Day, DayStats, SlopeAdvice
+from custom_components.heizplan.heat_source.gas import (
+    ENERGY_MAX,
+    ENERGY_MIN,
+    LOG_KEPT,
+    GasState,
+    Reading,
+)
 from custom_components.heizplan.heat_source.logic import (
     PARAMS,
     BoilerValues,
@@ -324,6 +331,12 @@ def contract() -> dict[str, Any]:
         "next_rise": _keys(Rise(NOW, WOHNZIMMER, 21.0, 4.0).as_dict()),
         "preset_temperatures": _preset_vectors(),
         **_heat_source_contract(),
+        "heat_source_limits": {
+            "pressure_low": PRESSURE_LOW,
+            "complete_hours": COMPLETE_HOURS,
+            "gas_days_back": LOG_KEPT.days,
+            "gas_energy": [ENERGY_MIN, ENERGY_MAX],
+        },
         "enums": {
             "away_source": [s.value for s in AwaySource],
             "away_mode": [m.value for m in AwayMode],
@@ -331,7 +344,7 @@ def contract() -> dict[str, Any]:
             "override_kind": [k.value for k in OverrideKind],
             "reason": [r.value for r in Reason],
             "room_status": [s.value for s in RoomStatus],
-            "change_kind": kind_names(ChangeKind.ALL),
+            "change_kind": kind_names(ChangeKind.ALL | ChangeKind.HEAT_SOURCE),
         },
     }
 

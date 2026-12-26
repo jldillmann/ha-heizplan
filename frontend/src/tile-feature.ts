@@ -15,7 +15,7 @@ import { HeizplanStoreController } from "./store-controller";
 import { describeStatus, statusContext, statusName } from "./status";
 import { cardStyles } from "./styles";
 import { renderBar } from "./timeline";
-import { pad } from "./time";
+import { hhmm } from "./time";
 import type { CardState } from "./types";
 
 import { FEATURE_TYPE, type FeatureContext } from "./feature-support";
@@ -150,10 +150,7 @@ export class HeizplanTimelineFeature extends LitElement {
           ? `${statusName("absence")}${decision?.until ? ` ${view.badge?.text ?? ""}` : ""}`.trim()
           : (view.badge?.text ?? statusName(status));
     return html`<div class="tf">
-      <div
-        class="mini"
-        title="Plan von heute, 0 bis 24 Uhr, jetzt ${pad(ctx.now.getHours())}:${pad(ctx.now.getMinutes())}"
-      >
+      <div class="mini" title="Plan von heute, 0 bis 24 Uhr, jetzt ${hhmm(ctx.now)}">
         ${renderBar(ctx, entityId, plan, ctx.now, { live: true, big: false, labels: false })}
       </div>
       <div class="meta">
