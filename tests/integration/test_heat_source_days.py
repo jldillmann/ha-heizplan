@@ -20,11 +20,11 @@ from pytest_homeassistant_custom_component.typing import MqttMockHAClient
 
 from custom_components.heizplan.const import DAYS_STORAGE_KEY
 from custom_components.heizplan.heat_source.command import Command, Status, Why
-from custom_components.heizplan.heat_source.logic import Reason
+from custom_components.heizplan.heat_source.logic import HeatSourceMode, Reason
 from custom_components.heizplan.logbook import describe
 
 from .conftest import WOHNZIMMER, set_climate
-from .test_heat_source import settled, setup_with_heat_source
+from .test_heat_source import go_active, settled, setup_with_heat_source
 
 pytestmark = pytest.mark.usefixtures("frozen", "climate_calls")
 
@@ -321,3 +321,126 @@ async def test_the_notices_can_be_switched_off(
     await seen(hass, "Currenterror", "-;-;-;-;-")
     assert sent == []
     assert describe(hass, entry.runtime_data.history[-1])["message"] == "Therme: Störung behoben"
+
+
+async def silence(hass: HomeAssistant, entry: MockConfigEntry, freezer: Any, minutes: int) -> None:
+    """No value from the boiler; the samples go on every two minutes."""
+    control = entry.runtime_data.heat_source
+    for _ in range(minutes // 2):
+        freezer.tick(120)
+        control.reader._take_sample(dt_util.utcnow())
+        await hass.async_block_till_done(wait_background_tasks=True)
+
+
+async def test_active_control_that_sends_nothing_is_told(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    mqtt_mock: MqttMockHAClient,
+    freezer: FrozenDateTimeFactory,
+    sent: list[dict[str, Any]],
+) -> None:
+    set_climate(hass, WOHNZIMMER, current_temperature=18.0, hvac_action="heating")
+    entry = await start(hass, hass_storage)
+    await silence(hass, entry, freezer, 60)
+    assert sent == []  # only observing
+    await go_active(hass, entry)
+    await silence(hass, entry, freezer, 30)
+    assert sent == []
+    await silence(hass, entry, freezer, 60)
+    (notice,) = sent
+    assert notice["title"] == "🔥 Therme: Heizplan steuert seit 30 Minuten nicht"
+    assert "Läuft ebusd?" in notice["message"]
+    for minute in range(7):  # values again: over when it lasts
+        for name, value in (("Status01", ON), ("Statenumber", "4"), ("FlowTemp", "46.0")):
+            await seen(hass, name, value)
+        assert len(sent) == (1 if minute < 5 else 2)
+        freezer.tick(60)
+    assert sent[1]["message"] == "clear_notification"
+    # silent again, and the user gives up: the notice goes, but nobody "steers again"
+    await silence(hass, entry, freezer, 60)
+    assert len(sent) == 3
+    await entry.runtime_data.heat_source.async_set_mode(HeatSourceMode.OBSERVE)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert [call["message"] for call in sent[3:]] == ["clear_notification"]
+    texts = [describe(hass, event)["message"] for event in entry.runtime_data.history]
+    assert texts.count("Therme: Heizplan steuert wieder") == 1
+
+
+async def test_an_unreachable_room_is_named(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    mqtt_mock: MqttMockHAClient,
+    freezer: FrozenDateTimeFactory,
+    sent: list[dict[str, Any]],
+) -> None:
+    set_climate(hass, WOHNZIMMER, current_temperature=18.0, hvac_action="heating")
+    entry = await start(hass, hass_storage)
+    alerts = entry.runtime_data.heat_source.alerts
+    offline = Command(Status.SILENT, "room_offline")
+    for _ in range(2):
+        alerts.check_control(dt_util.utcnow(), offline, [WOHNZIMMER])
+        freezer.tick(1801)
+    alerts.check(dt_util.utcnow())
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert sent[0]["message"].startswith("Nicht erreichbar: ")
+
+
+async def test_the_fall_back_is_told_until_it_arrives(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    mqtt_mock: MqttMockHAClient,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    set_climate(hass, WOHNZIMMER, current_temperature=18.0, hvac_action="heating")
+    entry = await start(hass, hass_storage, boiler_notice=False)  # the phone is not there yet
+    await go_active(hass, entry)
+    for _ in range(2):
+        await seen(hass, "SetMode", "auto;0.0;60.0;-;1;0;1;0;0;0")
+    assert entry.runtime_data.heat_source.mode is HeatSourceMode.OBSERVE
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    await settled(entry)
+    calls = async_mock_service(hass, "notify", "mobile_app_phone")
+    for _ in range(3):
+        freezer.tick(601)
+        await seen(hass, "Status01", OFF)
+    (call,) = calls
+    assert call.data["title"] == "🔥 Therme: anderer Regler erkannt"
+
+
+async def test_silent_time_is_not_heizplans(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    mqtt_mock: MqttMockHAClient,
+) -> None:
+    set_climate(hass, WOHNZIMMER, current_temperature=18.0, hvac_action="heating")
+    entry = await start(hass, hass_storage)
+    await go_active(hass, entry)
+    control = entry.runtime_data.heat_source
+    for status, why, active in (
+        (Status.HEATING, Why.DEMAND, 1),
+        (Status.SILENT, "room_offline", 1),
+        (Status.SILENT, Why.FROST, 2),
+    ):
+        control.writer.command = Command(status, why)
+        control._on_tick(dt_util.utcnow())
+        (day,) = control.days.stats.days.values()
+        assert day.active == active
+
+
+async def test_echoes_from_before_a_reload_are_no_other_controller(
+    hass: HomeAssistant, hass_storage: dict[str, Any], mqtt_mock: MqttMockHAClient
+) -> None:
+    set_climate(hass, WOHNZIMMER, current_temperature=18.0, hvac_action="heating")
+    entry = await start(hass, hass_storage)
+    await go_active(hass, entry)
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    await settled(entry)
+    control = entry.runtime_data.heat_source
+    clock = control.writer._now()
+    control.writer._now = lambda: clock
+    for later, mode in ((0, "active"), (10, "active"), (80, "active"), (90, "observe")):
+        control.writer._now = lambda later=later: clock + later
+        await seen(hass, "SetMode", "auto;33.0;60.0;-;0;0;1;0;0;0")
+        assert control.mode == mode

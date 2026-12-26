@@ -22,7 +22,9 @@ from typing import TYPE_CHECKING, Any, Final
 from homeassistant.util import dt as dt_util
 
 from .command import (
+    ECHO_REPEATS,
     FAULT_STATES,
+    LATE_ECHO,
     Command,
     Echo,
     Heard,
@@ -80,6 +82,7 @@ class BoilerWriter:
         self._offline_since: dict[str, float] = {}
         self._rose_at: float | None = None  # last planned rise
         self._heard_at: float | None = None  # last value from the heat source
+        self._trust_until: float | None = None  # see start
         self._log: deque[dict[str, Any]] = deque(maxlen=LOG_KEPT)
         reader.own_setmode = self._own_setmode
         reader.on_message = self.heard
@@ -111,6 +114,10 @@ class BoilerWriter:
 
     def start(self, proposal: Proposal | None, params: FlowParams, *, sending: bool) -> None:
         """Begin deciding, afresh; ``sending`` False: only as a dry run."""
+        if self._trust_until is None:
+            # set up in *active* (a reload, a restart): what was sent just before is not
+            # known, so its late or repeated echoes must not pass for another controller
+            self._trust_until = self._now() + LATE_ECHO + ECHO_REPEATS if sending else 0.0
         self.running, self.sending = True, sending
         self.state, self.echo, self._offline_since = WriterState(), self.echo.restarted(), {}
         self.command = None
@@ -228,7 +235,7 @@ class BoilerWriter:
             soft = self.command is not None and self.command.adjusted == "soft"
             if whose is not Heard.OURS or not soft:  # one every 10 s during a soft start
                 self._note("setmode", whose=whose, flow=flow, blocked=blocked)
-            if whose is Heard.FOREIGN:
+            if whose is Heard.FOREIGN and self._now() >= (self._trust_until or 0):
                 self._fail(WriteFailure.FOREIGN)
         return whose is Heard.OURS
 

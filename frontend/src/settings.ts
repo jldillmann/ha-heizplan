@@ -338,7 +338,8 @@ function notifications(card: HeizplanCard, s: Settings, boiler: boolean): Templa
               >${renderSwitch(card, "boiler_notice", "Warnungen der Therme")}
             </div>
             <div class="sub">
-              Meldet eine Störung, zu niedrigen Wasserdruck und eine Überhitzung.
+              Meldet eine Störung, zu niedrigen Wasserdruck, eine Überhitzung und wenn Heizplan im
+              Modus „Aktiv“ nichts senden kann.
             </div>`
         : nothing
     }

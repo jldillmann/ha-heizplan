@@ -414,7 +414,7 @@ export const INFO = {
   ],
   proposal: [
     "Vorschlag",
-    "Der Vorlauf, den Heizplan aus dem Wärmebedarf der Räume berechnet. Nur im Modus „Aktiv“ wird er an die Therme geschickt, dort mit sanftem Anheben und Absenken.",
+    "Der Vorlauf, den Heizplan aus dem Wärmebedarf der Räume berechnet. Nur im Modus „Aktiv“ wird er an die Therme geschickt, dort mit sanftem Start; solange der Brenner läuft, wird nicht gesenkt.",
   ],
   curve: [
     "Heizkurve",

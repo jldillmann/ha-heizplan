@@ -206,3 +206,18 @@ test("an older backend without gas: no section", async ({ page }) => {
   await expect(card(page).getByText("Verbunden")).toBeVisible();
   await expect(card(page).getByText("Gasverbrauch")).toHaveCount(0);
 });
+
+test("the dialog closes when the view is left", async ({ page }) => {
+  await open(page, "gas");
+  const button = section(page).getByRole("button", { name: "Zählerstand eintragen" });
+  await button.click();
+  await expect(section(page).locator("dialog.formdialog")).toBeVisible();
+  await section(page).evaluate((gas) => {
+    const parent = gas.parentNode;
+    gas.remove();
+    parent?.appendChild(gas);
+  });
+  await expect(section(page).locator("dialog.formdialog[open]")).toHaveCount(0);
+  await button.click();
+  await expect(section(page).locator("dialog.formdialog:modal")).toBeVisible();
+});

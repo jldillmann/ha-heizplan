@@ -874,7 +874,7 @@
               "notify_action": "Eine Aktion notify.mobile_app_… der Companion App. Leer: keine.",
               "notify_entities": "Gehört eine Entität zum selben Telefon wie die Aktion, sendet Heizplan dorthin nur die Aktion.",
               "outage_notice": "Gilt für Thermostate mit Plan (leere Batterie, Funkproblem). Ist es wieder da, verschwindet die Meldung.",
-              "boiler_notice": "Bei einer Störung, zu niedrigem Wasserdruck oder Überhitzung. Nur mit eingerichteter Therme."
+              "boiler_notice": "Bei einer Störung, zu niedrigem Wasserdruck, Überhitzung oder wenn Heizplan im Modus „Aktiv“ nichts senden kann. Nur mit eingerichteter Therme."
             }
           },
           "windows": {

@@ -1,10 +1,12 @@
-"""Warnings about the boiler: a fault, low water pressure, an overheating cut-off.
+"""Warnings about the boiler: a fault, low water pressure, an overheating cut-off, and
+*active* control that sends nothing for long.
 
 Each is noted in the logbook and sent through the notifier (``Settings.boiler_notice``)
 once per occurrence. What was reported and what still has to be sent is stored with the
 days (:class:`.days.DayStats`), so a restart neither repeats nor loses a warning. When
 a fault or the low pressure is over, the notice is removed and the notify entities, which
-cannot remove a message, are told.
+cannot remove a message, are told. The notice that control fell back to *observe* waits
+in the same queue until it is delivered; it is sent whatever the setting says.
 """
 
 from __future__ import annotations
@@ -12,10 +14,15 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Final
 
+from homeassistant.util import dt as dt_util
+
 from ..notifier import Notice
-from .command import FAULT_STATES
+from ..runtime import room_name
+from .command import FAULT_STATES, Command, Status, Why
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
     from ..coordinator import HeizplanCoordinator
     from ..runtime import ComponentBase
     from .day_log import DayLog
@@ -32,7 +39,20 @@ RETRY: Final = timedelta(minutes=10)
 FAULT: Final = "fault"
 PRESSURE: Final = "pressure"
 OVERHEAT: Final = "overheat"
-CLEARED: Final = {FAULT: "Störung behoben", PRESSURE: "Wasserdruck wieder in Ordnung"}
+SILENT: Final = "silent"
+FALLBACK: Final = "fallback"
+SILENT_FOR: Final = timedelta(minutes=30)
+SILENT_FINE_FOR: Final = timedelta(minutes=5)
+SILENT_WHY: Final = {
+    "disconnected": "Es kommen keine Werte der Therme an. Läuft ebusd?",
+    "stale": "Die Werte der Therme sind veraltet. Läuft ebusd?",
+    "no_rooms": "Es gibt keine Daten der Räume.",
+}
+CLEARED: Final = {
+    FAULT: "Störung behoben",
+    PRESSURE: "Wasserdruck wieder in Ordnung",
+    SILENT: "Heizplan steuert wieder",
+}
 
 
 class BoilerAlerts:
@@ -53,6 +73,7 @@ class BoilerAlerts:
         self._fine: dict[str, datetime] = {}  # reported, but fine since
         self._again: dict[str, datetime] = {}  # when to try a notice again
         self._sending: set[str] = set()
+        self._controls = False  # in *active*
 
     def check(self, now: datetime) -> None:
         """Look at the values; unknown ones change nothing."""
@@ -84,6 +105,59 @@ class BoilerAlerts:
                 "Kommt das öfter vor, frage den Heizungsbauer.",
             )
         self._send(now)
+
+    def check_control(self, now: datetime, command: Command | None, offline: Iterable[str]) -> None:
+        """Look at what *active* control does (``offline``: rooms it cannot reach)."""
+        self._controls = True
+        if command is None:
+            return
+        why = str(command.why)
+        if command.status is not Status.SILENT or why == Why.FROST:
+            self._holds_no_more(SILENT)
+            self._over(SILENT, now, SILENT_FINE_FOR)
+            return
+        if why == "room_offline":
+            rooms = ", ".join(room_name(self._owner.hass, room) for room in offline)
+            reason = f"Nicht erreichbar: {rooms}."
+        else:
+            reason = SILENT_WHY.get(why, "")
+        self._holds(
+            SILENT,
+            "silent",
+            now,
+            SILENT_FOR,
+            title="Heizplan steuert seit 30 Minuten nicht",
+            more=f"{reason} Die Therme folgt so lange ihrem Drehknopf.".lstrip(),
+        )
+
+    def control_ended(self) -> None:
+        """Not *active* any more: silence is no news now, and nobody steers again."""
+        self._controls = False
+        self._holds_no_more(SILENT)
+        self._fine.pop(SILENT, None)
+        stats = self._days.stats
+        if stats.reported.pop(SILENT, None) is None:
+            return
+        if stats.unsent.pop(SILENT, None) is None and self._wanted:
+            notifier = self._coordinator.notifications.notifier
+            self._owner.spawn(
+                notifier.async_clear(None, "boiler", _tag(SILENT)),
+                "heizplan boiler notice",
+                background=True,
+            )
+        self._days.save()
+
+    def fell_back(self, title: str, message: str) -> None:
+        """Control gave up (see :class:`.control.HeatSourceControl`)."""
+        self._days.stats.unsent[FALLBACK] = (title, message)
+        self._again.pop(FALLBACK, None)
+        self._days.save()
+        self._send(dt_util.utcnow())
+
+    def mode_chosen(self) -> None:
+        """The user switched the mode: a fall-back not yet told is no news any more."""
+        if self._days.stats.unsent.pop(FALLBACK, None) is not None:
+            self._days.save()
 
     def _check_fault(self, now: datetime) -> None:
         code, state = self._reader.value("error", now), self._reader.value("state_number", now)
@@ -160,7 +234,8 @@ class BoilerAlerts:
     def _send(self, now: datetime) -> None:
         unsent = self._days.stats.unsent
         if unsent and not self._wanted:
-            unsent.clear()  # switched off meanwhile
+            for kind in unsent.keys() - {FALLBACK}:  # switched off meanwhile
+                del unsent[kind]
         if not self._owner.hass.is_running:
             return  # the notify targets may still be missing
         for kind, texts in list(unsent.items()):  # one may be delivered at once
@@ -175,7 +250,10 @@ class BoilerAlerts:
 
     async def _async_send(self, kind: str, texts: tuple[str, str], again: bool) -> None:
         title, more = texts
-        notice = Notice(None, "boiler", f"{_EMOJI[kind]} Therme: {title}", more, _tag(kind))
+        if kind == FALLBACK:
+            notice = Notice(None, "heat_source", title, more, "heizplan_therme")
+        else:
+            notice = Notice(None, "boiler", f"{_EMOJI[kind]} Therme: {title}", more, _tag(kind))
         notifier = self._coordinator.notifications.notifier
         try:
             delivered = await notifier.async_send(notice, again=again)
@@ -189,10 +267,14 @@ class BoilerAlerts:
             self._again.pop(kind, None)
             self._days.save()
         elif kind in CLEARED and kind not in stats.reported:
-            await self._async_over(kind)  # it was over before the notice arrived
+            # it was over before the notice arrived
+            if kind == SILENT and not self._controls:
+                await notifier.async_clear(None, "boiler", _tag(kind))
+            else:
+                await self._async_over(kind)
 
 
-_EMOJI: Final = {FAULT: "⚠", PRESSURE: "💧", OVERHEAT: "🌡"}
+_EMOJI: Final = {FAULT: "⚠", PRESSURE: "💧", OVERHEAT: "🌡", SILENT: "🔥"}
 
 
 def _tag(kind: str) -> str:
