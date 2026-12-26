@@ -4,16 +4,13 @@
  * the parameter form. Pure, no DOM.
  */
 
-import { fmt } from "./format";
+import { decimals, fmt } from "./format";
 import {
-  HEAT_SOURCE_NUMBER_KEYS,
   HEAT_SOURCE_PARAMS_META,
-  type CurveReference,
   type HeatSource,
   type HeatSourceFlowParts,
   type HeatSourceParams,
 } from "./types";
-import type { ParamDraft } from "./heat-source-data";
 
 /** Python's `round`: ties go to the even number. */
 function roundEven(x: number): number {
@@ -26,9 +23,6 @@ function limits(params: HeatSourceParams, flowsetMax?: number | null): [number, 
   const high = Math.min(params.flow_max, flowsetMax ?? params.flow_max);
   return [Math.min(params.flow_min, high), high];
 }
-
-/** Room temperature of the heating curve before 1.3.1. */
-const OLD_ROOM = 20;
 
 /** Target of the rooms that need heat; null: unknown. */
 export interface RoomTargets {
@@ -58,7 +52,7 @@ export function flowNow(
   const { device, proposal } = source;
   const average = proposal?.parts?.average ?? null;
   const saved = { target: proposal?.parts?.highest ?? null, kelvin: proposal?.kelvin ?? 0 };
-  const needs = proposal?.needs ?? []; // missing before 1.3.3
+  const needs = proposal?.needs ?? [];
   const flow = ({ target, kelvin }: typeof saved): number =>
     params.curve_reference === "highest"
       ? rawFlow(params, source.outdoor, kelvin, { targets: { highest: target, average } })
@@ -76,20 +70,21 @@ export function flowNow(
 
 /** `logic.room_reference`: the room temperature the heating curve starts from. */
 export function roomReference(params: HeatSourceParams, { targets }: FlowContext = {}): number {
-  const reference = params.curve_reference as CurveReference | undefined;
-  if (reference === undefined) return OLD_ROOM;
+  const reference = params.curve_reference;
   const target = reference === "fixed" ? null : (targets?.[reference] ?? null);
   if (target === null) return params.curve_room;
   const { minimum, maximum } = HEAT_SOURCE_PARAMS_META.curve_room;
   return Math.min(maximum, Math.max(minimum, target));
 }
 
-/** `logic.base_flow`: a radiator exponent of 1 (or none, before 1.3.1) is a straight line. */
+/** `logic.base_flow`: a radiator exponent of 1 is a straight line. */
 function baseFlow(params: HeatSourceParams, outdoor: number | null, context: FlowContext): number {
   if (outdoor === null) return params.flow_base;
-  const exponent = (params.curve_exponent as number | undefined) ?? 1;
   const room = roomReference(params, context);
-  return room + params.curve_slope * 30 * (Math.max(0, room - outdoor) / 30) ** (1 / exponent);
+  return (
+    room +
+    params.curve_slope * 30 * (Math.max(0, room - outdoor) / 30) ** (1 / params.curve_exponent)
+  );
 }
 
 /** Base or heating curve plus gain x demand of the deciding room, before the limits. */
@@ -167,9 +162,6 @@ export interface Steps {
 }
 
 const degrees = (value: number): string => `${fmt(value)} °C`;
-/** "10", "7,5" */
-const short = (value: number): string =>
-  value.toLocaleString("de-DE", { maximumFractionDigits: 1 });
 /** "3,0", "(−5,0)" */
 const operand = (value: number): string => (value < 0 ? `(−${fmt(-value)})` : fmt(value));
 
@@ -205,13 +197,13 @@ function curveFormula(
   outdoor: number,
   room: number,
 ): string {
-  if (((curve_exponent as number | undefined) ?? 1) === 1)
-    return `${short(room)} + ${fmt(curve_slope)} × (${short(room)} − ${operand(outdoor)})`;
+  if (curve_exponent === 1)
+    return `${decimals(room)} + ${fmt(curve_slope)} × (${decimals(room)} − ${operand(outdoor)})`;
   // lines break between the terms only
   return [
-    `Raum ${short(room)} °C`,
+    `Raum ${decimals(room)} °C`,
     `außen ${fmt(outdoor)} °C`,
-    `Steigung ${short(curve_slope)}`,
+    `Steigung ${decimals(curve_slope)}`,
     `Krümmung ${curve_exponent.toLocaleString("de-DE")}`,
   ]
     .map((term) => term.replaceAll(" ", "\u00a0"))
@@ -246,11 +238,7 @@ export function flowSteps(source: HeatSource, room: string | undefined): Steps |
         : {
             id: "curve",
             name: "Heizkurve",
-            formula: curveFormula(
-              params,
-              outdoor,
-              (parts as Partial<HeatSourceFlowParts>).room ?? OLD_ROOM,
-            ),
+            formula: curveFormula(params, outdoor, parts.room),
           }),
       value: degrees(base),
       from: lo,
@@ -259,7 +247,7 @@ export function flowSteps(source: HeatSource, room: string | undefined): Steps |
     {
       id: "bonus",
       name: "+ Zuschlag",
-      formula: `${short(params.gain)} K/K × ${fmt(proposal.kelvin)} K${room ? ` · ${room}` : ""}`,
+      formula: `${decimals(params.gain)} K/K × ${fmt(proposal.kelvin)} K${room ? ` · ${room}` : ""}`,
       value: `+${fmt(bonus)} K → ${degrees(sum)}`,
       from: base,
       to: sum,
@@ -267,8 +255,8 @@ export function flowSteps(source: HeatSource, room: string | undefined): Steps |
     {
       id: "limits",
       name: "Grenzen",
-      formula: `${short(params.flow_min)}–${short(params.flow_max)} °C${
-        flowset === undefined ? "" : ` · d.71 ${short(flowset)} °C`
+      formula: `${decimals(params.flow_min)}–${decimals(params.flow_max)} °C${
+        flowset === undefined ? "" : ` · d.71 ${decimals(flowset)} °C`
       }`,
       value: limit,
       from: low,
@@ -308,31 +296,6 @@ export const FORMULA_KEYS = [
   "gain",
 ] as const satisfies readonly (keyof HeatSourceParams)[];
 
-/** `saved` with what is typed into the form, as far as it can be saved. */
-export function draftParams(
-  initial: HeatSourceParams,
-  saved: HeatSourceParams,
-  draft: ParamDraft,
-): { params: HeatSourceParams; changed: (keyof HeatSourceParams)[] } {
-  const params = { ...saved };
-  const changed: (keyof HeatSourceParams)[] = [];
-  const reference = draft.curve_reference;
-  if (reference !== "" && reference !== initial.curve_reference) {
-    params.curve_reference = reference;
-    if (reference !== saved.curve_reference) changed.push("curve_reference");
-  }
-  for (const key of HEAT_SOURCE_NUMBER_KEYS) {
-    const text = draft[key].trim().replace(",", ".");
-    const value = Number(text);
-    const { minimum, maximum } = HEAT_SOURCE_PARAMS_META[key];
-    // untouched values are not sent; unfinished input keeps the saved one
-    if (text === "" || value === initial[key] || !(value >= minimum && value <= maximum)) continue;
-    params[key] = value;
-    if (value !== saved[key]) changed.push(key);
-  }
-  return { params, changed };
-}
-
 export interface CurvePoint {
   x: number;
   y: number;
@@ -350,10 +313,6 @@ export const comparisonDemands = (highlighted: number): number[] =>
 /** The demands the tooltip lists: the fixed ones and the current one. */
 export const listedDemands = (current: number | null): number[] =>
   [...new Set([...PREVIEW_DEMANDS, ...(current === null ? [] : [current])])].sort((a, b) => a - b);
-
-/** "0", "1,9" */
-const kelvinNumber = (value: number): string =>
-  value.toLocaleString("de-DE", { maximumFractionDigits: 1 });
 
 export interface CurveName {
   text: string;
@@ -381,7 +340,7 @@ export function curveNames(
     const kelvins = group.map((e) => e.kelvin);
     const [low, high] = [Math.min(...kelvins), Math.max(...kelvins)];
     return {
-      text: `${low === high ? "" : `${kelvinNumber(low)}–`}${kelvinNumber(high)} K`,
+      text: `${low === high ? "" : `${decimals(low)}–`}${decimals(high)} K`,
       y: group.reduce((sum, e) => sum + e.y, 0) / group.length,
       highlighted: group.some((e) => e.highlighted),
     };

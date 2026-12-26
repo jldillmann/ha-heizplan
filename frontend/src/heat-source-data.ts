@@ -2,14 +2,13 @@
 
 import { yAxis } from "./chart-data";
 import { valueRange, type TimeWindow } from "./chart-window";
-import { fmt } from "./format";
+import { decimals, fmt } from "./format";
 import type { HassEntity } from "./hass";
 import { burnerSegments, withLiveState, type Segment } from "./overview-data";
 import type { HistoryRow } from "./stats-calc";
 import {
-  HEAT_SOURCE_ENUMS,
+  HEAT_SOURCE_MODES,
   HEAT_SOURCE_NUMBER_KEYS,
-  HEAT_SOURCE_PARAMS_KEYS,
   HEAT_SOURCE_PARAMS_META,
   type ControlStatus,
   type ControlWhy,
@@ -307,20 +306,13 @@ export const CONTROL_HELP: Partial<Record<keyof HeatSourceParams, string>> = {
 };
 
 /** The inputs: the numbers as typed, and the chosen room temperature. */
-export type ParamDraft = Record<NumberParam, string> & {
-  /** empty: a backend before 1.3.1 */
-  curve_reference: CurveReference | "";
-};
+export type ParamDraft = Record<NumberParam, string> & { curve_reference: CurveReference };
 
 export const paramDraft = (params: HeatSourceParams): ParamDraft => ({
   ...(Object.fromEntries(
-    // empty: a parameter a 1.3.0 backend does not send
-    HEAT_SOURCE_NUMBER_KEYS.map((key) => [
-      key,
-      String((params as Partial<HeatSourceParams>)[key] ?? ""),
-    ]),
+    HEAT_SOURCE_NUMBER_KEYS.map((key) => [key, String(params[key])]),
   ) as Record<NumberParam, string>),
-  curve_reference: (params as Partial<HeatSourceParams>).curve_reference ?? "",
+  curve_reference: params.curve_reference,
 });
 
 /**
@@ -333,36 +325,61 @@ export function followParams(
 ): void {
   const before = paramDraft(form.initial);
   const after = paramDraft(params);
-  for (const key of HEAT_SOURCE_PARAMS_KEYS)
+  for (const key of Object.keys(before) as (keyof ParamDraft)[])
     if (form.draft[key] === before[key]) Object.assign(form.draft, { [key]: after[key] });
   form.initial = params;
 }
 
-/**
- * What the form changes compared to `initial` (the values it was opened with),
- * or the first reason why it cannot be saved. `current` are the values now.
- */
-export function paramChanges(
+/** What the inputs say, compared to `initial` (the values the form was opened with). */
+export interface ReadDraft {
+  /** what is changed and can be saved */
+  values: Partial<HeatSourceParams>;
+  /** the values now with these changes */
+  params: HeatSourceParams;
+  /** what differs from the values now */
+  changed: (keyof HeatSourceParams)[];
+  invalid: NumberParam[];
+  /** what is wrong while typing (an empty field is not wrong yet) */
+  message: string | null;
+  crossed: boolean;
+  /** the first reason why it cannot be saved */
+  error: string | null;
+}
+
+export function readDraft(
   initial: HeatSourceParams,
   current: HeatSourceParams,
   draft: ParamDraft,
-): { values: Partial<HeatSourceParams> } | { error: string } {
+): ReadDraft {
   const values: Partial<HeatSourceParams> = {};
-  const reference = draft.curve_reference;
-  if (reference !== "" && reference !== initial.curve_reference) values.curve_reference = reference;
+  const invalid: NumberParam[] = [];
+  let message: string | null = null;
+  let error: string | null = null;
+  if (draft.curve_reference !== initial.curve_reference)
+    values.curve_reference = draft.curve_reference;
   for (const key of HEAT_SOURCE_NUMBER_KEYS) {
     const text = draft[key].trim().replace(",", ".");
-    const value = Number(text);
-    // a 1.3.0 backend does not know every parameter; untouched values are not sent
-    if ((initial[key] as number | undefined) === undefined && text === "") continue;
-    if (text !== "" && value === initial[key]) continue;
-    const error = valueError(key, text === "" ? NaN : value);
-    if (error !== null) return { error };
-    values[key] = value;
+    const value = text === "" ? NaN : Number(text);
+    if (value === initial[key]) continue;
+    const wrong = valueError(key, value);
+    error ??= wrong;
+    if (wrong === null) values[key] = value;
+    else if (text !== "") {
+      invalid.push(key);
+      message ??= wrong;
+    }
   }
-  const merged = { ...current, ...values };
-  if (merged.flow_min > merged.flow_max) return { error: CROSSED_LIMITS };
-  return { values };
+  const params = { ...current, ...values };
+  const crossed = params.flow_min > params.flow_max;
+  if (crossed) {
+    invalid.push("flow_min", "flow_max");
+    message ??= CROSSED_LIMITS;
+    error ??= CROSSED_LIMITS;
+  }
+  const changed = (Object.keys(values) as (keyof HeatSourceParams)[]).filter(
+    (key) => values[key] !== current[key],
+  );
+  return { values, params, changed, invalid, message, crossed, error };
 }
 
 const CROSSED_LIMITS = "„Vorlauf mindestens“ darf nicht über „Vorlauf höchstens“ liegen.";
@@ -375,35 +392,6 @@ function valueError(key: NumberParam, value: number): string | null {
   return value < low || value > high
     ? `„${label}“ muss zwischen ${low.toLocaleString("de-DE")} und ${high.toLocaleString("de-DE")} liegen.`
     : null;
-}
-
-/** What is wrong while typing; an empty field is not wrong yet. */
-export function draftProblem(
-  initial: HeatSourceParams,
-  current: HeatSourceParams,
-  draft: ParamDraft,
-): { invalid: NumberParam[]; message: string | null; crossed: boolean } {
-  const invalid: NumberParam[] = [];
-  let message: string | null = null;
-  const typed: Partial<Record<NumberParam, number>> = {};
-  for (const key of HEAT_SOURCE_NUMBER_KEYS) {
-    const text = draft[key].trim().replace(",", ".");
-    const value = Number(text);
-    if (text === "" || value === initial[key]) continue;
-    const error = valueError(key, value);
-    if (error === null) typed[key] = value;
-    else {
-      invalid.push(key);
-      message ??= error;
-    }
-  }
-  const merged = { ...current, ...typed };
-  const crossed = merged.flow_min > merged.flow_max;
-  if (crossed) {
-    invalid.push("flow_min", "flow_max");
-    message ??= CROSSED_LIMITS;
-  }
-  return { invalid, message, crossed };
 }
 
 /** Short explanations behind the ⓘ buttons: [term, text]. */
@@ -680,7 +668,7 @@ export function heatChartData(
     flame,
     burner,
     states: statesOf(entities.state, Object.keys(STATE_NAMES) as ControlStatus[]),
-    modes: statesOf(entities.mode, HEAT_SOURCE_ENUMS.mode),
+    modes: statesOf(entities.mode, HEAT_SOURCE_MODES),
   };
 }
 
@@ -882,12 +870,11 @@ export function slopeAdviceText(
   slope: number,
 ): { title: string; reason: string } | null {
   if (!advice || advice.slope === slope) return null;
-  const n = (v: number): string => v.toLocaleString("de-DE", { maximumFractionDigits: 1 });
   const steeper = advice.slope > slope;
   return {
-    title: `Heizkurve etwas ${steeper ? "steiler" : "flacher"}: ${n(advice.slope)} statt ${n(slope)}`,
+    title: `Heizkurve etwas ${steeper ? "steiler" : "flacher"}: ${decimals(advice.slope)} statt ${decimals(slope)}`,
     reason: steeper
-      ? `Der maßgebende Raum lag an ${advice.days} Tagen im Mittel ${n(advice.lack ?? 0)} K unter dem Soll, obwohl er schon lange geheizt wurde.`
+      ? `Der maßgebende Raum lag an ${advice.days} Tagen im Mittel ${decimals(advice.lack ?? 0)} K unter dem Soll, obwohl er schon lange geheizt wurde.`
       : `Obwohl es draußen kalt war, brauchten die Räume an ${advice.days} Tagen nur ${Math.round(advice.duty * 100)} % der Zeit Wärme. Weniger warmes Wasser dürfte reichen.`,
   };
 }

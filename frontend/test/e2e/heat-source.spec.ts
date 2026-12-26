@@ -625,31 +625,6 @@ test("faults and silence are named", async ({ page }) => {
   await expect(card.getByRole("alert")).toHaveCount(0);
 });
 
-test("works against a running 1.3.0 backend", async ({ page }) => {
-  const errors: string[] = [];
-  page.on("pageerror", (e) => errors.push(e.message));
-  await open(page, "heat-source-old");
-  const card = page.locator("heizplan-heat-source-card");
-  await expect(card.getByText("Sendet nichts", { exact: true })).toBeVisible();
-  await expect(card.getByText("Raum nicht erreichbar.")).toBeVisible();
-  await expect(card.getByText("Heizplan würde")).toHaveCount(0);
-  await card.getByRole("button", { name: "Vorlauf-Parameter ändern" }).click();
-  const form = card.getByRole("form", { name: "Vorlauf-Parameter" });
-  await expect(form.getByRole("combobox")).toHaveCount(0);
-  for (const label of [
-    "Feste Raumtemperatur der Heizkurve",
-    "Krümmung der Heizkurve",
-    "Absenkung höchstens",
-  ])
-    await expect(form.getByLabel(label)).toHaveCount(0);
-  await form.getByLabel("Zuschlag je Kelvin").fill("12");
-  await expect(form.getByRole("status")).toContainText("Jetzt: ");
-  await form.getByLabel("Mindest-Brenndauer").fill("12");
-  await form.getByRole("button", { name: "Speichern" }).click();
-  await expect(form).toHaveCount(0);
-  expect(errors).toEqual([]);
-});
-
 test("the preview shows its values where one points", async ({ page }, info) => {
   await open(page, "heat-source");
   const card = page.locator("heizplan-heat-source-card");
@@ -972,8 +947,8 @@ test("a zoomed window stays at its times when new data arrives", async ({ page }
   await expect(chart).toHaveAttribute("aria-label", /Ausschnitt 08:30 bis 10:30/);
 });
 
-test("without the outdoor sensor of an older backend the curve is as before", async ({ page }) => {
-  const { card } = await openChart(page, "heat-source-old");
+test("without the outdoor sensor (disabled) there is no curve for it", async ({ page }) => {
+  const { card } = await openChart(page, "heat-source-no-outdoor");
   await expect(card.getByRole("button", { name: "Außen" })).toHaveCount(0);
   await expect(card.locator("path.houtdoor")).toHaveCount(0);
   await expect(card.locator("text.cright")).toHaveCount(0);

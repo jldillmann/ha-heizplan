@@ -6,14 +6,14 @@
 
 import { css, html, LitElement, nothing, type PropertyValues, type TemplateResult } from "lit";
 import { live } from "lit/directives/live.js";
-import { draftParams, flowNow, FORMULA_KEYS, roomReference } from "./heat-flow";
+import { flowNow, FORMULA_KEYS, roomReference } from "./heat-flow";
 import {
   CONTROL_HELP,
-  draftProblem,
   FORMULA_HELP,
   inactiveHelp,
   PARAM_LABELS,
   REFERENCE_LABELS,
+  readDraft,
   referenceHelp,
   followParams,
   type ParamDraft,
@@ -193,28 +193,22 @@ export class HeizplanFlowForm extends LitElement {
   protected override render(): TemplateResult | typeof nothing {
     const { source, form } = this;
     if (!source || !form) return nothing;
-    const drafted = draftParams(form.initial, source.params, form.draft);
-    const problem = draftProblem(form.initial, source.params, form.draft);
+    const read = readDraft(form.initial, source.params, form.draft);
     // crossed limits have no curve: the preview stays with the saved one
-    const params = problem.crossed ? source.params : drafted.params;
-    const changed = problem.crossed ? [] : drafted.changed;
+    const params = read.crossed ? source.params : read.params;
+    const changed = read.crossed ? [] : read.changed;
     const field = (key: NumberParam): TemplateResult =>
       this.renderParam(
         key,
-        drafted.changed.includes(key) ? source.params[key] : null,
-        problem.invalid.includes(key),
+        read.changed.includes(key) ? source.params[key] : null,
+        read.invalid.includes(key),
         source.outdoor,
       );
     const formula = (key: NumberParam): boolean =>
       (FORMULA_KEYS as readonly string[]).includes(key);
-    // a backend before 1.3.1 has no choice
     const reference = form.draft.curve_reference;
-    // a backend before 1.3.1 does not send every number: those have no field
-    const known = HEAT_SOURCE_NUMBER_KEYS.filter(
-      (key) => (source.params as Partial<HeatSourceParams>)[key] !== undefined,
-    );
     const formulaField = (key: NumberParam): TemplateResult | typeof nothing => {
-      if (key !== "curve_room" || reference === "") return field(key);
+      if (key !== "curve_room") return field(key);
       return html`${this.renderReference(reference, source, params)}
       ${reference === "fixed" ? field(key) : nothing}`;
     };
@@ -229,17 +223,17 @@ export class HeizplanFlowForm extends LitElement {
     >
       <h3>Vorlauf-Parameter</h3>
       <div class="pgrid">
-        <div class="formula">${known.filter(formula).map(formulaField)}</div>
+        <div class="formula">${HEAT_SOURCE_NUMBER_KEYS.filter(formula).map(formulaField)}</div>
         <heizplan-flow-preview
           .source=${source}
           .edited=${params}
           .changed=${FORMULA_KEYS.some((key) => changed.includes(key))}
-          .problem=${problem.message}
+          .problem=${read.message}
         ></heizplan-flow-preview>
       </div>
       <h4>Steuerung (beim Beobachten im Probelauf)</h4>
-      ${known.filter((key) => !formula(key)).map(field)}
-      <span id="problem" hidden>${problem.message}</span>
+      ${HEAT_SOURCE_NUMBER_KEYS.filter((key) => !formula(key)).map(field)}
+      <span id="problem" hidden>${read.message}</span>
       ${form.error ? html`<div class="alert" role="alert">${form.error}</div>` : nothing}
       <div class="actions">
         <button

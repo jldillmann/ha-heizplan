@@ -29,6 +29,10 @@ export function fmt(value: number | string | null | undefined): string {
   return Number.isNaN(n) ? "–" : n.toFixed(1).replace(".", ",");
 }
 
+/** "21,5", "8.421": up to `max` decimals, at least `min`. */
+export const decimals = (value: number, max = 1, min = 0): string =>
+  value.toLocaleString("de-DE", { minimumFractionDigits: min, maximumFractionDigits: max });
+
 /** "21°" for whole numbers, else "21,5°". */
 export function compactTemp(value: number): string {
   return `${Number.isInteger(value) ? String(value) : fmt(value)}°`;

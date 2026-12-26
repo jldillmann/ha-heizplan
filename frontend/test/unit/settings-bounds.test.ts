@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { SETTING_BOUNDS, stepSetting } from "../../src/settings-bounds";
-import { SETTINGS_KEYS } from "../../src/types";
+import contract from "../fixtures/contract.json";
 
 describe("ranges of the settings", () => {
   // generated/settings-bounds.json is written from settings.SETTING_BOUNDS; that every
   // numeric setting has a range is checked when compiling (settings-bounds.ts)
   it("name only settings and are usable ranges", () => {
-    for (const key of Object.keys(SETTING_BOUNDS)) expect(SETTINGS_KEYS).toContain(key);
+    for (const key of Object.keys(SETTING_BOUNDS)) expect(contract.settings).toContain(key);
     for (const { min, max, step } of Object.values(SETTING_BOUNDS)) {
       expect(min).toBeLessThan(max);
       expect(step).toBeGreaterThan(0);

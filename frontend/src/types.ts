@@ -8,11 +8,6 @@
  * drift apart.
  */
 
-/** Compile-time check: `K` lists exactly the keys of `T`. */
-type Exact<T, K extends readonly (keyof T)[]> = [Exclude<keyof T, K[number]>] extends [never]
-  ? true
-  : false;
-
 /** Major version of the websocket API this card understands. */
 export const API_VERSION = 1;
 
@@ -241,7 +236,7 @@ export interface HeatSourceProposal {
   total: number;
   /** null without demand */
   parts: HeatSourceFlowParts | null;
-  /** [target, demand in K] of each of `rooms`; missing before 1.3.3 */
+  /** [target, demand in K] of each of `rooms` */
   needs: [number | null, number][];
 }
 
@@ -255,7 +250,7 @@ export interface HeatSourceFlowParts {
   low: number;
   high: number;
   flow: number;
-  /** room temperature the heating curve starts from; missing before 1.3.1 (20 °C) */
+  /** room temperature the heating curve starts from */
   room: number;
   /** target of the deciding room and mean of the rooms that need heat; null: unknown */
   highest: number | null;
@@ -277,12 +272,12 @@ export interface HeatSourceControl {
   adjusted: ControlAdjusted | null;
   /** the flow held */
   basis: number | null;
-  /** mode observe: only what it would send; missing from a 1.3.0 backend */
-  dry_run?: boolean;
-  /** rooms (climate entity ids) whose thermostat is offline; missing from a 1.3.0 backend */
-  offline?: string[];
+  /** mode observe: only what it would send */
+  dry_run: boolean;
+  /** rooms (climate entity ids) whose thermostat is offline */
+  offline: string[];
   /** ISO time at which a status that only lasts a while is over at the latest */
-  until?: string | null;
+  until: string | null;
 }
 
 /** one local day of `DayStats.summary` */
@@ -355,10 +350,9 @@ export interface HeatSourceParams {
   flow_min: number;
   flow_max: number;
   flow_base: number;
-  /** missing in a backend before 1.3.1, like `curve_reference` */
   curve_room: number;
   curve_slope: number;
-  /** radiator exponent; missing in a backend before 1.3.1 (straight line) */
+  /** radiator exponent */
   curve_exponent: number;
   gain: number;
   rise_lead: number;
@@ -366,7 +360,6 @@ export interface HeatSourceParams {
   collect_time: number;
   block_min: number;
   min_burn: number;
-  /** these three are missing in a backend before 1.4 */
   soft_start: number;
   run_pause: number;
   pause_below: number;
@@ -447,16 +440,12 @@ export interface HeatSource {
   params: HeatSourceParams;
   /** outdoor temperature of the settings' sensor; null: none chosen or unknown */
   outdoor: number | null;
-  /** missing with an older backend */
-  gas?: HeatSourceGas | null;
-  /** missing with an older integration */
-  boiler_params?: BoilerParamState[];
-  /** missing with an older integration */
+  gas: HeatSourceGas | null;
+  boiler_params: BoilerParamState[];
+  /** missing before 1.6 */
   days?: HeatSourceDays | null;
   /** null outside the mode active */
   control: HeatSourceControl | null;
-  /** @deprecated always empty, sent for cached 1.2.x cards until 1.4; unused */
-  history: never[];
 }
 
 export interface CardState {
@@ -527,383 +516,9 @@ export interface CardStopped {
 /** states of an entity that is not reachable (`runtime.UNAVAILABLE_STATES`) */
 export const UNAVAILABLE_STATES: readonly string[] = ["unavailable", "unknown"];
 
-/* ---------- key lists checked against the Python side ---------- */
-
-export const CARD_STATE_KEYS = [
-  "api_version",
-  "version",
-  "active",
-  "away",
-  "away_source",
-  "away_since",
-  "away_due",
-  "backup_last",
-  "entities",
-  "rooms",
-  "overrides",
-  "absences",
-  "settings",
-  "order",
-  "holidays",
-  "next_change",
-  "decisions",
-  "deviations",
-  "orphaned",
-  "windows_open",
-  "doors_open",
-  "thermostats_offline",
-  "heat",
-  "next_rise",
-  "heat_source",
-  "preheat_direction_sensor",
-] as const satisfies readonly (keyof CardState)[];
-
-export const CARD_UPDATE_KEYS = [
-  "kinds",
-  "entity_ids",
-  "state",
-] as const satisfies readonly (keyof CardStateUpdate)[];
-
-export const CARD_PATCH_KEYS = [
-  "kinds",
-  "entity_ids",
-  "patch",
-] as const satisfies readonly (keyof CardPatchUpdate)[];
-
-export const HEAT_PATCH_KEYS = ["heat"] as const satisfies readonly HeatPatchKey[];
-
-export const SETTINGS_KEYS = [
-  "presence_auto",
-  "persons",
-  "away_delay_minutes",
-  "away_mode",
-  "away_temperature",
-  "absence_ends_on_return",
-  "override_mode",
-  "override_hours",
-  "preheat",
-  "preheat_sensor",
-  "preheat_direction_sensor",
-  "preheat_km",
-  "notify_action",
-  "notify_entities",
-  "window_notice",
-  "window_minutes",
-  "window_snooze_minutes",
-  "outdoor_sensor",
-  "window_outdoor_max",
-  "outage_notice",
-  "outage_minutes",
-  "holidays",
-  "holiday_calendar",
-  "holiday_weekday",
-  "boost_minutes",
-  "boost_temperature",
-  "backup",
-  "backup_target",
-  "boiler_notice",
-] as const satisfies readonly (keyof Settings)[];
-
-export const ROOM_PLAN_KEYS = [
-  "enabled",
-  "days",
-  "exceptions",
-] as const satisfies readonly (keyof RoomPlan)[];
-export const SLOT_TEMPERATURE_KEYS = [
-  "t",
-  "temp",
-] as const satisfies readonly (keyof TemperatureSlot)[];
-export const SLOT_PRESET_KEYS = ["t", "preset"] as const satisfies readonly (keyof PresetSlot)[];
-export const OVERRIDE_KEYS = [
-  "since",
-  "until",
-  "kind",
-  "temperature",
-] as const satisfies readonly (keyof Override)[];
-export const ABSENCE_KEYS = [
-  "id",
-  "name",
-  "start",
-  "end",
-  "temp",
-  "temps",
-] as const satisfies readonly (keyof Absence)[];
-export const DECISION_KEYS = [
-  "reason",
-  "target",
-  "actions",
-  "timestamp",
-  "since",
-  "status",
-  "until",
-  "next_at",
-  "next_target",
-  "can_boost",
-] as const satisfies readonly (keyof Decision)[];
-export const DEVIATION_KEYS = [
-  "entity_id",
-  "target",
-  "preset_mode",
-  "temperature",
-  "since",
-] as const satisfies readonly (keyof Deviation)[];
-export const HEAT_KEYS = [
-  "current_temperature",
-  "target_temperature",
-  "demand",
-  "heating",
-  "blocked_by",
-  "preset_temperatures",
-] as const satisfies readonly (keyof RoomHeat)[];
-export const CARD_STOPPED_KEYS = ["stopped"] as const satisfies readonly (keyof CardStopped)[];
-/** switches of the service device the card toggles (`entities` of the state) */
-export const ENTITY_KEYS = ["active", "away"] as const;
-export const NEXT_CHANGE_KEYS = [
-  "at",
-  "entity_id",
-  "target",
-] as const satisfies readonly (keyof NextChange)[];
-export const NEXT_RISE_KEYS = [
-  "at",
-  "entity_id",
-  "temperature",
-  "delta",
-] as const satisfies readonly (keyof NextRise)[];
-
-export const HEAT_SOURCE_KEYS = [
-  "mode",
-  "connected",
-  "values",
-  "device",
-  "knob",
-  "proposal",
-  "foreign",
-  "stats",
-  "recommendations",
-  "spread",
-  "params",
-  "outdoor",
-  "gas",
-  "boiler_params",
-  "days",
-  "control",
-  "history",
-] as const satisfies readonly (keyof HeatSource)[];
-export const HEAT_SOURCE_VALUES_KEYS = [
-  "flow",
-  "return",
-  "flame",
-  "state_number",
-  "pump",
-  "modulation",
-  "pressure",
-  "flow_desired",
-  "external_min",
-  "error",
-] as const satisfies readonly (keyof HeatSourceValues)[];
-export const HEAT_SOURCE_PROPOSAL_KEYS = [
-  "reason",
-  "request",
-  "flow",
-  "rooms",
-  "kelvin",
-  "total",
-  "parts",
-  "needs",
-] as const satisfies readonly (keyof HeatSourceProposal)[];
-export const HEAT_SOURCE_PARTS_KEYS = [
-  "base",
-  "outdoor",
-  "bonus",
-  "low",
-  "high",
-  "flow",
-  "room",
-  "highest",
-  "average",
-] as const satisfies readonly (keyof HeatSourceFlowParts)[];
-export const HEAT_SOURCE_CONTROL_KEYS = [
-  "status",
-  "why",
-  "flow",
-  "blocked",
-  "adjusted",
-  "basis",
-  "dry_run",
-  "offline",
-  "until",
-] as const satisfies readonly (keyof HeatSourceControl)[];
-export const HEAT_SOURCE_DAYS_KEYS = [
-  "days",
-  "compare",
-  "slope_advice",
-] as const satisfies readonly (keyof HeatSourceDays)[];
-export const HEAT_SOURCE_DAY_KEYS = [
-  "day",
-  "hours",
-  "mode",
-  "starts",
-  "minutes",
-  "low",
-  "outdoor",
-  "gas",
-  "per_degree",
-] as const satisfies readonly (keyof HeatSourceDay)[];
-export const HEAT_SOURCE_COMPARE_KEYS = [
-  "observe",
-  "active",
-] as const satisfies readonly (keyof HeatSourceCompare)[];
-export const HEAT_SOURCE_COMPARED_KEYS = [
-  "days",
-  "starts",
-  "minutes",
-  "low",
-  "outdoor",
-  "per_degree",
-] as const satisfies readonly (keyof HeatSourceCompared)[];
-export const HEAT_SOURCE_SLOPE_ADVICE_KEYS = [
-  "slope",
-  "lack",
-  "duty",
-  "days",
-] as const satisfies readonly (keyof HeatSourceSlopeAdvice)[];
-export const HEAT_SOURCE_FOREIGN_KEYS = [
-  "at",
-  "flow",
-  "blocked",
-] as const satisfies readonly (keyof HeatSourceForeign)[];
-export const HEAT_SOURCE_BOILER_PARAM_KEYS = [
-  "key",
-  "value",
-  "original",
-  "unit",
-  "minimum",
-  "maximum",
-  "options",
-] as const satisfies readonly (keyof BoilerParamState)[];
-export const HEAT_SOURCE_GAS_KEYS = [
-  "available",
-  "accuracy",
-  "today",
-  "yesterday",
-  "week",
-  "week_days",
-  "meter",
-  "expected",
-  "energy",
-  "readings",
-] as const satisfies readonly (keyof HeatSourceGas)[];
-export const HEAT_SOURCE_GAS_READING_KEYS = [
-  "at",
-  "value",
-] as const satisfies readonly (keyof GasReading)[];
-export const HEAT_SOURCE_STATS_KEYS = [
-  "starts",
-  "average_minutes",
-  "short",
-  "hours_observed",
-  "missed",
-] as const satisfies readonly (keyof HeatSourceStats)[];
-export const HEAT_SOURCE_NUMBER_KEYS = [
-  "flow_min",
-  "flow_max",
-  "flow_base",
-  "curve_room",
-  "curve_slope",
-  "curve_exponent",
-  "gain",
-  "rise_lead",
-  "demand_min",
-  "collect_time",
-  "block_min",
-  "min_burn",
-  "soft_start",
-  "run_pause",
-  "pause_below",
-] as const satisfies readonly NumberParam[];
-export const HEAT_SOURCE_PARAMS_KEYS = [
-  ...HEAT_SOURCE_NUMBER_KEYS,
-  "curve_reference",
-] as const satisfies readonly (keyof HeatSourceParams)[];
-export const HEAT_SOURCE_ENUMS = {
-  mode: ["off", "observe", "active"],
-  curve_reference: ["fixed", "highest", "average"],
-  reason: ["no_demand", "demand", "rise"],
-  recommendation: ["short_cycling", "low_spread", "pump_postrun"],
-} as const satisfies {
-  mode: readonly HeatSourceMode[];
-  curve_reference: readonly CurveReference[];
-  reason: readonly ProposalReason[];
-  recommendation: readonly Recommendation[];
-};
-
-export const ENUMS = {
-  away_source: ["manual", "presence", "preheat"],
-  away_mode: ["away", "eco", "temperature"],
-  override_mode: ["next_slot", "duration", "unlimited"],
-  override_kind: ["manual", "boost"],
-  reason: [
-    "no_plan",
-    "disabled",
-    "override",
-    "absence",
-    "away",
-    "schedule",
-    "no_slot",
-    "unavailable",
-  ],
-  room_status: ["plan", "manual", "boost", "absence", "away", "offline", "paused", "no_plan"],
-  change_kind: ["rooms", "settings", "state", "decisions", "heat"],
-} as const satisfies {
-  away_source: readonly AwaySource[];
-  away_mode: readonly AwayMode[];
-  override_mode: readonly OverrideMode[];
-  override_kind: readonly OverrideKind[];
-  reason: readonly Reason[];
-  room_status: readonly RoomStatus[];
-  change_kind: readonly ChangeKindName[];
-};
-
-// Each list names every key of its interface (fails to compile otherwise).
-export const KEY_CHECKS: Record<string, true> = {
-  card_state: true satisfies Exact<CardState, typeof CARD_STATE_KEYS>,
-  card_update: true satisfies Exact<CardStateUpdate, typeof CARD_UPDATE_KEYS>,
-  card_patch: true satisfies Exact<CardPatchUpdate, typeof CARD_PATCH_KEYS>,
-  settings: true satisfies Exact<Settings, typeof SETTINGS_KEYS>,
-  room_plan: true satisfies Exact<RoomPlan, typeof ROOM_PLAN_KEYS>,
-  slot_temperature: true satisfies Exact<TemperatureSlot, typeof SLOT_TEMPERATURE_KEYS>,
-  slot_preset: true satisfies Exact<PresetSlot, typeof SLOT_PRESET_KEYS>,
-  override: true satisfies Exact<Override, typeof OVERRIDE_KEYS>,
-  absence: true satisfies Exact<Absence, typeof ABSENCE_KEYS>,
-  decision: true satisfies Exact<Decision, typeof DECISION_KEYS>,
-  deviation: true satisfies Exact<Deviation, typeof DEVIATION_KEYS>,
-  heat: true satisfies Exact<RoomHeat, typeof HEAT_KEYS>,
-  card_stopped: true satisfies Exact<CardStopped, typeof CARD_STOPPED_KEYS>,
-  next_change: true satisfies Exact<NextChange, typeof NEXT_CHANGE_KEYS>,
-  next_rise: true satisfies Exact<NextRise, typeof NEXT_RISE_KEYS>,
-  heat_source: true satisfies Exact<HeatSource, typeof HEAT_SOURCE_KEYS>,
-  heat_source_values: true satisfies Exact<HeatSourceValues, typeof HEAT_SOURCE_VALUES_KEYS>,
-  heat_source_proposal: true satisfies Exact<HeatSourceProposal, typeof HEAT_SOURCE_PROPOSAL_KEYS>,
-  heat_source_parts: true satisfies Exact<HeatSourceFlowParts, typeof HEAT_SOURCE_PARTS_KEYS>,
-  heat_source_control: true satisfies Exact<HeatSourceControl, typeof HEAT_SOURCE_CONTROL_KEYS>,
-  heat_source_days: true satisfies Exact<HeatSourceDays, typeof HEAT_SOURCE_DAYS_KEYS>,
-  heat_source_day: true satisfies Exact<HeatSourceDay, typeof HEAT_SOURCE_DAY_KEYS>,
-  heat_source_compare: true satisfies Exact<HeatSourceCompare, typeof HEAT_SOURCE_COMPARE_KEYS>,
-  heat_source_compared: true satisfies Exact<HeatSourceCompared, typeof HEAT_SOURCE_COMPARED_KEYS>,
-  heat_source_slope_advice: true satisfies Exact<
-    HeatSourceSlopeAdvice,
-    typeof HEAT_SOURCE_SLOPE_ADVICE_KEYS
-  >,
-  heat_source_foreign: true satisfies Exact<HeatSourceForeign, typeof HEAT_SOURCE_FOREIGN_KEYS>,
-  heat_source_boiler_param: true satisfies Exact<
-    BoilerParamState,
-    typeof HEAT_SOURCE_BOILER_PARAM_KEYS
-  >,
-  heat_source_gas: true satisfies Exact<HeatSourceGas, typeof HEAT_SOURCE_GAS_KEYS>,
-  heat_source_gas_reading: true satisfies Exact<GasReading, typeof HEAT_SOURCE_GAS_READING_KEYS>,
-  heat_source_stats: true satisfies Exact<HeatSourceStats, typeof HEAT_SOURCE_STATS_KEYS>,
-  heat_source_params: true satisfies Exact<HeatSourceParams, typeof HEAT_SOURCE_PARAMS_KEYS>,
-};
+/** The number parameters in the order of the form. */
+export const HEAT_SOURCE_NUMBER_KEYS = Object.keys(HEAT_SOURCE_PARAMS_META) as NumberParam[];
+export const HEAT_SOURCE_MODES = ["off", "observe", "active"] as const satisfies HeatSourceMode[];
 
 /* ---------- card configuration ---------- */
 

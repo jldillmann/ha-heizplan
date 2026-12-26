@@ -19,7 +19,7 @@ import {
 import { fmt } from "./format";
 import { dayStart, DAY, instantAtWall, type HistoryRow } from "./stats-calc";
 import { cardStyles } from "./styles";
-import { DAYS, pad, toHA, weekday } from "./time";
+import { DAYS, hhmm, toHA, weekday } from "./time";
 
 const HOUR = 3600000;
 const MINUTE = 60000;
@@ -51,7 +51,7 @@ function stepPath(
 /** "Do 10.12. 14:30" for the hover readout. */
 function stamp(t: number): string {
   const d = toHA(t);
-  return `${DAYS[weekday(d)]} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  return `${DAYS[weekday(d)]} ${hhmm(d)}`;
 }
 
 export class HeizplanChart extends LitElement {

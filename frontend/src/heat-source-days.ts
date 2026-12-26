@@ -6,9 +6,10 @@
 
 import { css, html, LitElement, nothing, svg, type TemplateResult } from "lit";
 import { info } from "./components";
+import { decimals } from "./format";
 import { smoothPath } from "./heat-source-data";
 import { cardStyles, sectionStyles } from "./styles";
-import { addDays, DAYS, fromIso, isoDate, pad, weekday } from "./time";
+import { addDays, DAYS, dShort, fromIso, isoDate, weekday } from "./time";
 import type { HeatSourceCompare, HeatSourceDay, HeatSourceDays } from "./types";
 
 export type Measure = "starts" | "minutes" | "gas" | "per_degree";
@@ -20,7 +21,7 @@ export const MEASURES: readonly { id: Measure; label: string; gas?: true }[] = [
 ];
 export const DAY_RANGES = [7, 14, 30] as const;
 /** a day observed for less is incomplete (`days.COMPLETE_HOURS`) */
-const COMPLETE_HOURS = 22.5;
+export const COMPLETE_HOURS = 22.5;
 /** a side of the comparison with fewer days says little */
 const FEW_DAYS = 5;
 
@@ -30,7 +31,7 @@ export const PER_DEGREE_INFO = [
 ] as const;
 
 const num = (value: number | null, digits = 1): string =>
-  value === null ? "–" : value.toLocaleString("de-DE", { maximumFractionDigits: digits });
+  value === null ? "–" : decimals(value, digits);
 
 const unit = (value: number | null, name: string, digits = 1): string =>
   value === null ? "–" : `${num(value, digits)} ${name}`;
@@ -57,7 +58,7 @@ export function dayWindow(
 /** "Mi 09.12." */
 export function dayLabel(date: string): string {
   const d = fromIso(date);
-  return `${DAYS[weekday(d)] ?? ""} ${pad(d.getDate())}.${pad(d.getMonth() + 1)}.`;
+  return `${DAYS[weekday(d)] ?? ""} ${dShort(d)}`;
 }
 
 export function modeText(mode: HeatSourceDay["mode"]): string {

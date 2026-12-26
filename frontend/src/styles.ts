@@ -327,8 +327,7 @@ export const cardStyles = css`
   svg.ic {
     display: inline-block;
   }
-  .badge .ic,
-  .curpill .ic {
+  .badge .ic {
     --hp-ic: 1.05em;
     margin-right: 3px;
   }
@@ -716,9 +715,6 @@ export const cardStyles = css`
     padding: 1px 8px;
     border-radius: var(--hp-r-pill);
     white-space: nowrap;
-  }
-  .mini .seg span {
-    display: none;
   }
   .now {
     position: absolute;
@@ -1933,15 +1929,6 @@ export const cardStyles = css`
     align-items: center;
     gap: 4px;
     flex-wrap: wrap;
-  }
-  .dtsel input[type="date"] {
-    font: inherit;
-    color: var(--hp-text);
-    background: var(--hp-surface);
-    border: 1px solid var(--hp-divider);
-    border-radius: var(--hp-r-s);
-    padding: 5px 8px;
-    color-scheme: light dark;
   }
   .dtsel select {
     padding: 6px 4px;

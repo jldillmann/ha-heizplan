@@ -8,6 +8,7 @@ import { css, html, LitElement, nothing, type TemplateResult } from "lit";
 import { live } from "lit/directives/live.js";
 import { errorText, type HeizplanApi } from "./api";
 import { confirmAction, dialogHead, info } from "./components";
+import { decimals } from "./format";
 import { pumpModeLabel } from "./heat-source-data";
 import { cardStyles, formDialogStyles, sectionStyles } from "./styles";
 import type { BoilerParamKey, BoilerParamState } from "./types";
@@ -34,9 +35,7 @@ export const PARAM_TEXTS: Record<BoilerParamKey, readonly [string, string]> = {
 
 /** "5 min", "Dauerlauf" */
 export function paramValue({ options, unit }: BoilerParamState, value: number | string): string {
-  return options.length
-    ? pumpModeLabel(String(value))
-    : `${Number(value).toLocaleString("de-DE", { maximumFractionDigits: 1 })} ${unit}`;
+  return options.length ? pumpModeLabel(String(value)) : `${decimals(Number(value))} ${unit}`;
 }
 
 /** The value to write for the input `text`; null: not allowed or no change. */

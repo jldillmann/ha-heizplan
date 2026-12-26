@@ -134,7 +134,7 @@ function heatSourceFixture(hass, STATE) {
     },
     outdoor: 9,
     control: null,
-    history: [],
+    boiler_params: boilerParamsFixture(),
   };
 }
 /** A running absence (Skiurlaub until Mon 18:00): Badezimmer 18 °C, Wohnzimmer 16 °C, both lowered. */
@@ -461,36 +461,10 @@ export function scenario(s, hass, STATE) {
       if (s === "days-user") hass.user = { is_admin: false };
       break;
     }
-    case "heat-source-old": {
-      // the files of 1.3.1 are installed, Home Assistant still runs 1.3.0
+    case "heat-source-no-outdoor":
       heatSourceFixture(hass, STATE);
       delete hass.entities["sensor.therme_aussentemperatur"];
-      const params = { ...STATE.heat_source.params };
-      delete params.soft_start;
-      delete params.run_pause;
-      delete params.pause_below;
-      delete params.curve_exponent;
-      delete params.curve_reference;
-      delete params.curve_room;
-      const proposal = { ...STATE.heat_source.proposal };
-      delete proposal.needs;
-      STATE.heat_source = {
-        ...STATE.heat_source,
-        proposal,
-        mode: "active",
-        foreign: null,
-        params,
-        control: {
-          status: "silent",
-          why: "room_offline",
-          flow: null,
-          blocked: false,
-          adjusted: null,
-          basis: null,
-        },
-      };
       break;
-    }
     case "heat-source-capped": {
       // a lot of demand, and the boiler's knob below „Vorlauf höchstens“
       heatSourceFixture(hass, STATE);

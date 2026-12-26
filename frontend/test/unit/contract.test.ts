@@ -1,106 +1,151 @@
 /**
- * The card's types mirror the integration: compares the key lists of
+ * The card's types mirror the integration: compares the keys of the interfaces of
  * types.ts with test/fixtures/contract.json, which
  * tests/integration/test_contract.py writes from the Python dataclasses.
  */
 import { describe, expect, it } from "vitest";
 import contract from "../fixtures/contract.json";
-import {
-  ABSENCE_KEYS,
-  API_VERSION,
-  CARD_STATE_KEYS,
-  CARD_STOPPED_KEYS,
-  CARD_PATCH_KEYS,
-  CARD_UPDATE_KEYS,
-  HEAT_PATCH_KEYS,
-  DECISION_KEYS,
-  DEVIATION_KEYS,
-  ENTITY_KEYS,
-  ENUMS,
-  HEAT_KEYS,
-  HEAT_SOURCE_ENUMS,
-  HEAT_SOURCE_KEYS,
-  HEAT_SOURCE_PARAMS_META,
-  HEAT_SOURCE_VALUES_KEYS,
-  HEAT_SOURCE_PROPOSAL_KEYS,
-  HEAT_SOURCE_FOREIGN_KEYS,
-  HEAT_SOURCE_BOILER_PARAM_KEYS,
-  HEAT_SOURCE_GAS_KEYS,
-  HEAT_SOURCE_GAS_READING_KEYS,
-  HEAT_SOURCE_STATS_KEYS,
-  HEAT_SOURCE_PARAMS_KEYS,
-  HEAT_SOURCE_PARTS_KEYS,
-  HEAT_SOURCE_CONTROL_KEYS,
-  HEAT_SOURCE_DAYS_KEYS,
-  HEAT_SOURCE_DAY_KEYS,
-  HEAT_SOURCE_COMPARE_KEYS,
-  HEAT_SOURCE_COMPARED_KEYS,
-  HEAT_SOURCE_SLOPE_ADVICE_KEYS,
-  KEY_CHECKS,
-  NEXT_CHANGE_KEYS,
-  OVERRIDE_KEYS,
-  ROOM_PLAN_KEYS,
-  SETTINGS_KEYS,
-  SLOT_PRESET_KEYS,
-  SLOT_TEMPERATURE_KEYS,
-  UNAVAILABLE_STATES,
-} from "../../src/types";
+import { LOW_PRESSURE } from "../../src/heat-source-data";
+import { COMPLETE_HOURS } from "../../src/heat-source-days";
+import { DAYS_BACK, ENERGY } from "../../src/heat-source-gas";
+import * as T from "../../src/types";
+
+type Words<S extends string> = S extends `${infer A} ${infer B}` ? A | Words<B> : S;
+/** Compiles only if `list` names exactly the keys of `I`. */
+const keys =
+  <I>() =>
+  <const S extends string>(
+    list: [Exclude<keyof I, Words<S>>, Exclude<Words<S>, keyof I>] extends [never, never]
+      ? S
+      : never,
+  ): string[] =>
+    list.split(" ");
+
+const KEYS = {
+  card_state: keys<T.CardState>()(
+    "api_version version active away away_source away_since away_due backup_last entities rooms overrides absences settings order holidays next_change decisions deviations orphaned windows_open doors_open thermostats_offline heat next_rise heat_source preheat_direction_sensor",
+  ),
+  card_update: keys<T.CardStateUpdate>()("kinds entity_ids state"),
+  card_patch: keys<T.CardPatchUpdate>()("kinds entity_ids patch"),
+  settings: keys<T.Settings>()(
+    "presence_auto persons away_delay_minutes away_mode away_temperature absence_ends_on_return override_mode override_hours preheat preheat_sensor preheat_direction_sensor preheat_km notify_action notify_entities window_notice window_minutes window_snooze_minutes outdoor_sensor window_outdoor_max outage_notice outage_minutes holidays holiday_calendar holiday_weekday boost_minutes boost_temperature backup backup_target boiler_notice",
+  ),
+  room_plan: keys<T.RoomPlan>()("enabled days exceptions"),
+  slot_temperature: keys<T.TemperatureSlot>()("t temp"),
+  slot_preset: keys<T.PresetSlot>()("t preset"),
+  override: keys<T.Override>()("since until kind temperature"),
+  absence: keys<T.Absence>()("id name start end temp temps"),
+  decision: keys<T.Decision>()(
+    "reason target actions timestamp since status until next_at next_target can_boost",
+  ),
+  deviation: keys<T.Deviation>()("entity_id target preset_mode temperature since"),
+  heat: keys<T.RoomHeat>()(
+    "current_temperature target_temperature demand heating blocked_by preset_temperatures",
+  ),
+  card_stopped: keys<T.CardStopped>()("stopped"),
+  next_change: keys<T.NextChange>()("at entity_id target"),
+  next_rise: keys<T.NextRise>()("at entity_id temperature delta"),
+  heat_source: keys<T.HeatSource>()(
+    "mode connected values device knob proposal foreign stats recommendations spread params outdoor gas boiler_params days control",
+  ),
+  heat_source_values: keys<T.HeatSourceValues>()(
+    "flow return flame state_number pump modulation pressure flow_desired external_min error",
+  ),
+  heat_source_proposal: keys<T.HeatSourceProposal>()(
+    "reason request flow rooms kelvin total parts needs",
+  ),
+  heat_source_parts: keys<T.HeatSourceFlowParts>()(
+    "base outdoor bonus low high flow room highest average",
+  ),
+  heat_source_control: keys<T.HeatSourceControl>()(
+    "status why flow blocked adjusted basis dry_run offline until",
+  ),
+  heat_source_days: keys<T.HeatSourceDays>()("days compare slope_advice"),
+  heat_source_day: keys<T.HeatSourceDay>()(
+    "day hours mode starts minutes low outdoor gas per_degree",
+  ),
+  heat_source_compare: keys<T.HeatSourceCompare>()("observe active"),
+  heat_source_compared: keys<T.HeatSourceCompared>()("days starts minutes low outdoor per_degree"),
+  heat_source_slope_advice: keys<T.HeatSourceSlopeAdvice>()("slope lack duty days"),
+  heat_source_foreign: keys<T.HeatSourceForeign>()("at flow blocked"),
+  heat_source_boiler_param: keys<T.BoilerParamState>()(
+    "key value original unit minimum maximum options",
+  ),
+  heat_source_gas: keys<T.HeatSourceGas>()(
+    "available accuracy today yesterday week week_days meter expected energy readings",
+  ),
+  heat_source_gas_reading: keys<T.GasReading>()("at value"),
+  heat_source_stats: keys<T.HeatSourceStats>()(
+    "starts average_minutes short hours_observed missed",
+  ),
+  heat_source_params: keys<T.HeatSourceParams>()(
+    "flow_min flow_max flow_base curve_room curve_slope curve_exponent gain rise_lead demand_min collect_time block_min min_burn soft_start run_pause pause_below curve_reference",
+  ),
+};
+
+const ENUMS = {
+  away_source: ["manual", "presence", "preheat"],
+  away_mode: ["away", "eco", "temperature"],
+  override_mode: ["next_slot", "duration", "unlimited"],
+  override_kind: ["manual", "boost"],
+  reason: [
+    "no_plan",
+    "disabled",
+    "override",
+    "absence",
+    "away",
+    "schedule",
+    "no_slot",
+    "unavailable",
+  ],
+  room_status: ["plan", "manual", "boost", "absence", "away", "offline", "paused", "no_plan"],
+  change_kind: ["rooms", "settings", "state", "decisions", "heat", "heat_source"],
+} as const satisfies {
+  away_source: readonly T.AwaySource[];
+  away_mode: readonly T.AwayMode[];
+  override_mode: readonly T.OverrideMode[];
+  override_kind: readonly T.OverrideKind[];
+  reason: readonly T.Reason[];
+  room_status: readonly T.RoomStatus[];
+  change_kind: readonly T.ChangeKindName[];
+};
+
+const HEAT_SOURCE_ENUMS = {
+  mode: T.HEAT_SOURCE_MODES,
+  curve_reference: ["fixed", "highest", "average"],
+  reason: ["no_demand", "demand", "rise"],
+  recommendation: ["short_cycling", "low_spread", "pump_postrun"],
+} as const satisfies {
+  mode: readonly T.HeatSourceMode[];
+  curve_reference: readonly T.CurveReference[];
+  reason: readonly T.ProposalReason[];
+  recommendation: readonly T.Recommendation[];
+};
 
 describe("types.ts mirrors models.py, settings.py and websocket.py", () => {
-  it.each([
-    ["card_state", CARD_STATE_KEYS],
-    ["card_update", CARD_UPDATE_KEYS],
-    ["card_patch", CARD_PATCH_KEYS],
-    ["heat_patch_keys", HEAT_PATCH_KEYS],
-    ["card_stopped", CARD_STOPPED_KEYS],
-    ["entities", ENTITY_KEYS],
-    ["settings", SETTINGS_KEYS],
-    ["room_plan", ROOM_PLAN_KEYS],
-    ["slot_temperature", SLOT_TEMPERATURE_KEYS],
-    ["slot_preset", SLOT_PRESET_KEYS],
-    ["override", OVERRIDE_KEYS],
-    ["absence", ABSENCE_KEYS],
-    ["decision", DECISION_KEYS],
-    ["deviation", DEVIATION_KEYS],
-    ["heat", HEAT_KEYS],
-    ["next_change", NEXT_CHANGE_KEYS],
-    ["heat_source", HEAT_SOURCE_KEYS],
-    ["heat_source_values", HEAT_SOURCE_VALUES_KEYS],
-    ["heat_source_proposal", HEAT_SOURCE_PROPOSAL_KEYS],
-    ["heat_source_parts", HEAT_SOURCE_PARTS_KEYS],
-    ["heat_source_control", HEAT_SOURCE_CONTROL_KEYS],
-    ["heat_source_days", HEAT_SOURCE_DAYS_KEYS],
-    ["heat_source_day", HEAT_SOURCE_DAY_KEYS],
-    ["heat_source_compare", HEAT_SOURCE_COMPARE_KEYS],
-    ["heat_source_compared", HEAT_SOURCE_COMPARED_KEYS],
-    ["heat_source_slope_advice", HEAT_SOURCE_SLOPE_ADVICE_KEYS],
-    ["heat_source_foreign", HEAT_SOURCE_FOREIGN_KEYS],
-    ["heat_source_boiler_param", HEAT_SOURCE_BOILER_PARAM_KEYS],
-    ["heat_source_gas", HEAT_SOURCE_GAS_KEYS],
-    ["heat_source_gas_reading", HEAT_SOURCE_GAS_READING_KEYS],
-    ["heat_source_stats", HEAT_SOURCE_STATS_KEYS],
-    ["heat_source_params", HEAT_SOURCE_PARAMS_KEYS],
-  ] as const)("%s", (name, keys) => {
-    expect([...keys].sort()).toEqual([...contract[name]].sort());
-    if (name !== "entities" && name !== "heat_patch_keys") expect(KEY_CHECKS[name]).toBe(true);
+  it.each(Object.entries(KEYS))("%s", (name, list) => {
+    expect(list.sort()).toEqual([...contract[name as keyof typeof KEYS]].sort());
   });
 
-  it("knows the states of an unreachable thermostat", () => {
-    expect([...UNAVAILABLE_STATES].sort()).toEqual([...contract.unavailable_states].sort());
+  it("knows the patched keys, the switches and the states of an unreachable thermostat", () => {
+    expect(contract.heat_patch_keys).toEqual(["heat"]);
+    expect(contract.entities).toEqual(["active", "away"]);
+    expect([...T.UNAVAILABLE_STATES].sort()).toEqual([...contract.unavailable_states].sort());
   });
 
-  it("has the same enums of the heat source", () => {
+  it("has the same limits of the boiler", () => {
+    expect({
+      pressure_low: LOW_PRESSURE,
+      complete_hours: COMPLETE_HOURS,
+      gas_days_back: DAYS_BACK,
+      gas_energy: ENERGY,
+    }).toEqual(contract.heat_source_limits);
+  });
+
+  it("has the same enums, bounds of the flow parameters and API version", () => {
     expect(HEAT_SOURCE_ENUMS).toEqual(contract.heat_source_enums);
-  });
-
-  it("has the same bounds, steps and units of the flow parameters", () => {
-    expect(HEAT_SOURCE_PARAMS_META).toEqual(contract.heat_source_params_meta);
-  });
-
-  it("has the same enums and API version", () => {
-    expect(API_VERSION).toBe(contract.api_version);
-    for (const [name, values] of Object.entries(ENUMS)) {
-      expect([...values]).toEqual(contract.enums[name as keyof typeof contract.enums]);
-    }
+    expect(T.HEAT_SOURCE_PARAMS_META).toEqual(contract.heat_source_params_meta);
+    expect(ENUMS).toEqual(contract.enums);
+    expect(T.API_VERSION).toBe(contract.api_version);
   });
 });

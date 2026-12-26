@@ -14,7 +14,7 @@ import {
   statusText,
   withUnit,
 } from "./heat-source-data";
-import { pad, toHA } from "./time";
+import { hhmm, toHA } from "./time";
 import type { HeatSource } from "./types";
 
 export const statusStyles = css`
@@ -64,7 +64,7 @@ export const statusStyles = css`
 export function untilText(until: string | null | undefined): string | null {
   if (!until || Number.isNaN(Date.parse(until))) return null;
   const at = toHA(until);
-  return `bis spätestens ${pad(at.getHours())}:${pad(at.getMinutes())}`;
+  return `bis spätestens ${hhmm(at)}`;
 }
 
 /** What the boiler does according to its own values. */
@@ -81,12 +81,11 @@ export function renderStatus(
   entityOf: (domain: string, translationKey: string) => string | undefined,
 ): TemplateResult {
   const { control, proposal, foreign, mode } = source;
-  // a 1.3.0 backend (updated, not restarted yet) sends neither `offline` nor `dry_run`
-  const dry = control ? (control.dry_run ?? mode !== "active") : mode !== "active";
+  const dry = control ? control.dry_run : mode !== "active";
   const rooms = (proposal?.rooms ?? []).map(roomName);
   const rise = proposal?.reason === "rise";
   const text = control
-    ? statusText(control, dry, rooms, proposal?.kelvin, (control.offline ?? []).map(roomName), rise)
+    ? statusText(control, dry, rooms, proposal?.kelvin, control.offline.map(roomName), rise)
     : null;
   const note = control && !dry ? silentNote(control) : null;
   const until = untilText(control?.until);

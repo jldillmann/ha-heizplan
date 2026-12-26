@@ -10,6 +10,7 @@ import { css, html, LitElement, nothing, type PropertyValues, type TemplateResul
 import { errorText, HeizplanApi, isCompatible } from "./api";
 import { confirmAction, icon, info as infoButton, valueButton } from "./components";
 import { heizplanEntities, roomName } from "./entities";
+import { decimals } from "./format";
 import type { FlowForm } from "./flow-form";
 import { flowSteps, noDemandText } from "./heat-flow";
 import { flowStyles, renderSteps } from "./heat-flow-view";
@@ -24,10 +25,10 @@ import {
   INFO,
   missedText,
   MODE_LABELS,
-  paramChanges,
   paramDraft,
   pumpModeLabel,
   RANGES,
+  readDraft,
   readHidden,
   recommendationText,
   slopeAdviceText,
@@ -48,7 +49,7 @@ import { HeizplanStoreController } from "./store-controller";
 import { cardStyles, sectionStyles } from "./styles";
 import { isoDate, nowHA } from "./time";
 import {
-  HEAT_SOURCE_ENUMS,
+  HEAT_SOURCE_MODES,
   type CardConfig,
   type CardState,
   type HeatSource,
@@ -277,19 +278,19 @@ export class HeizplanHeatSourceCard extends LitElement {
   private async saveParams(current: HeatSourceParams): Promise<void> {
     const form = this.form;
     if (!form) return;
-    const result = paramChanges(form.initial, current, form.draft);
-    if ("error" in result) {
-      this.form = { ...form, error: result.error };
+    const { values, error } = readDraft(form.initial, current, form.draft);
+    if (error !== null) {
+      this.form = { ...form, error };
       return;
     }
-    if (!Object.keys(result.values).length) {
+    if (!Object.keys(values).length) {
       this.form = null;
       return;
     }
     const saving = { ...form, error: null, saving: true };
     this.form = saving;
     try {
-      await this.api.setHeatSourceParams(result.values);
+      await this.api.setHeatSourceParams(values);
       // closed or reopened meanwhile: leave that one alone
       if (this.form === saving) this.form = null;
     } catch (err) {
@@ -427,7 +428,7 @@ export class HeizplanHeatSourceCard extends LitElement {
   }
 
   private renderBoilerParams({ boiler_params }: HeatSource): TemplateResult | typeof nothing {
-    if (!this.isAdmin || !boiler_params) return nothing;
+    if (!this.isAdmin) return nothing;
     return html`<heizplan-boiler-params
       .params=${boiler_params}
       .api=${this.api}
@@ -467,21 +468,21 @@ export class HeizplanHeatSourceCard extends LitElement {
           : nothing
       }
       <div class="seg-ctl" role="group" aria-label="Thermensteuerung">
-        ${HEAT_SOURCE_ENUMS.mode
-          .filter((mode) => mode !== "active" || this.isAdmin || source.mode === "active")
-          .map(
-            (mode) =>
-              html`<button
-                class=${source.mode === mode ? "on" : ""}
-                aria-pressed=${source.mode === mode ? "true" : "false"}
-                ?disabled=${!entity}
-                @click=${() => {
-                  if (entity && source.mode !== mode) void this.setMode(entity, mode);
-                }}
-              >
-                ${MODE_LABELS[mode]}
-              </button>`,
-          )}
+        ${HEAT_SOURCE_MODES.filter(
+          (mode) => mode !== "active" || this.isAdmin || source.mode === "active",
+        ).map(
+          (mode) =>
+            html`<button
+              class=${source.mode === mode ? "on" : ""}
+              aria-pressed=${source.mode === mode ? "true" : "false"}
+              ?disabled=${!entity}
+              @click=${() => {
+                if (entity && source.mode !== mode) void this.setMode(entity, mode);
+              }}
+            >
+              ${MODE_LABELS[mode]}
+            </button>`,
+        )}
       </div>
     </div>`;
   }
@@ -572,9 +573,7 @@ const list = (items: readonly Item[]): TemplateResult =>
 
 /** A number with its unit, one decimal only when needed ("8.421 h", "10,5 kW"); "–" if unknown. */
 const num = (value: number | null | undefined, unit = ""): string =>
-  value === null || value === undefined
-    ? "–"
-    : `${value.toLocaleString("de-DE", { maximumFractionDigits: 1 })} ${unit}`.trim();
+  value === null || value === undefined ? "–" : `${decimals(value)} ${unit}`.trim();
 
 function renderValues({ values: v, knob }: HeatSource, entityOf: EntityOf): TemplateResult {
   const spread = v.flow !== null && v.return !== null ? v.flow - v.return : null;
@@ -628,18 +627,12 @@ function renderStats({ stats }: HeatSource, entityOf: EntityOf): TemplateResult 
 }
 
 function renderDevice(
-  { device: d, boiler_params }: HeatSource,
+  { device: d }: HeatSource,
   entityOf: EntityOf,
   change: TemplateResult | typeof nothing,
 ): TemplateResult {
   const sensor = (key: string): string | undefined => entityOf("sensor", key);
-  return html`<div class="sub">
-      ${
-        boiler_params
-          ? "Heizplan ändert diese Einstellungen nie von selbst."
-          : "Nur gelesen – Heizplan ändert keine Einstellungen der Therme."
-      }
-    </div>
+  return html`<div class="sub">Heizplan ändert diese Einstellungen nie von selbst.</div>
     ${list([
       ["Teillast d.00", num(d.partload_kw, "kW"), "partload", sensor("boiler_partload")],
       ["Sperrzeit d.02", num(d.block_time, "min"), "block_time", sensor("boiler_block_time")],

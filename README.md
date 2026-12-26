@@ -2,7 +2,7 @@
 
 Dynamischer Wochenplan für alle Thermostate von [Better Thermostat](https://github.com/KartoffelToby/better_thermostat), mit eigener Dashboard-Karte, Abwesenheitserkennung, Vorheizen, geplanten Abwesenheiten, Feiertagen, Boost und Fenster- und Türhinweisen.
 
-> **Status:** Stabil, Version 1.0. Es gilt die [Kompatibilität ab 1.0](#kompatibilität-ab-10).
+> **Status:** Stabil. Es gilt die [Kompatibilität ab 1.0](#kompatibilität-ab-10).
 
 ## Voraussetzungen
 

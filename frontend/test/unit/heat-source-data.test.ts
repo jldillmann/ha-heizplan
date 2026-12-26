@@ -6,7 +6,7 @@ import {
   missedText,
   pumpModeLabel,
   smoothPath,
-  paramChanges,
+  readDraft,
   paramDraft,
   type ParamDraft,
   type HeatChartData,
@@ -26,12 +26,7 @@ import {
   referenceHelp,
 } from "../../src/heat-source-data";
 import { valueRange } from "../../src/chart-window";
-import {
-  HEAT_SOURCE_PARAMS_META,
-  type HeatSource,
-  type HeatSourceControl,
-  type HeatSourceParams,
-} from "../../src/types";
+import { type HeatSource, type HeatSourceControl } from "../../src/types";
 import type { HassEntity } from "../../src/hass";
 import type { HistoryRow } from "../../src/stats-calc";
 import type { ControlStatus, ControlWhy, HeatSourceProposal } from "../../src/types";
@@ -255,19 +250,16 @@ describe("flow parameter form", () => {
     run_pause: 0,
     pause_below: 1,
   };
-  const change = (draft: Partial<ParamDraft>, current = params): unknown =>
-    paramChanges(params, current, { ...paramDraft(params), ...draft });
+  const change = (draft: Partial<ParamDraft>, current = params): unknown => {
+    const { values, error } = readDraft(params, current, { ...paramDraft(params), ...draft });
+    return error === null ? { values } : { error };
+  };
 
   it("sends the chosen room temperature only when it changes", () => {
     expect(change({ curve_reference: "highest" })).toEqual({ values: {} });
     expect(change({ curve_reference: "fixed", curve_room: "21,5" })).toEqual({
       values: { curve_reference: "fixed", curve_room: 21.5 },
     });
-    // a backend before 1.3.1 has no choice
-    const old = { ...params, curve_reference: undefined, curve_room: undefined };
-    const draft = paramDraft(old as unknown as typeof params);
-    expect(draft).toMatchObject({ curve_reference: "", curve_room: "" });
-    expect(paramChanges(old as unknown as typeof params, params, draft)).toEqual({ values: {} });
   });
 
   it("lets untouched inputs follow a change from outside", () => {
@@ -279,7 +271,7 @@ describe("flow parameter form", () => {
       curve_slope: "1.5",
       curve_reference: "fixed",
     });
-    expect(paramChanges(form.initial, changed, form.draft)).toEqual({ values: { gain: 15 } });
+    expect(readDraft(form.initial, changed, form.draft)).toMatchObject({ values: { gain: 15 } });
   });
 
   it("says what the room temperature calculates with", () => {
@@ -466,6 +458,9 @@ describe("what the control says", () => {
     blocked: flow === null,
     adjusted: null,
     basis: null,
+    dry_run: false,
+    offline: [],
+    until: null,
   });
 
   it.each([
@@ -607,20 +602,6 @@ describe("stepValue", () => {
 
   it("is undefined without lines", () => {
     expect(stepValue([], 0)).toBeUndefined();
-  });
-});
-
-describe("paramChanges with an older backend", () => {
-  it("ignores a parameter the backend did not send", () => {
-    const all = Object.fromEntries(
-      Object.entries(HEAT_SOURCE_PARAMS_META).map(([key, meta]) => [key, meta.default]),
-    ) as unknown as HeatSourceParams;
-    const old: Partial<HeatSourceParams> = { ...all };
-    delete old.soft_start;
-    const params = old as HeatSourceParams;
-    const draft = { ...paramDraft(params), min_burn: "12" };
-    expect(draft.soft_start).toBe("");
-    expect(paramChanges(params, params, draft)).toEqual({ values: { min_burn: 12 } });
   });
 });
 

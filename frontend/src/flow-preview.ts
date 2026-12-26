@@ -6,7 +6,7 @@
  */
 
 import { css, html, LitElement, nothing, svg, type TemplateResult } from "lit";
-import { fmt } from "./format";
+import { decimals, fmt } from "./format";
 import {
   comparisonDemands,
   curveNames,
@@ -163,8 +163,7 @@ const styles = css`
 `;
 
 /** "−5", "7,5": with a real minus */
-const plain = (value: number): string =>
-  value.toLocaleString("de-DE", { maximumFractionDigits: 1 }).replace("-", "−");
+const plain = (value: number): string => decimals(value).replace("-", "−");
 
 interface Row {
   kind: "current" | "other" | "old";
