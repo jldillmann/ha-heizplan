@@ -20,7 +20,7 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 
 ### Behoben
 
-- Die Modulation zeigte am Ende eines Brennerlaufs für Sekunden 100 %.
+- Thermen-Karte: Die Modulation zeigte am Ende eines Brennerlaufs für Sekunden 100 %.
 - Übersicht: Die Striche der kurzen Leitungen zu den Räumen schließen an die lange Leitung an.
 
 ## [1.5.1] – 2026-12-25

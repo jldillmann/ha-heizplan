@@ -20,7 +20,7 @@ export const MEASURES: readonly { id: Measure; label: string; gas?: true }[] = [
 ];
 export const DAY_RANGES = [7, 14, 30] as const;
 /** a day observed for less is incomplete (`days.COMPLETE_HOURS`) */
-const COMPLETE_HOURS = 20;
+const COMPLETE_HOURS = 22.5;
 /** a side of the comparison with fewer days says little */
 const FEW_DAYS = 5;
 
