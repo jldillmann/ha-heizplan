@@ -1,11 +1,7 @@
 /**
- * Types of the Heizplan websocket API and storage format.
- *
- * Mirrors `custom_components/heizplan/models.py`, `settings.py` and
- * `websocket.py`. The `*_KEYS` lists are checked against
- * `test/fixtures/contract.json` (written by `tests/integration/test_contract.py`);
- * the `Exact` checks below make the compiler fail if a list and its interface
- * drift apart.
+ * The state the integration sends and the values of its actions. Mirrors models.py,
+ * settings.py and websocket.py; test/unit/contract.test.ts compares the keys of these
+ * interfaces with test/fixtures/contract.json, written by the Python side.
  */
 
 /** Major version of the websocket API this card understands. */
