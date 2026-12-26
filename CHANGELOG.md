@@ -7,6 +7,8 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 
 ## [Unreleased]
 
+## [1.6.0] – 2026-12-26
+
 ### Neu
 
 - Thermen-Karte: Statistik je Tag („Tage“) mit Brennerstarts, Laufzeit, Gas und Gas je Grad, der Außentemperatur und dem Vergleich der Tage mit und ohne Heizplan.
@@ -744,7 +746,8 @@ Erste Vorabversion zum Testen in einer echten Installation (Neueinrichtung, kein
 - Diagnose-Test fand seinen Snapshot je nach Ladereihenfolge der pytest-Plugins
   nicht.
 
-[Unreleased]: https://github.com/jldillmann/ha-heizplan/compare/v1.5.1...HEAD
+[Unreleased]: https://github.com/jldillmann/ha-heizplan/compare/v1.6.0...HEAD
+[1.6.0]: https://github.com/jldillmann/ha-heizplan/releases/tag/v1.6.0
 [1.5.1]: https://github.com/jldillmann/ha-heizplan/releases/tag/v1.5.1
 [1.5.0]: https://github.com/jldillmann/ha-heizplan/releases/tag/v1.5.0
 [1.4.0]: https://github.com/jldillmann/ha-heizplan/releases/tag/v1.4.0
