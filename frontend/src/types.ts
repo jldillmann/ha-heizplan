@@ -288,7 +288,7 @@ export interface HeatSourceControl {
 /** one local day of `DayStats.summary` */
 export interface HeatSourceDay {
   day: string;
-  /** hours the boiler was read; below 20 the day is incomplete */
+  /** hours the boiler was read; below 22.5 the day is incomplete */
   hours: number;
   /** who controlled; null: both */
   mode: "observe" | "active" | null;
@@ -323,7 +323,7 @@ export interface HeatSourceCompare {
 export interface HeatSourceSlopeAdvice {
   slope: number;
   /** K the rooms lacked on average */
-  lack: number;
+  lack: number | null;
   /** share of the time with demand */
   duty: number;
   days: number;

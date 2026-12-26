@@ -28,6 +28,7 @@ STEADY_WITHIN: Final = timedelta(hours=1)
 STEADY_CHANGE: Final = 0.2  # K
 # the flow sent is not the one the curve asks for
 OTHER_FLOW: Final = frozenset({"soft", "lockout"})
+TICK_GAP: Final = timedelta(minutes=5)  # not read for longer: nobody knows what happened
 SAVE_DELAY: Final = 1800.0  # s; little is lost by a crash
 
 
@@ -42,6 +43,7 @@ class DayLog:
         # the deciding room, its target and what it lacked, since that is so
         self._room: tuple[str, float | None] | None = None
         self._lacked: deque[tuple[datetime, float]] = deque()
+        self._ticked: datetime | None = None
         reader.on_run = self._on_run
         reader.on_modulation = self._on_modulation
 
@@ -81,11 +83,18 @@ class DayLog:
         knob: float | None = None,
     ) -> None:
         """Every two minutes while the boiler is read."""
-        decided = self._decided(now, proposal, params)
+        # a room is only heated by the curve while Heizplan controls and the knob does not
+        # limit the flow, and while that is seen
         if (
             not active
             or knob is not None
-            or command is None
+            or (self._ticked is not None and now - self._ticked > TICK_GAP)
+        ):
+            self._room = None
+        self._ticked = now
+        decided = self._decided(now, proposal, params) if active and knob is None else None
+        if (
+            command is None
             or (command.status, command.why) != _HEATING
             or command.adjusted in OTHER_FLOW
         ):
@@ -137,16 +146,8 @@ class DayLog:
             self._file.changed()
         return before is not None and count > before
 
-    def reported(self, kind: str) -> str | None:
-        """See :class:`.alerts.Reported`."""
-        return self.stats.reported.get(kind)
-
-    def report(self, kind: str, what: str | None) -> None:
-        """See :class:`.alerts.Reported`; saved at once."""
-        if what is None:
-            self.stats.reported.pop(kind, None)
-        else:
-            self.stats.reported[kind] = what
+    def save(self) -> None:
+        """Save at once: a warning must not be repeated or lost by a restart."""
         self._owner.spawn(self._file.async_save(), "heizplan save")
 
     def as_dict(self, params: FlowParams) -> Mapping[str, Any]:

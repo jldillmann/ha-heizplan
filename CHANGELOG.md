@@ -9,7 +9,7 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 
 ### Neu
 
-- Thermen-Karte: Statistik je Tag („Tage“) mit Brennerstarts, Laufzeit, Gas und Gas je Grad, der Außentemperatur und dem Vergleich zwischen Raumregler und Heizplan.
+- Thermen-Karte: Statistik je Tag („Tage“) mit Brennerstarts, Laufzeit, Gas und Gas je Grad, der Außentemperatur und dem Vergleich der Tage mit und ohne Heizplan.
 - Empfehlung zur Steigung der Heizkurve; „Ansehen“ füllt sie ins Formular ein, gespeichert wird nur von Hand.
 - Warnungen der Therme (Störung, Wasserdruck, Überhitzung) als Benachrichtigung, abschaltbar in den Einstellungen; eine Störung F.xx steht auch in der Karte und der Übersicht.
 - Verlauf der Thermen-Karte: Band mit dem Zustand der Steuerung.

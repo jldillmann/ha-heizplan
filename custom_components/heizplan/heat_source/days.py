@@ -93,14 +93,14 @@ class SlopeAdvice:
     """A better slope of the heating curve, from what the rooms did."""
 
     slope: float
-    lack: float  # K the rooms lacked on average
+    lack: float | None  # K the deciding room went on lacking (None: it never did for long)
     duty: float  # share of the time with demand
     days: int
 
     def as_dict(self) -> dict[str, Any]:
         return {
             "slope": self.slope,
-            "lack": round(self.lack, 1),
+            "lack": None if self.lack is None else round(self.lack, 1),
             "duty": round(self.duty, 2),
             "days": self.days,
         }
@@ -112,7 +112,9 @@ class DayStats:
 
     days: dict[date, Day] = field(default_factory=dict)
     limiter: int | None = None  # d.60 as last seen: cut-offs of the temperature limiter
-    reported: dict[str, str] = field(default_factory=dict)  # warnings not over yet
+    # warnings (:mod:`.alerts`): not over yet, and those nobody has got yet (title, text)
+    reported: dict[str, str] = field(default_factory=dict)
+    unsent: dict[str, tuple[str, str]] = field(default_factory=dict)
 
     def day(self, day: date) -> Day:
         """The sums of a day, to be added to."""
@@ -186,11 +188,13 @@ class DayStats:
         duty = sum(day.demand for day in days) / max(1, sum(day.ticks for day in days))
         steady = [day for day in days if day.steady]
         ticks = sum(day.steady for day in steady)
-        lack = sum(day.lack for day in steady) / ticks if ticks else 0.0
+        lack = sum(day.lack for day in steady) / ticks if ticks else None
         rise = sum(day.rise for day in steady) / ticks if ticks else 0.0
-        if len(steady) >= ADVICE_DAYS and ticks >= ADVICE_TICKS and lack > LACK_MUCH and rise > 0:
+        much = lack is not None and lack > LACK_MUCH and rise > 0
+        if lack is not None and much and len(steady) >= ADVICE_DAYS and ticks >= ADVICE_TICKS:
+            days = steady
             step = min(STEP_MAX, max(STEP, round(gain * (lack - LACK_FINE) / rise, 1)))
-        elif lack <= LACK_FINE and duty < DUTY_LITTLE and _cold(days):
+        elif (lack is None or lack <= LACK_FINE) and duty < DUTY_LITTLE and _cold(days):
             step = -STEP
         else:
             return None
@@ -205,6 +209,7 @@ class DayStats:
         return {
             "limiter": self.limiter,
             "reported": dict(self.reported),
+            "unsent": {kind: list(texts) for kind, texts in self.unsent.items()},
             "days": {
                 day.isoformat(): {
                     k: v if isinstance(v, str) else round(v, 2)
@@ -229,6 +234,7 @@ class DayStats:
             },
             None if limiter is None else int(limiter),
             {str(kind): str(what) for kind, what in raw["reported"].items()},
+            {str(kind): (str(title), str(more)) for kind, (title, more) in raw["unsent"].items()},
         )
 
 

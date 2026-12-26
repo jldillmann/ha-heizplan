@@ -119,12 +119,17 @@ test("days: measures, ranges, one day by tap and keyboard, comparison", async ({
 
   await days(page).getByRole("button", { name: "30 Tage" }).click();
   await expect(bars).toHaveCount(30);
+  // closing the section keeps the choice
+  await heading(page, "Tage").click();
+  await expect(days(page)).toHaveCount(0);
+  await heading(page, "Tage").click();
+  await expect(bars).toHaveCount(30);
   await days(page).getByRole("button", { name: "Gas je Grad", exact: true }).click();
   await days(page).getByRole("button", { name: "Erklärung: Gas je Grad" }).first().click();
   await expect(days(page).getByText("kälter als 20 °C").first()).toBeVisible();
   await page.keyboard.press("Escape");
   const table = days(page).getByRole("table");
-  await expect(table).toContainText("Raumregler (VRT)");
+  await expect(table).toContainText("Ohne Heizplan");
   await expect(table.getByRole("row", { name: /Starts je Tag 38,9 15,6/ })).toBeVisible();
   await expect(days(page)).not.toContainText("Noch wenig Daten");
 });
@@ -138,7 +143,7 @@ test("days without a calibrated gas meter, and without any day", async ({ page }
   await expect(gas).toHaveAttribute("aria-pressed", "false");
 
   await openDays(page, "days-new");
-  await expect(days(page)).toContainText("Die Statistik beginnt heute. Morgen siehst du hier");
+  await expect(days(page)).toContainText("Noch keine Daten. Die Statistik beginnt");
   await expect(days(page).getByRole("table")).toHaveCount(0);
 });
 

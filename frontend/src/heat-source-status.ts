@@ -84,13 +84,14 @@ export function renderStatus(
   // a 1.3.0 backend (updated, not restarted yet) sends neither `offline` nor `dry_run`
   const dry = control ? (control.dry_run ?? mode !== "active") : mode !== "active";
   const rooms = (proposal?.rooms ?? []).map(roomName);
+  const rise = proposal?.reason === "rise";
   const text = control
-    ? statusText(control, dry, rooms, proposal?.kelvin, (control.offline ?? []).map(roomName))
+    ? statusText(control, dry, rooms, proposal?.kelvin, (control.offline ?? []).map(roomName), rise)
     : null;
   const note = control && !dry ? silentNote(control) : null;
   const until = untilText(control?.until);
   // said already by the headline when it is the flow sent
-  const differs = !control || proposal?.flow !== control.flow || proposal.reason === "rise";
+  const differs = !control || proposal?.flow !== control.flow || rise;
   const proposed = differs
     ? html`<div class="aside">
         ${valueButton(proposalText(proposal), entityOf("sensor", "flow_proposal"))}
@@ -110,7 +111,7 @@ export function renderStatus(
         ${note ? html`<div class="aside">${note}</div>` : nothing}`
     : rooms.length
       ? // no decision yet: at least who needs heat
-        html`<div class="why">${demandText(rooms, proposal?.kelvin)}</div>`
+        html`<div class="why">${demandText(rooms, proposal?.kelvin, rise)}</div>`
       : nothing;
   if (!dry)
     return html`<div class="tstat" role="group" aria-label="Status">

@@ -61,7 +61,7 @@ export function dayLabel(date: string): string {
 }
 
 export function modeText(mode: HeatSourceDay["mode"]): string {
-  return mode === "active" ? "Heizplan" : mode === "observe" ? "Raumregler" : "gemischt";
+  return mode === "active" ? "Heizplan" : mode === "observe" ? "ohne Heizplan" : "gemischt";
 }
 
 /** All values of a day as [term, value]. */
@@ -261,6 +261,14 @@ const styles = css`
   }
 `;
 
+export interface DaysView {
+  range: (typeof DAY_RANGES)[number];
+  measure: Measure;
+  /** ISO date of the day shown below the bars; null: the last one */
+  selected: string | null;
+}
+export const DAYS_VIEW: DaysView = { range: 14, measure: "starts", selected: null };
+
 export class HeizplanDays extends LitElement {
   static override styles = [cardStyles, sectionStyles, styles];
 
@@ -270,9 +278,7 @@ export class HeizplanDays extends LitElement {
       energy: { attribute: false },
       calibrated: { attribute: false },
       today: { attribute: false },
-      range: { state: true },
-      measure: { state: true },
-      selected: { state: true },
+      view: { attribute: false },
     };
   }
 
@@ -283,17 +289,20 @@ export class HeizplanDays extends LitElement {
   calibrated = false;
   /** ISO date of today in the Home Assistant zone */
   today = "";
-  range: (typeof DAY_RANGES)[number] = 14;
-  measure: Measure = "starts";
-  /** ISO date of the day shown below the bars; null: the last one */
-  selected: string | null = null;
+  /** owned by the card */
+  view: DaysView = { ...DAYS_VIEW };
+
+  private show(change: Partial<DaysView>): void {
+    Object.assign(this.view, change);
+    this.requestUpdate();
+  }
 
   protected override render(): TemplateResult | typeof nothing {
     const data = this.data;
     if (!data) return nothing;
     if (!data.days.length)
       return html`<div class="sub">
-        Die Statistik beginnt heute. Morgen siehst du hier den ersten ganzen Tag.
+        Noch keine Daten. Die Statistik beginnt, sobald Heizplan die Therme liest.
       </div>`;
     return html`${this.renderChart(data.days)}${this.renderCompare(data.compare)}`;
   }
@@ -301,13 +310,13 @@ export class HeizplanDays extends LitElement {
   private renderChart(days: readonly HeatSourceDay[]): TemplateResult {
     const noGas = !this.calibrated && days.every((d) => d.gas === null);
     const measure =
-      noGas && MEASURES.find((m) => m.id === this.measure)?.gas ? "starts" : this.measure;
+      noGas && MEASURES.find((m) => m.id === this.view.measure)?.gas ? "starts" : this.view.measure;
     const label = MEASURES.find((m) => m.id === measure)?.label ?? "";
-    const window = dayWindow(days, fromIso(this.today), this.range);
+    const window = dayWindow(days, fromIso(this.today), this.view.range);
     const values = window.map(({ day }) => day?.[measure] ?? null);
     const max = Math.max(0, ...values.map((v) => v ?? 0)) || 1;
     const last = [...window].reverse().find((d) => d.day)?.date;
-    const selected = window.find((d) => d.date === this.selected)?.date ?? last ?? this.today;
+    const selected = window.find((d) => d.date === this.view.selected)?.date ?? last ?? this.today;
     const shown = window.find((d) => d.date === selected)?.day ?? null;
     const digits = measure === "per_degree" ? 3 : 1;
     return html`<div class="seg-ctl wrap" role="group" aria-label="Messwert">
@@ -320,7 +329,7 @@ export class HeizplanDays extends LitElement {
             aria-disabled=${off ? "true" : "false"}
             aria-describedby=${off ? "nogas" : nothing}
             @click=${() => {
-              if (!off) this.measure = m.id;
+              if (!off) this.show({ measure: m.id });
             }}
           >
             ${m.label}
@@ -339,10 +348,10 @@ export class HeizplanDays extends LitElement {
           (range) =>
             html`<button
               type="button"
-              class=${this.range === range ? "on" : ""}
-              aria-pressed=${this.range === range ? "true" : "false"}
+              class=${this.view.range === range ? "on" : ""}
+              aria-pressed=${this.view.range === range ? "true" : "false"}
               @click=${() => {
-                this.range = range;
+                this.show({ range });
               }}
             >
               ${range} Tage
@@ -373,7 +382,7 @@ export class HeizplanDays extends LitElement {
           ${window.map(({ date, day }, i) => {
             const value = values[i] ?? null;
             const select = (): void => {
-              this.selected = date;
+              this.show({ selected: date });
             };
             const cls = day
               ? `${day.mode ?? "mixed"} ${day.hours < COMPLETE_HOURS ? "partial" : ""}`
@@ -408,12 +417,12 @@ export class HeizplanDays extends LitElement {
       </div>
       <div class="key">
         <span><i class="active"></i>Heizplan</span>
-        <span><i class="observe"></i>Raumregler</span>
+        <span><i class="observe"></i>ohne Heizplan</span>
         <span><i class="mixed"></i>gemischt</span>
         <span><i class="observe partial"></i>unvollständig</span>
         <span><i class="line"></i>Außen im Mittel</span>
       </div>
-      <div class="detail" role="status">
+      <div class="detail">
         <strong>${dayLabel(selected)}${selected === this.today ? " (heute)" : ""}</strong>
         ${
           shown
@@ -482,7 +491,7 @@ export class HeizplanDays extends LitElement {
         <thead>
           <tr>
             <td></td>
-            <th scope="col">Raumregler (VRT)</th>
+            <th scope="col">Ohne Heizplan</th>
             <th scope="col">Heizplan</th>
           </tr>
         </thead>

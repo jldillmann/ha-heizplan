@@ -486,8 +486,11 @@ describe("what the control says", () => {
   it("says why in one sentence with the rooms", () => {
     expect(why("heating", "demand")).toBe("Bad braucht Wärme (1,9 K).");
     expect(why("heating", "demand", ["Bad", "Küche", "Flur"])).toBe(
-      "Bad, Küche und Flur brauchen Wärme, Bad am meisten (1,9 K).",
+      "Bad, Küche und Flur brauchen Wärme. Bad bestimmt den Vorlauf (1,9 K).",
     );
+    expect(
+      statusText(control("heating", "demand", 45), false, ["Bad"], undefined, [], true).why,
+    ).toBe("Vorheizen für den nächsten geplanten Anstieg: Bad.");
     expect(why("waiting", "run_pause")).toContain("noch warm. Bad braucht Wärme");
     expect(why("blocked", "no_demand", [])).toBe("Kein Raum braucht Wärme.");
     expect(why("silent", "frost")).toContain("Frostschutz");

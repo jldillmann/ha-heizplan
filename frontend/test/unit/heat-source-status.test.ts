@@ -115,7 +115,7 @@ describe("advice for the slope", () => {
       reason:
         "Der maßgebende Raum lag an 4 Tagen im Mittel 0,7 K unter dem Soll, obwohl er schon lange geheizt wurde.",
     });
-    const flatter = slopeAdviceText({ ...advice, slope: 1.1, lack: 0.2, duty: 0.25 }, 1.2);
+    const flatter = slopeAdviceText({ ...advice, slope: 1.1, lack: null, duty: 0.25 }, 1.2);
     expect(flatter?.title).toContain("flacher: 1,1 statt 1,2");
     expect(flatter?.reason).toContain("25 % der Zeit");
   });

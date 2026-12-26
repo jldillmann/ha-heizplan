@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from dataclasses import replace
 from datetime import timedelta
 from typing import Any
@@ -143,9 +144,16 @@ async def test_what_counts_for_the_advice(
     # the rooms get another flow than the curve says
     assert ticks(20, Command(Status.WAITING, Why.RUN_PAUSE, blocked=True)) == (0, 0)
     assert ticks(20, replace(heating, adjusted="soft")) == (0, 0)
-    assert ticks(20, active=False) == (0, 0)
-    assert ticks(20, knob=45.0) == (0, 0)
     assert ticks(20, replace(heating, adjusted="hold")) == (10, 10)
+    # nor while the room controller or the knob decides or nothing is read, and then it has
+    # to be heated for a while again
+    for changed in ({"active": False}, {"knob": 45.0}):
+        assert ticks(20, **changed) == (0, 0)
+        assert ticks(120) == (60, 0)
+        assert ticks(10) == (5, 5)
+    clock[0] += 60
+    assert ticks(120) == (60, 0)
+    assert ticks(10) == (5, 5)
     # it is getting warmer: what it lacks now says nothing yet
     warming = control.proposal
     for _ in range(40):
@@ -249,15 +257,57 @@ async def test_a_notice_that_reached_nobody_is_tried_again(
     mqtt_mock: MqttMockHAClient,
     freezer: FrozenDateTimeFactory,
 ) -> None:
-    await start(hass, hass_storage)  # the phone is not there yet
-    await seen(hass, "Currenterror", "28;-;-;-;-")
-    calls = async_mock_service(hass, "notify", "mobile_app_phone")
-    await seen(hass, "Currenterror", "28;-;-;-;-")
-    assert calls == []
-    for _ in range(2):
+    entry = await start(hass, hass_storage)  # the phone is not there yet
+    for _ in range(3):
+        await seen(hass, "Currenterror", "28;-;-;-;-")
         freezer.tick(601)
+    noted = [event["event"] for event in entry.runtime_data.history]
+    assert (noted.count("notify"), noted.count("boiler_alert")) == (1, 1)
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    await settled(entry)
+    calls = async_mock_service(hass, "notify", "mobile_app_phone")
+    for _ in range(3):
         await seen(hass, "Currenterror", "28;-;-;-;-")
         assert len(calls) == 1
+        freezer.tick(601)
+
+
+async def test_a_fault_over_before_its_notice_arrives(
+    hass: HomeAssistant, hass_storage: dict[str, Any], mqtt_mock: MqttMockHAClient
+) -> None:
+    await start(hass, hass_storage)
+    arrived: list[str] = []
+    gate = asyncio.Event()
+
+    async def slow(call: ServiceCall) -> None:
+        await gate.wait()
+        arrived.append(call.data["message"])
+
+    hass.services.async_register("notify", "mobile_app_phone", slow)
+    for error in ("28;-;-;-;-", "-;-;-;-;-"):
+        async_fire_mqtt_message(hass, "ebusd/bai/Currenterror", error)
+        for _ in range(10):
+            await asyncio.sleep(0)
+    gate.set()
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert arrived[1:] == ["clear_notification"]
+
+
+async def test_switched_off_while_a_notice_waits(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    mqtt_mock: MqttMockHAClient,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    entry = await start(hass, hass_storage)
+    await seen(hass, "Currenterror", "28;-;-;-;-")
+    coordinator = entry.runtime_data
+    await coordinator.async_set_settings(replace(coordinator.data.settings, boiler_notice=False))
+    calls = async_mock_service(hass, "notify", "mobile_app_phone")
+    freezer.tick(601)
+    await seen(hass, "Currenterror", "28;-;-;-;-")
+    assert calls == []
 
 
 async def test_the_notices_can_be_switched_off(

@@ -148,9 +148,11 @@ class Notifier:
     # sending
     # ------------------------------------------------------------------
 
-    async def async_send(self, notice: Notice) -> bool:
-        """Send ``notice``; False when there are targets and none could be reached."""
-        self.coordinator.history.add(notice.entity_id, "notify", kind=notice.kind)
+    async def async_send(self, notice: Notice, *, again: bool = False) -> bool:
+        """Send ``notice``; False when there are targets and none could be reached.
+        ``again``: noted already when it was tried first."""
+        if not again:
+            self.coordinator.history.add(notice.entity_id, "notify", kind=notice.kind)
         action = self.settings.notify_action
         entities = [e for e in self.settings.notify_entities if self._entity_exists(e)]
         reached = not action and not self.settings.notify_entities

@@ -127,6 +127,7 @@ def advise(
             decided_ticks=ticks,
         )
     found = stats.advice(TODAY, "a", slope, 10.0)
+    assert found is None or found.lack == (None if lack is None else pytest.approx(lack))
     return found.slope if found else None
 
 
@@ -164,7 +165,7 @@ def test_advice_begins_anew_with_another_curve() -> None:
 
 
 def test_survives_storing_and_forgets_old_days() -> None:
-    stats = DayStats(limiter=2, reported={"fault": "F.28"})
+    stats = DayStats(limiter=2, reported={"fault": "F.28"}, unsent={"fault": ("a", "b")})
     for back in range(DAYS_KEPT + 20, 0, -1):
         stats.day(TODAY - back * DAY).starts = 3
     fill(stats, TODAY, active=True, demand=5, decided=Decided("a", 0.5, 20.0), decided_ticks=3)
@@ -176,4 +177,4 @@ def test_survives_storing_and_forgets_old_days() -> None:
     raw["days"][TODAY.isoformat()]["newer"] = 1  # of a later version
     assert DayStats.from_dict(raw) == stats
     with pytest.raises(ValueError, match="x"):
-        DayStats.from_dict({"limiter": None, "reported": {}, "days": {"x": {}}})
+        DayStats.from_dict({"limiter": None, "reported": {}, "unsent": {}, "days": {"x": {}}})

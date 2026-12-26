@@ -5,6 +5,7 @@
  * first) and the parameters.
  */
 
+import { DAYS_VIEW } from "./heat-source-days";
 import { css, html, LitElement, nothing, type PropertyValues, type TemplateResult } from "lit";
 import { errorText, HeizplanApi, isCompatible } from "./api";
 import { confirmAction, icon, info as infoButton, valueButton } from "./components";
@@ -365,6 +366,7 @@ export class HeizplanHeatSourceCard extends LitElement {
                 .energy=${gas?.energy ?? null}
                 .calibrated=${typeof gas?.meter === "number"}
                 .today=${isoDate(nowHA())}
+                .view=${this.daysView}
               ></heizplan-days>`,
           )
         : nothing
@@ -402,10 +404,13 @@ export class HeizplanHeatSourceCard extends LitElement {
       </ul>`;
   }
 
+  /** what is shown of the days, kept while the section is closed */
+  private readonly daysView = { ...DAYS_VIEW };
+
   /** Open the parameters with the advised slope as an unsaved draft. */
   private async showAdvice({ params, days }: HeatSource): Promise<void> {
     const slope = days?.slope_advice?.slope;
-    if (slope === undefined) return;
+    if (slope === undefined || this.form?.saving) return;
     const form = this.form ?? {
       initial: params,
       draft: paramDraft(params),

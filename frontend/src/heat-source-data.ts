@@ -59,13 +59,20 @@ const names = (list: readonly string[]): string =>
   list.length < 2 ? (list[0] ?? "") : `${list.slice(0, -1).join(", ")} und ${list.at(-1) ?? ""}`;
 
 /** Which rooms need heat, the deciding one first. */
-export function demandText(rooms: readonly string[], kelvin: number | undefined): string {
+export function demandText(
+  rooms: readonly string[],
+  kelvin: number | undefined,
+  /** only a planned rise is coming: nobody needs heat yet */
+  rise = false,
+): string {
   const [first] = rooms;
+  if (rise && first !== undefined)
+    return `Vorheizen für den nächsten geplanten Anstieg: ${names(rooms)}.`;
   if (first === undefined) return "Die Räume brauchen Wärme.";
   const lack = kelvin === undefined ? "" : ` (${fmt(kelvin)} K)`;
   return rooms.length === 1
     ? `${first} braucht Wärme${lack}.`
-    : `${names(rooms)} brauchen Wärme, ${first} am meisten${lack}.`;
+    : `${names(rooms)} brauchen Wärme. ${first} bestimmt den Vorlauf${lack}.`;
 }
 
 function whyText(
@@ -73,6 +80,7 @@ function whyText(
   rooms: readonly string[],
   kelvin: number | undefined,
   offline: readonly string[],
+  rise: boolean,
 ): string {
   const lost = offline.length ? `: ${names(offline)}` : "";
   const unreachable = `${offline.length > 1 ? "Räume" : "Raum"} nicht erreichbar${lost}`;
@@ -93,7 +101,7 @@ function whyText(
     case "dwell":
       return "Gerade erst umgeschaltet, ein paar Minuten bleibt es dabei.";
     case "run_pause":
-      return `Die Heizkörper sind noch warm. ${demandText(rooms, kelvin)}`;
+      return `Die Heizkörper sind noch warm. ${demandText(rooms, kelvin, rise)}`;
     case "collect":
       return "Der Bedarf ist noch klein und wird erst gesammelt.";
     case "block_min":
@@ -101,7 +109,7 @@ function whyText(
     case "no_demand":
       return "Kein Raum braucht Wärme.";
     default:
-      return demandText(rooms, kelvin);
+      return demandText(rooms, kelvin, rise);
   }
 }
 
@@ -117,6 +125,7 @@ export function statusText(
   rooms: readonly string[] = [],
   kelvin?: number,
   offline: readonly string[] = [],
+  rise = false,
 ): StatusText {
   const { status, why, flow } = control;
   const degrees = withUnit(flow, "°C");
@@ -130,7 +139,7 @@ export function statusText(
   }[status] as [string, string];
   return {
     what: dry ? `Heizplan würde ${would}` : active,
-    why: whyText(control, rooms, kelvin, offline),
+    why: whyText(control, rooms, kelvin, offline, rise),
   };
 }
 
@@ -875,11 +884,10 @@ export function slopeAdviceText(
   if (!advice || advice.slope === slope) return null;
   const n = (v: number): string => v.toLocaleString("de-DE", { maximumFractionDigits: 1 });
   const steeper = advice.slope > slope;
-  const days = `An ${advice.days} Tagen`;
   return {
     title: `Heizkurve etwas ${steeper ? "steiler" : "flacher"}: ${n(advice.slope)} statt ${n(slope)}`,
     reason: steeper
-      ? `Der maßgebende Raum lag an ${advice.days} Tagen im Mittel ${n(advice.lack)} K unter dem Soll, obwohl er schon lange geheizt wurde.`
-      : `${days} fehlten den Räumen beim Heizen im Mittel nur ${n(advice.lack)} K, und Wärme wurde bloß ${Math.round(advice.duty * 100)} % der Zeit gebraucht.`,
+      ? `Der maßgebende Raum lag an ${advice.days} Tagen im Mittel ${n(advice.lack ?? 0)} K unter dem Soll, obwohl er schon lange geheizt wurde.`
+      : `Obwohl es draußen kalt war, brauchten die Räume an ${advice.days} Tagen nur ${Math.round(advice.duty * 100)} % der Zeit Wärme. Weniger warmes Wasser dürfte reichen.`,
   };
 }
