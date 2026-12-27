@@ -416,6 +416,9 @@
       },
       "gas_energy": {
         "name": "Gasverbrauch in kWh (geschätzt)"
+      },
+      "gas_meter": {
+        "name": "Gaszählerstand (geschätzt)"
       }
     },
     "binary_sensor": {

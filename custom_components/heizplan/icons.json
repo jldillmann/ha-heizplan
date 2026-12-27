@@ -144,6 +144,9 @@
       },
       "gas_energy": {
         "default": "mdi:fire"
+      },
+      "gas_meter": {
+        "default": "mdi:counter"
       }
     },
     "binary_sensor": {

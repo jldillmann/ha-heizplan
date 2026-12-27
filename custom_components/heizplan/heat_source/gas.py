@@ -201,11 +201,15 @@ class GasState:
         last = self.readings[-1]
         return last.value + (self.units - last.units) * self.calibration.factor
 
-    def _expected(self, power: float | None) -> float | None:
+    def expected(self, power: float | None) -> float | None:
         """What the meter should show now, before the calibration roughly from the power."""
-        if self.calibration is not None or not self.readings or not power:
+        if self.calibration is not None or not self.readings:
             return self.meter()
         last = self.readings[-1]
+        if self.units == last.units:
+            return last.value
+        if not power:
+            return None
         factor = power / (3600 * FULL_POWER) / (self.energy * EFFICIENCY)
         return last.value + (self.units - last.units) * factor
 
@@ -219,7 +223,7 @@ class GasState:
             found = self.volume(first, last)
             return None if found is None else round(found, 3)
 
-        meter, expected = self.meter(), self._expected(power)
+        meter, expected = self.meter(), self.expected(power)
         return {
             "available": available,
             "accuracy": round(self.calibration.accuracy, 1) if self.calibration else None,
