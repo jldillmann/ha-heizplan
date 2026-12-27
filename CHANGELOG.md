@@ -7,6 +7,8 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 
 ## [Unreleased]
 
+## [1.6.2] – 2026-12-28
+
 ### Neu
 
 - Therme: Sensor „Gaszählerstand (geschätzt)“ in m³. Er zählt ab der letzten Ablesung weiter und springt auf jeden neu abgelesenen Stand. Es gibt ihn schon ab der ersten Ablesung, bis zur Eichung (1 m³ zwischen den Ablesungen) nur grob aus der Teillast (d.00) gerechnet.
@@ -761,7 +763,8 @@ Erste Vorabversion zum Testen in einer echten Installation (Neueinrichtung, kein
 - Diagnose-Test fand seinen Snapshot je nach Ladereihenfolge der pytest-Plugins
   nicht.
 
-[Unreleased]: https://github.com/jldillmann/ha-heizplan/compare/v1.6.1...HEAD
+[Unreleased]: https://github.com/jldillmann/ha-heizplan/compare/v1.6.2...HEAD
+[1.6.2]: https://github.com/jldillmann/ha-heizplan/releases/tag/v1.6.2
 [1.6.1]: https://github.com/jldillmann/ha-heizplan/releases/tag/v1.6.1
 [1.6.0]: https://github.com/jldillmann/ha-heizplan/releases/tag/v1.6.0
 [1.5.1]: https://github.com/jldillmann/ha-heizplan/releases/tag/v1.5.1
