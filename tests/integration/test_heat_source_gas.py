@@ -96,6 +96,7 @@ async def test_two_readings_give_the_consumption(
     assert float(state(hass, "gas_energy")) == pytest.approx(6.3)
     found = gas(entry)
     assert found["meter"] == pytest.approx(1004.1)
+    assert float(state(hass, "gas_meter")) == pytest.approx(1004.1)
     assert [r["value"] for r in found["readings"]] == [1000.5, 1003.5]
     assert found["accuracy"] is not None
 
@@ -105,6 +106,36 @@ async def test_two_readings_give_the_consumption(
     await settled(entry)
     assert gas(entry) == found
     assert hass_storage[GAS_STORAGE_KEY]["data"]["counters"]["energy_hc1"] == 500_700_000
+
+
+async def test_the_meter_moves_to_every_reading(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    mqtt_mock: MqttMockHAClient,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    entry = await setup_with_heat_source(hass, hass_storage)
+    async_fire_mqtt_message(hass, "ebusd/bai/PartloadHcKW", '{"power": {"value": 10}}')
+    await counters(hass, 500_000_000, 40_000_000)
+    entry.runtime_data.heat_source._notify()
+    await hass.async_block_till_done()
+    assert state(hass, "gas_meter") == "unknown"
+    await enter(hass, 1000.5, (500_000_000, 40_000_000))
+    assert state(hass, "gas_meter") == "1000.5"
+    freezer.tick(timedelta(hours=5))
+    # 5 h at 20 %: 10 kWh, with one reading only roughly 10 / (10.5 * 0.92) m³
+    await counters(hass, 500_360_000, 40_000_000)
+    assert float(state(hass, "gas_meter")) == pytest.approx(1001.535, abs=0.001)
+    await enter(hass, 1001.4, (500_360_000, 40_000_000))  # it moves down
+    assert state(hass, "gas_meter") == "1001.4"
+    assert state(hass, "gas_total") == "unknown"  # not 1 m³ yet
+    freezer.tick(timedelta(hours=5))
+    await counters(hass, 500_720_000, 40_000_000)
+    await enter(hass, 1002.8, (500_720_000, 40_000_000))  # and up
+    assert state(hass, "gas_meter") == "1002.8"
+    found = hass.states.get(sensor_id(hass, "sensor", "gas_meter"))
+    assert found is not None
+    assert "state_class" not in found.attributes
 
 
 async def test_older_readings(

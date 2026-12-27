@@ -143,6 +143,11 @@ class GasMeter:
         day = dt_util.now().date()
         return self.state.volume(day, day)
 
+    def meter(self) -> float | None:
+        """What the gas meter should show now, going on from the last reading (in m³; with
+        a single one roughly from the boiler's power)."""
+        return self.state.expected(self._reader.value("partload_kw"))
+
     def total(self) -> float | None:
         """m³ burnt since the first calibration."""
         return self.state.total if self.state.calibration is not None else None

@@ -72,6 +72,7 @@ def _heat_source_sensors(
         GasTotalSensor(entry, control, GasMeter.total, "gas_total"),
         GasEnergySensor(entry, control, GasMeter.total_kwh, "gas_energy"),
         GasSensor(entry, control, GasMeter.today, "gas_today"),
+        GasSensor(entry, control, GasMeter.meter, "gas_meter"),
         *(BoilerSensor(entry, control, spec) for spec in BOILER_SENSORS),
     ]
 
@@ -319,8 +320,8 @@ class ControlSensor(HeatSourceEntity, SensorEntity):
 
 class GasSensor(HeatSourceEntity, SensorEntity):
     """Estimated gas consumption; unknown until readings of the gas meter calibrate it,
-    unavailable without the boiler's energy counters. No state class: a new calibration
-    changes the day after the fact."""
+    unavailable without the boiler's energy counters. No state class: a new reading changes
+    the day after the fact and moves the meter, which must not count as consumption."""
 
     _attr_device_class = SensorDeviceClass.GAS
     _attr_native_unit_of_measurement: str | None = UnitOfVolume.CUBIC_METERS
