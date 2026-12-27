@@ -203,9 +203,13 @@ class GasState:
 
     def expected(self, power: float | None) -> float | None:
         """What the meter should show now, before the calibration roughly from the power."""
-        if self.calibration is not None or not self.readings or not power:
+        if self.calibration is not None or not self.readings:
             return self.meter()
         last = self.readings[-1]
+        if self.units == last.units:
+            return last.value
+        if not power:
+            return None
         factor = power / (3600 * FULL_POWER) / (self.energy * EFFICIENCY)
         return last.value + (self.units - last.units) * factor
 

@@ -115,7 +115,6 @@ async def test_the_meter_moves_to_every_reading(
     freezer: FrozenDateTimeFactory,
 ) -> None:
     entry = await setup_with_heat_source(hass, hass_storage)
-    async_fire_mqtt_message(hass, "ebusd/bai/PartloadHcKW", '{"power": {"value": 10}}')
     await counters(hass, 500_000_000, 40_000_000)
     entry.runtime_data.heat_source._notify()
     await hass.async_block_till_done()
@@ -123,6 +122,9 @@ async def test_the_meter_moves_to_every_reading(
     await enter(hass, 1000.5, (500_000_000, 40_000_000))
     assert state(hass, "gas_meter") == "1000.5"
     freezer.tick(timedelta(hours=5))
+    await counters(hass, 500_180_000, 40_000_000)
+    assert state(hass, "gas_meter") == "unknown"  # the power is not known yet
+    async_fire_mqtt_message(hass, "ebusd/bai/PartloadHcKW", '{"power": {"value": 10}}')
     # 5 h at 20 %: 10 kWh, with one reading only roughly 10 / (10.5 * 0.92) m³
     await counters(hass, 500_360_000, 40_000_000)
     assert float(state(hass, "gas_meter")) == pytest.approx(1001.535, abs=0.001)

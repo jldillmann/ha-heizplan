@@ -9,7 +9,7 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 
 ### Neu
 
-- Therme: Sensor „Gaszählerstand (geschätzt)“ in m³. Er zählt ab der letzten Ablesung weiter und springt mit jeder neuen auf den eingetragenen Stand; schon ab der ersten Ablesung, dann noch grob geschätzt.
+- Therme: Sensor „Gaszählerstand (geschätzt)“ in m³. Er zählt ab der letzten Ablesung weiter und springt auf jeden neu abgelesenen Stand. Es gibt ihn schon ab der ersten Ablesung, bis zur Eichung (1 m³ zwischen den Ablesungen) nur grob aus der Teillast (d.00) gerechnet.
 
 ## [1.6.1] – 2026-12-26
 
