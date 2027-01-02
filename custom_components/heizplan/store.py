@@ -127,8 +127,8 @@ class PresenceStore(Store[dict[str, Any]]):
 
 
 class HeatSourceStore(Store[dict[str, Any]]):
-    """``.storage/heizplan.gas`` and ``.storage/heizplan.boiler_days``: they belong to this
-    boiler and gas meter, so they are never exported or imported."""
+    """``.storage/heizplan.gas``, ``heizplan.boiler_days`` and ``heizplan.boiler_block``: they
+    belong to this boiler and gas meter, so they are never exported or imported."""
 
     def __init__(self, hass: HomeAssistant, key: str) -> None:
         super().__init__(hass, 1, key, atomic_writes=True)

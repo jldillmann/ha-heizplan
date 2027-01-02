@@ -137,6 +137,38 @@ class WriterState:
     sent_at: float | None = None
 
 
+@dataclass(frozen=True, slots=True)
+class Block:
+    """A pause or block after heating, as far as a restart must not forget it."""
+
+    since: float
+    paused: bool  # the burner pauses although rooms need heat
+    run: float | None = None  # s the run before lasted (``WriterState.paused_run``)
+    ended: float | None = None  # ``WriterState.ended_at``
+
+
+def blocking(state: WriterState) -> Block | None:
+    """The pause or block after heating that goes on now."""
+    if state.paused_since is not None:
+        return Block(state.paused_since, True, state.paused_run)
+    if state.phase == "block" and state.phase_since is not None:
+        return Block(state.phase_since, False, state.paused_run, state.ended_at)
+    return None
+
+
+def resume(block: Block, params: FlowParams, now: float) -> WriterState:
+    """The state after a restart: ``block`` goes on, or a new one when its time is over (or
+    lies ahead: the clock was wrong)."""
+    state = WriterState(
+        phase="heat" if block.paused else "block",
+        phase_since=block.since,
+        paused_since=block.since if block.paused else None,
+        paused_run=block.run,
+        ended_at=block.ended,
+    )
+    return state if 0 <= now - block.since < _blocked_for(state, params) else WriterState()
+
+
 def command(
     proposal: Proposal, inp: Inputs, params: FlowParams, state: WriterState, now: float
 ) -> tuple[Command, WriterState]:
@@ -303,6 +335,13 @@ def _pause(state: WriterState, params: FlowParams) -> float:
     return min(params.run_pause * 60, PAUSE_PER_RUN * (state.paused_run or 0.0))
 
 
+def _blocked_for(state: WriterState, params: FlowParams) -> float:
+    """How long the present pause or block after heating lasts at most (s): its rules hold
+    one after the other from the same moment."""
+    block_min = params.block_min * 60 if state.paused_since is None else 0.0
+    return max(DWELL, block_min, _pause(state, params))
+
+
 def _track_run(
     proposal: Proposal, inp: Inputs, params: FlowParams, state: WriterState, now: float
 ) -> WriterState:
@@ -443,10 +482,10 @@ def ends_at(cmd: Command, state: WriterState, params: FlowParams) -> float | Non
     if cmd.status is not Status.WAITING:
         return None
     if state.paused_since is not None:
-        return after(state.paused_since, max(DWELL, _pause(state, params)))
-    # blocked after heating: the rules hold one after the other from the same moment
-    longest = max(DWELL, params.block_min * 60, _pause(state, params))
-    blocked = after(state.phase_since, longest) if state.phase == "block" else None
+        return after(state.paused_since, _blocked_for(state, params))
+    blocked = (
+        after(state.phase_since, _blocked_for(state, params)) if state.phase == "block" else None
+    )
     if cmd.why is not Why.COLLECT:
         return blocked
     collected = after(state.demand_since, params.collect_time * 60)

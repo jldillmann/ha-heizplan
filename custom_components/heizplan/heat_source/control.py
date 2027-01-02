@@ -195,6 +195,7 @@ class HeatSourceControl(ComponentBase):
 
     async def async_start(self) -> None:
         """Load what was counted so far before anything is read."""
+        await self.writer.async_load()
         await self.gas.async_load()
         await self.days.async_load()
         await super().async_start()
