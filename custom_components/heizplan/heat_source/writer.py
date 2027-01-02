@@ -93,6 +93,7 @@ class BoilerWriter:
         self._file = StateFile(owner, BLOCK_STORAGE_KEY, self._read_block, self._dump_block)
         self._block: Block | None = None  # as saved
         self._resume: Block | None = None  # saved before the restart, not taken up yet
+        self._rose_since: float | None = None  # see _find_rise
         reader.own_setmode = self._own_setmode
         reader.on_message = self.heard
 
@@ -143,13 +144,19 @@ class BoilerWriter:
             self.state = resume(block, params, now)
         taken = self.state.phase is not None
         self._note("resume", taken=taken, ago=round(now - block.since))
-        if taken:  # a rise that came meanwhile shortens the block like any other
-            utcnow = dt_util.utcnow()
-            rose = self._coordinator.scheduler.rose_since(
-                utcnow - timedelta(seconds=now - block.since)
-            )
-            if rose is not None:
-                self.rose(utcnow - rose)
+        self._rose_since = block.since if taken else None
+
+    def _find_rise(self, now: float) -> None:
+        """A planned rise that came during the restart shortens the block like any other.
+        Asked again while a room is offline: its preset temperatures are not known yet."""
+        if (since := self._rose_since) is None:
+            return
+        utcnow = dt_util.utcnow()
+        rose = self._coordinator.scheduler.rose_since(utcnow - timedelta(seconds=now - since))
+        if rose is not None:
+            self.rose(utcnow - rose)
+        if rose is not None or not self._offline_since:
+            self._rose_since = None
 
     def rose(self, ago: timedelta) -> None:
         """A planned rise of a target temperature came ``ago``."""
@@ -180,7 +187,7 @@ class BoilerWriter:
         """Begin deciding, afresh but for a pause or block from before a restart;
         ``sending`` False: only as a dry run."""
         if not sending:
-            self._resume = None
+            self._resume = self._rose_since = None
         if self._trust_until is None:
             # set up in *active* (a reload, a restart): what was sent just before is not
             # known, so its late or repeated echoes must not pass for another controller
@@ -219,6 +226,7 @@ class BoilerWriter:
                 return
         before = self.command
         self._take_up(self._inputs(now, self._params), self._params, now)
+        self._find_rise(now)
         inputs = self._inputs(now, self._params)  # with a rise found just now
         cmd, self.state = command(self._proposal, inputs, self._params, self.state, now)
         self._keep_block()

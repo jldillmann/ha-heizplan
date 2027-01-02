@@ -1298,7 +1298,13 @@ async def test_a_dry_run_keeps_no_pause(
 
 @pytest.mark.usefixtures("frozen", "climate_calls")
 @pytest.mark.parametrize(
-    ("now", "why"), [("05:42", "block_min"), ("06:02", "demand"), ("06:20", "block_min")]
+    ("now", "late", "why"),
+    [
+        ("05:42", False, "block_min"),
+        ("06:02", False, "demand"),
+        ("06:02", True, "demand"),
+        ("06:20", False, "block_min"),
+    ],
 )
 async def test_a_planned_rise_during_the_restart_shortens_the_block(
     hass: HomeAssistant,
@@ -1306,17 +1312,26 @@ async def test_a_planned_rise_during_the_restart_shortens_the_block(
     mqtt_mock: MqttMockHAClient,
     freezer: FrozenDateTimeFactory,
     now: str,
+    late: bool,
     why: str,
 ) -> None:
-    """The plan rises at 06:00; the block began 12 minutes ago."""
+    """The plan rises at 06:00; the block began 12 minutes ago. The thermostat may come
+    back later than the boiler's values."""
     freezer.move_to(f"2026-12-10T{now}:00+01:00")
-    set_climate(
-        hass,
-        WOHNZIMMER,
-        current_temperature=18.0,
-        hvac_action="heating",
-        bt_preset_temperatures={"sleep": 17.0},
-    )
+
+    def thermostat_is_back() -> None:
+        set_climate(
+            hass,
+            WOHNZIMMER,
+            current_temperature=18.0,
+            hvac_action="heating",
+            bt_preset_temperatures={"sleep": 17.0},
+        )
+
+    if late:
+        hass.states.async_set(WOHNZIMMER, "unavailable")
+    else:
+        thermostat_is_back()
     began = dt_util.utcnow().timestamp() - 720
     hass_storage[BLOCK_KEY] = {
         "version": 1,
@@ -1328,6 +1343,10 @@ async def test_a_planned_rise_during_the_restart_shortens_the_block(
     control.set_params({"rise_lead": 0.0})
     await hass.async_block_till_done(wait_background_tasks=True)
     await report(hass)
+    if late:
+        assert control.writer.command.blocked
+        thermostat_is_back()
+        await report(hass)
     assert control.writer.command.why == why
 
 
