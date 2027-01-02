@@ -61,7 +61,7 @@ jobs:
           python-version: "3.14"
 
       - name: Install newest Home Assistant
-        run: pip install --upgrade homeassistant mypy==2.4.1
+        run: pip install --upgrade homeassistant mypy==2.5.0
 
       - name: Mypy
         run: |
