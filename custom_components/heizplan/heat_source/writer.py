@@ -136,13 +136,20 @@ class BoilerWriter:
     def _take_up(self, inputs: Inputs, params: FlowParams, now: float) -> None:
         """Go on with the pause or block from before the restart, once the boiler is read.
         If the burner burns, the boiler has followed its knob meanwhile: decide afresh."""
-        if self._resume is None or inputs.hold is not None:
+        if (block := self._resume) is None or inputs.hold is not None:
             return
-        if not inputs.flame or inputs.hot_water:
-            self.state = resume(self._resume, params, now)
-            if self.state.phase is not None:
-                self._note("resume", ago=round(now - self._resume.since))
         self._resume = None
+        if not inputs.flame or inputs.hot_water:
+            self.state = resume(block, params, now)
+        taken = self.state.phase is not None
+        self._note("resume", taken=taken, ago=round(now - block.since))
+        if taken:  # a rise that came meanwhile shortens the block like any other
+            utcnow = dt_util.utcnow()
+            rose = self._coordinator.scheduler.rose_since(
+                utcnow - timedelta(seconds=now - block.since)
+            )
+            if rose is not None:
+                self.rose(utcnow - rose)
 
     def rose(self, ago: timedelta) -> None:
         """A planned rise of a target temperature came ``ago``."""
@@ -211,8 +218,8 @@ class BoilerWriter:
                 self._fail(WriteFailure.NO_ECHO)
                 return
         before = self.command
-        inputs = self._inputs(now, self._params)
-        self._take_up(inputs, self._params, now)
+        self._take_up(self._inputs(now, self._params), self._params, now)
+        inputs = self._inputs(now, self._params)  # with a rise found just now
         cmd, self.state = command(self._proposal, inputs, self._params, self.state, now)
         self._keep_block()
         self.command = cmd

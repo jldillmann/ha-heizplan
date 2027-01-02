@@ -85,6 +85,13 @@ class Scheduler(ComponentBase):
         self.next_rise = rise
         return changed
 
+    def rose_since(self, since: datetime) -> datetime | None:
+        """When a target rose as planned after ``since`` (while Heizplan did not run)."""
+        if not self.coordinator.data.active:
+            return None
+        rise = self._next_rise(self.coordinator.decision_inputs(), since)
+        return rise.at if rise is not None and rise.at <= dt_util.utcnow() else None
+
     def _next_rise(self, inputs: DecisionInputs, now: datetime) -> engine.Rise | None:
         rooms: dict[str, engine.RoomTraits] = {}
         for entity_id in inputs.data.rooms:
