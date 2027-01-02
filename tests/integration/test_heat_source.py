@@ -1256,7 +1256,7 @@ async def test_a_pause_goes_on_after_a_restart(
 
     freezer.tick(240)
     assert await hass.config_entries.async_reload(entry.entry_id)
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)  # subscribed again
     control = entry.runtime_data.heat_source
     assert control.writer.command.status == "silent"  # nothing read yet: still kept
     assert hass_storage[BLOCK_KEY]["data"]["since"] == began
@@ -1326,6 +1326,7 @@ async def test_a_planned_rise_during_the_restart_shortens_the_block(
     entry = await setup_with_heat_source(hass, hass_storage, mode="active")
     control = entry.runtime_data.heat_source
     control.set_params({"rise_lead": 0.0})
+    await hass.async_block_till_done(wait_background_tasks=True)
     await report(hass)
     assert control.writer.command.why == why
 
