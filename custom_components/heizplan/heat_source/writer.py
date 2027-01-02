@@ -7,13 +7,14 @@ and tells the control when writing does not work (no echo) or another controller
 (``on_failure``); the control then falls back to *observe*. In *observe* it runs dry: the
 same decisions as if they were sent, but nothing leaves Heizplan, so the rules can be
 watched before the room controller is disconnected. Times are monotonic
-(``loop.time()``), never wall time.
+(``loop.time()``), never wall time. Only a pause or block after heating is also saved, with
+wall times, so that it goes on after a restart (``.storage/heizplan.boiler_block``).
 """
 
 from __future__ import annotations
 
 from collections import deque
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import asdict, replace
 from datetime import datetime, timedelta
 from enum import StrEnum
@@ -21,21 +22,26 @@ from typing import TYPE_CHECKING, Any, Final
 
 from homeassistant.util import dt as dt_util
 
+from ..const import BLOCK_STORAGE_KEY
 from .command import (
     ECHO_REPEATS,
     FAULT_STATES,
     LATE_ECHO,
+    Block,
     Command,
     Echo,
     Heard,
     Inputs,
     WriterState,
+    blocking,
     command,
     ends_at,
     payload,
+    resume,
     sent,
 )
 from .logic import flow_limit
+from .state_file import StateFile
 
 if TYPE_CHECKING:
     from ..coordinator import HeizplanCoordinator
@@ -84,8 +90,73 @@ class BoilerWriter:
         self._heard_at: float | None = None  # last value from the heat source
         self._trust_until: float | None = None  # see start
         self._log: deque[dict[str, Any]] = deque(maxlen=LOG_KEPT)
+        self._file = StateFile(owner, BLOCK_STORAGE_KEY, self._read_block, self._dump_block)
+        self._block: Block | None = None  # as saved
+        self._resume: Block | None = None  # saved before the restart, not taken up yet
+        self._rose_since: float | None = None  # see _find_rise
         reader.own_setmode = self._own_setmode
         reader.on_message = self.heard
+
+    async def async_load(self) -> None:
+        """Load the pause or block that went on before a restart."""
+        self._block = self._resume = await self._file.async_load()
+
+    def _read_block(self, raw: Mapping[str, Any]) -> Block | None:
+        """Stored wall times to our clock."""
+        if not raw:
+            return None
+        offset = self._now() - dt_util.utcnow().timestamp()
+        run, ended = raw["run"], raw["ended"]
+        return Block(
+            since=float(raw["since"]) + offset,
+            paused=bool(raw["paused"]),
+            run=None if run is None else float(run),
+            ended=None if ended is None else float(ended) + offset,
+        )
+
+    def _dump_block(self) -> dict[str, Any]:
+        if (block := self._block) is None:
+            return {}
+        offset = dt_util.utcnow().timestamp() - self._now()
+        return {
+            "since": block.since + offset,
+            "paused": block.paused,
+            "run": block.run,
+            "ended": None if block.ended is None else block.ended + offset,
+        }
+
+    def _keep_block(self) -> None:
+        """Save a pause or block when it begins and when it is over (a few times a day)."""
+        if self._resume is not None:
+            return
+        block = blocking(self.state) if self.sending else None
+        if block != self._block:
+            self._block = block
+            self._owner.spawn(self._file.async_save(), "heizplan save")
+
+    def _take_up(self, inputs: Inputs, params: FlowParams, now: float) -> None:
+        """Go on with the pause or block from before the restart, once the boiler is read.
+        If the burner burns, the boiler has followed its knob meanwhile: decide afresh."""
+        if (block := self._resume) is None or inputs.hold is not None:
+            return
+        self._resume = None
+        if not inputs.flame or inputs.hot_water:
+            self.state = resume(block, params, now)
+        taken = self.state.phase is not None
+        self._note("resume", taken=taken, ago=round(now - block.since))
+        self._rose_since = block.since if taken else None
+
+    def _find_rise(self, now: float) -> None:
+        """A planned rise that came during the restart shortens the block like any other.
+        Asked again while a room is offline: its preset temperatures are not known yet."""
+        if (since := self._rose_since) is None:
+            return
+        utcnow = dt_util.utcnow()
+        rose = self._coordinator.scheduler.rose_since(utcnow - timedelta(seconds=now - since))
+        if rose is not None:
+            self.rose(utcnow - rose)
+        if rose is not None or not self._offline_since:
+            self._rose_since = None
 
     def rose(self, ago: timedelta) -> None:
         """A planned rise of a target temperature came ``ago``."""
@@ -113,7 +184,10 @@ class BoilerWriter:
         return over.replace(second=0, microsecond=0)
 
     def start(self, proposal: Proposal | None, params: FlowParams, *, sending: bool) -> None:
-        """Begin deciding, afresh; ``sending`` False: only as a dry run."""
+        """Begin deciding, afresh but for a pause or block from before a restart;
+        ``sending`` False: only as a dry run."""
+        if not sending:
+            self._resume = self._rose_since = None
         if self._trust_until is None:
             # set up in *active* (a reload, a restart): what was sent just before is not
             # known, so its late or repeated echoes must not pass for another controller
@@ -151,9 +225,11 @@ class BoilerWriter:
                 self._fail(WriteFailure.NO_ECHO)
                 return
         before = self.command
-        cmd, self.state = command(
-            self._proposal, self._inputs(now, self._params), self._params, self.state, now
-        )
+        self._take_up(self._inputs(now, self._params), self._params, now)
+        self._find_rise(now)
+        inputs = self._inputs(now, self._params)  # with a rise found just now
+        cmd, self.state = command(self._proposal, inputs, self._params, self.state, now)
+        self._keep_block()
         self.command = cmd
         changed = before is None or replace(before, send=cmd.send) != cmd
         # a soft start changes the flow every few seconds: only its beginning is noted

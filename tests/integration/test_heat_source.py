@@ -17,6 +17,7 @@ from homeassistant.exceptions import ServiceValidationError, Unauthorized
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
+from homeassistant.util import dt as dt_util
 import pytest
 from pytest_homeassistant_custom_component.common import (
     MockConfigEntry,
@@ -164,7 +165,7 @@ def test_parse_json_and_plain_payloads() -> None:
 
 
 async def test_subentry_flow(hass: HomeAssistant, mqtt_mock: MqttMockHAClient) -> None:
-    entry = MockConfigEntry(domain=DOMAIN, title="Heizplan", data={}, minor_version=2)
+    entry = MockConfigEntry(domain=DOMAIN, title="Heizplan", data={}, minor_version=3)
     entry.add_to_hass(hass)
 
     result = await hass.config_entries.subentries.async_init(
@@ -213,7 +214,7 @@ async def test_subentry_flow(hass: HomeAssistant, mqtt_mock: MqttMockHAClient) -
 
 
 async def test_subentry_flow_needs_mqtt(hass: HomeAssistant) -> None:
-    entry = MockConfigEntry(domain=DOMAIN, title="Heizplan", data={}, minor_version=2)
+    entry = MockConfigEntry(domain=DOMAIN, title="Heizplan", data={}, minor_version=3)
     entry.add_to_hass(hass)
     result = await hass.config_entries.subentries.async_init(
         (entry.entry_id, "heat_source"), context={"source": "user"}
@@ -933,7 +934,7 @@ async def test_the_curve_starts_from_the_target_of_the_heated_room(
 async def test_subentry_flow_stores_clean_topic_parts(
     hass: HomeAssistant, mqtt_mock: MqttMockHAClient
 ) -> None:
-    entry = MockConfigEntry(domain=DOMAIN, title="Heizplan", data={}, minor_version=2)
+    entry = MockConfigEntry(domain=DOMAIN, title="Heizplan", data={}, minor_version=3)
     entry.add_to_hass(hass)
     result = await hass.config_entries.subentries.async_init(
         (entry.entry_id, "heat_source"), context={"source": "user"}
@@ -1203,6 +1204,150 @@ async def test_active_sends_knows_its_echo_and_yields_to_another_controller(
         await hass.services.async_call(
             "select", "select_option", {"entity_id": select, "option": "active"}, blocking=True
         )
+
+
+BLOCK_KEY = "heizplan.boiler_block"
+
+
+async def report(hass: HomeAssistant, **changed: str) -> None:
+    """The boiler's values arrive; then the writer decides."""
+    for topic, value in {**dict(BASIC_VALUES), **changed}.items():
+        async_fire_mqtt_message(hass, f"ebusd/bai/{topic}", value)
+    await hass.async_block_till_done()
+    (entry,) = hass.config_entries.async_entries(DOMAIN)
+    entry.runtime_data.heat_source.writer.update()
+    await hass.async_block_till_done()
+
+
+async def run_until_pause(
+    hass: HomeAssistant, entry: MockConfigEntry, mqtt_mock: MqttMockHAClient, freezer: Any
+) -> None:
+    """Switch to active; the burner burns for 15 minutes, ebusd echoes every send."""
+    clock = await go_active(hass, entry)
+    for minute in range(17):
+        await report(hass, Flame="on" if 0 < minute < 16 else "off", FlowTemp="45.0")
+        for topic, payload, _ in published(mqtt_mock):
+            if topic.endswith("SetMode/set"):
+                async_fire_mqtt_message(hass, "ebusd/bai/SetMode", payload)
+        mqtt_mock.async_publish.reset_mock()
+        await hass.async_block_till_done()
+        clock[0] += 60
+        freezer.tick(60)
+
+
+@pytest.mark.usefixtures("frozen", "climate_calls")
+@pytest.mark.parametrize("burns", ["no", "heating", "hot water"])
+async def test_a_pause_goes_on_after_a_restart(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    mqtt_mock: MqttMockHAClient,
+    freezer: FrozenDateTimeFactory,
+    burns: str,
+) -> None:
+    set_climate(hass, WOHNZIMMER, current_temperature=19.5, hvac_action="heating")
+    entry = await setup_with_heat_source(hass, hass_storage)
+    entry.runtime_data.heat_source.set_params({"run_pause": 45})
+    await run_until_pause(hass, entry, mqtt_mock, freezer)
+    writer = entry.runtime_data.heat_source.writer
+    assert writer.command.why == "run_pause"
+    began = hass_storage[BLOCK_KEY]["data"]["since"]
+    assert began == pytest.approx(dt_util.utcnow().timestamp() - 60, abs=2)
+    until = writer.until
+
+    freezer.tick(240)
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)  # subscribed again
+    control = entry.runtime_data.heat_source
+    assert control.writer.command.status == "silent"  # nothing read yet: still kept
+    assert hass_storage[BLOCK_KEY]["data"]["since"] == began
+    if burns == "hot water":  # says nothing about the radiators
+        async_fire_mqtt_message(hass, "ebusd/bai/Status01", "45.0;40.0;-;-;-;hwc")
+    await report(hass, Flame="off" if burns == "no" else "on")
+    if burns == "heating":  # the boiler has followed its knob: the pause is over
+        assert control.writer.command.status == "heating"
+        assert hass_storage[BLOCK_KEY]["data"] == {}
+        return
+    assert control.writer.command.why == "run_pause"
+    assert abs(control.writer.until - until) <= timedelta(minutes=1)
+    # another controller: back to observe, which keeps nothing
+    await control._async_change_mode(HeatSourceMode.OBSERVE)
+    await hass.async_block_till_done()
+    assert hass_storage[BLOCK_KEY]["data"] == {}
+
+
+@pytest.mark.usefixtures("frozen", "climate_calls")
+async def test_a_dry_run_keeps_no_pause(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    mqtt_mock: MqttMockHAClient,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    set_climate(hass, WOHNZIMMER, current_temperature=19.5, hvac_action="heating")
+    entry = await setup_with_heat_source(hass, hass_storage)
+    control = entry.runtime_data.heat_source
+    control.set_params({"run_pause": 45})
+    clock = [1000.0]
+    control.writer._now = lambda: clock[0]
+    for minute in range(17):
+        await report(hass, Flame="on" if 0 < minute < 16 else "off")
+        clock[0] += 60
+        freezer.tick(60)
+    assert control.writer.command.why == "run_pause"
+    assert BLOCK_KEY not in hass_storage
+
+
+@pytest.mark.usefixtures("frozen", "climate_calls")
+@pytest.mark.parametrize(
+    ("now", "late", "why"),
+    [
+        ("05:42", False, "block_min"),
+        ("06:02", False, "demand"),
+        ("06:02", True, "demand"),
+        ("06:20", False, "block_min"),
+    ],
+)
+async def test_a_planned_rise_during_the_restart_shortens_the_block(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    mqtt_mock: MqttMockHAClient,
+    freezer: FrozenDateTimeFactory,
+    now: str,
+    late: bool,
+    why: str,
+) -> None:
+    """The plan rises at 06:00; the block began 12 minutes ago. The thermostat may come
+    back later than the boiler's values."""
+    freezer.move_to(f"2026-12-10T{now}:00+01:00")
+
+    def thermostat_is_back() -> None:
+        set_climate(
+            hass,
+            WOHNZIMMER,
+            current_temperature=18.0,
+            hvac_action="heating",
+            bt_preset_temperatures={"sleep": 17.0},
+        )
+
+    if late:
+        hass.states.async_set(WOHNZIMMER, "unavailable")
+    else:
+        thermostat_is_back()
+    began = dt_util.utcnow().timestamp() - 720
+    hass_storage[BLOCK_KEY] = {
+        "version": 1,
+        "key": BLOCK_KEY,
+        "data": {"since": began, "paused": False, "run": None, "ended": began - 60},
+    }
+    entry = await setup_with_heat_source(hass, hass_storage, mode="active")
+    control = entry.runtime_data.heat_source
+    control.set_params({"rise_lead": 0.0})
+    await hass.async_block_till_done(wait_background_tasks=True)
+    await report(hass)
+    if late:
+        assert control.writer.command.blocked
+        thermostat_is_back()
+        await report(hass)
+    assert control.writer.command.why == why
 
 
 @pytest.mark.usefixtures("frozen", "climate_calls")

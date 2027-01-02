@@ -15,6 +15,7 @@ STORAGE_MINOR_VERSION: Final = 7
 PRESENCE_STORAGE_KEY: Final = f"{DOMAIN}.presence"
 GAS_STORAGE_KEY: Final = f"{DOMAIN}.gas"
 DAYS_STORAGE_KEY: Final = f"{DOMAIN}.boiler_days"
+BLOCK_STORAGE_KEY: Final = f"{DOMAIN}.boiler_block"
 SAVE_DELAY: Final = 2.0  # seconds
 
 # Better Thermostat climate entities (string constants instead of importing the

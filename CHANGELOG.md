@@ -7,6 +7,10 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 
 ## [Unreleased]
 
+### Behoben
+
+- Therme: Eine laufende Brennerpause und die Mindest-Sperrzeit gelten nach einem Neustart von Home Assistant im Modus „Aktiv“ weiter. Bisher begann Heizplan von vorn, der Brenner konnte früher starten.
+
 ## [1.6.2] – 2026-12-28
 
 ### Neu

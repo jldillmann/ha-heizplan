@@ -26,9 +26,11 @@ from custom_components.heizplan.heat_source.command import (
     Status,
     Why,
     WriterState,
+    blocking,
     command,
     ends_at,
     payload,
+    resume,
     sent,
 )
 from custom_components.heizplan.heat_source.logic import FlowParams, Proposal, Reason
@@ -474,6 +476,51 @@ def test_a_pause_never_ends_into_heating_without_demand() -> None:
     run(NONE, burning(40.0, 10))
     run(DEMAND, burning(41.0, 11), after=60)
     assert run(DEMAND, WARM, after=60).status is Status.HEATING
+
+
+def restarted(run: Run, away: float) -> Run:
+    """``run`` after a restart of ``away`` seconds: only the pause or block is known."""
+    block = blocking(run.state)
+    assert block is not None
+    run.now += away
+    run.state = resume(block, run.params, run.now)
+    return run
+
+
+def test_a_pause_goes_on_after_a_restart() -> None:
+    run = restarted(paused()[0], 600)
+    assert run(DEMAND).why is Why.RUN_PAUSE
+    assert ends_at(run(DEMAND), run.state, PAUSE) == run.now + 35 * 60
+    assert run(DEMAND, after=35 * 60 - 1).why is Why.RUN_PAUSE
+    assert run(DEMAND, after=1).status is Status.HEATING
+    much = replace(DEMAND, needs=((20.0, 1.0),))
+    assert restarted(paused()[0], 600)(much).status is Status.HEATING
+    # rooms not known yet, or without demand: blocked as before
+    unknown = restarted(paused()[0], 600)(NONE, replace(IDLE, uncertain=True))
+    assert (unknown.why, unknown.blocked) == (Why.RUN_PAUSE, True)
+    run = restarted(paused()[0], 600)
+    run(NONE)
+    assert run(NONE, after=DEMAND_GAP).why is Why.NO_DEMAND
+    assert run(DEMAND, after=DWELL + 300).why is Why.RUN_PAUSE
+
+
+def test_the_block_time_goes_on_after_a_restart() -> None:
+    run = Run()
+    run(DEMAND)
+    assert run.ends(after=900).blocked
+    run = restarted(run, 300)
+    assert run(DEMAND).why is Why.BLOCK_MIN
+    rose = replace(IDLE, rose_at=run.now)
+    assert run(DEMAND, rose, after=1).status is Status.HEATING
+
+
+def test_nothing_is_taken_up_when_its_time_is_over_or_the_clock_was_wrong() -> None:
+    for away in (45 * 60, -7200):
+        assert restarted(paused()[0], away).state == WriterState()
+    run = Run()
+    assert blocking(run.state) is None
+    run(DEMAND)
+    assert blocking(run.state) is None
 
 
 def test_the_pause_follows_its_parameter() -> None:

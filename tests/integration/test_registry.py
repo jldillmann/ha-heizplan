@@ -187,7 +187,7 @@ async def test_repair_flow_deletes_plan(
     assert isinstance(flow, OrphanedRoomRepairFlow)
     flow.hass = hass
     flow.handler = DOMAIN
-    flow.issue_id = issue_id
+    flow.context = {"issue_id": issue_id}
 
     result = await flow.async_step_init()
     assert result["type"] == "form"
